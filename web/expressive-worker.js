@@ -264,6 +264,7 @@ async function generateSpeech(message) {
   }
   for (const tensor of new Set(Object.values(past))) if (tensor !== blank) tensor.dispose();
   if (!tokens.length) throw new Error('Модель не вернула звук. Попробуй целую фразу.');
+  progress('expressive-decode');
   const output = await decode.run({
     speech_tokens:asInt([...voice.tokens,...tokens],[1,voice.tokens.length + tokens.length]),
     speaker_embeddings:voice.speaker,speaker_features:voice.features

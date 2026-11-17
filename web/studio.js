@@ -107,6 +107,7 @@ function expressiveCall(payload,onProgress = () => {}) {
       if (data.stage === 'expressive-download') onProgress('Загрузка: ' + data.file + ' · ' + data.value + '%',data.value);
       if (data.stage === 'expressive-load') onProgress('Подготовка: ' + data.file + '…');
       if (data.stage === 'expressive-generate') onProgress('Синтезируем речь…',data.value);
+      if (data.stage === 'expressive-decode') onProgress('Собираем звуковую дорожку…');
       if (data.id !== id) return;
       cleanup();
       if (data.error) reject(new Error(data.error));
