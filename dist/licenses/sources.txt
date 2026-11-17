@@ -1,0 +1,13 @@
+ONNX Runtime Web 1.18.0 — Microsoft, MIT.
+https://github.com/microsoft/onnxruntime/tree/v1.18.0
+
+Piper Phonemize WebAssembly 1.0.0 — Diffusion Studio.
+https://github.com/diffusion-studio/piper-wasm
+The build uses eSpeak NG data and phonemization.
+https://github.com/espeak-ng/espeak-ng
+The JavaScript loader is distributed by Mintplex Labs with Piper TTS Web 1.0.5 (MIT).
+https://github.com/Mintplex-Labs/piper-tts-web
+
+Piper Russian voice configurations, models and audio samples.
+https://huggingface.co/diffusionstudio/piper-voices/tree/main/ru/ru_RU
+See the corresponding model cards in this directory.
