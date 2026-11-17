@@ -1,3 +1,5 @@
+import {prepareVoiceSample} from './voice-sample.js';
+
 const get = id => document.getElementById(id);
 const voices = [
   {id:'dmitri',title:'Дмитрий',description:'Ровный дикторский голос',engine:'local',group:'Дикторские'},
@@ -137,24 +139,6 @@ function setCatalog(next) {
   renderLibrary();
 }
 
-async function prepareSample(file) {
-  const context = new OfflineAudioContext(1,24000,24000);
-  let decoded;
-  try { decoded = await context.decodeAudioData(await file.arrayBuffer()); }
-  catch { throw new Error('Браузер не смог открыть запись. Попробуй WAV или MP3.'); }
-  if (decoded.duration < 4) throw new Error('Нужна запись хотя бы на 4 секунды.');
-  const frames = Math.min(decoded.length,Math.round(decoded.sampleRate * 15));
-  const audio = new OfflineAudioContext(1,Math.round(frames / decoded.sampleRate * 24000),24000);
-  const source = audio.createBufferSource();
-  source.buffer = decoded;
-  source.connect(audio.destination);
-  source.start(0,0,frames / decoded.sampleRate);
-  const pcm = (await audio.startRendering()).getChannelData(0);
-  const peak = pcm.reduce((max,sample) => Math.max(max,Math.abs(sample)),0);
-  if (peak < .008) throw new Error('Запись слишком тихая. Выбери образец с разборчивой речью.');
-  return pcm;
-}
-
 export function initializeLibrary(handlers) {
   events = handlers;
   for (const button of document.querySelectorAll('[data-catalog]')) {
@@ -170,27 +154,72 @@ export function initializeLibrary(handlers) {
     button.addEventListener('click',() => button.closest('dialog').close());
   }
   get('open-clone').addEventListener('click',() => get('clone-dialog').showModal());
-  get('clone-form').addEventListener('submit',async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = event.submitter;
-    const input = new FormData(form);
-    const title = input.get('title').trim();
-    const file = input.get('audio');
-    if (!title || !file?.size || file.size > 12 * 1024 * 1024) {
-      status('clone-status','Добавь название и запись размером до 12 МБ.');
+  const form = get('clone-form');
+  const input = form.elements.audio;
+  const submit = form.querySelector('[type=submit]');
+  const preview = get('clone-preview');
+  const player = get('clone-preview-audio');
+  let selection = 0;
+  let sample;
+  let sampleUrl;
+  submit.disabled = true;
+
+  function clearSample() {
+    sample = undefined;
+    preview.hidden = true;
+    player.pause();
+    player.removeAttribute('src');
+    player.load();
+    if (sampleUrl) URL.revokeObjectURL(sampleUrl);
+    sampleUrl = undefined;
+  }
+
+  async function loadSample() {
+    const current = ++selection;
+    const file = input.files[0];
+    clearSample();
+    submit.disabled = true;
+    if (!file) {
+      status('clone-status','');
       return;
     }
-    button.disabled = true;
-    status('clone-status','Проверяем запись…');
+    status('clone-status','Готовим звуковой фрагмент…');
     try {
-      const audio = await prepareSample(file);
-      const profile = await events.clone(audio,message => status('clone-status',message));
+      const prepared = await prepareVoiceSample(file);
+      if (current !== selection) return;
+      sample = prepared;
+      sampleUrl = URL.createObjectURL(sample.preview);
+      player.src = sampleUrl;
+      preview.hidden = false;
+      const duration = sample.duration.toLocaleString('ru-RU',{maximumFractionDigits:1});
+      status('clone-status', (sample.video ? 'Звук из MP4 извлечён. ' : 'Аудиофайл готов. ') + duration + ' с для клонирования.');
+      submit.disabled = false;
+    } catch (error) {
+      if (current === selection) status('clone-status',error.message);
+    }
+  }
+
+  input.addEventListener('change',loadSample);
+  get('clone-dialog').addEventListener('close',() => player.pause());
+  form.addEventListener('submit',async event => {
+    event.preventDefault();
+    const title = form.elements.title.value.trim();
+    if (!title) {
+      status('clone-status','Добавь название голоса.');
+      return;
+    }
+    if (!sample) return;
+    submit.disabled = input.disabled = true;
+    player.pause();
+    status('clone-status','Готовим клон голоса…');
+    try {
+      const profile = await events.clone(sample.pcm.slice(),message => status('clone-status',message));
       const voice = {id:'clone-' + crypto.randomUUID(),title,description:'Мой голос · на этом устройстве',
-        engine:'expressive',custom:true,source:file,profile};
+        engine:'expressive',custom:true,source:sample.preview,profile};
       await changeSavedVoice('put',voice);
       rememberVoice(voice);
       form.reset();
+      clearSample();
       get('clone-dialog').close();
       status('clone-status','');
       setCatalog('own');
@@ -198,7 +227,8 @@ export function initializeLibrary(handlers) {
     } catch (error) {
       status('clone-status',error.message);
     } finally {
-      button.disabled = false;
+      input.disabled = false;
+      submit.disabled = !sample;
     }
   });
   renderLibrary();

@@ -125,12 +125,18 @@
   <dialog id="clone-dialog">
     <form id="clone-form">
       <div class="card-head panel-head"><h2>Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
-      <p>Добавь чистую запись речи на 4–15 секунд. Образец и созданный голос сохраняются в этом браузере. Для первой обработки нужно скачать около 592 МБ.</p>
+      <p>Выбери запись с разборчивой речью. Студия возьмёт до 15 секунд звука, обработает их на устройстве и сохранит голос в этом браузере.</p>
       <label class="form-field">Название<input type="text" name="title" maxlength="70" required placeholder="Например, мой голос для видео"></label>
-      <label class="form-field">Образец речи · до 12 МБ<input type="file" name="audio" accept=".wav,.mp3,.m4a,.flac,.ogg,.webm" required></label>
+      <label class="form-field">Файл с образцом речи<input type="file" name="audio" accept=".mp4,.mp3,.wav,.m4a,.flac,.ogg,.webm,video/mp4,audio/mpeg" aria-describedby="clone-file-hint" required></label>
+      <p class="dialog-note" id="clone-file-hint">От 4 секунд речи. MP4 до 100 МБ, аудио до 24 МБ.</p>
+      <div id="clone-preview" class="clone-preview" hidden>
+        <span>Фрагмент для клонирования</span>
+        <audio id="clone-preview-audio" aria-label="Прослушать образец" controls preload="metadata"></audio>
+      </div>
       <label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
       <p class="section-status" id="clone-status" role="status" hidden></p>
-      <button type="submit" class="primary">Создать голос</button>
+      <p class="dialog-note">При первом клонировании браузер скачает около 592 МБ.</p>
+      <button type="submit" class="primary" disabled>Создать голос</button>
     </form>
   </dialog>
 </body>

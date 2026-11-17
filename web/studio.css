@@ -188,3 +188,6 @@ dialog .dialog-note { font-size:12px }
 .privacy-label { display:inline-flex; align-items:center; gap:7px; color:var(--lavender) }
 .privacy-label .connection-dot { background:var(--accent) }
 @media(max-width:440px) { .privacy-label { font-size:11px; gap:4px } }
+
+.clone-preview { display:grid; gap:5px; margin:8px 0 12px; color:var(--lavender); font-size:12px }
+.clone-preview audio { width:100%; height:38px }
