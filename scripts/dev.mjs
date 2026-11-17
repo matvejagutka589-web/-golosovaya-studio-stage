@@ -16,7 +16,8 @@ const mime = {
 const assets = {
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    const filename = resolve(web, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
+    const source = {'/studio-shell.asset':'/index.html','/expressive-thread.asset':'/expressive-worker.js'}[pathname] || pathname;
+    const filename = resolve(web, '.' + decodeURIComponent(source));
     if (!filename.startsWith(web + sep)) return new Response('Not found', { status: 404 });
     const info = await stat(filename).catch(() => null);
     if (!info?.isFile()) return new Response('Not found', { status: 404 });
