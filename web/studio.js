@@ -83,43 +83,86 @@ function localSpeech(text, voice, speed) {
   });
 }
 
-function expressiveCall(payload,onProgress = () => {}) {
-  if (!expressiveWorker) expressiveWorker = new Worker(new URL('./expressive-worker.js',import.meta.url),{type:'module'});
-  const current = expressiveWorker;
+function stopExpressiveWorker() {
+  expressiveWorker?.terminate();
+  expressiveWorker = undefined;
+}
+
+function runExpressive(payload,onProgress,wasmOnly) {
+  const cloning = payload.action === 'clone';
+  let current = expressiveWorker;
+  if (cloning || !current) {
+    const url = new URL('./expressive-worker.js', import.meta.url);
+    if (wasmOnly) url.searchParams.set('backend','wasm');
+    current = new Worker(url,{type:'module'});
+    if (!cloning) expressiveWorker = current;
+  }
   const id = ++expressiveRequest;
   return new Promise((resolve,reject) => {
-    const cleanup = () => {
+    const cleanup = dispose => {
       clearTimeout(deadline);
       cancelExpressive = undefined;
       get('cancel-generation').hidden = true;
       current.removeEventListener('message',onMessage);
       current.removeEventListener('error',onError);
+      current.removeEventListener('messageerror',onError);
+      if (dispose || cloning) {
+        current.terminate();
+        if (expressiveWorker === current) expressiveWorker = undefined;
+      }
     };
-    const fail = message => {
-      cleanup();
-      current.terminate();
-      expressiveWorker = undefined;
-      reject(new Error(message));
+    const fail = (message,retryable = false) => {
+      cleanup(true);
+      const failure = new Error(message);
+      failure.retryable = retryable;
+      reject(failure);
     };
-    cancelExpressive = () => fail('Озвучка остановлена.');
-    if (payload.action === 'speech') get('cancel-generation').hidden = false;
-    const onError = () => fail('Не удалось запустить выразительный движок. Попробуй в Chrome или Edge.');
+    cancelExpressive = () => fail('Обработка остановлена.');
+    if (!cloning) get('cancel-generation').hidden = false;
+    const onError = () => fail(cloning
+      ? 'Браузер остановил клонирование. Освободи память и попробуй снова.'
+      : 'Браузер остановил озвучку. Закрой другие вкладки и попробуй одну короткую фразу.',
+      !cloning);
     const onMessage = ({data}) => {
       if (data.stage === 'expressive-download') onProgress('Загрузка: ' + data.file + ' · ' + data.value + '%',data.value);
       if (data.stage === 'expressive-load') onProgress('Подготовка: ' + data.file + '…');
+      if (data.stage === 'expressive-cache') onProgress('Сохраняем модель в браузере…');
       if (data.stage === 'expressive-generate') onProgress('Синтезируем речь…',data.value);
       if (data.stage === 'expressive-decode') onProgress('Собираем звуковую дорожку…');
       if (data.id !== id) return;
-      cleanup();
-      if (data.error) reject(new Error(data.error));
-      else resolve(data);
+      if (data.error) {
+        fail(data.error,data.retryable);
+        return;
+      }
+      cleanup(false);
+      resolve(data);
     };
-    const deadline = setTimeout(() => fail('Движок не успел обработать запрос. Попробуй короткий текст или быстрый режим.'),600_000);
+    const deadline = setTimeout(() => fail(cloning
+      ? 'Создание клона заняло слишком много времени. Попробуй более короткий образец.'
+      : 'Озвучка заняла слишком много времени. Попробуй одну короткую фразу на этом голосе.'),600_000);
     current.addEventListener('message',onMessage);
     current.addEventListener('error',onError);
-    const transfer = payload.audio ? [payload.audio.buffer] : [];
-    current.postMessage({...payload,id},transfer);
+    current.addEventListener('messageerror',onError);
+    try {
+      current.postMessage({...payload,id},payload.audio ? [payload.audio.buffer] : []);
+    } catch {
+      onError();
+    }
   });
+}
+
+async function expressiveCall(payload,onProgress) {
+  if (payload.action === 'clone') {
+    stopExpressiveWorker();
+    return runExpressive(payload,onProgress,false);
+  }
+  try {
+    return await runExpressive(payload,onProgress,false);
+  } catch (error) {
+    if (!error.retryable) throw error;
+    onProgress('Перезапускаем озвучку в режиме совместимости…');
+    return runExpressive(payload,onProgress,true);
+  }
 }
 
 function concatPcm(buffers) {
@@ -166,12 +209,17 @@ async function makeSpeech(text,voice,options) {
     }
     for (const segment of splitLong(item.trim(), voice.engine === 'expressive' ? 115 : 350)) {
       if (voice.engine === 'expressive') {
+        worker?.terminate();
+        worker = undefined;
         const audio = await expressiveCall({
           action:'speech',text:segment,voice:voice.id,profile:currentVoice.profile,
           style,intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
         },indicate);
         buffers.push(audio.samples);
-      } else buffers.push((await localSpeech(segment,voice.id,options.speed)).samples);
+      } else {
+        stopExpressiveWorker();
+        buffers.push((await localSpeech(segment,voice.id,options.speed)).samples);
+      }
     }
   }
   if (!buffers.some(buffer => buffer.length)) throw new Error('Вставь текст для озвучки.');
@@ -554,6 +602,8 @@ initializeLibrary({
     if (busy) throw new Error('Дождись завершения озвучки.');
     setBusy(true);
     try {
+      worker?.terminate();
+      worker = undefined;
       const result = await expressiveCall({action:'clone',audio},onProgress);
       return result.profile;
     } finally {

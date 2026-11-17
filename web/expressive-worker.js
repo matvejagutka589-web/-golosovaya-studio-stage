@@ -12,10 +12,15 @@ const rateByStyle = {calm:.93, emphasis:.96, dramatic:.94, energetic:1.07, whisp
 const intensityByStyle = {calm:.55, emphasis:1.17, dramatic:1.25, energetic:1.26, whisper:.55};
 const voiceCache = new Map();
 let synth;
-let preferredProvider;
+const preferWasm = new URL(self.location.href).searchParams.get('backend') === 'wasm';
+let preferredProvider = preferWasm ? false : undefined;
+let usesWebGpu = false;
 
 env.wasm.wasmPaths = runtime;
-env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 2, 4) : 1;
+const threadBudget = (navigator.deviceMemory || 8) <= 4 ? 2 : 4;
+env.wasm.numThreads = !preferWasm && self.crossOriginIsolated
+  ? Math.min(navigator.hardwareConcurrency || 2,threadBudget)
+  : 1;
 env.logLevel = 'error';
 
 function progress(stage, value, file) {
@@ -34,6 +39,7 @@ async function curatedBuffer(url, name, expectedSize) {
   if (!response.ok) throw new Error('Не удалось скачать компонент «' + name + '».');
   const total = Number(response.headers.get('content-length')) || expectedSize;
   if (!response.body || !total) return response.arrayBuffer();
+  const caching = cache && cache.put(url,response.clone()).catch(() => {});
   const reader = response.body.getReader();
   const bytes = new Uint8Array(total);
   let loaded = 0;
@@ -51,12 +57,12 @@ async function curatedBuffer(url, name, expectedSize) {
     }
   }
   if (loaded !== total || (expectedSize && loaded !== expectedSize)) {
+    if (caching) { await caching; await cache.delete(url).catch(() => {}); }
     throw new Error('Загрузка модели прервалась. Повтори попытку.');
   }
-  if (cache) {
-    try {
-      await cache.put(url,new Response(bytes));
-    } catch { /* The engine can run when storage is full. */ }
+  if (caching) {
+    progress('expressive-cache');
+    await caching;
   }
   return bytes.buffer;
 }
@@ -74,7 +80,9 @@ async function createSession(filename, bytes, label, externalSize, forceWasm = f
   }
   if (!forceWasm && preferredProvider) {
     try {
-      return await InferenceSession.create(graph,{...options,executionProviders:['webgpu','wasm']});
+      const session = await InferenceSession.create(graph,{...options,executionProviders:['webgpu','wasm']});
+      usesWebGpu = true;
+      return session;
     } catch {
       preferredProvider = false;
     }
@@ -270,6 +278,9 @@ async function generateSpeech(message) {
     speaker_embeddings:voice.speaker,speaker_features:voice.features
   });
   const speech = await output[decode.outputNames[0]].getData();
+  if (!speech.length || !speech.some(sample => Math.abs(sample) >= .0001)) {
+    throw new Error('Движок выдал пустую дорожку. Попробуй короткую фразу из нескольких слов.');
+  }
   const wave = message.style === 'whisper' ? whisperEffect(speech) : speech;
   const speed = message.speed * (rateByStyle[message.style] ?? 1);
   const pcm = new Int16Array(Math.floor(wave.length / speed));
@@ -294,6 +305,7 @@ self.onmessage = async ({data}) => {
       self.postMessage({id:data.id,samples,rate:sampleRate},[samples.buffer]);
     }
   } catch (error) {
-    self.postMessage({id:data.id,error:error.message || 'Голосовая модель не запустилась.'});
+    self.postMessage({id:data.id,error:error.message || 'Голосовая модель не запустилась.',
+      retryable:data.action === 'speech' && usesWebGpu});
   }
 };
