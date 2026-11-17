@@ -1,50 +1,63 @@
 const get = id => document.getElementById(id);
-const localVoices = [
-  { id: 'dmitri', title: 'Дмитрий', description: 'Ровный дикторский голос', engine:'local' },
-  { id: 'denis', title: 'Денис', description: 'Мягкий разговорный голос', engine:'local' }
+const voices = [
+  {id:'dmitri',title:'Дмитрий',description:'Ровный дикторский голос',engine:'local',group:'Дикторские'},
+  {id:'denis',title:'Денис',description:'Мягкий разговорный голос',engine:'local',group:'Разговорные'},
+  {id:'narrator',title:'Диктор',description:'Профиль для историй и документальных роликов',engine:'expressive',group:'Дикторские'},
+  {id:'conversational',title:'Рассказчик',description:'Профиль для живой разговорной подачи',engine:'expressive',group:'Разговорные'},
+  {id:'low',title:'Низкий тембр',description:'Более низкий вариант дикторского профиля',engine:'expressive',group:'Дикторские'},
+  {id:'bright',title:'Светлый тембр',description:'Более высокий вариант разговорного профиля',engine:'expressive',group:'Диалоги'},
+  {id:'studio',title:'Студийный',description:'Универсальный голос выразительного движка',engine:'expressive',group:'Диалоги'}
 ];
-const featured = { id: '933563129e564b19a115bedd57b7406a', title:'Sarah', description:'Голос Fish Audio для первого теста', engine:'fish' };
-const favoritesKey = 'golosovaya-favorites';
+const favoritesKey = 'golosovaya-voice-favorites-v2';
+const registry = new Map(voices.map(voice => [voice.id,voice]));
 let favorites = [];
-try { favorites = JSON.parse(localStorage.getItem(favoritesKey) || '[]'); } catch { /* Storage may be unavailable. */ }
-let fishKey = '';
-let catalog = 'local';
-let result = [];
-let page = 1;
-let query = '';
-let hasMore = false;
-let revision = 0;
-let onConnect;
-let onSelect;
-let onPreview;
-let onRefresh;
-const observed = new Map([...localVoices, featured].map(voice => [voice.id, voice]));
+try {
+  const saved = localStorage.getItem(favoritesKey);
+  favorites = saved ? JSON.parse(saved)
+    : JSON.parse(localStorage.getItem('golosovaya-favorites') || '[]').map(voice => voice.id);
+  if (!Array.isArray(favorites)) favorites = [];
+} catch { /* Storage can be unavailable. */ }
+let database;
+let catalog = 'all';
+let events;
 
 export function rememberVoice(voice) {
-  if (voice?.id) observed.set(voice.id, voice);
+  if (voice?.id && ['local','expressive'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile)) {
+    registry.set(voice.id,voice);
+  }
   return voice;
 }
 
-export const isConnected = () => Boolean(fishKey);
-export const voicesFor = engine => Array.from(observed.values()).filter(voice => voice.engine === engine &&
-  !['failed','training','queued'].includes(voice.state));
+export const findVoice = id => registry.get(id);
+export const voicesFor = engine => Array.from(registry.values()).filter(voice => voice.engine === engine);
 
-export async function fishRequest(path, init = {}, signal) {
-  if (!fishKey) throw new Error('Сначала подключи API-ключ Fish Audio.');
-  const response = await fetch('./api/fish/' + path, {
-    ...init,
-    headers: { ...init.headers, 'X-Fish-Key': fishKey },
-    cache:'no-store', signal
+function openDatabase() {
+  if (!database) database = new Promise((resolve,reject) => {
+    const request = indexedDB.open('golosovaya-own-voices',1);
+    request.onupgradeneeded = () => request.result.createObjectStore('voices',{keyPath:'id'});
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
-  if (!response.ok) {
-    const details = await response.json().catch(() => ({}));
-    throw new Error(details.error || 'Fish Audio не ответил. Попробуй ещё раз.');
-  }
-  return response;
+  return database;
 }
 
-export function openConnection() {
-  if (!get('fish-dialog').open) get('fish-dialog').showModal();
+async function ownVoices() {
+  const db = await openDatabase();
+  return new Promise((resolve,reject) => {
+    const request = db.transaction('voices').objectStore('voices').getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function changeSavedVoice(action, input) {
+  const db = await openDatabase();
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction('voices','readwrite');
+    tx.objectStore('voices')[action](input);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
 }
 
 function status(id, message) {
@@ -58,194 +71,140 @@ function control(title, action, className = 'outline-button') {
   button.type = 'button';
   button.className = className;
   button.textContent = title;
-  button.addEventListener('click', action);
+  button.addEventListener('click',action);
   return button;
 }
 
-function paintList() {
+function renderLibrary() {
   const list = get('library-list');
+  const text = get('voice-search').value.trim().toLowerCase();
+  const group = get('voice-group').value;
+  const entries = Array.from(registry.values()).filter(voice =>
+    (catalog === 'all' ? !voice.custom : catalog === 'own' ? voice.custom : favorites.includes(voice.id)) &&
+    (!group || group === voice.group) && (voice.title + ' ' + voice.description).toLowerCase().includes(text));
   list.replaceChildren();
-  for (const voice of result) {
+  status('library-status', entries.length ? '' :
+    catalog === 'own' && !text ? 'Здесь появятся голоса, созданные из твоих записей.' : 'Голоса не найдены.');
+  for (const voice of entries) {
     const card = document.createElement('article');
     card.className = 'library-card';
     const title = document.createElement('h3');
     title.textContent = voice.title;
     const description = document.createElement('p');
-    description.textContent = voice.description || (voice.engine === 'fish' ? 'Fish Audio' : 'На устройстве');
+    description.textContent = voice.description;
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
     actions.append(control('Послушать', async event => {
       const button = event.currentTarget;
       button.disabled = true;
-      try {
-        await onPreview(voice);
-      } catch (error) {
-        status('library-status', error.message);
-      } finally {
-        button.disabled = false;
-      }
-    }), control('Выбрать', () => onSelect(voice)));
-    const saved = favorites.some(item => item.id === voice.id);
-    const star = control(saved ? '★' : '☆', () => {
-      favorites = saved ? favorites.filter(item => item.id !== voice.id) : [...favorites, voice];
-      try { localStorage.setItem(favoritesKey, JSON.stringify(favorites)); } catch { /* Available for this visit. */ }
-      if (catalog === 'favorites') result = result.filter(item => item.id !== voice.id);
-      paintList();
-      if (!result.length) status('library-status', 'Здесь появятся голоса, отмеченные звёздочкой.');
-    }, 'outline-button star');
-    star.setAttribute('aria-label', (saved ? 'Убрать из избранного · ' : 'В избранное · ') + voice.title);
-    star.setAttribute('aria-pressed', String(saved));
+      try { await events.preview(voice); }
+      catch (error) { status('library-status',error.message); }
+      finally { button.disabled = false; }
+    }),control('Выбрать',() => events.select(voice)));
+    const saved = favorites.includes(voice.id);
+    const star = control(saved ? '★' : '☆',() => {
+      favorites = saved ? favorites.filter(id => id !== voice.id) : [...favorites,voice.id];
+      try { localStorage.setItem(favoritesKey,JSON.stringify(favorites)); } catch { /* Available for this visit. */ }
+      renderLibrary();
+    },'outline-button star');
+    star.setAttribute('aria-label',(saved ? 'Убрать из избранного · ' : 'В избранное · ') + voice.title);
+    star.setAttribute('aria-pressed',String(saved));
     actions.append(star);
-    card.append(title, description, actions);
+    if (voice.custom) actions.append(control('Удалить', async () => {
+      if (!window.confirm('Удалить голос «' + voice.title + '» с этого устройства?')) return;
+      try {
+        await changeSavedVoice('delete',voice.id);
+        registry.delete(voice.id);
+        favorites = favorites.filter(id => id !== voice.id);
+        try { localStorage.setItem(favoritesKey,JSON.stringify(favorites)); } catch { /* Available for this visit. */ }
+        events.refresh();
+        renderLibrary();
+      } catch {
+        status('library-status','Не удалось удалить голос.');
+      }
+    }));
+    card.append(title,description,actions);
     list.append(card);
   }
-  get('library-more').hidden = !hasMore;
 }
 
-async function loadCatalog(append = false) {
-  const requestRevision = ++revision;
-  if (!append) {
-    result = [];
-    page = 1;
-    hasMore = false;
-    paintList();
-  }
-  get('voice-language').hidden = catalog !== 'catalog';
-  if (catalog === 'local' || catalog === 'favorites') {
-    const options = catalog === 'local' ? localVoices : favorites;
-    result = options.filter(voice => voice.title.toLowerCase().includes(query.toLowerCase()));
-    status('library-status', result.length ? '' : 'Голоса не найдены.');
-    paintList();
-    return;
-  }
-  if (!isConnected()) {
-    status('library-status', 'Подключи Fish Audio, чтобы открыть голоса.');
-    get('library-list').append(control('Подключить Fish Audio', openConnection));
-    return;
-  }
-  status('library-status', 'Загружаем голоса…');
-  get('library-more').disabled = true;
-  try {
-    const params = new URLSearchParams({
-      q: query, page:String(page), own:catalog === 'own' ? '1' : '0', lang:get('voice-language').value
-    });
-    const response = await fishRequest('voices?' + params);
-    const data = await response.json();
-    if (requestRevision !== revision) return;
-    result = [...result, ...data.voices.map(voice => rememberVoice({ ...voice, engine:'fish' }))];
-    hasMore = data.more;
-    paintList();
-    onRefresh();
-    status('library-status', result.length ? '' : 'Голоса не найдены.');
-  } catch (error) {
-    if (requestRevision !== revision) return;
-    if (append) page--;
-    status('library-status', error.message);
-  } finally {
-    get('library-more').disabled = false;
-  }
-}
-
-function changeCatalog(next) {
+function setCatalog(next) {
   catalog = next;
+  get('voice-group').value = '';
   for (const item of document.querySelectorAll('[data-catalog]')) {
-    item.setAttribute('aria-pressed', String(item.dataset.catalog === catalog));
+    item.setAttribute('aria-pressed',String(item.dataset.catalog === catalog));
   }
-  loadCatalog();
+  renderLibrary();
 }
 
-function updateConnection() {
-  get('fish-label').textContent = fishKey ? 'Fish Audio подключён' : 'Подключить Fish Audio';
-  get('open-fish').dataset.connected = String(isConnected());
-  get('disconnect-fish').hidden = !fishKey;
-  onConnect(isConnected());
-  if (!get('library-view').hidden) loadCatalog();
+async function prepareSample(file) {
+  const context = new OfflineAudioContext(1,24000,24000);
+  let decoded;
+  try { decoded = await context.decodeAudioData(await file.arrayBuffer()); }
+  catch { throw new Error('Браузер не смог открыть запись. Попробуй WAV или MP3.'); }
+  if (decoded.duration < 4) throw new Error('Нужна запись хотя бы на 4 секунды.');
+  const frames = Math.min(decoded.length,Math.round(decoded.sampleRate * 15));
+  const audio = new OfflineAudioContext(1,Math.round(frames / decoded.sampleRate * 24000),24000);
+  const source = audio.createBufferSource();
+  source.buffer = decoded;
+  source.connect(audio.destination);
+  source.start(0,0,frames / decoded.sampleRate);
+  const pcm = (await audio.startRendering()).getChannelData(0);
+  const peak = pcm.reduce((max,sample) => Math.max(max,Math.abs(sample)),0);
+  if (peak < .008) throw new Error('Запись слишком тихая. Выбери образец с разборчивой речью.');
+  return pcm;
 }
 
-export function initializeLibrary({select, preview, connection, refresh}) {
-  onSelect = select;
-  onPreview = preview;
-  onConnect = connection;
-  onRefresh = refresh;
-  get('open-fish').addEventListener('click', openConnection);
-  for (const button of document.querySelectorAll('[data-close]')) {
-    button.addEventListener('click', () => button.closest('dialog').close());
-  }
-  get('fish-dialog').addEventListener('close', () => {
-    get('fish-key').value = '';
-    status('fish-status','');
-  });
-  get('fish-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const candidate = get('fish-key').value.trim();
-    const previous = fishKey;
-    const button = event.submitter;
-    if (!/^[!-~]{8,300}$/.test(candidate)) {
-      status('fish-status','Проверь формат ключа.');
-      return;
-    }
-    fishKey = candidate;
-    button.disabled = true;
-    get('disconnect-fish').disabled = true;
-    status('fish-status','Подключаемся к Fish Audio…');
-    try {
-      await fishRequest('voices?own=1', {}, AbortSignal.timeout(16_000));
-      get('fish-dialog').close();
-      updateConnection();
-    } catch (error) {
-      fishKey = previous;
-      status('fish-status', error.message);
-    } finally {
-      button.disabled = false;
-      get('disconnect-fish').disabled = false;
-    }
-  });
-  get('disconnect-fish').addEventListener('click', () => {
-    fishKey = '';
-    for (const voice of observed.values()) {
-      if (voice.engine === 'fish' && voice.id !== featured.id) observed.delete(voice.id);
-    }
-    get('fish-dialog').close();
-    updateConnection();
-  });
+export function initializeLibrary(handlers) {
+  events = handlers;
   for (const button of document.querySelectorAll('[data-catalog]')) {
-    button.addEventListener('click', () => changeCatalog(button.dataset.catalog));
+    button.addEventListener('click',() => setCatalog(button.dataset.catalog));
   }
-  get('library-search').addEventListener('submit', event => {
+  get('library-search').addEventListener('submit',event => {
     event.preventDefault();
-    query = get('voice-search').value.trim();
-    loadCatalog();
+    renderLibrary();
   });
-  get('voice-language').addEventListener('change', () => loadCatalog());
-  get('library-more').addEventListener('click', () => { page++; loadCatalog(true); });
-  get('open-clone').addEventListener('click', () => {
-    if (!isConnected()) return openConnection();
-    get('clone-dialog').showModal();
-  });
-  get('clone-form').addEventListener('submit', async event => {
+  get('voice-search').addEventListener('input',renderLibrary);
+  get('voice-group').addEventListener('change',renderLibrary);
+  for (const button of document.querySelectorAll('[data-close]')) {
+    button.addEventListener('click',() => button.closest('dialog').close());
+  }
+  get('open-clone').addEventListener('click',() => get('clone-dialog').showModal());
+  get('clone-form').addEventListener('submit',async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const button = event.submitter;
-    const body = new FormData(form);
-    if (body.get('audio').size > 10 * 1024 * 1024) {
-      status('clone-status', 'Выбери запись размером до 10 МБ.');
+    const input = new FormData(form);
+    const title = input.get('title').trim();
+    const file = input.get('audio');
+    if (!title || !file?.size || file.size > 12 * 1024 * 1024) {
+      status('clone-status','Добавь название и запись размером до 12 МБ.');
       return;
     }
     button.disabled = true;
-    status('clone-status', 'Отправляем образец и создаём голос…');
+    status('clone-status','Проверяем запись…');
     try {
-      const response = await fishRequest('clone', { method:'POST', body });
-      const voice = rememberVoice({ ...await response.json(), engine:'fish' });
-      get('clone-dialog').close();
+      const audio = await prepareSample(file);
+      const profile = await events.clone(audio,message => status('clone-status',message));
+      const voice = {id:'clone-' + crypto.randomUUID(),title,description:'Мой голос · на этом устройстве',
+        engine:'expressive',custom:true,source:file,profile};
+      await changeSavedVoice('put',voice);
+      rememberVoice(voice);
       form.reset();
+      get('clone-dialog').close();
       status('clone-status','');
-      changeCatalog('own');
-      onSelect(voice);
+      setCatalog('own');
+      events.select(voice);
     } catch (error) {
-      status('clone-status', error.message);
+      status('clone-status',error.message);
     } finally {
       button.disabled = false;
     }
   });
-  loadCatalog();
+  renderLibrary();
+  ownVoices().then(entries => {
+    entries.forEach(rememberVoice);
+    events.refresh();
+    renderLibrary();
+  }).catch(() => {});
 }

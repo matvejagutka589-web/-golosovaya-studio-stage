@@ -1,5 +1,5 @@
 import {deleteTake, listTakes, saveTake} from './history.js';
-import {fishRequest, initializeLibrary, isConnected, openConnection, rememberVoice, voicesFor} from './library.js';
+import {findVoice, initializeLibrary, rememberVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -23,6 +23,9 @@ let busy = false;
 let take;
 let fileUrl;
 let activePreview;
+let expressiveWorker;
+let expressiveRequest = 0;
+let cancelExpressive;
 let view = 'editor';
 
 function indicate(message, percent, error = false) {
@@ -35,7 +38,7 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #fish-model, #voice-a, #voice-b, .fragment button, #voices input, #open-fish')) {
+  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, .fragment button, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
@@ -79,39 +82,42 @@ function localSpeech(text, voice, speed) {
   });
 }
 
-function decodeWav(buffer) {
-  const data = new DataView(buffer);
-  if (data.byteLength < 44 || data.getUint32(0) !== 0x52494646 || data.getUint32(8) !== 0x57415645) {
-    throw new Error('Fish Audio вернул дорожку в неожиданном формате.');
-  }
-  let rate = 0;
-  for (let offset = 12; offset + 8 <= data.byteLength;) {
-    const type = data.getUint32(offset);
-    const length = data.getUint32(offset + 4, true);
-    const start = offset + 8;
-    if (type === 0x666d7420 && length >= 16 && start + 16 <= data.byteLength) {
-      const pcm = data.getUint16(start, true) === 1 && data.getUint16(start + 2, true) === 1 &&
-        data.getUint16(start + 14, true) === 16;
-      if (!pcm) break;
-      rate = data.getUint32(start + 4, true);
-    } else if (type === 0x64617461 && rate) {
-      const available = data.byteLength - start;
-      const size = Math.min(length || available, available);
-      if (size < 2) break;
-      return { rate, samples: new Int16Array(buffer, start, Math.floor(size / 2)) };
-    }
-    offset = start + length + (length % 2);
-  }
-  throw new Error('Fish Audio вернул повреждённую или пустую дорожку.');
-}
-
-async function cloudSpeech(text, voice, options) {
-  const response = await fishRequest('speech', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({text, id:voice.id, speed:options.speed, model:options.model, volume:options.volume})
-  }, AbortSignal.timeout(100_000));
-  return decodeWav(await response.arrayBuffer());
+function expressiveCall(payload,onProgress = () => {}) {
+  if (!expressiveWorker) expressiveWorker = new Worker(new URL('./expressive-worker.js',import.meta.url),{type:'module'});
+  const current = expressiveWorker;
+  const id = ++expressiveRequest;
+  return new Promise((resolve,reject) => {
+    const cleanup = () => {
+      clearTimeout(deadline);
+      cancelExpressive = undefined;
+      get('cancel-generation').hidden = true;
+      current.removeEventListener('message',onMessage);
+      current.removeEventListener('error',onError);
+    };
+    const fail = message => {
+      cleanup();
+      current.terminate();
+      expressiveWorker = undefined;
+      reject(new Error(message));
+    };
+    cancelExpressive = () => fail('Озвучка остановлена.');
+    if (payload.action === 'speech') get('cancel-generation').hidden = false;
+    const onError = () => fail('Не удалось запустить выразительный движок. Попробуй в Chrome или Edge.');
+    const onMessage = ({data}) => {
+      if (data.stage === 'expressive-download') onProgress('Загрузка: ' + data.file + ' · ' + data.value + '%',data.value);
+      if (data.stage === 'expressive-load') onProgress('Подготовка: ' + data.file + '…');
+      if (data.stage === 'expressive-generate') onProgress('Синтезируем речь…',data.value);
+      if (data.id !== id) return;
+      cleanup();
+      if (data.error) reject(new Error(data.error));
+      else resolve(data);
+    };
+    const deadline = setTimeout(() => fail('Движок не успел обработать запрос. Попробуй короткий текст или быстрый режим.'),600_000);
+    current.addEventListener('message',onMessage);
+    current.addEventListener('error',onError);
+    const transfer = payload.audio ? [payload.audio.buffer] : [];
+    current.postMessage({...payload,id},transfer);
+  });
 }
 
 function concatPcm(buffers) {
@@ -141,25 +147,33 @@ function splitLong(text, maxLength) {
   return pieces;
 }
 
-async function makeSpeech(text, voice, options) {
-  if (voice.engine === 'fish') return cloudSpeech(text, voice, options);
-  if (/\[(?!pause\]|long pause\])[^\]\n]+\]/i.test(text)) {
-    throw new Error('Эмоции в квадратных скобках доступны в режиме Fish Audio.');
-  }
+async function makeSpeech(text,voice,options) {
+  if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
+  if (voice.custom && !findVoice(voice.id)) throw new Error('Профиль этого голоса удалён из библиотеки.');
+  const currentVoice = findVoice(voice.id) || voice;
+  const rate = voice.engine === 'expressive' ? 24000 : 22050;
   const buffers = [];
-  let rate = 22050;
-  for (const item of text.split(/(\[(?:long )?pause\])/ig)) {
-    if (/^\[(?:long )?pause\]$/i.test(item)) {
-      buffers.push(new Int16Array(Math.round(rate * (item.toLowerCase() === '[pause]' ? .35 : .8))));
+  const marker = /\[(long pause|pause|calm|emphasis|dramatic|energetic|whisper)\]/ig;
+  let style;
+  for (const [index,item] of text.split(marker).entries()) {
+    if (index % 2) {
+      const cue = item.toLowerCase();
+      if (cue.endsWith('pause')) buffers.push(new Int16Array(Math.round(rate * (cue === 'pause' ? .35 : .8))));
+      else style = cue;
       continue;
     }
-    for (const chunk of splitLong(item.trim(), 350)) {
-      const audio = await localSpeech(chunk, voice.id, options.speed);
-      rate = audio.rate;
-      buffers.push(audio.samples);
+    for (const segment of splitLong(item.trim(), voice.engine === 'expressive' ? 115 : 350)) {
+      if (voice.engine === 'expressive') {
+        const audio = await expressiveCall({
+          action:'speech',text:segment,voice:voice.id,profile:currentVoice.profile,
+          style,intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
+        },indicate);
+        buffers.push(audio.samples);
+      } else buffers.push((await localSpeech(segment,voice.id,options.speed)).samples);
     }
   }
-  return {rate, samples:concatPcm(buffers)};
+  if (!buffers.some(buffer => buffer.length)) throw new Error('Вставь текст для озвучки.');
+  return {rate,samples:concatPcm(buffers)};
 }
 
 function splitScript(text, config) {
@@ -174,7 +188,7 @@ function splitScript(text, config) {
       voiceIndex = speaker[1].toUpperCase() === 'A' ? 0 : 1;
       line = line.slice(speaker[0].length).trim();
     }
-    for (const text of splitLong(line, config.engine === 'fish' ? 3000 : 350)) {
+    for (const text of splitLong(line, config.engine === 'expressive' ? 300 : 350)) {
       pieces.push({text, voice:config.voices[voiceIndex], speaker:voiceIndex ? 'B' : 'A'});
     }
   }
@@ -216,14 +230,17 @@ function updateTrack() {
 }
 
 function generationError(error, config) {
-  const message = config?.engine === 'fish' || /Эмоции|голоса|фрагмент|Вставь/.test(error.message)
+  const message = config?.engine === 'expressive' || /голоса|фрагмент|Вставь/.test(error.message)
     ? error.message : 'Озвучка прервалась. Проверь подключение и попробуй ещё раз.';
   indicate(message, undefined, true);
   return message;
 }
 
 function storeCurrent() {
-  saveTake(take).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
+  const voiceInfo = ({id,title,description,engine,custom}) => ({id,title,description,engine,custom});
+  const archived = {...take,voices:take.voices.map(voiceInfo),
+    parts:take.parts.map(part => ({...part,voice:voiceInfo(part.voice)}))};
+  saveTake(archived).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
 }
 
 function showFragments() {
@@ -236,17 +253,19 @@ function showFragments() {
     voice.textContent = part.voice.title;
     const field = document.createElement('textarea');
     field.rows = 2;
-    field.maxLength = take.engine === 'fish' ? 3000 : 350;
+    field.maxLength = take.engine === 'expressive' ? 300 : 350;
     field.setAttribute('aria-label', 'Фрагмент ' + (index + 1));
     field.value = part.text;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = 'Переозвучить';
+    if (take.engine === 'fish') {
+      button.hidden = true;
+      field.readOnly = true;
+    }
     button.addEventListener('click', async () => {
       const text = field.value.trim();
       if (!text || busy) return;
-      if (take.engine === 'fish' && !isConnected()) return openConnection();
-      if (!confirmModel(take)) return;
       const currentTake = take;
       setBusy(true);
       button.textContent = 'Озвучиваем…';
@@ -289,17 +308,11 @@ function selectedVoices(engine) {
   return [options.find(voice => voice.id === get('voices').querySelector('input:checked')?.value)];
 }
 
-function confirmModel(config) {
-  return config.engine !== 'fish' || config.model === 's2.1-pro-free' ||
-    window.confirm('Эта генерация использует платную модель из твоего аккаунта Fish Audio. Продолжить?');
-}
-
 generate.addEventListener('click', async () => {
   if (busy) return;
   const engine = get('engine').value;
-  if (engine === 'fish' && !isConnected()) return openConnection();
   const config = {
-    engine, model:get('fish-model').value, volume:Number(get('volume').value),
+    engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value), gap:Number(get('gap').value),
     dialogue:get('dialogue').checked, voices:selectedVoices(engine), script:script.value.trim()
   };
@@ -316,7 +329,7 @@ generate.addEventListener('click', async () => {
     indicate('Сократи сценарий до ' + script.maxLength.toLocaleString('ru-RU') + ' символов для выбранного движка.', undefined, true);
     return;
   }
-  if (!confirmModel(config)) return;
+
   setBusy(true);
   player.pause();
   stopPreview();
@@ -370,19 +383,10 @@ async function playVoice(voice, button) {
     setPreviewButton(button, true);
   }
   try {
-    if (voice.engine === 'local') previewAudio.src = './demos/' + voice.id + '.mp3';
-    else {
-      if (!isConnected()) {
-        openConnection();
-        return stopPreview();
-      }
-      const audio = await cloudSpeech('Так звучит этот голос. Попробуй озвучить свой сценарий.', voice, {
-        speed:1, model:'s2.1-pro-free', volume:0
-      });
-      if (revision !== previewRevision) return;
-      previewUrl = URL.createObjectURL(makeWav(audio));
+    if (voice.source) {
+      previewUrl = URL.createObjectURL(voice.source);
       previewAudio.src = previewUrl;
-    }
+    } else previewAudio.src = './demos/' + voice.id + '.mp3';
     await previewAudio.play();
   } catch (error) {
     if (revision !== previewRevision || error.name === 'AbortError') return;
@@ -423,14 +427,14 @@ function renderVoices(preferred, onlyCasting = false) {
     radio.checked = voice.id === selected.id;
     card.querySelector('.avatar').textContent = voice.title[0];
     card.querySelector('.voice-name').textContent = voice.title;
-    card.querySelector('.voice-caption').textContent = voice.description || 'Fish Audio';
+    card.querySelector('.voice-caption').textContent = voice.description;
     const button = card.querySelector('button');
     button.dataset.name = voice.title;
     setPreviewButton(button, false);
     button.addEventListener('click', () => {
       get('preview-message').hidden = true;
       playVoice(voice, button).catch(error => {
-        get('preview-message').textContent = voice.engine === 'fish' ? error.message : 'Пример голоса не загрузился. Попробуй ещё раз.';
+        get('preview-message').textContent = 'Пример голоса не загрузился. Попробуй ещё раз.';
         get('preview-message').hidden = false;
       });
     });
@@ -443,11 +447,11 @@ function updateCount() {
 }
 
 function updateMode(voice) {
-  const cloud = get('engine').value === 'fish';
-  script.maxLength = cloud ? 6000 : 1800;
-  get('model-setting').hidden = get('volume-setting').hidden = !cloud;
-  get('engine-note').textContent = cloud
-    ? 'Для генерации текст отправляется в Fish Audio.'
+  const expressive = get('engine').value === 'expressive';
+  script.maxLength = expressive ? 4200 : 1800;
+  get('intensity-setting').hidden = get('volume-setting').hidden = !expressive;
+  get('engine-note').textContent = expressive
+    ? 'Первая озвучка скачает около 600 МБ. Для быстрой работы желательно устройство с WebGPU.'
     : 'При первой озвучке каждым голосом браузер скачает около 63 МБ. Текст обрабатывается на устройстве.';
   const dialogue = get('dialogue').checked;
   get('speaker-tags').hidden = get('casting').hidden = !dialogue;
@@ -471,18 +475,18 @@ function insertText(text, newLine = false) {
 function restoreTake(entry) {
   if (busy) return;
   take = entry;
-  get('engine').value = entry.engine;
+  get('engine').value = entry.engine === 'fish' ? 'local' : entry.engine;
   get('dialogue').checked = entry.dialogue;
   get('speed').value = String(entry.speed);
   get('gap').value = String(entry.gap);
   get('volume').value = String(entry.volume);
-  get('fish-model').value = entry.model;
+  get('intensity').value = String(entry.intensity || .5);
   entry.voices.forEach(rememberVoice);
   script.value = entry.script;
   updateMode(entry.voices[0].id);
-  if (entry.dialogue) {
-    get('voice-a').value = entry.voices[0].id;
-    get('voice-b').value = entry.voices[1].id;
+  if (entry.dialogue && entry.engine !== 'fish') {
+    if (findVoice(entry.voices[0].id)) get('voice-a').value = entry.voices[0].id;
+    if (findVoice(entry.voices[1].id)) get('voice-b').value = entry.voices[1].id;
   }
   updateTrack();
   showFragments();
@@ -561,33 +565,33 @@ initializeLibrary({
     setView('editor');
     get('editor').scrollIntoView({block:'start'});
   },
-  preview: playVoice,
-  connection(connected) {
-    if (connected) get('engine').value = 'fish';
-    else get('engine').value = 'local';
-    updateMode();
+  preview:playVoice,
+  async clone(audio,onProgress) {
+    if (busy) throw new Error('Дождись завершения озвучки.');
+    setBusy(true);
+    try {
+      const result = await expressiveCall({action:'clone',audio},onProgress);
+      return result.profile;
+    } finally {
+      setBusy(false);
+    }
   },
-  refresh() { renderVoices(undefined, true); }
+  refresh() { renderVoices(); }
 });
 
 for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => setView(button.dataset.view));
 }
-get('open-library').addEventListener('click', () => {
-  setView('library');
-  if (get('engine').value === 'fish') document.querySelector('[data-catalog=catalog]').click();
-});
-get('engine').addEventListener('change', () => {
-  updateMode();
-  if (get('engine').value === 'fish' && !isConnected()) openConnection();
-});
+get('open-library').addEventListener('click',() => setView('library'));
+get('cancel-generation').addEventListener('click',() => cancelExpressive?.());
+get('clone-dialog').addEventListener('close',() => { if (busy) cancelExpressive?.(); });
+get('engine').addEventListener('change',() => updateMode());
 get('dialogue').addEventListener('change', () => updateMode());
 for (const button of document.querySelectorAll('[data-cue]')) {
   button.addEventListener('click', () => {
-    if (button.hasAttribute('data-fish') && get('engine').value !== 'fish') {
-      get('engine').value = 'fish';
+    if (button.hasAttribute('data-expressive') && get('engine').value !== 'expressive') {
+      get('engine').value = 'expressive';
       updateMode();
-      if (!isConnected()) openConnection();
     }
     insertText(button.dataset.cue);
   });
