@@ -99,8 +99,11 @@ function runExpressive(payload,onProgress,wasmOnly) {
   }
   const id = ++expressiveRequest;
   return new Promise((resolve,reject) => {
+    let idleDeadline;
+    let totalDeadline;
     const cleanup = dispose => {
-      clearTimeout(deadline);
+      clearTimeout(idleDeadline);
+      clearTimeout(totalDeadline);
       cancelExpressive = undefined;
       get('cancel-generation').hidden = true;
       current.removeEventListener('message',onMessage);
@@ -123,7 +126,25 @@ function runExpressive(payload,onProgress,wasmOnly) {
       ? 'Браузер остановил клонирование. Освободи память и попробуй снова.'
       : 'Браузер остановил озвучку. Закрой другие вкладки и попробуй одну короткую фразу.',
       !cloning);
+    let phase = 'запуск движка';
+    const resetIdleDeadline = () => {
+      clearTimeout(idleDeadline);
+      idleDeadline = setTimeout(() => fail(
+        'Браузер не завершил обработку на этапе «' + phase + '». Попробуй короткий текст и оставь вкладку открытой.'
+      ),600_000);
+    };
     const onMessage = ({data}) => {
+      if (data.stage) {
+        const phases = {
+          'expressive-download':'загрузка модели',
+          'expressive-load':'подготовка модели',
+          'expressive-cache':'сохранение модели',
+          'expressive-generate':'синтез речи',
+          'expressive-decode':'сборка звуковой дорожки'
+        };
+        phase = phases[data.stage] || phase;
+        resetIdleDeadline();
+      }
       if (data.stage === 'expressive-download') onProgress('Загрузка: ' + data.file + ' · ' + data.value + '%',data.value);
       if (data.stage === 'expressive-load') onProgress('Подготовка: ' + data.file + '…');
       if (data.stage === 'expressive-cache') onProgress('Сохраняем модель в браузере…');
@@ -137,9 +158,10 @@ function runExpressive(payload,onProgress,wasmOnly) {
       cleanup(false);
       resolve(data);
     };
-    const deadline = setTimeout(() => fail(cloning
+    resetIdleDeadline();
+    totalDeadline = setTimeout(() => fail(cloning
       ? 'Создание клона заняло слишком много времени. Попробуй более короткий образец.'
-      : 'Озвучка заняла слишком много времени. Попробуй одну короткую фразу на этом голосе.'),600_000);
+      : 'Озвучка заняла слишком много времени. Попробуй одну короткую фразу на этом голосе.'),1_800_000);
     current.addEventListener('message',onMessage);
     current.addEventListener('error',onError);
     current.addEventListener('messageerror',onError);
@@ -483,7 +505,7 @@ function updateMode(voice) {
   script.maxLength = expressive ? 4200 : 1800;
   get('intensity-setting').hidden = get('volume-setting').hidden = !expressive;
   get('engine-note').textContent = expressive
-    ? 'Первая озвучка скачает около 600 МБ. Для быстрой работы желательно устройство с WebGPU.'
+    ? 'Первая озвучка скачает около 600 МБ и может занять несколько минут. Держи вкладку открытой до появления дорожки.'
     : 'При первой озвучке каждым голосом браузер скачает около 63 МБ. Текст обрабатывается на устройстве.';
   const dialogue = get('dialogue').checked;
   get('speaker-tags').hidden = get('casting').hidden = !dialogue;
