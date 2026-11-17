@@ -1,3 +1,4 @@
+import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
 import {makeWav} from './wav.js';
 import {deleteTake, listTakes, saveTake} from './history.js';
 import {findVoice, initializeLibrary, rememberVoice, voicesFor} from './library.js';
@@ -187,17 +188,6 @@ async function expressiveCall(payload,onProgress) {
   }
 }
 
-function concatPcm(buffers) {
-  const size = buffers.reduce((total, array) => total + array.length, 0);
-  const output = new Int16Array(size);
-  let index = 0;
-  for (const buffer of buffers) {
-    output.set(buffer, index);
-    index += buffer.length;
-  }
-  return output;
-}
-
 function splitLong(text, maxLength) {
   const pieces = [];
   while (text.length > maxLength) {
@@ -214,37 +204,57 @@ function splitLong(text, maxLength) {
   return pieces;
 }
 
+function speechParts(text,maxLength) {
+  const marker = /\[(long pause|pause|calm|emphasis|dramatic|energetic|whisper|whispering|normal)\]|<(\/?(?:calm|emphasis|dramatic|energetic|whisper|whispering|normal))>/ig;
+  const parts = [];
+  let offset = 0;
+  let style;
+  const appendText = value => {
+    const clean = value.trim();
+    if (!clean) return;
+    if (!/[\p{L}\p{N}]/u.test(clean)) {
+      const previous = parts.findLast(part=>part.text);
+      if (previous) previous.text += clean;
+      return;
+    }
+    for (const text of splitLong(clean,maxLength)) parts.push({text,style});
+  };
+  for (const match of text.matchAll(marker)) {
+    appendText(text.slice(offset,match.index));
+    const cue = (match[1] || match[2]).toLowerCase();
+    if (cue === 'pause' || cue === 'long pause') parts.push({pause:cue === 'pause' ? .35 : .8});
+    else if (cue.startsWith('/') || cue === 'normal') style = undefined;
+    else style = cue === 'whispering' ? 'whisper' : cue;
+    offset = match.index + match[0].length;
+  }
+  appendText(text.slice(offset));
+  return parts;
+}
+
 async function makeSpeech(text,voice,options) {
   if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   if (voice.custom && !findVoice(voice.id)) throw new Error('Профиль этого голоса удалён из библиотеки.');
-  const currentVoice = findVoice(voice.id) || voice;
-  const rate = voice.engine === 'expressive' ? 24000 : 22050;
-  const buffers = [];
-  const marker = /\[(long pause|pause|calm|emphasis|dramatic|energetic|whisper)\]/ig;
-  let style;
-  for (const [index,item] of text.split(marker).entries()) {
-    if (index % 2) {
-      const cue = item.toLowerCase();
-      if (cue.endsWith('pause')) buffers.push(new Int16Array(Math.round(rate * (cue === 'pause' ? .35 : .8))));
-      else style = cue;
-      continue;
-    }
-    for (const segment of splitLong(item.trim(), voice.engine === 'expressive' ? 115 : 350)) {
-      if (voice.engine === 'expressive') {
-        worker?.terminate();
-        worker = undefined;
-        const audio = await expressiveCall({
-          action:'speech',text:segment,voice:voice.id,profile:currentVoice.profile,
-          style,intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
-        },indicate);
-        buffers.push(audio.samples);
-      } else {
-        stopExpressiveWorker();
-        buffers.push((await localSpeech(segment,voice.id,options.speed)).samples);
-      }
-    }
+  const expressive = voice.engine === 'expressive';
+  const parts = speechParts(text,expressive ? 115 : 350);
+  if (!parts.some(part=>part.text)) throw new Error('Вставь текст для озвучки.');
+  if (expressive) {
+    worker?.terminate();
+    worker = undefined;
+    const {rate,samples} = await expressiveCall({
+      action:'speech',parts,voice:voice.id,profile:(findVoice(voice.id) || voice).profile,
+      intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
+    },indicate);
+    return {rate,samples};
   }
-  if (!buffers.some(buffer => buffer.length)) throw new Error('Вставь текст для озвучки.');
+  stopExpressiveWorker();
+  const rate = 22050;
+  const buffers = [];
+  for (const part of parts) {
+    if (part.text) {
+      const audio = await localSpeech(part.text,voice.id,options.speed * styleSpeed(part.style));
+      buffers.push(applyStyle(audio.samples,rate,part.style));
+    } else buffers.push(new Int16Array(Math.round(rate*part.pause)));
+  }
   return {rate,samples:concatPcm(buffers)};
 }
 
@@ -506,7 +516,7 @@ function updateMode(voice) {
   get('intensity-setting').hidden = get('volume-setting').hidden = !expressive;
   get('engine-note').textContent = expressive
     ? 'Первая озвучка скачает около 600 МБ и может занять несколько минут. Держи вкладку открытой до появления дорожки.'
-    : 'При первой озвучке каждым голосом браузер скачает около 63 МБ. Текст обрабатывается на устройстве.';
+    : 'Первая озвучка каждым голосом скачает около 63 МБ. Ремарки меняют темп и громкость прямо в быстром режиме.';
   const dialogue = get('dialogue').checked;
   get('speaker-tags').hidden = get('casting').hidden = !dialogue;
   get('editor-hint').textContent = dialogue ? 'Начни реплику с [A] или [B]' : 'Новый абзац — отдельный фрагмент';
@@ -644,13 +654,7 @@ get('clone-dialog').addEventListener('close',() => { if (busy) cancelExpressive?
 get('engine').addEventListener('change',() => updateMode());
 get('dialogue').addEventListener('change', () => updateMode());
 for (const button of document.querySelectorAll('[data-cue]')) {
-  button.addEventListener('click', () => {
-    if (button.hasAttribute('data-expressive') && get('engine').value !== 'expressive') {
-      get('engine').value = 'expressive';
-      updateMode();
-    }
-    insertText(button.dataset.cue);
-  });
+  button.addEventListener('click',() => insertText(button.dataset.cue));
 }
 for (const button of document.querySelectorAll('[data-speaker]')) {
   button.addEventListener('click', () => insertText('[' + button.dataset.speaker + ']', true));

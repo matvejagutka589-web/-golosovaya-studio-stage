@@ -1,3 +1,4 @@
+import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
 import { env, InferenceSession, Tensor } from './engine/expressive/ort.mjs';
 import { Tokenizer } from './engine/expressive/tokenizers.mjs';
 
@@ -8,10 +9,10 @@ const cacheName = 'golosovaya-expressive-v1';
 const sampleRate = 24000;
 const startSpeech = 6561;
 const stopSpeech = 6562;
-const rateByStyle = {calm:.93, emphasis:.96, dramatic:.94, energetic:1.07, whisper:.9};
 const intensityByStyle = {calm:.55, emphasis:1.17, dramatic:1.25, energetic:1.26, whisper:.55};
 const voiceCache = new Map();
 let synth;
+let decoderSession;
 const preferWasm = new URL(self.location.href).searchParams.get('backend') === 'wasm';
 let preferredProvider = preferWasm ? false : undefined;
 let usesWebGpu = false;
@@ -76,7 +77,9 @@ async function createSession(filename, bytes, label, externalSize, forceWasm = f
   progress('expressive-load',undefined,label);
   const options = {externalData, graphOptimizationLevel:'basic'};
   if (!forceWasm && preferredProvider === undefined) {
-    preferredProvider = await navigator.gpu?.requestAdapter().then(adapter => Boolean(adapter)).catch(() => false);
+    preferredProvider = await navigator.gpu?.requestAdapter()
+      .then(adapter => Boolean(adapter && !adapter.info?.isFallbackAdapter))
+      .catch(() => false);
   }
   if (!forceWasm && preferredProvider) {
     try {
@@ -98,13 +101,11 @@ async function getModel() {
     created.push(embed);
     const language = await createSession(models + 'language_model_q4.onnx',227911,'Модель озвучки',353621248);
     created.push(language);
-    const decode = await createSession(decoder,145358459,'Звуковой декодер');
-    created.push(decode);
     const path = new URL('./engine/expressive/',import.meta.url);
     const response = await fetch(new URL('tokenizer.json',path));
     const definition = await response.json();
     const tokenizer = new Tokenizer({...definition,post_processor:null},{});
-    synth = {embed,language,decode,tokenizer};
+    synth = {embed,language,tokenizer};
     return synth;
   } catch (error) {
     await Promise.allSettled(created.map(item => item.release()));
@@ -179,70 +180,15 @@ function pickToken(scores,history) {
   return best;
 }
 
-function whisperEffect(wave) {
-  const frame = 600;
-  const hop = frame / 2;
-  const order = 18;
-  const output = new Float32Array(wave.length);
-  const window = Float32Array.from({length:frame},(_,index) => .5-.5*Math.cos(2*Math.PI*index/(frame-1)));
-  const segment = new Float32Array(frame);
-  const noise = new Float32Array(frame);
-  for (let start = -hop; start < wave.length; start += hop) {
-    let energy = 0;
-    for (let index = 0; index < frame; index++) {
-      const position = start+index;
-      const sample = wave[position] || 0;
-      energy += sample*sample;
-      segment[index] = (sample - .94*(wave[position-1] || 0)) * window[index];
-    }
-    if (energy/frame < 1e-7) continue;
-    const correlations = new Float64Array(order+1);
-    for (let lag = 0; lag <= order; lag++) {
-      for (let index = lag; index < frame; index++) correlations[lag] += segment[index]*segment[index-lag];
-    }
-    let coefficients = Float64Array.of(1);
-    let predictionError = Math.max(correlations[0],1e-7);
-    for (let lag = 1; lag <= order; lag++) {
-      let residual = correlations[lag];
-      for (let index = 1; index < lag; index++) residual += coefficients[index]*correlations[lag-index];
-      const reflection = Math.max(-.94,Math.min(.94,-residual/predictionError));
-      const next = new Float64Array(lag+1);
-      next[0] = 1;
-      next[lag] = reflection;
-      for (let index = 1; index < lag; index++) next[index] = coefficients[index] + reflection*coefficients[lag-index];
-      coefficients = next;
-      predictionError *= 1-reflection*reflection;
-    }
-    let previous = 0;
-    let noiseEnergy = 0;
-    for (let index = 0; index < frame; index++) {
-      let value = Math.random()*2-1;
-      for (let lag = 1; lag <= Math.min(order,index); lag++) value -= coefficients[lag]*noise[index-lag];
-      noise[index] = value;
-      previous = .62*previous + value;
-      noiseEnergy += previous*previous;
-      segment[index] = previous;
-    }
-    const gain = .48*Math.sqrt(energy/Math.max(noiseEnergy,1e-7));
-    for (let index = 0; index < frame; index++) {
-      if (start+index >= 0 && start+index < output.length) output[start+index] += segment[index]*window[index]*gain;
-    }
-  }
-  return output;
-}
-
-async function generateSpeech(message) {
-  const text = message.text.trim();
-  if (!text) throw new Error('Добавь текст для озвучки.');
-  const {embed,language,decode,tokenizer} = await getModel();
-  const voice = await getVoice(message.voice,message.profile);
+async function generateTokens({text,style},voice,model,intensityValue) {
+  const {embed,language,tokenizer} = model;
   const lang = /^\p{Script=Cyrillic}/u.test(text) || /[а-яё]/i.test(text) ? 'ru' : 'en';
   const clean = text.replaceAll('…','...').replace(/[«»]/g,'"').replace(/[—–]/g,'-');
   const normalized = /[.!?]$/.test(clean) ? clean : clean + '.';
   const content = tokenizer.encode('[' + lang + ']' + normalized.normalize('NFD'),{add_special_tokens:false}).ids;
   const ids = [6563,255,...content.map(id => id < 2352 ? id : 1),0,startSpeech,startSpeech];
-  if (!ids?.length) throw new Error('Выразительный движок не распознал текст.');
-  const intensity = Math.max(.15,Math.min(1.5,message.intensity * (intensityByStyle[message.style] ?? 1)));
+  if (!content.length) throw new Error('Выразительный движок не распознал текст.');
+  const intensity = Math.max(.15,Math.min(1.5,intensityValue * (intensityByStyle[style] ?? 1)));
   const input = await embeddings(embed,ids,ids.map((id,index) => id >= startSpeech ? 0 : index-1),intensity);
   const inputData = new Float32Array(voice.prefix.length + input.size);
   inputData.set(voice.prefix);
@@ -267,32 +213,69 @@ async function generateSpeech(message) {
     if (token === stopSpeech) break;
     tokens.push(token);
     history.add(token);
-    hidden = await embeddings(embed,[token],[index+1],intensity);
+    if (index + 1 < limit) hidden = await embeddings(embed,[token],[index+1],intensity);
     if (index % 20 === 0) progress('expressive-generate',Math.round(index / limit * 100));
   }
   for (const tensor of new Set(Object.values(past))) if (tensor !== blank) tensor.dispose();
   if (!tokens.length) throw new Error('Модель не вернула звук. Попробуй целую фразу.');
+  return tokens;
+}
+
+async function decodeBatch(batch,voice,options) {
+  const tokens = batch.flatMap(part => part.tokens || []);
+  if (!tokens.length) return batch.map(part => new Int16Array(Math.round(sampleRate*part.pause)));
+  if (!decoderSession) decoderSession = await createSession(decoder,145358459,'Звуковой декодер');
   progress('expressive-decode');
-  const output = await decode.run({
-    speech_tokens:asInt([...voice.tokens,...tokens],[1,voice.tokens.length + tokens.length]),
+  const speechTokens = [...voice.tokens,...tokens];
+  const output = await decoderSession.run({
+    speech_tokens:asInt(speechTokens,[1,speechTokens.length]),
     speaker_embeddings:voice.speaker,speaker_features:voice.features
   });
-  const speech = await output[decode.outputNames[0]].getData();
-  if (!speech.length || !speech.some(sample => Math.abs(sample) >= .0001)) {
-    throw new Error('Движок выдал пустую дорожку. Попробуй короткую фразу из нескольких слов.');
+  const waveform = output[decoderSession.outputNames[0]];
+  try {
+    const wave = await waveform.getData();
+    if (!wave.length || !wave.some(sample => Math.abs(sample) >= .0001)) {
+      throw new Error('Движок выдал пустую дорожку. Попробуй короткую фразу из нескольких слов.');
+    }
+    let position = 0;
+    let previousEnd = 0;
+    return batch.map(part => {
+      if (!part.tokens) return new Int16Array(Math.round(sampleRate*part.pause));
+      position += part.tokens.length;
+      const end = Math.round(position * wave.length / tokens.length);
+      const source = wave.subarray(previousEnd,end);
+      previousEnd = end;
+      return applyStyle(source,sampleRate,part.style,{
+        speed:options.speed * styleSpeed(part.style),volume:options.volume
+      });
+    });
+  } finally {
+    waveform.dispose();
   }
-  const wave = message.style === 'whisper' ? whisperEffect(speech) : speech;
-  const speed = message.speed * (rateByStyle[message.style] ?? 1);
-  const pcm = new Int16Array(Math.floor(wave.length / speed));
-  const gain = Math.pow(10,message.volume / 20);
-  for (let index = 0; index < pcm.length; index++) {
-    const position = index * speed;
-    const first = Math.floor(position);
-    const mix = position - first;
-    const value = wave[first] * (1-mix) + (wave[first+1] ?? wave[first]) * mix;
-    pcm[index] = Math.round(Math.max(-1,Math.min(1,value * gain)) * 32767);
+}
+
+async function generateSpeech(message) {
+  const voice = await getVoice(message.voice,message.profile);
+  const model = await getModel();
+  let batch = [];
+  let count = 0;
+  const audio = [];
+  for (const part of message.parts) {
+    if (!part.text) {
+      batch.push(part);
+      continue;
+    }
+    const tokens = await generateTokens(part,voice,model,message.intensity);
+    if (count && count + tokens.length > 180) {
+      audio.push(...await decodeBatch(batch,voice,message));
+      batch = [];
+      count = 0;
+    }
+    batch.push({...part,tokens});
+    count += tokens.length;
   }
-  return pcm;
+  if (batch.length) audio.push(...await decodeBatch(batch,voice,message));
+  return concatPcm(audio);
 }
 
 self.onmessage = async ({data}) => {

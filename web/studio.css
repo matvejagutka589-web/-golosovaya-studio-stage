@@ -184,7 +184,7 @@ dialog .dialog-note { font-size:12px }
   .fragment:has(.fragment-label) button { grid-row:auto; grid-column:1 }
 }
 
-.tag-row button[data-expressive] { color:var(--lavender) }
+.tag-row button[data-style] { color:var(--lavender) }
 .privacy-label { display:inline-flex; align-items:center; gap:7px; color:var(--lavender) }
 .privacy-label .connection-dot { background:var(--accent) }
 @media(max-width:440px) { .privacy-label { font-size:11px; gap:4px } }
