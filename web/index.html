@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111412">
+  <meta name="description" content="Русская ИИ-озвучка для видео. Вставь сценарий, выбери голос и скачай готовую дорожку.">
+  <title>Голосовая — ИИ-озвучка для видео</title>
+  <link rel="icon" href="./icon.png">
+  <link rel="stylesheet" href="./studio.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script type="module" src="./studio.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="Голосовая, главная">
+        <span class="logomark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        Голосовая<span class="brand-period">.</span>
+      </a>
+      <span class="top-label">Студия озвучки</span>
+      <button class="top-action" id="open-fish" type="button"><span class="connection-dot"></span><span id="fish-label">Подключить Fish Audio</span></button>
+    </div>
+  </header>
+  <main class="page">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Твой сценарий.<br><em>Твой голос.</em></h1>
+        <p>Озвучка сценариев, диалогов и коротких видео. Настрой подачу и скачай дорожку для монтажа.</p>
+      </div>
+      <div class="signal" aria-hidden="true"><canvas id="signal"></canvas></div>
+    </section>
+    <nav class="work-nav" aria-label="Студия">
+      <button type="button" data-view="editor" aria-current="page">Редактор</button>
+      <button type="button" data-view="library">Библиотека голосов</button>
+      <button type="button" data-view="history">История</button>
+    </nav>
+    <div id="editor-view">
+    <section id="editor" class="studio" aria-label="Редактор озвучки">
+      <div class="card editor">
+        <div class="card-head">
+          <label for="script">Сценарий</label>
+          <button class="text-button" type="button" id="example">Вставить пример</button>
+        </div>
+        <div class="editor-mode">
+          <label class="select-label">Движок<select id="engine"><option value="local">На устройстве</option><option value="fish">Fish Audio</option></select></label>
+          <label class="switch"><input type="checkbox" id="dialogue"> Два голоса</label>
+        </div>
+        <div class="composer">
+          <textarea id="script" rows="7" maxlength="1800" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
+          <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span id="count">0 / 1 800</span></div>
+        </div>
+        <div class="tag-row" aria-label="Вставить ремарку">
+          <button type="button" data-cue="[pause]">Пауза</button>
+          <button type="button" data-cue="[long pause]">Длинная пауза</button>
+          <button type="button" data-cue="[whisper]" data-fish>Шёпот</button>
+          <button type="button" data-cue="[emphasis]" data-fish>Акцент</button>
+          <button type="button" data-cue="[laughing]" data-fish>Смех</button>
+          <button type="button" data-cue="[calm]" data-fish>Спокойно</button>
+        </div>
+        <div class="tag-row speaker-row" id="speaker-tags" aria-label="Вставить реплику" hidden>
+          <button type="button" data-speaker="A">+ Реплика A</button>
+          <button type="button" data-speaker="B">+ Реплика B</button>
+        </div>
+        <div class="settings">
+          <label class="select-label">Темп<select id="speed"><option value="0.9">0,9×</option><option value="1" selected>1×</option><option value="1.1">1,1×</option><option value="1.2">1,2×</option></select></label>
+          <label class="select-label">Пауза между фрагментами<select id="gap"><option value="120">0,12 с</option><option value="250" selected>0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label>
+          <label class="select-label" id="model-setting" hidden>Модель<select id="fish-model"><option value="s2.1-pro-free">S2.1 Pro Free</option><option value="s2.1-pro">S2.1 Pro · платная</option><option value="drama-3">Drama 3 · платная</option></select></label>
+          <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
+        </div>
+        <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true">✦</span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
+        <div class="feedback" id="feedback" aria-live="polite" hidden>
+          <p id="status"></p>
+          <progress id="progress" hidden max="100"></progress>
+        </div>
+      </div>
+      <aside class="card voices" aria-labelledby="voices-title">
+        <div class="card-head"><h2 id="voices-title">Голоса</h2><button class="text-button lavender" type="button" id="open-library">Все голоса →</button></div>
+        <div id="voices"></div>
+        <div class="casting" id="casting" hidden>
+          <label><span>A</span><select id="voice-a" aria-label="Голос A"></select></label>
+          <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
+        </div>
+        <p class="engine-note" id="engine-note">При первой озвучке каждым голосом браузер скачает около 63 МБ. Текст обрабатывается на устройстве.</p>
+        <p class="preview-message" id="preview-message" role="status" hidden></p>
+      </aside>
+    </section>
+    <section class="card results" id="results" aria-labelledby="result-title" hidden>
+      <div class="card-head">
+        <h2 id="result-title">Готовая дорожка</h2>
+        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button></div>
+      </div>
+      <audio id="player" controls preload="metadata"></audio>
+      <p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
+      <div id="fragments"></div>
+    </section>
+    </div>
+    <section class="card workspace-panel" id="library-view" aria-labelledby="library-heading" hidden>
+      <div class="card-head panel-head"><h2 id="library-heading">Библиотека голосов</h2><button type="button" class="outline-button lavender" id="open-clone">+ Клонировать голос</button></div>
+      <div class="library-tabs" aria-label="Каталог">
+        <button type="button" data-catalog="local" aria-pressed="true">Встроенные</button>
+        <button type="button" data-catalog="catalog" aria-pressed="false">Каталог Fish</button>
+        <button type="button" data-catalog="own" aria-pressed="false">Мои в Fish</button>
+        <button type="button" data-catalog="favorites" aria-pressed="false">Избранное</button>
+      </div>
+      <form id="library-search" class="library-search">
+        <input type="search" id="voice-search" aria-label="Название голоса" placeholder="Найти голос" maxlength="80">
+        <select id="voice-language" aria-label="Язык" hidden><option value="ru">Русский</option><option value="">Все языки</option><option value="en">Английский</option><option value="de">Немецкий</option><option value="es">Испанский</option></select>
+        <button type="submit" class="outline-button">Найти</button>
+      </form>
+      <p id="library-status" class="section-status" role="status" hidden></p>
+      <div id="library-list" class="library-list"></div>
+      <button class="outline-button more" type="button" id="library-more" hidden>Ещё голоса</button>
+    </section>
+    <section class="card workspace-panel" id="history-view" aria-labelledby="history-heading" hidden>
+      <div class="card-head panel-head"><h2 id="history-heading">История озвучек</h2></div>
+      <p class="section-status">Последние 12 озвучек сохраняются в этом браузере.</p>
+      <p id="history-status" class="section-status" role="status" hidden></p>
+      <div id="history-list" class="history-list"></div>
+    </section>
+    <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./licenses/sources.txt">Компоненты</a></footer>
+  </main>
+  <dialog id="fish-dialog">
+    <form id="fish-form">
+      <div class="card-head panel-head"><h2>Подключить Fish Audio</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+      <p>Для каталога, эмоций и клонирования нужен API-ключ. Ключ остаётся в памяти вкладки до её закрытия или перезагрузки.</p>
+      <label class="form-field">API-ключ<input type="password" name="key" id="fish-key" minlength="8" maxlength="300" autocomplete="off" required placeholder="Вставить API-ключ"></label>
+      <p class="dialog-note">Текст и образцы голоса отправляются в Fish Audio при генерации и клонировании. Платные модели используют баланс твоего аккаунта.</p>
+      <p class="section-status" id="fish-status" role="status" hidden></p>
+      <div class="dialog-actions"><a href="https://fish.audio/app/developers/" target="_blank" rel="noopener noreferrer">Получить ключ ↗</a><button class="outline-button" id="disconnect-fish" type="button" hidden>Отключить</button><button type="submit" class="primary">Подключить</button></div>
+    </form>
+  </dialog>
+  <dialog id="clone-dialog">
+    <form id="clone-form">
+      <div class="card-head panel-head"><h2>Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+      <p>Добавь чистую запись речи. Голос сохранится как приватный в твоём аккаунте Fish Audio.</p>
+      <label class="form-field">Название<input type="text" name="title" maxlength="70" required placeholder="Например, мой голос для видео"></label>
+      <label class="form-field">Образец речи · до 10 МБ<input type="file" name="audio" accept=".wav,.mp3,.m4a,.flac,.ogg,.webm" required></label>
+      <label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
+      <p class="section-status" id="clone-status" role="status" hidden></p>
+      <button type="submit" class="primary">Создать голос</button>
+    </form>
+  </dialog>
+</body>
+</html>
