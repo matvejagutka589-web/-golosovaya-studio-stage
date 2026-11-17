@@ -16,7 +16,13 @@ const mime = {
 const assets = {
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    const source = {'/studio-shell.asset':'/index.html','/expressive-thread.asset':'/expressive-worker.js'}[pathname] || pathname;
+    const aliases = {
+      '/studio-shell.asset':'/index.html',
+      '/expressive-thread.asset':'/expressive-worker.js',
+      '/fast-thread.asset':'/synth.js',
+      '/encoder-thread.asset':'/export-mp3.js'
+    };
+    const source = aliases[pathname] || pathname;
     const filename = resolve(web, '.' + decodeURIComponent(source));
     if (!filename.startsWith(web + sep)) return new Response('Not found', { status: 404 });
     const info = await stat(filename).catch(() => null);
