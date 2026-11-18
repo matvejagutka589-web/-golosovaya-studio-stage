@@ -297,12 +297,11 @@ async function makeSpeech(text,voice,options,onProgress = indicate) {
         else{
           const wave=await synthesize(part.text,onProgress);
           if(!wave.length || !wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустую дорожку.');
-          const presetSpeed=synthesize.fallback ? 1+(parseInt(target.cloud.rate,10)||0)/100 : 1;
-          const samples=applyStyle(wave,rate,part.style,{speed:presetSpeed*options.speed*styleSpeed(part.style),volume:options.volume||0});
+          const samples=applyStyle(wave,rate,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});
           buffers.push(options.tiktok ? trimSentencePauses(samples,rate) : samples);
         }
       }
-      return {rate,samples:concatPcm(buffers),fallback:Boolean(synthesize?.fallback)};
+      return {rate,samples:concatPcm(buffers),fallback:false};
     });
   }
   if(expressive && hasText) {
@@ -965,7 +964,7 @@ function updateMode(voice) {
   get('volume-setting').hidden=false;
   get('engine-note').textContent=expressive
     ? 'Локальные клоны. «Подготовить» загружает и запускает модели заранее.'
-    : 'Готовые голоса используют Edge без ключа. Для мужских голосов доступен резерв Chatterbox.';
+    : 'Готовые голоса используют Microsoft Edge. Название базовой модели указано в карточке голоса.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
   get('voice-choice').classList.toggle('in-dialogue',dialogue);

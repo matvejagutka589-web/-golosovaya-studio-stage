@@ -177,11 +177,7 @@ export async function readAloud(ssml,signal,{alternate=false}={}) {
     });
     socket.addEventListener('error',()=>cleanup(new Error('Read Aloud connection error')));
     socket.addEventListener('close',event=>{
-      receiving.then(()=>{
-        const error=new Error('Read Aloud closed '+event.code+' after '+lastPath+' ('+size+' bytes)');
-        error.retryable=event.code===1006 && !size;
-        cleanup(error);
-      });
+      receiving.then(()=>cleanup(new Error('Read Aloud closed '+event.code+' after '+lastPath+' ('+size+' bytes)')));
     });
     signal.addEventListener('abort',onAbort,{once:true});
     try{

@@ -4,16 +4,16 @@ import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from '.
 const get = id => document.getElementById(id);
 export const defaultVoice = 'mark-tiktok';
 const voices = [
-  ['mark-tiktok','Марк','TikTok-истории','Дикторские','Dmitry','-3Hz','+8%'],
-  ['artur-cinema','Артур','Кино и триллер','Дикторские','Dmitry','-10Hz','-4%'],
-  ['alex-blogger','Алекс','Бодрый блогер','Разговорные','Dmitry','+4Hz','+12%'],
-  ['viktor-crime','Виктор','Тру-крайм','Дикторские','Dmitry','-6Hz','-2%'],
-  ['alina-vlog','Алина','Живой влог','Разговорные','Svetlana','+2Hz','+4%'],
-  ['eva-drama','Ева','Эстетика и драма','Дикторские','Svetlana','-2Hz','-2%'],
-  ['dasha-trend','Даша','Динамичный TikTok','Разговорные','Svetlana','+4Hz','+10%'],
-  ['maksim-story','Максим','Спокойный рассказчик','Диалоги','Dmitry','+0Hz','+2%']
-].map(([id,title,description,group,speaker,pitch,rate])=>({
-  id,title,description,group,engine:'cloud',cloud:{provider:'edge-free',voice:'ru-RU-'+speaker+'Neural',pitch,rate}
+  ['mark-tiktok','Марк','TikTok-истории','Дикторские','ru-RU-DmitryNeural','Дмитрий','-3Hz','+8%'],
+  ['artur-cinema','Артур','Кино и триллер','Дикторские','ru-RU-DmitryNeural','Дмитрий','-10Hz','-4%'],
+  ['alex-blogger','Алекс','Бодрый блогер','Разговорные','ru-RU-DmitryNeural','Дмитрий','+4Hz','+12%'],
+  ['viktor-crime','Виктор','Тру-крайм','Дикторские','en-US-BrianMultilingualNeural','Брайан','-6Hz','-2%'],
+  ['alina-vlog','Алина','Живой влог','Разговорные','ru-RU-SvetlanaNeural','Светлана','+2Hz','+4%'],
+  ['eva-drama','Ева','Эстетика и драма','Дикторские','en-US-AvaMultilingualNeural','Ава','-2Hz','-2%'],
+  ['dasha-trend','Даша','Динамичный TikTok','Разговорные','ru-RU-SvetlanaNeural','Светлана','+4Hz','+10%'],
+  ['maksim-story','Максим','Спокойный рассказчик','Диалоги','en-US-AndrewMultilingualNeural','Эндрю','+0Hz','+2%']
+].map(([id,title,description,group,voice,base,pitch,rate])=>({
+  id,title,description:description+' · '+base,group,engine:'cloud',cloud:{provider:'edge-free',voice,pitch,rate}
 }));
 const previousVoiceIds = new Set(['dmitri','dmitri-compact','denis','narrator','conversational','low','bright','studio','azure-dmitry','azure-svetlana']);
 export const retiredVoice = id => previousVoiceIds.has(id);

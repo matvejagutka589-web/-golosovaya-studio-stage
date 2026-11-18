@@ -1,4 +1,3 @@
-import {describeVoice,matchVoice} from './voice-match.js';
 import {makeWav} from './wav.js';
 
 const storageKey = 'golosovaya-cloud-v1';
@@ -217,35 +216,19 @@ export async function openCloudVoice(voice,signal) {
   if (provider==='gradio' && config.url!==voice.cloud.url) {
     throw new Error('Для этого клона восстанови исходный адрес Gradio в настройках.');
   }
-  if(provider==='edge-free' || provider==='azure'){
-    let backupSource;
-    const synthesize=async (text,report)=>{
-      if(!synthesize.fallback){
-        report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
-        const response=await fetch('/api/tts',{method:'POST',headers:{
-          ...tokenHeader(config),'Content-Type':'application/json'
-        },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
-        if(response.ok) return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
-        const {error}=await response.json().catch(()=>({}));
-        if(provider!=='edge-free' || speaker!=='ru-RU-DmitryNeural' || response.status<500)throw new Error(error || 'Нейродвижок не вернул аудио.');
-        synthesize.fallback=true;
-      }
-      report('Edge недоступен. Пробуем Chatterbox…');
-      if(!backupSource){
-        const demo=await fetch('./demos/conversational.mp3',{signal});
-        if(!demo.ok)throw new Error('Не удалось загрузить образец резервного голоса.');
-        const reference=await decodeAudio(await bytesLimited(demo,4*1024*1024),24000);
-        const samples=Int16Array.from(reference.slice(0,24000*12),value=>Math.round(Math.max(-1,Math.min(1,value))*32767));
-        backupSource=makeWav({samples,rate:24000});
-      }
-      const expression=0.5+(parseInt(rate,10)||0)*.012;
-      const response=await gradioAudio(chatterbox,{source:backupSource},text,signal,report,{expression});
-      const wave=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);
-      const {f0}=describeVoice(wave,24000);
-      return f0 ? matchVoice(wave,24000,{f0:f0+(parseInt(pitch,10)||0)}) : wave;
-    };
-    return synthesize;
-  }
+  if(provider==='edge-free' || provider==='azure') return async (text,report)=>{
+    report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
+    const response=await fetch('/api/tts',{method:'POST',headers:{
+      ...tokenHeader(config),'Content-Type':'application/json'
+    },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
+    if(!response.ok){
+      const {error}=await response.json().catch(()=>({}));
+      throw new Error(error || 'Выбранная модель не вернула аудио.');
+    }
+    const model=response.headers.get('X-Speech-Voice');
+    if(model && model!==speaker)throw new Error('Нейродвижок вернул другую модель. Повтори озвучку.');
+    return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
+  };
   let reference=voice.source;
   if(config.provider==='replicate'){
     const pcm=await decodeAudio(await reference.arrayBuffer(),16000);
