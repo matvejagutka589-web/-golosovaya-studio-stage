@@ -534,7 +534,7 @@ function showFragments() {
     button.type = 'button';
     button.textContent = 'Переозвучить';
     button.dataset.regenerate = '';
-    if (take.engine === 'fish') {
+    if (take.engine === 'fish' || retiredVoice(part.voice.id)) {
       button.hidden = true;
       field.readOnly = true;
     }

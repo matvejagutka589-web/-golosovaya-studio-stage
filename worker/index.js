@@ -229,6 +229,8 @@ async function neuralTts(request,url) {
     }));
   } catch (error) {
     if(error instanceof SyntaxError || error instanceof RangeError)return problem('Некорректный запрос синтеза.',400);
+    const detail=String(error.message || error.name || 'unknown').split(/https?:\/\//i)[0].slice(0,160);
+    console.warn('Neural speech:',detail);
     return signal.aborted ? problem('Нейродвижок не успел ответить.',504) : problem('Нейродвижок временно недоступен.',502);
   }
 }

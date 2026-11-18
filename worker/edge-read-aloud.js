@@ -125,12 +125,12 @@ export async function readAloud(ssml,signal) {
     TrustedClientToken:clientToken,'Sec-MS-GEC':tokenForTime(),'Sec-MS-GEC-Version':'2-155.0.4283.45',
     ConnectionId:crypto.randomUUID().replaceAll('-','')
   });
-  signal.throwIfAborted();
-  const upstream=await fetch(url,{headers:{
+  if(signal.aborted)throw signal.reason;
+  const upstream=await fetch(url.href,{headers:{
     Upgrade:'websocket',Origin:'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
     'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0',
     'Accept-Language':'ru-RU,ru;q=0.9,en;q=0.8',Cookie:'muid='+crypto.randomUUID().replaceAll('-','').toUpperCase()+';'
-  },signal,redirect:'error'});
+  },signal,redirect:'manual'});
   if(!upstream.webSocket){
     await upstream.body?.cancel();
     throw new Error('Read Aloud HTTP '+upstream.status);
@@ -149,7 +149,7 @@ export async function readAloud(ssml,signal) {
       else resolve(new Blob(chunks,{type:'audio/mpeg'}));
     };
     const onAbort=()=>cleanup(signal.reason);
-    socket.binaryType='arraybuffer';
+    if('binaryType' in socket)socket.binaryType='arraybuffer';
     socket.addEventListener('message',({data})=>{
       if(finished)return;
       if(typeof data==='string'){
@@ -170,7 +170,7 @@ export async function readAloud(ssml,signal) {
     socket.addEventListener('close',()=>cleanup(new Error('Read Aloud ended early')));
     signal.addEventListener('abort',onAbort,{once:true});
     try{
-      signal.throwIfAborted();
+      if(signal.aborted)throw signal.reason;
       socket.accept();
       const timestamp=new Date().toUTCString();
       const requestId=crypto.randomUUID().replaceAll('-','');
