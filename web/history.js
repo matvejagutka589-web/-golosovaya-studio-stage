@@ -1,3 +1,4 @@
+import {signedIn,cloudList,cloudSave,cloudDelete} from './account.js';
 const dbName = 'golosovaya-studio';
 let database;
 
@@ -12,6 +13,7 @@ function openDatabase() {
 }
 
 export async function listTakes() {
+  if(signedIn())return (await cloudList('take')).map(file=>({...file.metadata,cloudId:file.id}));
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const req = db.transaction('takes').objectStore('takes').getAll();
@@ -21,6 +23,7 @@ export async function listTakes() {
 }
 
 export async function saveTake(take) {
+  if(signedIn())return cloudSave(take.id,'take',take.script.slice(0,70),take);
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('takes', 'readwrite');
@@ -36,6 +39,7 @@ export async function saveTake(take) {
 }
 
 export async function deleteTake(id) {
+  if(signedIn())return cloudDelete(id);
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('takes', 'readwrite');

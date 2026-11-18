@@ -1,3 +1,4 @@
+import {signedIn,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
 import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
@@ -54,6 +55,7 @@ function openDatabase() {
 }
 
 async function ownVoices() {
+  if(signedIn())return Promise.all((await cloudList('clone')).map(file=>cloudRead(file.id)));
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const request = db.transaction('voices').objectStore('voices').getAll();
@@ -63,6 +65,7 @@ async function ownVoices() {
 }
 
 async function changeSavedVoice(action, input) {
+  if(signedIn())return action==='put'?cloudSave(input.id,'clone',input.title,input):cloudDelete(input);
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const tx = db.transaction('voices','readwrite');
@@ -218,7 +221,7 @@ export function initializeLibrary(handlers) {
     }
     get('clone-cloud-destination').textContent = destination+' получит данные при синтезе.';
     get('clone-consent-details').textContent = config.provider==='chatterbox' ? 'очищенный WAV и сценарий' : 'очищенный WAV, его расшифровку и сценарий';
-    get('clone-engine-note').textContent = cloud ? 'Профиль сохранится в этом браузере. Облачный запрос начнётся при озвучке.'
+    get('clone-engine-note').textContent = cloud ? (signedIn()?'Профиль сохранится в аккаунте. Облачный запрос начнётся при озвучке.':'Профиль сохранится на устройстве. Войди, чтобы хранить новые клоны в аккаунте.')
       : 'Подготовка скачивает около 592 МБ. На создание локального профиля после запуска отводится 25 секунд.';
   }
   prepareClone.addEventListener('click',async ()=>{
@@ -457,6 +460,7 @@ export function initializeLibrary(handlers) {
     }
   });
   renderLibrary();
+  window.addEventListener('account-change',async()=>{for(const [id,voice] of registry)if(voice.custom)registry.delete(id);try{(await ownVoices()).forEach(rememberVoice);}catch{}events.refresh();renderLibrary();});
   ownVoices().then(entries => {
     entries.forEach(rememberVoice);
     events.refresh();

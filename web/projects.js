@@ -1,3 +1,4 @@
+import {signedIn,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 const get = id => document.getElementById(id);
 let database;
 
@@ -26,6 +27,7 @@ function openDatabase() {
 }
 
 async function readProjects() {
+  if(signedIn())return (await cloudList('project')).map(file=>file.metadata);
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const request = db.transaction('projects').objectStore('projects').getAll();
@@ -35,6 +37,7 @@ async function readProjects() {
 }
 
 async function readAudio(id) {
+  if(signedIn())return (await cloudRead(id)).audio;
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const request = db.transaction('audio').objectStore('audio').get(id);
@@ -44,6 +47,11 @@ async function readAudio(id) {
 }
 
 async function writeProject(project,{audio,remove} = {}) {
+  if(signedIn()){
+    if(remove)return cloudDelete(project.id);
+    if(!audio&&project.hasAudio)audio=(await cloudRead(project.id)).audio;
+    return cloudSave(project.id,'project',project.name,{project,audio});
+  }
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const tx = db.transaction(['projects','audio'],'readwrite');
@@ -186,13 +194,14 @@ export function initializeProjects(editor) {
       dialog.close();
       await refresh();
       editor.saved(name);
-    } catch { status('project-dialog-status','Не удалось сохранить проект. Проверь свободное место в браузере.'); }
+    } catch(error) { status('project-dialog-status',error.message||'Не удалось сохранить проект.'); }
     finally {
       saving = false;
       get('project-submit').disabled = get('project-copy').disabled = false;
     }
   }
 
+  window.addEventListener('account-change',()=>{current=undefined;refresh();});
   get('new-project').addEventListener('click',() => {
     if (!canSwitch({script:'',dictionary:''})) return;
     current = undefined;

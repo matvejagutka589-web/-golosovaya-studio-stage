@@ -1,0 +1,9 @@
+export const plans={
+ free:{id:'free',name:'Бесплатный',price:0,tokens:5000,projects:3,clones:1,storage:30_000_000,features:['5 студийных голосов','Мастеринг и ремарки','WAV, MP3, SRT и пакет CapCut','3 облачных проекта · 1 клон']},
+ creator:{id:'creator',name:'Автор',price:590,tokens:30000,projects:30,clones:5,storage:300_000_000,features:['Всё из бесплатного','30 000 токенов каждый месяц','30 облачных проектов · 5 клонов','HD-клон при подключённом движке']},
+ pro:{id:'pro',name:'Pro',price:1490,tokens:120000,projects:150,clones:20,storage:1_000_000_000,features:['Всё из тарифа Автор','120 000 токенов каждый месяц','150 облачных проектов · 20 клонов','Для регулярного выпуска роликов']}
+};
+export const topup={id:'topup',name:'Ещё 10 000 токенов',price:290,tokens:10000};
+export function currentPlan(user){return plans[user?.plan]&&user.plan!=='free'&&user.paid_until>Date.now()?plans[user.plan]:plans.free;}
+export function periodFor(user){return currentPlan(user).id==='free'?'free:'+new Date().toISOString().slice(0,7):user.quota_period;}
+export const billingReady=env=>Boolean(env.STRIPE_SECRET_KEY&&env.STRIPE_WEBHOOK_SECRET&&env.MERCHANT_NAME&&env.SUPPORT_EMAIL&&env.COMMERCIAL_TTS_APPROVED==='true'&&env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION);

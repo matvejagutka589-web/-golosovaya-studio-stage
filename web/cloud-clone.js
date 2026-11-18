@@ -1,9 +1,10 @@
+import {accountState,refreshAccount} from './account.js';
 import {makeWav} from './wav.js';
 import {maxSeconds,referenceRate} from './voice-sample.js';
 
 const storageKey = 'golosovaya-cloud-v1';
 const chatterbox = {provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts-v3.hf.space',endpoint:'generate_tts_audio'};
-export const cloudNames = {chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
+export const cloudNames = {hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
 const get = id => document.getElementById(id);
 
 function settings() {
@@ -21,6 +22,7 @@ function spaceAddress(value) {
 }
 
 export function currentCloud() {
+  if(accountState().hdReady&&accountState().user&&accountState().user.plan!=='free')return {provider:'hosted'};
   const saved = settings();
   const provider = Object.hasOwn(cloudNames,saved.provider) ? saved.provider : 'chatterbox';
   return provider==='chatterbox' ? chatterbox : {provider,...saved[provider]};
@@ -28,7 +30,7 @@ export function currentCloud() {
 
 export function configuredCloud(provider) {
   const config = provider==='chatterbox' ? chatterbox : provider ? {provider,...settings()[provider]} : currentCloud();
-  if (config.provider==='chatterbox') return config;
+  if (config.provider==='chatterbox'||config.provider==='hosted') return config;
   if (config.provider==='gradio') {
     if (!config.url || !config.endpoint) throw new Error('Укажи адрес и метод Gradio в настройках облака.');
   } else if (!config.key) throw new Error('Добавь API-ключ в настройках облака.');
@@ -93,8 +95,8 @@ export function initializeCloudSettings(onSave) {
   return () => {
     if(dialog.open) return;
     const config=currentCloud();
-    provider.value=config.provider;
-    refresh(config);
+    provider.value=config.provider==='hosted'?'fish':config.provider;
+    refresh(config.provider==='hosted'?{}:config);
     dialog.showModal();
   };
 }
@@ -103,7 +105,7 @@ const tokenHeader = config => config.key ? {Authorization:'Bearer '+config.key} 
 
 async function proxy(path,config,body,signal) {
   const response=await fetch('/api/clone/'+path,{method:'POST',headers:{
-    ...tokenHeader(config),
+    ...tokenHeader(config),'X-Generation-Id':crypto.randomUUID(),
     ...(typeof body==='string'?{'Content-Type':'application/json'}:{})
   },body,signal,cache:'no-store'});
   if(response.ok)return response;
@@ -228,21 +230,24 @@ async function gradioAudio(config,file,referenceText,text,signal,report) {
   return gradioFetch(url.href,config,{signal});
 }
 
-export async function openCloudVoice(voice,signal) {
+export async function openCloudVoice(voice,signal,{demo=false,generationBatch}={}) {
   const {provider,pitch,rate,voice:speaker}=voice.cloud;
-  const config=provider==='edge-free' ? {provider} : configuredCloud(provider);
+  const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
   if (provider==='gradio' && config.url!==voice.cloud.url) {
     throw new Error('Для этого клона восстанови исходный адрес Gradio в настройках.');
   }
   if(provider==='edge-free' || provider==='azure') return async (text,report)=>{
     report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
-    const response=await fetch('/api/tts',{method:'POST',headers:{
-      ...tokenHeader(config),'Content-Type':'application/json'
-    },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
+    const payload=JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate});
+    const generationId=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+payload))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();
+    const response=demo ? await fetch('/api/demo?voice='+encodeURIComponent(voice.id),{signal}) : await fetch('/api/tts',{method:'POST',headers:{
+      ...tokenHeader(config),'Content-Type':'application/json','X-Generation-Id':generationId
+    },body:payload,signal});
     if(!response.ok){
       const {error}=await response.json().catch(()=>({}));
       throw new Error(error || 'Выбранная модель не вернула аудио.');
     }
+    refreshAccount().catch(()=>{});
     const model=response.headers.get('X-Speech-Voice');
     if(model && model!==speaker)throw new Error('Нейродвижок вернул другую модель. Повтори озвучку.');
     return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
@@ -262,9 +267,10 @@ export async function openCloudVoice(voice,signal) {
       form.append('text',text);
       form.append('referenceText',voice.referenceText);
       if(config.version) form.append('version',config.version);
-      response=config.provider==='fish' ? await proxy('fish',config,form,signal)
+      response=config.provider==='hosted' ? await proxy('hosted-fish',config,form,signal) : config.provider==='fish' ? await proxy('fish',config,form,signal)
         : await replicateAudio(config,form,signal,report);
     }
+    refreshAccount().catch(()=>{});
     report('Собираем WAV от облачного движка…');
     return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
   };

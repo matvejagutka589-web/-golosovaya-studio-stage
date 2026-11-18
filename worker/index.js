@@ -1,3 +1,8 @@
+import {handleAccount} from './accounts.js';
+import {metered,accountAudio} from './usage.js';
+import {cloudFiles} from './cloud-files.js';
+import {checkout,portal,webhook} from './commerce.js';
+import {json as productJson,throttle,ipKey} from './http.js';
 import {readAloud} from './edge-read-aloud.js';
 
 const isolatedAssets = {
@@ -252,7 +257,7 @@ async function synthesizeEdge(text,voice,pitch,rate,signal) {
   }
 }
 
-async function neuralTts(request,url) {
+async function neuralTts(request,url,env={}) {
   if(request.method!=='POST')return problem('Используй POST.',405);
   if(request.headers.get('origin')!==url.origin || request.headers.get('sec-fetch-site')==='cross-site') {
     return problem('Запрос доступен только со страницы студии.',403);
@@ -261,7 +266,8 @@ async function neuralTts(request,url) {
   const signal=AbortSignal.any([request.signal,deadline.signal]);
   let timer;
   try {
-    const {text,region,voice,provider='azure',pitch='+0Hz',rate='+0%'}=JSON.parse(new TextDecoder().decode(await boundedBody(request,4096)));
+    let {text,region,voice,provider='azure',pitch='+0Hz',rate='+0%'}=JSON.parse(new TextDecoder().decode(await boundedBody(request,4096)));
+    const useOfficial=provider==='edge-free'&&env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION;
     const allowedVoices=provider==='edge-free' ? edgeVoices : provider==='azure' ? azureVoices : null;
     if(typeof text!=='string' || !text.trim() || text.length>500 || !allowedVoices?.has(voice) ||
        typeof pitch!=='string' || !/^[+-]\d{1,2}Hz$/.test(pitch) ||
@@ -273,13 +279,14 @@ async function neuralTts(request,url) {
     const pitchHz=female ? Math.max(-4,Math.min(4,parseInt(pitch,10))) : parseInt(pitch,10);
     const cleanPitch=(pitchHz>=0?'+':'')+pitchHz+'Hz';
     timer=setTimeout(()=>deadline.abort(new DOMException('Synthesis timeout','TimeoutError')),provider==='edge-free' ? 35_000 : 24_000);
-    if(provider==='edge-free'){
+    if(provider==='edge-free'&&!useOfficial){
       const audio=await synthesizeEdge(clean,voice,cleanPitch,rate,signal);
       return new Response(audio,{headers:{
         'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Speech-Voice':voice
       }});
     }
-    const key=/^Bearer ([!-~]{8,350})$/.exec(request.headers.get('authorization')||'')?.[1];
+    const key=useOfficial ? env.AZURE_SPEECH_KEY : /^Bearer ([!-~]{8,350})$/.exec(request.headers.get('authorization')||'')?.[1];
+    if(useOfficial)region=env.AZURE_SPEECH_REGION;
     if(!key)return problem('Добавь ключ Azure Speech в настройках.',401);
     if(typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region))return problem('Укажи регион Azure Speech.',400);
     return outputAudio(await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
@@ -294,12 +301,50 @@ async function neuralTts(request,url) {
   } finally { clearTimeout(timer); }
 }
 
+const demoVoices={
+ 'cinema-trailer':['en-US-BrianMultilingualNeural','-12Hz','-8%'],
+ 'podcast-pro':['en-US-AndrewMultilingualNeural','-3Hz','+0%'],
+ 'reels-energy':['fr-FR-RemyMultilingualNeural','+3Hz','+12%'],
+ 'studio-premium':['en-US-AvaMultilingualNeural','-2Hz','-3%'],
+ 'lifestyle-girl':['en-US-EmmaMultilingualNeural','+2Hz','+5%']
+};
+async function demoTts(request,env,url){
+ if(request.method!=='GET')return problem('Используй GET.',405);
+ const id=url.searchParams.get('voice'),profile=demoVoices[id];if(!profile)return problem('Голос не найден.',404);
+ const key='demos/v31/'+id;const cached=await env.BUCKET?.get(key);
+ if(cached)return new Response(cached.body,{headers:{'Content-Type':cached.httpMetadata?.contentType||'audio/mpeg','Cache-Control':'public, max-age=86400'}});
+ if(env.DB)await throttle(env,'demo:'+await ipKey(request),15,86400);
+ const [voice,pitch,rate]=profile;
+ const synthetic=new Request(new URL('/api/tts',url),{method:'POST',headers:{origin:url.origin,'content-type':'application/json'},body:JSON.stringify({text:'Когда поезд ушёл, на платформе стало тихо.',voice,pitch,rate,provider:'edge-free'})});
+ const response=await neuralTts(synthetic,new URL(synthetic.url),env);if(!response.ok)return response;
+ const bytes=await response.arrayBuffer();await env.BUCKET?.put(key,bytes,{httpMetadata:{contentType:response.headers.get('content-type')}});return new Response(bytes,{headers:{'Content-Type':response.headers.get('content-type'),'Cache-Control':'public, max-age=86400'}});
+}
+
 export default {
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
+    if(url.pathname==='/api/clone/hosted-fish'){
+      try {
+        if(!env.FISH_API_KEY)return productJson({error:'Студийный HD-движок ещё не подключён.'},503);
+        const headers=new Headers(request.headers);headers.set('Authorization','Bearer '+env.FISH_API_KEY);
+        const upstream=new Request(request,{headers});const cloneUrl=new URL(url);cloneUrl.pathname='/api/clone/fish';
+        return await metered(request,env,()=>proxyClone(upstream,cloneUrl),{hd:true});
+      } catch(error){return productJson({error:error.status?error.message:'HD-движок временно недоступен.'},error.status||503);}
+    }
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
-    if (url.pathname === '/api/tts') return neuralTts(request,url);
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        if(url.pathname==='/api/demo')return await demoTts(request,env,url);
+        if(url.pathname==='/api/billing/webhook')return await webhook(request,env);
+        if(url.pathname==='/api/billing/checkout')return await checkout(request,env,url);
+        if(url.pathname==='/api/billing/portal')return await portal(request,env,url);
+        if(url.pathname.startsWith('/api/account/audio/'))return await accountAudio(request,env,url);
+        if(url.pathname.startsWith('/api/account/'))return await handleAccount(request,env,url);
+        if(url.pathname.startsWith('/api/files'))return await cloudFiles(request,env,url);
+        if(url.pathname==='/api/tts')return await metered(request,env,()=>neuralTts(request,url,env));
+      } catch(error) { return productJson({error:error.status?error.message:'Сервис временно недоступен. Попробуй ещё раз.'},error.status||503); }
+    }
     if (url.pathname === '/api/metric') return recordMetric(request,env,url);
     if (url.pathname === '/tiktok/') return Response.redirect(new URL('/tiktok' + url.search,url),308);
     const isolated = isolatedAssets[url.pathname];

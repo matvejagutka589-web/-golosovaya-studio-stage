@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { extname, resolve, sep } from 'node:path';
 import worker from '../worker/index.js';
+import {DB,BUCKET} from './local-store.mjs';
 
 const portArg = process.argv.indexOf('--port');
 const port = Number(process.env.PORT || (portArg > 0 && process.argv[portArg + 1]) || 4173);
@@ -38,7 +39,7 @@ createServer(async (incoming, outgoing) => {
       headers: incoming.headers,
       ...(!['GET','HEAD'].includes(incoming.method) && {body: incoming, duplex:'half'})
     });
-    const response = await worker.fetch(request, { ASSETS: assets });
+    const response = await worker.fetch(request, { ASSETS: assets,DB,BUCKET });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(outgoing);
     else outgoing.end();

@@ -23,7 +23,7 @@
         Голосовая<span class="brand-period">.</span>
       </a>
       <span class="top-label">Студия озвучки</span>
-      <a class="top-action privacy-label" href="#editor"><span class="connection-dot"></span> Студия озвучки</a>
+      <div class="top-account"><button id="balance-chip" type="button" class="token-chip" hidden></button><button id="account-open" type="button" class="outline-button">Войти</button></div>
     </div>
   </header>
   <main class="page">
@@ -31,8 +31,8 @@
       <div class="hero-copy">
         <h1>Истории, которые<br><em>хочется слушать.</em></h1>
         <p>Пять характеров. Твой сценарий. Студийный звук для историй, подкастов и коротких видео.</p>
-        <div class="hero-actions"><a class="outline-button" href="#editor">Открыть редактор</a><button class="outline-button lavender" id="listen-demo" type="button">▶︎ Послушать пример</button></div>
-        <p id="demo-status" class="section-status" role="status" hidden></p>
+        <div class="hero-eyebrow"><span class="connection-dot"></span> ТВОЙ ГОЛОС. ТВОЙ СТИЛЬ. ТВОЯ ИСТОРИЯ.</div><div class="hero-actions"><a class="primary hero-start" href="#editor">Создать первую озвучку <span>↗</span></a><button class="outline-button lavender" id="listen-demo" type="button">▶︎ Послушать пример</button></div>
+        <p class="hero-trust">Без карты для пробы · 5 000 токенов в месяц после регистрации</p><p id="demo-status" class="section-status" role="status" hidden></p>
       </div>
       <div class="signal" aria-hidden="true"><canvas id="signal"></canvas></div>
     </section>
@@ -40,7 +40,7 @@
       <button type="button" data-view="editor" aria-current="page">Редактор</button>
       <button type="button" data-view="library">Библиотека голосов</button>
       <button type="button" data-view="projects">Проекты</button>
-      <button type="button" data-view="history">История</button>
+      <button type="button" data-view="history">История</button><button type="button" data-view="pricing">Тарифы</button><button type="button" data-view="account">Мой кабинет</button>
     </nav>
     <div id="editor-view">
     <section id="editor" class="studio" aria-label="Редактор озвучки">
@@ -62,14 +62,14 @@
           <label class="select-label">Шаблоны TikTok-хуков<select id="tiktok-hook"><option value="">Выбери структуру</option><option value="intrigue">Интрига</option><option value="horror">Хоррор-история</option><option value="fact">Факт / разбор</option><option value="twist">Диалог с подвохом</option></select></label>
           <label class="select-label">Хронометраж<select id="tiktok-target"><option>15</option><option selected>30</option><option>60</option></select><span>с</span></label>
         </div>
-        <div class="editor-finish">
+        <div class="editor-finish"><label class="select-label">Качество<select id="generation-quality"><option value="standard">Студийный · 1 токен / символ</option><option id="hd-engine" value="hd" disabled>HD-клон · 3 токена / символ</option></select></label>
           <label class="select-label">Обработка<select id="editor-master" aria-label="Обработка новой дорожки"><option value="studio">Диктор TikTok / Студия</option><option value="none">Без обработки</option><option value="podcast">Тёплый подкаст</option></select></label>
         </div>
         <div class="composer">
           <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
         </div>
-        <div class="generate-row">
+        <div class="generation-cost"><span id="token-estimate">≈ 0 токенов</span><span>Неудачные запросы не расходуют баланс</span></div><div class="generate-row">
         <div class="voice-choice" id="voice-choice">
           <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
           <button type="button" class="text-button lavender" id="open-library-mobile">Все голоса</button>
@@ -126,7 +126,7 @@
             <textarea id="pronunciation" rows="3" maxlength="1200" placeholder="Например: СССР = эс эс эс эр"></textarea>
           </details>
         </details>
-        <p id="mobile-engine-note" class="engine-note mobile-engine-note"></p>
+        <label class="switch reserve-permission"><input type="checkbox" id="allow-reserve"> При сбое клона разрешаю другой голос с приближённым тембром</label><p id="mobile-engine-note" class="engine-note mobile-engine-note"></p>
       </div>
       <aside class="card voices" aria-labelledby="voices-title">
         <div class="card-head"><h2 id="voices-title">Выбери характер</h2><button class="text-button lavender" type="button" id="open-library">Все голоса →</button></div>
@@ -138,9 +138,9 @@
     <section class="card results" id="results" aria-labelledby="result-title" hidden>
       <div class="card-head">
         <h2 id="result-title">Готовая дорожка</h2>
-        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button><button class="file-link" id="download-zip" type="button">По фразам ↓</button></div>
+        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button><button class="file-link" id="download-zip" type="button">CapCut ZIP ↓</button></div>
       </div>
-      <div class="mastering-row">
+      <div class="fit-tools"><span class="fit-title">Подогнать под ролик</span><select id="fit-target" aria-label="Целевая длительность"><option value="30">30 секунд</option><option value="45">45 секунд</option><option value="60">60 секунд</option></select><button type="button" id="fit-track" class="outline-button">Подогнать темп</button><button type="button" id="reset-fit" class="text-button" hidden>Вернуть оригинал</button><span id="fit-status" class="duration-note" role="status"></span></div><div class="mastering-row">
         <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="studio">Диктор TikTok / Студия</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="horror">Хоррор / Триллер</option><option value="radio">Рация / Телефон</option></select></label>
         <span id="master-status" class="duration-note" role="status"></span>
       </div>
@@ -177,20 +177,37 @@
       </form>
       <p id="library-status" class="section-status" role="status" hidden></p>
       <div id="library-list" class="library-list"></div>
+<details class="audition card"><summary>Найди свой звук — слепое сравнение A/B</summary><p class="dialog-note">Послушай два тембра без названий. Для сравнения с другим сервисом можно выбрать аудио с той же фразой — файл останется на устройстве.</p><p class="audition-script">«Когда поезд ушёл, на платформе стало тихо.»</p><div class="audition-options"><label class="select-label">Первый голос<select id="audition-a"></select></label><label class="select-label">Второй голос<select id="audition-b"></select></label><label class="select-label">Внешний референс, необязательно<input type="file" id="audition-reference" accept="audio/*,.mp3,.wav,.m4a,.ogg"></label></div><button id="audition-start" type="button" class="outline-button lavender">Сравнить вслепую · бесплатно</button><div id="audition-result" class="audition-result" hidden><label>Вариант A<audio id="audition-track-a" controls></audio></label><label>Вариант B<audio id="audition-track-b" controls></audio></label><div class="entry-actions"><button type="button" data-vote="0" class="outline-button">Мне ближе A</button><button type="button" data-vote="1" class="outline-button">Мне ближе B</button><button type="button" data-vote="2" class="text-button">Ни один</button></div></div><p id="audition-status" class="section-status" role="status"></p></details>
+
     </section>
     <section class="card workspace-panel" id="projects-view" aria-labelledby="projects-heading" hidden>
       <div class="card-head panel-head"><h2 id="projects-heading">Проекты</h2><div class="entry-actions"><button type="button" class="outline-button" id="new-project">Новый сценарий</button><button type="button" class="outline-button lavender" id="save-project">Сохранить сценарий</button></div></div>
-      <p class="section-status">Проекты хранятся в этом браузере. Можно сохранить сценарий и выбранную готовую дорожку.</p>
+      <p class="section-status">Без входа проекты хранятся на устройстве. После входа новые проекты сохраняются в аккаунте и доступны на другом устройстве.</p>
       <p id="projects-status" class="section-status" role="status" hidden></p>
       <div id="projects-list" class="history-list"></div>
     </section>
     <section class="card workspace-panel" id="history-view" aria-labelledby="history-heading" hidden>
       <div class="card-head panel-head"><h2 id="history-heading">История озвучек</h2></div>
-      <p class="section-status">Последние 12 озвучек сохраняются в этом браузере.</p>
+      <p class="section-status">Последние озвучки сохраняются автоматически. В аккаунте готовые дорожки доступны между устройствами; отдельные облачные фрагменты — в кабинете.</p>
       <p id="history-status" class="section-status" role="status" hidden></p>
       <div id="history-list" class="history-list"></div>
     </section>
-    <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./privacy.html">Данные</a><a href="./licenses/sources.txt">Компоненты</a></footer>
+
+<section id="pricing-view" class="workspace-panel" hidden>
+ <div class="section-intro"><span class="eyebrow">МЕНЬШЕ РУТИНЫ. БОЛЬШЕ ИСТОРИЙ.</span><h2>Твой ритм. Твой тариф.</h2><p>Начни бесплатно. Выбирай больше токенов, когда захочется выпускать больше.</p></div>
+ <div class="pricing-grid">
+ <article class="price-card"><span class="plan-index">01 / ПОПРОБОВАТЬ</span><h3>Бесплатный</h3><p>Первые истории в твоём стиле.</p><div class="price">$0 <small>/ месяц</small></div><div class="plan-tokens">5 000 <span>токенов / месяц</span></div><button class="outline-button" data-auth="register" type="button">Начать бесплатно ↗</button><ul><li>Все 5 студийных голосов</li><li>Мастеринг, ремарки и фон</li><li>WAV, MP3, SRT и CapCut ZIP</li><li>3 облачных проекта · 1 клон</li><li>30 МБ для облачных проектов</li></ul></article>
+ <article class="price-card featured"><span class="plan-badge">ДЛЯ АВТОРОВ</span><span class="plan-index">02 / СОЗДАВАТЬ</span><h3>Автор</h3><p>Для роликов, которые выходят регулярно.</p><div class="price">$5,90 <small>/ месяц</small></div><div class="plan-tokens">30 000 <span>токенов / месяц</span></div><button class="primary" data-buy="creator" type="button" disabled>Скоро в продаже</button><ul><li>Всё из бесплатного тарифа</li><li>В 6 раз больше токенов</li><li>30 облачных проектов · 5 клонов</li><li>300 МБ для облачных проектов</li><li>HD-клон при подключённом движке</li></ul></article>
+ <article class="price-card"><span class="plan-index">03 / МАСШТАБИРОВАТЬ</span><h3>Pro<span class="pro-star">✦</span></h3><p>Когда контент — часть твоей работы.</p><div class="price">$14,90 <small>/ месяц</small></div><div class="plan-tokens">120 000 <span>токенов / месяц</span></div><button class="outline-button lavender" data-buy="pro" type="button" disabled>Скоро в продаже</button><ul><li>Всё из тарифа Автор</li><li>В 24 раза больше токенов</li><li>150 облачных проектов · 20 клонов</li><li>1 ГБ для облачных проектов</li><li>HD-клон при подключённом движке</li></ul></article>
+ </div><div class="pricing-notes"><p id="pricing-notice" role="status">Бесплатный тариф уже работает. Платные тарифы скоро.</p><p>1 токен = 1 символ текста, отправленного на синтез, включая пробелы. Числа раскрываются в слова до подсчёта. HD-клон — 3 токена за символ. Мастеринг и экспорт бесплатны. Переозвучка расходует токены только нового фрагмента.</p><p>Бесплатный баланс обновляется первого числа месяца по UTC; платный — после подтверждённого продления. Остаток не переносится. Дополнительные 10 000 токенов — $2,90, действуют до конца текущего периода. Цены в долларах США; итоговая сумма показывается при оплате.</p><button type="button" class="text-button" data-buy="topup" disabled>Скоро в продаже</button></div>
+ <div class="faq-grid"><details><summary>Нужна карта для бесплатной пробы?</summary><p>Нет. Без входа доступно 600 пробных токенов в сутки на сетевой адрес. После регистрации — 5 000 токенов в месяц на аккаунт.</p></details><details><summary>Если генерация не удалась?</summary><p>Неудачный серверный запрос не списывает токены. Готовые фрагменты сохраняются; их не нужно генерировать повторно.</p></details><details><summary>Можно использовать озвучку в рекламе?</summary><p>Коммерческие условия зависят от выбранного движка и прав на голос. До открытия продаж нужно подтвердить условия провайдера. Для собственного клона нужны права или согласие владельца.</p></details></div>
+</section>
+<section id="account-view" class="workspace-panel" hidden>
+ <div class="section-intro"><span class="eyebrow">ТВОЯ ЛИЧНАЯ СТУДИЯ</span><h2>Всё для следующей истории.</h2><p id="account-status" role="status"></p></div>
+ <div id="account-guest" class="card account-welcome"><span class="welcome-symbol">✦</span><h3>5 000 токенов. Каждый месяц.</h3><p>Сохраняй проекты и свои голоса в аккаунте. Продолжай на телефоне или компьютере.</p><div class="entry-actions"><button type="button" data-auth="register" class="primary">Создать аккаунт ↗</button><button type="button" data-auth="login" class="outline-button">Уже есть аккаунт</button></div><p class="dialog-note">Вход по почте и паролю. ChatGPT не требуется.</p></div>
+ <div id="account-member" hidden><div class="account-grid"><article class="card balance-card"><span class="eyebrow" id="account-plan">Бесплатный</span><div class="balance-number" id="account-remaining">5 000</div><p id="account-total">токенов осталось</p><progress id="balance-meter" max="5000" value="5000"></progress><p id="account-reset" class="duration-note"></p><div class="entry-actions"><button id="account-refresh" type="button" class="outline-button">Обновить баланс</button><button type="button" data-view="pricing" class="text-button lavender">Больше возможностей ↗</button></div></article><article class="card profile-card"><h3 id="account-name"></h3><p id="account-email"></p><p id="account-summary" class="dialog-note"></p><p class="dialog-note">Сохрани код восстановления, выданный при регистрации. Почта используется как логин; отправка писем пока не подключена.</p><div class="entry-actions"><button id="billing-portal" type="button" class="outline-button" hidden>Управление оплатой</button><button id="account-logout" type="button" class="outline-button">Выйти</button><button id="delete-account" type="button" class="text-button">Удалить аккаунт</button></div></article></div><article class="card usage-card"><div class="card-head"><h3>Последние генерации</h3><span class="duration-note">Готовые фрагменты и списания</span></div><div id="account-usage"></div></article></div>
+</section>
+    <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./privacy.html">Данные</a><a href="./terms.html">Условия и возвраты</a><a href="./licenses/sources.txt">Компоненты</a></footer>
   </main>
   <dialog id="project-dialog" aria-labelledby="project-title">
     <form id="project-form">
@@ -274,5 +291,9 @@
     <p class="section-status" id="compare-status" role="status" hidden></p>
     <div class="dialog-actions"><button type="button" class="outline-button" id="compare-cancel" hidden>Остановить</button><button type="button" class="primary" id="compare-generate">Озвучить клоном</button></div>
   </dialog>
+
+<dialog id="auth-dialog" aria-labelledby="auth-title"><form id="auth-form"><div class="card-head"><h2 id="auth-title">С возвращением</h2><button type="button" data-close class="close-button" aria-label="Закрыть">×</button></div><label class="form-field">Действие<select id="auth-mode"><option value="login">Войти</option><option value="register">Создать аккаунт</option><option value="recover">Восстановить доступ</option></select></label><label id="auth-name-field" class="form-field" hidden>Как тебя зовут<input id="auth-name" maxlength="60" autocomplete="nickname"></label><label class="form-field">Почта<input type="email" id="auth-email" autocomplete="email" required maxlength="250"></label><label class="form-field">Пароль<input type="password" id="auth-password" minlength="12" maxlength="128" autocomplete="current-password" required></label><label id="auth-recovery-field" class="form-field" hidden>Код восстановления<input id="auth-recovery" autocomplete="off" maxlength="64"></label><label id="auth-consent-field" class="switch consent" hidden><input type="checkbox" id="auth-consent"> Принимаю <a href="./terms.html" target="_blank" rel="noopener">условия</a> и <a href="./privacy.html" target="_blank" rel="noopener">политику данных</a></label><p id="auth-message" role="status" class="section-status"></p><button id="auth-submit" class="primary" type="submit">Войти в студию</button><p class="dialog-note">Без входа через ChatGPT. Для восстановления используется персональный код, который выдаётся при регистрации.</p></form></dialog>
+<dialog id="recovery-dialog" aria-labelledby="recovery-title"><div class="card-head"><h2 id="recovery-title">Сохрани доступ к студии</h2><button type="button" data-close class="close-button" aria-label="Закрыть">×</button></div><p>Этот код показывается только сейчас. Он нужен, если забудешь пароль. Храни его отдельно и никому не отправляй.</p><code id="recovery-code" class="recovery-code" tabindex="0"></code><div class="entry-actions"><button type="button" id="copy-recovery" class="outline-button">Скопировать код</button><button type="button" id="download-recovery" class="primary">Скачать код ↓</button></div></dialog>
+<dialog id="delete-account-dialog" aria-labelledby="delete-account-title"><form id="delete-account-form"><div class="card-head"><h2 id="delete-account-title">Удалить аккаунт?</h2><button type="button" data-close class="close-button" aria-label="Закрыть">×</button></div><p>Аккаунт, облачные проекты, клоны и сохранённые фрагменты будут удалены. Файлы на этом устройстве останутся.</p><label class="form-field">Подтверди паролем<input type="password" id="delete-account-password" required autocomplete="current-password" maxlength="128"></label><p id="delete-account-status" role="status"></p><button id="delete-account-submit" type="submit" class="outline-button">Удалить навсегда</button></form></dialog>
 </body>
 </html>

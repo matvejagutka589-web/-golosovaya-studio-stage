@@ -280,3 +280,17 @@ export async function atmosphere(audio,preset,amount) {
   const background=(await context.startRendering()).getChannelData(0);
   return {rate,samples:Int16Array.from(samples,(value,index)=>Math.round(Math.max(-32767,Math.min(32767,value*.95+background[index]*32767))))};
 }
+
+// WSOLA overlap matching changes duration without resampling the speaker's pitch.
+export function stretchPcm(samples,rate,speed){
+ if(speed<.85||speed>1.2)throw new Error('Допустимая коррекция темпа — от 0,85× до 1,2×.');
+ const length=Math.max(1,Math.round(samples.length/speed));
+ const output=new Float32Array(length),weights=new Float32Array(length);
+ const frame=Math.round(rate*.032),hop=Math.round(frame/2),search=Math.round(rate*.006);
+ for(let dest=0;dest<length;dest+=hop){
+  const expected=Math.round(dest*speed);let source=Math.min(Math.max(0,expected),Math.max(0,samples.length-frame));
+  if(dest>0){const expectedSource=source;let best=-Infinity;for(let offset=-search;offset<=search;offset+=4){const candidate=expectedSource+offset;if(candidate<0||candidate+frame>=samples.length)continue;let dot=0,a=0,b=0;for(let i=0;i<hop&&dest+i<length;i+=8){const x=weights[dest+i]?output[dest+i]/weights[dest+i]:0,y=samples[candidate+i];dot+=x*y;a+=x*x;b+=y*y;}const score=dot/Math.sqrt(a*b+1);if(score>best){best=score;source=candidate;}}}
+  for(let i=0;i<frame&&dest+i<length&&source+i<samples.length;i++){const weight=.5-.5*Math.cos(2*Math.PI*i/(frame-1));output[dest+i]+=samples[source+i]*weight;weights[dest+i]+=weight;}
+ }
+ return Int16Array.from(output,(value,index)=>Math.round(Math.max(-32768,Math.min(32767,weights[index]>1e-7?value/weights[index]:0))));
+}
