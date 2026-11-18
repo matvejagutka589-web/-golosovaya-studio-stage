@@ -218,7 +218,13 @@ async function neuralTts(request,url) {
     const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'" volume="+0%">'+xmlEscape(clean)+'</prosody></voice></speak>';
     if(provider==='edge-free'){
       const edgeVoice='Microsoft Server Speech Text to Speech Voice (ru-RU, '+voice.slice(6)+')';
-      const audio=await readAloud(body.replace('xml:lang="ru-RU"','xml:lang="en-US"').replace('name="'+voice+'"','name="'+edgeVoice+'"'),signal);
+      const edgeBody=body.replace('xml:lang="ru-RU"','xml:lang="en-US"').replace('name="'+voice+'"','name="'+edgeVoice+'"');
+      let audio;
+      try { audio=await readAloud(edgeBody,signal); }
+      catch(error){
+        if(!error.retryable || signal.aborted)throw error;
+        audio=await readAloud(edgeBody,signal);
+      }
       return new Response(audio,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     }
     const key=/^Bearer ([!-~]{8,350})$/.exec(request.headers.get('authorization')||'')?.[1];
