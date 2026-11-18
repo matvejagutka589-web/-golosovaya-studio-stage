@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111412">
+  <meta name="theme-color" content="#0b0d0c">
   <meta name="description" content="Русская ИИ-озвучка для видео. Вставь сценарий, выбери голос и скачай готовую дорожку.">
   <meta property="og:title" content="Голосовая — озвучка для коротких видео">
   <meta property="og:description" content="Вставь сценарий, выбери голос и скачай WAV или MP3.">
@@ -29,8 +29,8 @@
   <main class="page">
     <section class="hero">
       <div class="hero-copy">
-        <h1>Твой сценарий.<br><em>Твой голос.</em></h1>
-        <p>Озвучка сценариев, диалогов и коротких видео. Настрой подачу и скачай дорожку для монтажа.</p>
+        <h1>Истории, которые<br><em>хочется слушать.</em></h1>
+        <p>Пять характеров. Твой сценарий. Студийный звук для историй, подкастов и коротких видео.</p>
         <div class="hero-actions"><a class="outline-button" href="#editor">Открыть редактор</a><button class="outline-button lavender" id="listen-demo" type="button">▶ Послушать пример</button></div>
         <p id="demo-status" class="section-status" role="status" hidden></p>
       </div>
@@ -46,17 +46,13 @@
     <section id="editor" class="studio" aria-label="Редактор озвучки">
       <div class="card editor">
         <div class="card-head">
-          <label for="script">Сценарий</label><label class="switch tiktok-switch"><input type="checkbox" id="tiktok-mode"> Режим TikTok</label>
+          <label for="script">Твой сценарий</label><label class="switch tiktok-switch"><input type="checkbox" id="tiktok-mode"> Режим TikTok</label>
           <button class="text-button" type="button" id="example">Вставить пример</button>
         </div>
         <div class="editor-mode">
           <label class="select-label">Движок<select id="engine"><option value="cloud">Нейроголоса · онлайн</option><option value="expressive" hidden>Мои локальные клоны</option></select></label>
           <label class="switch"><input type="checkbox" id="dialogue"> Два голоса</label>
           <button class="text-button lavender" type="button" id="prepare-expressive" hidden>Подготовить выразительный движок</button><button class="text-button lavender" type="button" id="editor-cloud-settings" hidden>Настройки облака</button>
-        </div>
-        <div class="voice-choice" id="voice-choice">
-          <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
-          <button type="button" class="text-button lavender" id="open-library-mobile">Все голоса</button>
         </div>
         <div class="casting" id="casting" hidden>
           <label><span>A</span><select id="voice-a" aria-label="Голос A"></select></label>
@@ -66,12 +62,20 @@
           <label class="select-label">Шаблоны TikTok-хуков<select id="tiktok-hook"><option value="">Выбери структуру</option><option value="intrigue">Интрига</option><option value="horror">Хоррор-история</option><option value="fact">Факт / разбор</option><option value="twist">Диалог с подвохом</option></select></label>
           <label class="select-label">Хронометраж<select id="tiktok-target"><option>15</option><option selected>30</option><option>60</option></select><span>с</span></label>
         </div>
+        <div class="editor-finish">
+          <label class="select-label">Обработка<select id="editor-master" aria-label="Обработка новой дорожки"><option value="studio">Диктор TikTok / Студия</option><option value="none">Без обработки</option><option value="podcast">Тёплый подкаст</option></select></label>
+        </div>
         <div class="composer">
           <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
         </div>
         <div class="generate-row">
-          <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true">✦</span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
+        <div class="voice-choice" id="voice-choice">
+          <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
+          <button type="button" class="text-button lavender" id="open-library-mobile">Все голоса</button>
+        </div>
+
+          <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
         </div>
         <div class="feedback" id="feedback" aria-live="polite" hidden>
           <p id="generation-step" class="duration-note" hidden></p>
@@ -125,7 +129,7 @@
         <p id="mobile-engine-note" class="engine-note mobile-engine-note"></p>
       </div>
       <aside class="card voices" aria-labelledby="voices-title">
-        <div class="card-head"><h2 id="voices-title">Голоса</h2><button class="text-button lavender" type="button" id="open-library">Все голоса →</button></div>
+        <div class="card-head"><h2 id="voices-title">Выбери характер</h2><button class="text-button lavender" type="button" id="open-library">Все голоса →</button></div>
         <div id="voices"></div>
         <p class="engine-note" id="engine-note">Готовые нейроголоса синтезируют речь онлайн.</p>
         <p class="preview-message" id="preview-message" role="status" hidden></p>
@@ -137,7 +141,7 @@
         <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button><button class="file-link" id="download-zip" type="button">По фразам ↓</button></div>
       </div>
       <div class="mastering-row">
-        <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="horror">Хоррор / Триллер</option><option value="radio">Рация / Телефон</option></select></label>
+        <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="studio">Диктор TikTok / Студия</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="horror">Хоррор / Триллер</option><option value="radio">Рация / Телефон</option></select></label>
         <span id="master-status" class="duration-note" role="status"></span>
       </div>
       <p id="fallback-note" class="section-status" hidden>Отмеченные фрагменты озвучены резервным голосом Edge с приближённым тембром клона.</p>

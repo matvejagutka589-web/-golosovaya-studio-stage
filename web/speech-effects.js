@@ -114,7 +114,7 @@ function compressor(context,input,threshold,ratio) {
   return node;
 }
 
-export async function masterAudio(audio,preset) {
+export async function masterAudio(audio,preset,tone='balanced') {
   if (preset === 'none' || !audio.samples.length) return audio;
   const {rate,samples} = audio;
   const context = new OfflineAudioContext(1,samples.length,rate);
@@ -124,6 +124,22 @@ export async function masterAudio(audio,preset) {
   for (let index=0;index<samples.length;index++) input[index] = samples[index]/32768;
 
   let node = source;
+  if(preset==='studio'){
+    const settings={
+      cinema:{bass:4,presence:2,air:1.5,threshold:-23,ratio:3.2},
+      podcast:{bass:2.8,presence:2.5,air:1.5,threshold:-21,ratio:2.8},
+      energy:{bass:1.5,presence:3,air:2.5,threshold:-23,ratio:3.5},
+      silk:{bass:1,presence:1.5,air:2,threshold:-20,ratio:2.2},
+      natural:{bass:.8,presence:1.2,air:1,threshold:-19,ratio:2},
+      balanced:{bass:2,presence:2,air:1.5,threshold:-21,ratio:2.7}
+    }[tone] || {bass:2,presence:2,air:1.5,threshold:-21,ratio:2.7};
+    node=filter(context,node,'highpass',70);
+    node=filter(context,node,'lowshelf',125,settings.bass);
+    node=filter(context,node,'peaking',320,-1.8);
+    node=filter(context,node,'peaking',3200,settings.presence);
+    node=filter(context,node,'highshelf',8000,settings.air);
+    node=compressor(context,node,settings.threshold,settings.ratio);
+  }
   if (preset === 'tiktok') {
     node = filter(context,node,'highpass',80);
     node = filter(context,node,'lowshelf',120,4);
@@ -161,7 +177,7 @@ export async function masterAudio(audio,preset) {
   const processed = (await context.startRendering()).getChannelData(0);
   let peak = 0;
   for (const sample of processed) peak = Math.max(peak,Math.abs(sample));
-  const gain = peak > .0001 && preset === 'tiktok' ? 10**(-1/20)/peak : 1;
+  const gain = peak > .0001 && ['tiktok','studio'].includes(preset) ? 10**(-1/20)/peak : 1;
   const output = Int16Array.from(processed,sample => Math.round(Math.max(-1,Math.min(1,sample*gain))*32767));
   return {rate,samples:output};
 }

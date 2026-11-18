@@ -89,7 +89,9 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-hook, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  document.body.classList.toggle('is-generating',value);
+  get('generate').setAttribute('aria-busy',String(value));
+  for (const control of document.querySelectorAll('#generate, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-hook, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
@@ -378,6 +380,11 @@ function updateTrack() {
   get('actual-duration').textContent = 'Длительность: '+formatSeconds(raw.samples.length/raw.rate);
   const fallback = active.parts.some(part=>part.fallback);
   get('fallback-note').hidden = !fallback;
+  if(result.dataset.take!==active.id){
+    result.dataset.take=active.id;
+    result.classList.remove('arriving');
+    requestAnimationFrame(()=>result.classList.add('arriving'));
+  }
   result.hidden = false;
   function apply(audio,error = false) {
     if (revision !== renderRevision) return;
@@ -395,7 +402,8 @@ function updateTrack() {
   else {
     player.pause();
     toggleMastering(true);
-    atmosphere(raw,bed,level).then(sound=>masterAudio(sound,preset)).then(apply,() => {
+    const tone=active.voices.length===1 ? findVoice(active.voices[0].id)?.studioTone : 'balanced';
+    atmosphere(raw,bed,level).then(sound=>masterAudio(sound,preset,tone)).then(apply,() => {
       if (revision !== renderRevision) return;
       active.master = active.atmosphere = 'none';
       get('atmosphere').value='none';
@@ -666,7 +674,7 @@ function readConfiguration() {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value),gap:readGap('gap'),
     dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value,
-    tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value)
+    studioMaster:get('editor-master').value,tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value)
   };
 }
 
@@ -727,7 +735,7 @@ async function generateTrack(resume = false) {
       parts.push({...part,...audio});
     }
     const created = Date.now();
-    take = {...config,id:created + '-' + crypto.randomUUID(),created,parts,master:config.tiktok ? 'tiktok' : 'none'};
+    take = {...config,id:created + '-' + crypto.randomUUID(),created,parts,master:config.studioMaster || 'studio'};
     montageStatus('');
     updateTrack();
     showFragments();
@@ -822,7 +830,9 @@ async function playVoice(voice, button) {
       const audio=await synthesize('Когда поезд ушёл, на платформе стало тихо.',()=>{});
       if(revision!==previewRevision)return;
       const samples=applyStyle(audio,24000);
-      previewUrl=URL.createObjectURL(makeWav({samples,rate:24000}));
+      const mastered=await masterAudio({samples,rate:24000},voice.studioTone?'studio':'none',voice.studioTone);
+      if(revision!==previewRevision)return;
+      previewUrl=URL.createObjectURL(makeWav(mastered));
       previewAudio.src=previewUrl;
     }
     await previewAudio.play();
@@ -859,10 +869,11 @@ function renderVoices(preferred, onlyCasting = false) {
   voices.forEach(voice => appendOption(quick,voice));
   if (selected) quick.value = selected.id;
   root.replaceChildren();
-  const visible = selected ? [selected,...voices.filter(voice => voice.id !== selected.id)].slice(0,3) : [];
+  const visible = selected ? [selected,...voices.filter(voice => voice.id !== selected.id)].slice(0,5) : [];
   for (const voice of visible) {
     const card = document.createElement('div');
     card.className = 'voice';
+    card.dataset.color=voice.color || 'violet';
     card.innerHTML = '<label class="voice-label"><input type="radio" name="voice"><span class="avatar" aria-hidden="true"></span><span><span class="voice-name"></span><span class="voice-caption"></span></span></label><button class="preview" type="button"></button>';
     const radio = card.querySelector('input');
     radio.value = voice.id;
@@ -870,9 +881,10 @@ function renderVoices(preferred, onlyCasting = false) {
     radio.disabled = busy;
     radio.addEventListener('change',() => {
       quick.value = radio.value;
+      if(voice.studioTone)get('editor-master').value='studio';
       saveDraft();
     });
-    card.querySelector('.avatar').textContent = voice.title[0];
+    card.querySelector('.avatar').innerHTML='<i></i><i></i><i></i><i></i><i></i>';
     card.querySelector('.voice-name').textContent = voice.title;
     card.querySelector('.voice-caption').textContent = voice.description;
     const button = card.querySelector('button');
@@ -893,6 +905,7 @@ function renderVoices(preferred, onlyCasting = false) {
 function updateCount() {
   get('count').textContent = script.value.length.toLocaleString('ru-RU') + ' / ' + script.maxLength.toLocaleString('ru-RU');
   const config = readConfiguration();
+  get('count').dataset.nearLimit=String(script.value.length>=script.maxLength*.9);
   const estimate = get('duration-estimate');
   estimate.hidden = true;
   try {
@@ -917,6 +930,7 @@ function updateCount() {
     const format=seconds<=15 ? 'короткий формат' : seconds<=60 ? 'вертикальный ролик' : 'длинная история';
     const target=config.tiktok ? ' · цель '+config.target+' с' : '';
     estimate.dataset.timing=seconds<=15?'short':seconds<=60?'medium':'long';
+    estimate.dataset.nearLimit=String(config.tiktok && seconds>=config.target*.9);
     estimate.textContent='≈ '+seconds+' с · '+format+target;
     estimate.hidden = false;
   } catch { /* Invalid scripts show an explanation when the user starts generation. */ }
@@ -943,6 +957,7 @@ function loadDraft() {
 function applyDraft(draft) {
   script.value = draft.script;
   dictionary.value = draft.dictionary || '';
+  get('editor-master').value=['studio','none','podcast'].includes(draft.studioMaster)?draft.studioMaster:'studio';
   projects.setCurrent(draft.projectId);
   get('engine').value = draft.engine==='expressive' && !retiredVoice(draft.voiceIds?.[0]) && voicesFor('expressive').length ? 'expressive' : 'cloud';
   get('dialogue').checked = Boolean(draft.dialogue);
@@ -1002,6 +1017,7 @@ function restoreTake(entry,project) {
   if (busy) return;
   projects.setCurrent(project?.id);
   dictionary.value = entry.dictionary || '';
+  get('editor-master').value=['studio','none','podcast'].includes(entry.master)?entry.master:'studio';
   montageStatus('');
   take = entry;
   get('engine').value = entry.engine==='expressive' && !retiredVoice(entry.voices[0].id) ? 'expressive' : 'cloud';
@@ -1078,6 +1094,7 @@ async function showHistory() {
 
 function setView(next) {
   view = next;
+  document.body.dataset.view=next;
   for (const button of document.querySelectorAll('[data-view]')) {
     if (button.dataset.view === view) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
@@ -1212,6 +1229,7 @@ initializeLibrary({
   select(voice) {
     if (busy) return;
     rememberVoice(voice);
+    if(voice.studioTone)get('editor-master').value='studio';
     get('engine').value = voice.engine;
     updateMode(voice.id);
     if (get('dialogue').checked) get('voice-a').value = voice.id;
@@ -1263,9 +1281,11 @@ for (const button of document.querySelectorAll('[data-view]')) {
 get('open-library').addEventListener('click',() => setView('library'));
 get('open-library-mobile').addEventListener('click',() => setView('library'));
 get('voice-quick').addEventListener('change',event => {
+  if(findVoice(event.target.value)?.studioTone)get('editor-master').value='studio';
   renderVoices(event.target.value);
   saveDraft();
 });
+get('editor-master').addEventListener('change',saveDraft);
 get('cancel-generation').addEventListener('click',stopTask);
 get('clone-dialog').addEventListener('close',() => { if (cloneBusy) stopTask(); });
 get('prepare-expressive').addEventListener('click',async () => {

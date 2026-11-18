@@ -213,9 +213,11 @@ const dariya='ru-RU-DariyaNeural';
 const ava='en-US-AvaMultilingualNeural';
 const brian='en-US-BrianMultilingualNeural';
 const andrew='en-US-AndrewMultilingualNeural';
-const edgeVoices=new Set([dmitry,svetlana,ava,brian,andrew]);
+const emma='en-US-EmmaMultilingualNeural';
+const florian='de-DE-FlorianMultilingualNeural';
+const edgeVoices=new Set([dmitry,svetlana,ava,brian,andrew,emma,florian]);
 const azureVoices=new Set([dmitry,svetlana,dariya]);
-const femaleVoices=new Set([svetlana,dariya,ava]);
+const femaleVoices=new Set([svetlana,dariya,ava,emma]);
 function xmlEscape(value) {
   return value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[character]);
 }

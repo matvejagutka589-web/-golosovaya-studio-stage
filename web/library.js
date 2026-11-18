@@ -2,22 +2,24 @@ import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
 import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
 const get = id => document.getElementById(id);
-export const defaultVoice = 'mark-tiktok';
-const voices = [
-  ['mark-tiktok','Марк','TikTok-истории','Дикторские','ru-RU-DmitryNeural','Дмитрий','-3Hz','+8%'],
-  ['artur-cinema','Артур','Кино и триллер','Дикторские','ru-RU-DmitryNeural','Дмитрий','-10Hz','-4%'],
-  ['alex-blogger','Алекс','Бодрый блогер','Разговорные','ru-RU-DmitryNeural','Дмитрий','+4Hz','+12%'],
-  ['viktor-crime','Виктор','Тру-крайм','Дикторские','en-US-BrianMultilingualNeural','Брайан','-6Hz','-2%'],
-  ['alina-vlog','Алина','Живой влог','Разговорные','ru-RU-SvetlanaNeural','Светлана','+2Hz','+4%'],
-  ['eva-drama','Ева','Эстетика и драма','Дикторские','en-US-AvaMultilingualNeural','Ава','-2Hz','-2%'],
-  ['dasha-trend','Даша','Динамичный TikTok','Разговорные','ru-RU-SvetlanaNeural','Светлана','+4Hz','+10%'],
-  ['maksim-story','Максим','Спокойный рассказчик','Диалоги','en-US-AndrewMultilingualNeural','Эндрю','+0Hz','+2%']
-].map(([id,title,description,group,voice,base,pitch,rate])=>({
-  id,title,description:description+' · '+base,group,engine:'cloud',cloud:{provider:'edge-free',voice,pitch,rate}
+export const defaultVoice='podcast-pro';
+const voices=[
+  {id:'cinema-trailer',title:'Громкий Трейлер · Кино',description:'Раскатистый бас, размеренная подача',group:'Дикторские',speaker:'en-US-BrianMultilingualNeural',base:'Брайан',pitch:'-12Hz',rate:'-8%',tone:'cinema',color:'amber'},
+  {id:'podcast-pro',title:'Профессиональный Подкастер',description:'Плотный голос, спокойная живая динамика',group:'Разговорные',speaker:'en-US-AndrewMultilingualNeural',base:'Эндрю',pitch:'-3Hz',rate:'+0%',tone:'podcast',color:'lime'},
+  {id:'reels-energy',title:'Энергичный Reels / TikTok',description:'Яркая дикция, быстрый уверенный ритм',group:'Разговорные',speaker:'de-DE-FlorianMultilingualNeural',base:'Флориан',pitch:'+3Hz',rate:'+12%',tone:'energy',color:'blue'},
+  {id:'studio-premium',title:'Студийная Озвучка · Премиум',description:'Мягкий женский тембр, чистый фокус на словах',group:'Дикторские',speaker:'en-US-AvaMultilingualNeural',base:'Ава',pitch:'-2Hz',rate:'-3%',tone:'silk',color:'violet'},
+  {id:'lifestyle-girl',title:'Живой Лайфстайл · Девушка',description:'Тёплая разговорная интонация от первого лица',group:'Диалоги',speaker:'en-US-EmmaMultilingualNeural',base:'Эмма',pitch:'+2Hz',rate:'+5%',tone:'natural',color:'rose'}
+].map(({speaker,pitch,rate,tone,...voice})=>({
+  ...voice,engine:'cloud',studioTone:tone,cloud:{provider:'edge-free',voice:speaker,pitch,rate}
 }));
-const previousVoiceIds = new Set(['dmitri','dmitri-compact','denis','narrator','conversational','low','bright','studio','azure-dmitry','azure-svetlana']);
-export const retiredVoice = id => previousVoiceIds.has(id);
-export const canonicalVoiceId = id => id==='dasha-tiktok' ? 'dasha-trend' : id;
+const previousVoiceIds=new Set(['dmitri','dmitri-compact','denis','narrator','conversational','low','bright','studio','azure-dmitry','azure-svetlana']);
+export const retiredVoice=id=>previousVoiceIds.has(id);
+const previousProfiles={
+  'mark-tiktok':'reels-energy','artur-cinema':'cinema-trailer','alex-blogger':'reels-energy',
+  'viktor-crime':'cinema-trailer','maksim-story':'podcast-pro','alina-vlog':'lifestyle-girl',
+  'eva-drama':'studio-premium','dasha-tiktok':'lifestyle-girl','dasha-trend':'lifestyle-girl'
+};
+export const canonicalVoiceId=id=>previousProfiles[id] || id;
 const favoritesKey = 'golosovaya-voice-favorites-v2';
 const registry = new Map(voices.map(voice => [voice.id,voice]));
 let favorites = [];
@@ -98,6 +100,7 @@ function renderLibrary() {
   for (const voice of entries) {
     const card = document.createElement('article');
     card.className = 'library-card';
+    card.dataset.color=voice.color || 'violet';
     const title = document.createElement('h3');
     title.textContent = voice.title;
     const description = document.createElement('p');
@@ -135,7 +138,11 @@ function renderLibrary() {
         status('library-status','Не удалось удалить голос.');
       }
     }));
-    card.append(title,description,actions);
+    const avatar=document.createElement('span');
+    avatar.className='avatar library-avatar';
+    avatar.setAttribute('aria-hidden','true');
+    avatar.innerHTML='<i></i><i></i><i></i><i></i><i></i>';
+    card.append(avatar,title,description,actions);
     list.append(card);
   }
 }
