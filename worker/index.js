@@ -214,9 +214,9 @@ async function azureTts(request,url) {
         typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region) || !azureVoices.has(voice)) {
       return problem('Проверь текст, голос и регион Azure Speech.',400);
     }
-    const body='<speak version="1.0" xml:lang="ru-RU"><voice name="'+voice+'">'+xmlEscape(text)+'</voice></speak>';
+    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'">'+xmlEscape(text)+'</voice></speak>';
     const response=await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
-      method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm'},
+      method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'Golosovaya Studio'},
       body,signal:AbortSignal.timeout(30_000),redirect:'error'
     });
     return outputAudio(response);
