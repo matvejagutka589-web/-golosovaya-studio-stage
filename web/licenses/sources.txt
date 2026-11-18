@@ -22,6 +22,7 @@ https://github.com/resemble-ai/chatterbox
 https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX
 https://huggingface.co/danyalmalik/Chatterbox-ONNX-WebGPU
 https://huggingface.co/danyalmalik/Chatterbox-Multilingual-ONNX-WebGPU
+The compact decoder uses five Euler steps from the pinned Chatterbox-ONNX-WebGPU decoder and reads its original weights.
 The narrator and conversational presets use the Dmitri and Denis model samples. Low and Bright are altered versions of those samples.
 
 The expressive runtime is ONNX Runtime Web 1.23.2 (MIT), using Hugging Face Tokenizers.js 0.2.0 (Apache 2.0).

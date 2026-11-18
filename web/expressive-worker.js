@@ -5,6 +5,8 @@ import { Tokenizer } from './engine/expressive/tokenizers.mjs';
 const runtime = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
 const models = 'https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/';
 const decoder = 'https://huggingface.co/danyalmalik/Chatterbox-ONNX-WebGPU/resolve/54eb255c95ea64ea502f5efddb8a9869de30687f/onnx/conditional_decoder.onnx';
+const compactDecoder = new URL('./engine/expressive/compact-decoder.onnx',import.meta.url);
+const decoderBytes = 145358459;
 const cacheName = 'golosovaya-expressive-v1';
 const sampleRate = 24000;
 const startSpeech = 6561;
@@ -74,6 +76,10 @@ async function createSession(filename, bytes, label, externalSize, forceWasm = f
   const externalData = externalSize
     ? [{path,data:new Uint8Array(await curatedBuffer(filename + '_data',label,externalSize))}]
     : [];
+  return openSession(graph,label,externalData,forceWasm);
+}
+
+async function openSession(graph,label,externalData,forceWasm) {
   progress('expressive-load',undefined,label);
   const options = {externalData, graphOptimizationLevel:'basic'};
   if (!forceWasm && preferredProvider === undefined) {
@@ -221,17 +227,32 @@ async function generateTokens({text,style},voice,model,intensityValue) {
   return tokens;
 }
 
+async function getDecoder() {
+  if (decoderSession) return decoderSession;
+  const weights = await curatedBuffer(decoder,'Звуковой декодер',decoderBytes);
+  try {
+    const graph = await curatedBuffer(compactDecoder.href,'Схема декодера');
+    decoderSession = await openSession(graph,'Звуковой декодер',[
+      {path:'decoder-source.bin',data:new Uint8Array(weights)}
+    ],false);
+  } catch (error) {
+    console.warn('Compact sound decoder could not start:',error);
+    decoderSession = await openSession(weights,'Звуковой декодер в режиме совместимости',[],true);
+  }
+  return decoderSession;
+}
+
 async function decodeBatch(batch,voice,options) {
   const tokens = batch.flatMap(part => part.tokens || []);
   if (!tokens.length) return batch.map(part => new Int16Array(Math.round(sampleRate*part.pause)));
-  if (!decoderSession) decoderSession = await createSession(decoder,145358459,'Звуковой декодер');
+  const session = await getDecoder();
   progress('expressive-decode');
   const speechTokens = [...voice.tokens,...tokens];
-  const output = await decoderSession.run({
+  const output = await session.run({
     speech_tokens:asInt(speechTokens,[1,speechTokens.length]),
     speaker_embeddings:voice.speaker,speaker_features:voice.features
   });
-  const waveform = output[decoderSession.outputNames[0]];
+  const waveform = output[session.outputNames[0]];
   try {
     const wave = await waveform.getData();
     if (!wave.length || !wave.some(sample => Math.abs(sample) >= .0001)) {
