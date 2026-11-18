@@ -196,9 +196,46 @@ async function proxyClone(request,url) {
   }
 }
 
-const neuralVoices = new Set(['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural']);
+const svetlana='ru-RU-SvetlanaNeural';
+const dariya='ru-RU-DariyaNeural';
+const femaleVoices=new Set([svetlana,dariya]);
+const neuralVoices=new Set(['ru-RU-DmitryNeural',...femaleVoices]);
 function xmlEscape(value) {
   return value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[character]);
+}
+
+function speechMarkup(text,voice,pitch,rate,lang='ru-RU') {
+  return '<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="'+lang+
+    '"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'" volume="+0%">'+
+    xmlEscape(text)+'</prosody></voice></speak>';
+}
+
+function edgeMarkup(text,voice,pitch,rate) {
+  const locale=voice.slice(0,5);
+  const name='Microsoft Server Speech Text to Speech Voice ('+locale+', '+voice.slice(6)+')';
+  return speechMarkup(text,name,pitch,rate,voice===multilingualBackup?'ru-RU':'en-US');
+}
+
+// Edge's consumer catalogue exposes Svetlana for ru-RU. Azure's Dariya stays
+// available on the authenticated Azure route.
+const multilingualBackup='en-US-AvaMultilingualNeural';
+
+async function femaleSpeech(text,pitch,rate,signal) {
+  const attempts=[
+    {voice:svetlana,pitch,timeout:10_000},
+    {voice:svetlana,pitch:'+0Hz',alternate:true,timeout:4_000},
+    {voice:svetlana,pitch:'+0Hz',timeout:8_000},
+    {voice:multilingualBackup,pitch:'+0Hz',timeout:11_000}
+  ];
+  for(const attempt of attempts){
+    if(signal.aborted)throw signal.reason;
+    const attemptSignal=AbortSignal.any([signal,AbortSignal.timeout(attempt.timeout)]);
+    try {
+      return await readAloud(edgeMarkup(text,attempt.voice,attempt.pitch,rate),attemptSignal,{alternate:attempt.alternate});
+    } catch(error) {
+      if(attempt===attempts.at(-1))throw error;
+    }
+  }
 }
 
 async function neuralTts(request,url) {
@@ -206,7 +243,9 @@ async function neuralTts(request,url) {
   if(request.headers.get('origin')!==url.origin || request.headers.get('sec-fetch-site')==='cross-site') {
     return problem('Запрос доступен только со страницы студии.',403);
   }
-  const signal=AbortSignal.timeout(24_000);
+  const deadline=new AbortController();
+  const signal=AbortSignal.any([request.signal,deadline.signal]);
+  let timer;
   try {
     const {text,region,voice,provider='azure',pitch='+0Hz',rate='+0%'}=JSON.parse(new TextDecoder().decode(await boundedBody(request,4096)));
     if(typeof text!=='string' || !text.trim() || text.length>500 || !neuralVoices.has(voice) ||
@@ -215,15 +254,20 @@ async function neuralTts(request,url) {
       return problem('Проверь текст и параметры нейроголоса.',400);
     }
     const clean=text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,' ');
-    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'" volume="+0%">'+xmlEscape(clean)+'</prosody></voice></speak>';
+    const female=femaleVoices.has(voice);
+    const pitchHz=female ? Math.max(-4,Math.min(4,parseInt(pitch,10))) : parseInt(pitch,10);
+    const cleanPitch=(pitchHz>=0?'+':'')+pitchHz+'Hz';
+    timer=setTimeout(()=>deadline.abort(new DOMException('Synthesis timeout','TimeoutError')),female && provider==='edge-free' ? 35_000 : 24_000);
     if(provider==='edge-free'){
-      const edgeVoice='Microsoft Server Speech Text to Speech Voice (ru-RU, '+voice.slice(6)+')';
-      const edgeBody=body.replace('xml:lang="ru-RU"','xml:lang="en-US"').replace('name="'+voice+'"','name="'+edgeVoice+'"');
       let audio;
-      try { audio=await readAloud(edgeBody,signal); }
-      catch(error){
-        if(!error.retryable || signal.aborted)throw error;
-        audio=await readAloud(edgeBody,signal);
+      if(female) audio=await femaleSpeech(clean,cleanPitch,rate,signal);
+      else {
+        const body=edgeMarkup(clean,voice,cleanPitch,rate);
+        try { audio=await readAloud(body,signal); }
+        catch(error){
+          if(!error.retryable || signal.aborted)throw error;
+          audio=await readAloud(body,signal);
+        }
       }
       return new Response(audio,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     }
@@ -232,14 +276,14 @@ async function neuralTts(request,url) {
     if(typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region))return problem('Укажи регион Azure Speech.',400);
     return outputAudio(await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
       method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'Golosovaya Studio'},
-      body,signal,redirect:'error'
+      body:speechMarkup(clean,voice,cleanPitch,rate),signal,redirect:'error'
     }));
   } catch (error) {
     if(error instanceof SyntaxError || error instanceof RangeError)return problem('Некорректный запрос синтеза.',400);
     const detail=String(error.message || error.name || 'unknown').split(/https?:\/\//i)[0].slice(0,160);
     console.warn('Neural speech:',detail);
     return signal.aborted ? problem('Нейродвижок не успел ответить.',504) : problem('Нейродвижок временно недоступен.',502);
-  }
+  } finally { clearTimeout(timer); }
 }
 
 export default {

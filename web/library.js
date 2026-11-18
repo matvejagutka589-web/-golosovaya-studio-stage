@@ -8,15 +8,16 @@ const voices = [
   ['artur-cinema','Артур','Кино и триллер','Дикторские','Dmitry','-10Hz','-4%'],
   ['alex-blogger','Алекс','Бодрый блогер','Разговорные','Dmitry','+4Hz','+12%'],
   ['viktor-crime','Виктор','Тру-крайм','Дикторские','Dmitry','-6Hz','-2%'],
-  ['alina-vlog','Алина','Живой влог','Разговорные','Svetlana','+2Hz','+5%'],
-  ['eva-drama','Ева','Эстетика и драма','Дикторские','Dariya','-5Hz','-7%'],
-  ['dasha-tiktok','Даша','Динамичный TikTok','Разговорные','Dariya','+5Hz','+14%'],
+  ['alina-vlog','Алина','Живой влог','Разговорные','Svetlana','+2Hz','+4%'],
+  ['eva-drama','Ева','Эстетика и драма','Дикторские','Svetlana','-2Hz','-2%'],
+  ['dasha-trend','Даша','Динамичный TikTok','Разговорные','Svetlana','+4Hz','+10%'],
   ['maksim-story','Максим','Спокойный рассказчик','Диалоги','Dmitry','+0Hz','+2%']
 ].map(([id,title,description,group,speaker,pitch,rate])=>({
   id,title,description,group,engine:'cloud',cloud:{provider:'edge-free',voice:'ru-RU-'+speaker+'Neural',pitch,rate}
 }));
 const previousVoiceIds = new Set(['dmitri','dmitri-compact','denis','narrator','conversational','low','bright','studio','azure-dmitry','azure-svetlana']);
 export const retiredVoice = id => previousVoiceIds.has(id);
+export const canonicalVoiceId = id => id==='dasha-tiktok' ? 'dasha-trend' : id;
 const favoritesKey = 'golosovaya-voice-favorites-v2';
 const registry = new Map(voices.map(voice => [voice.id,voice]));
 let favorites = [];
@@ -24,20 +25,20 @@ try {
   const saved = localStorage.getItem(favoritesKey);
   favorites = saved ? JSON.parse(saved)
     : JSON.parse(localStorage.getItem('golosovaya-favorites') || '[]').map(voice => voice.id);
-  if (!Array.isArray(favorites)) favorites = [];
+  favorites = Array.isArray(favorites) ? [...new Set(favorites.map(canonicalVoiceId))] : [];
 } catch { /* Storage can be unavailable. */ }
 let database;
 let catalog = 'all';
 let events;
 
 export function rememberVoice(voice) {
-  if (voice?.id && !retiredVoice(voice.id) && ['expressive','cloud'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile || (voice.cloud && voice.source && (voice.referenceText || voice.cloud.provider==='chatterbox')))) {
+  if (voice?.id && !retiredVoice(voice.id) && ['expressive','cloud'].includes(voice.engine) && !registry.has(canonicalVoiceId(voice.id)) && (!voice.custom || voice.profile || (voice.cloud && voice.source && (voice.referenceText || voice.cloud.provider==='chatterbox')))) {
     registry.set(voice.id,voice);
   }
   return voice;
 }
 
-export const findVoice = id => registry.get(id);
+export const findVoice = id => registry.get(canonicalVoiceId(id));
 export const voicesFor = engine => Array.from(registry.values()).filter(voice => voice.engine === engine);
 
 function openDatabase() {

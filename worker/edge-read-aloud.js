@@ -119,10 +119,13 @@ export function tokenForTime(time = Date.now()) {
   return hex(checksum(data,hash))+'-'+hex(hash);
 }
 
-export async function readAloud(ssml,signal) {
-  const url=new URL('https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1');
+export async function readAloud(ssml,signal,{alternate=false}={}) {
+  const url=new URL(alternate
+    ? 'https://api.msedgeservices.com/tts/cognitiveservices/websocket/v1'
+    : 'https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1');
   url.search=new URLSearchParams({
-    TrustedClientToken:clientToken,'Sec-MS-GEC':tokenForTime(),'Sec-MS-GEC-Version':'2-155.0.4283.45',
+    [alternate?'Ocp-Apim-Subscription-Key':'TrustedClientToken']:clientToken,
+    'Sec-MS-GEC':tokenForTime(),'Sec-MS-GEC-Version':'2-155.0.4283.45',
     ConnectionId:crypto.randomUUID().replaceAll('-','')
   });
   if(signal.aborted)throw signal.reason;
@@ -186,10 +189,10 @@ export async function readAloud(ssml,signal) {
       socket.accept();
       const date=new Date();
       const timestamp=date.toUTCString().replace(/^(\w+), (\d{2}) (\w+) (\d{4}) (\S+) GMT$/,'$1 $3 $2 $4 $5 GMT+0000 (Coordinated Universal Time)');
-      const requestId=crypto.randomUUID().replaceAll('-','');
+      const requestId=alternate ? url.searchParams.get('ConnectionId') : crypto.randomUUID().replaceAll('-','');
       const config={context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'true',wordBoundaryEnabled:'false'},outputFormat:'audio-24khz-48kbitrate-mono-mp3'}}}};
       socket.send('X-Timestamp:'+timestamp+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'+JSON.stringify(config)+'\r\n');
-      socket.send('X-RequestId:'+requestId+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+timestamp+'Z\r\nPath:ssml\r\n\r\n'+ssml);
+      socket.send('X-RequestId:'+requestId+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+timestamp+(alternate?'':'Z')+'\r\nPath:ssml\r\n\r\n'+ssml);
     }catch(error){ cleanup(error); }
   });
 }

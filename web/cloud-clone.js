@@ -227,17 +227,12 @@ export async function openCloudVoice(voice,signal) {
         },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
         if(response.ok) return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
         const {error}=await response.json().catch(()=>({}));
-        if(provider!=='edge-free' || response.status<500)throw new Error(error || 'Нейродвижок не вернул аудио.');
+        if(provider!=='edge-free' || speaker!=='ru-RU-DmitryNeural' || response.status<500)throw new Error(error || 'Нейродвижок не вернул аудио.');
         synthesize.fallback=true;
       }
       report('Edge недоступен. Пробуем Chatterbox…');
       if(!backupSource){
-        const preset={
-          'ru-RU-DmitryNeural':'conversational',
-          'ru-RU-SvetlanaNeural':'narrator',
-          'ru-RU-DariyaNeural':'studio'
-        }[speaker];
-        const demo=await fetch('./demos/'+preset+'.mp3',{signal});
+        const demo=await fetch('./demos/conversational.mp3',{signal});
         if(!demo.ok)throw new Error('Не удалось загрузить образец резервного голоса.');
         const reference=await decodeAudio(await bytesLimited(demo,4*1024*1024),24000);
         const samples=Int16Array.from(reference.slice(0,24000*12),value=>Math.round(Math.max(-1,Math.min(1,value))*32767));

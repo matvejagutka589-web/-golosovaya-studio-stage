@@ -9,7 +9,7 @@ import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake} from './history.js';
-import {defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
+import {canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -840,7 +840,7 @@ function renderVoices(preferred, onlyCasting = false) {
   }
   if (onlyCasting) return;
   const root = get('voices');
-  const current = preferred || root.querySelector('input:checked')?.value;
+  const current = canonicalVoiceId(preferred || root.querySelector('input:checked')?.value);
   const selected = voices.find(voice => voice.id === current) || voices.find(voice => voice.id === defaultVoice) || voices[0];
   const quick = get('voice-quick');
   quick.replaceChildren();
@@ -943,7 +943,7 @@ function applyDraft(draft) {
   }
   updateMode(draft.voiceIds?.[0]);
   for (const [index,id] of ['voice-a','voice-b'].entries()) {
-    const voice = draft.voiceIds?.[index];
+    const voice = canonicalVoiceId(draft.voiceIds?.[index]);
     if (Array.from(get(id).options).some(option => option.value === voice)) get(id).value = voice;
   }
   updateCount();
@@ -965,7 +965,7 @@ function updateMode(voice) {
   get('volume-setting').hidden=false;
   get('engine-note').textContent=expressive
     ? 'Локальные клоны. «Подготовить» загружает и запускает модели заранее.'
-    : 'Готовые голоса используют Edge без ключа. При сбое текст отправляется в Chatterbox с пометкой о смене тембра.';
+    : 'Готовые голоса используют Edge без ключа. Для мужских голосов доступен резерв Chatterbox.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
   get('voice-choice').classList.toggle('in-dialogue',dialogue);
@@ -1006,8 +1006,8 @@ function restoreTake(entry,project) {
   script.value = entry.script;
   updateMode(entry.voices[0].id);
   if (entry.dialogue && entry.engine !== 'fish') {
-    if (findVoice(entry.voices[0].id)) get('voice-a').value = entry.voices[0].id;
-    if (findVoice(entry.voices[1].id)) get('voice-b').value = entry.voices[1].id;
+    if (findVoice(entry.voices[0].id)) get('voice-a').value = canonicalVoiceId(entry.voices[0].id);
+    if (findVoice(entry.voices[1].id)) get('voice-b').value = canonicalVoiceId(entry.voices[1].id);
   }
   updateTrack();
   showFragments();
