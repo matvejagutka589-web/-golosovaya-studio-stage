@@ -9,7 +9,7 @@ import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake} from './history.js';
-import {findVoice, initializeLibrary, rememberVoice, voicesFor} from './library.js';
+import {defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -35,6 +35,7 @@ let mastering = false;
 let encodingMp3 = false;
 let previewRevision = 0;
 let previewUrl;
+let previewController;
 let busy = false;
 let take;
 let fileUrl;
@@ -252,12 +253,12 @@ async function expressiveParts(parts,voice,options,signal,report) {
       } catch (retryError) {
         signal.throwIfAborted();
         if(!options.reserve) throw new Error('Повтор тем же голосом не удался. '+(retryError.message || 'Проверь подготовку движка.'));
-        report('Применяем быстрый резерв с тембром выбранного голоса…');
+        report('Применяем облачный резерв с тембром выбранного голоса…');
         const target=await voiceFingerprint(voice,signal);
-        const base=await localParts([part],'dmitri-compact',options.speed,signal,
-          (message,value)=>report('Резерв с подстройкой тембра: '+message,value),24000,options.volume||0);
-        const wave=matchVoice(Float32Array.from(base.samples,value=>value/32768),24000,target);
-        const samples=applyStyle(wave,24000);
+        const synthesize=await openCloudVoice(findVoice(defaultVoice),signal);
+        const base=await synthesize(part.text,report);
+        const wave=matchVoice(base,24000,target);
+        const samples=applyStyle(wave,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});
         chunks.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
         adapted=true;
       }
@@ -523,7 +524,7 @@ function showFragments() {
     row.className = 'fragment';
     const voice = document.createElement('span');
     voice.className = 'fragment-label';
-    voice.textContent = (index + 1) + ' · ' + (part.fallback ? part.voice.title+' · быстрый резерв' : part.voice.title) + ' · ' + formatSeconds(part.samples.length / part.rate);
+    voice.textContent = (index + 1) + ' · ' + (part.fallback ? part.voice.title+' · облачный резерв' : part.voice.title) + ' · ' + formatSeconds(part.samples.length / part.rate);
     const field = document.createElement('textarea');
     field.rows = 2;
     field.maxLength = take.engine === 'expressive' ? 300 : 350;
@@ -773,6 +774,8 @@ function setPreviewButton(button, playing) {
 
 function stopPreview() {
   ++previewRevision;
+  previewController?.abort();
+  previewController=undefined;
   get('listen-demo').setAttribute('aria-pressed','false');
   get('listen-demo').textContent = '▶ Послушать пример';
   previewAudio.pause();
@@ -799,7 +802,16 @@ async function playVoice(voice, button) {
     if (voice.source) {
       previewUrl = URL.createObjectURL(voice.source);
       previewAudio.src = previewUrl;
-    } else previewAudio.src = './demos/' + (voice.demo || voice.id) + '.mp3';
+    } else {
+      const controller=new AbortController();
+      previewController=controller;
+      const synthesize=await openCloudVoice(voice,controller.signal);
+      const audio=await synthesize('Когда поезд ушёл, на платформе стало тихо.',()=>{});
+      if(revision!==previewRevision)return;
+      const samples=applyStyle(audio,24000);
+      previewUrl=URL.createObjectURL(makeWav({samples,rate:24000}));
+      previewAudio.src=previewUrl;
+    }
     await previewAudio.play();
   } catch (error) {
     if (revision !== previewRevision || error.name === 'AbortError') return;
@@ -828,7 +840,7 @@ function renderVoices(preferred, onlyCasting = false) {
   if (onlyCasting) return;
   const root = get('voices');
   const current = preferred || root.querySelector('input:checked')?.value;
-  const selected = voices.find(voice => voice.id === current) || voices.find(voice => voice.id === 'dmitri') || voices[0];
+  const selected = voices.find(voice => voice.id === current) || voices.find(voice => voice.id === defaultVoice) || voices[0];
   const quick = get('voice-quick');
   quick.replaceChildren();
   voices.forEach(voice => appendOption(quick,voice));
@@ -853,7 +865,7 @@ function renderVoices(preferred, onlyCasting = false) {
     const button = card.querySelector('button');
     button.dataset.name = voice.title;
     setPreviewButton(button, false);
-    button.hidden = voice.demo===false;
+    button.hidden = !voice.source && voice.cloud?.provider!=='edge-free';
     button.addEventListener('click', () => {
       get('preview-message').hidden = true;
       playVoice(voice, button).catch(error => {
@@ -919,7 +931,7 @@ function applyDraft(draft) {
   script.value = draft.script;
   dictionary.value = draft.dictionary || '';
   projects.setCurrent(draft.projectId);
-  get('engine').value = ['local','expressive','cloud'].includes(draft.engine) ? draft.engine : 'local';
+  get('engine').value = draft.engine==='expressive' && !retiredVoice(draft.voiceIds?.[0]) && voicesFor('expressive').length ? 'expressive' : 'cloud';
   get('dialogue').checked = Boolean(draft.dialogue);
   get('tiktok-mode').checked=Boolean(draft.tiktok || campaignEntry);
   if([15,30,60].includes(draft.target))get('tiktok-target').value=String(draft.target);
@@ -939,21 +951,20 @@ function applyDraft(draft) {
 function updateMode(voice) {
   const engine=get('engine').value;
   const expressive=engine==='expressive';
-  const cloud=engine==='cloud';
+  get('engine').querySelector('[value="expressive"]').hidden=!voicesFor('expressive').length;
   if(!busy)workers.select(engine);
   get('prepare-expressive').hidden=!expressive;
-  get('editor-cloud-settings').hidden=!cloud;
+  get('editor-cloud-settings').hidden=expressive;
   get('matched-reserve-setting').hidden=!expressive;
   const tiktok=get('tiktok-mode').checked;
   document.body.classList.toggle('mode-tiktok',tiktok);
   get('tiktok-templates').hidden=!tiktok;
   script.maxLength=5000;
   get('intensity-setting').hidden=!expressive;
-  get('volume-setting').hidden=!expressive && !cloud;
+  get('volume-setting').hidden=false;
   get('engine-note').textContent=expressive
-    ? 'Локальные клоны и выразительные голоса. «Подготовить» загружает и запускает модели заранее.'
-    : cloud ? 'Готовые нейроголоса и HD-клоны используют выбранный сервис. Ключ добавляется в настройках облака.'
-      : 'Лёгкие голоса Piper. Для сохранения тембра локального клона используй выразительный движок.';
+    ? 'Локальные клоны. «Подготовить» загружает и запускает модели заранее.'
+    : 'Готовые нейроголоса Edge работают без API-ключа. Настройки облака нужны только для подключения внешних сервисов.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
   get('voice-choice').classList.toggle('in-dialogue',dialogue);
@@ -982,7 +993,7 @@ function restoreTake(entry,project) {
   dictionary.value = entry.dictionary || '';
   montageStatus('');
   take = entry;
-  get('engine').value = entry.engine === 'fish' ? 'local' : entry.engine;
+  get('engine').value = entry.engine==='expressive' && !retiredVoice(entry.voices[0].id) ? 'expressive' : 'cloud';
   get('dialogue').checked = entry.dialogue;
   get('tiktok-mode').checked=Boolean(entry.tiktok || campaignEntry);
   get('matched-reserve').checked=Boolean(entry.reserve);
@@ -1360,14 +1371,11 @@ get('listen-demo').addEventListener('click',async event => {
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
   get('demo-status').hidden = true;
   if (playing) return;
-  const revision = previewRevision;
   try {
-    previewAudio.src = './demos/narrator.mp3';
-    button.setAttribute('aria-pressed','true');
-    button.textContent = '■ Остановить пример';
-    await previewAudio.play();
-  } catch (error) {
-    if (revision !== previewRevision || error.name === 'AbortError') return;
+    button.dataset.name=findVoice(defaultVoice).title;
+    await playVoice(findVoice(defaultVoice),button);
+    if (button.getAttribute('aria-pressed')==='true') button.textContent = '■ Остановить пример';
+  } catch {
     stopPreview();
     get('demo-status').textContent = 'Пример не загрузился. Попробуй ещё раз.';
     get('demo-status').hidden = false;
@@ -1433,7 +1441,7 @@ if (!loadDraft()) {
     setGap('gap',150);
     script.value=example.join('\n');
   }
-  updateMode(campaignEntry || matchMedia('(max-width:760px)').matches ? 'dmitri-compact' : 'dmitri');
+  updateMode(defaultVoice);
 }
 countEvent('visit');
 

@@ -2,18 +2,21 @@ import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
 import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
 const get = id => document.getElementById(id);
+export const defaultVoice = 'mark-tiktok';
 const voices = [
-  {id:'azure-dmitry',title:'Дмитрий · Neural',description:'Нейроголос Microsoft Azure',engine:'cloud',group:'Дикторские',demo:false,cloud:{provider:'azure',voice:'ru-RU-DmitryNeural'}},
-  {id:'azure-svetlana',title:'Светлана · Neural',description:'Нейроголос Microsoft Azure',engine:'cloud',group:'Разговорные',demo:false,cloud:{provider:'azure',voice:'ru-RU-SvetlanaNeural'}},
-  {id:'dmitri-compact',title:'Дмитрий · 32 МБ',description:'Экономная загрузка дикторского голоса',engine:'local',group:'Дикторские',demo:'dmitri-compact'},
-  {id:'dmitri',title:'Дмитрий',description:'Ровный дикторский голос',engine:'local',group:'Дикторские'},
-  {id:'denis',title:'Денис',description:'Мягкий разговорный голос',engine:'local',group:'Разговорные'},
-  {id:'narrator',title:'Диктор',description:'Профиль для историй и документальных роликов',engine:'expressive',group:'Дикторские'},
-  {id:'conversational',title:'Рассказчик',description:'Профиль для живой разговорной подачи',engine:'expressive',group:'Разговорные'},
-  {id:'low',title:'Низкий тембр',description:'Более низкий вариант дикторского профиля',engine:'expressive',group:'Дикторские'},
-  {id:'bright',title:'Светлый тембр',description:'Более высокий вариант разговорного профиля',engine:'expressive',group:'Диалоги'},
-  {id:'studio',title:'Студийный',description:'Универсальный голос выразительного движка',engine:'expressive',group:'Диалоги'}
-];
+  ['mark-tiktok','Марк','TikTok-истории','Дикторские','Dmitry','-3Hz','+8%'],
+  ['artur-cinema','Артур','Кино и триллер','Дикторские','Dmitry','-10Hz','-4%'],
+  ['alex-blogger','Алекс','Бодрый блогер','Разговорные','Dmitry','+4Hz','+12%'],
+  ['viktor-crime','Виктор','Тру-крайм','Дикторские','Dmitry','-6Hz','-2%'],
+  ['alina-vlog','Алина','Живой влог','Разговорные','Svetlana','+2Hz','+5%'],
+  ['eva-drama','Ева','Эстетика и драма','Дикторские','Dariya','-5Hz','-7%'],
+  ['dasha-tiktok','Даша','Динамичный TikTok','Разговорные','Dariya','+5Hz','+14%'],
+  ['maksim-story','Максим','Спокойный рассказчик','Диалоги','Dmitry','+0Hz','+2%']
+].map(([id,title,description,group,speaker,pitch,rate])=>({
+  id,title,description,group,engine:'cloud',cloud:{provider:'edge-free',voice:'ru-RU-'+speaker+'Neural',pitch,rate}
+}));
+const previousVoiceIds = new Set(['dmitri','dmitri-compact','denis','narrator','conversational','low','bright','studio','azure-dmitry','azure-svetlana']);
+export const retiredVoice = id => previousVoiceIds.has(id);
 const favoritesKey = 'golosovaya-voice-favorites-v2';
 const registry = new Map(voices.map(voice => [voice.id,voice]));
 let favorites = [];
@@ -28,7 +31,7 @@ let catalog = 'all';
 let events;
 
 export function rememberVoice(voice) {
-  if (voice?.id && ['local','expressive','cloud'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile || (voice.cloud && voice.source && voice.referenceText))) {
+  if (voice?.id && !retiredVoice(voice.id) && ['expressive','cloud'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile || (voice.cloud && voice.source && (voice.referenceText || voice.cloud.provider==='chatterbox')))) {
     registry.set(voice.id,voice);
   }
   return voice;
@@ -100,7 +103,7 @@ function renderLibrary() {
     description.textContent = voice.description;
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
-    if (voice.demo!==false) actions.append(control('Послушать', async event => {
+    if (voice.source || voice.cloud?.provider==='edge-free') actions.append(control('Послушать', async event => {
       const button = event.currentTarget;
       button.disabled = true;
       try { await events.preview(voice); }
@@ -172,6 +175,10 @@ export function initializeLibrary(handlers) {
   const lengthField = form.elements.namedItem('length');
   const mode = form.elements.mode;
   const transcript = form.elements.transcript;
+  get('use-record-prompt').addEventListener('click',()=>{
+    transcript.value=get('record-prompt-text').textContent;
+    transcript.focus();
+  });
   const record = get('record-clone');
   const modal = get('clone-dialog');
   const openCloud = initializeCloudSettings(()=>{
@@ -192,13 +199,15 @@ export function initializeLibrary(handlers) {
   function updateMode() {
     const cloud = mode.value==='cloud';
     get('clone-cloud-consent').hidden = !cloud;
-    transcript.required = form.elements.cloudConsent.required = cloud;
+    form.elements.cloudConsent.required = cloud;
     const config=currentCloud();
-    const destination=cloudNames[config.provider]+(config.url && config.provider==='gradio' ? ' · '+new URL(config.url).hostname : '');
+    transcript.required=cloud && config.provider!=='chatterbox';
+    const destination=cloudNames[config.provider]+(config.url ? ' · '+new URL(config.url).hostname : '');
     if(get('clone-cloud-destination').textContent !== destination+' получит данные при синтезе.') {
       form.elements.cloudConsent.checked = false;
     }
     get('clone-cloud-destination').textContent = destination+' получит данные при синтезе.';
+    get('clone-consent-details').textContent = config.provider==='chatterbox' ? 'очищенный WAV и сценарий' : 'очищенный WAV, его расшифровку и сценарий';
     get('clone-engine-note').textContent = cloud ? 'Профиль сохранится в этом браузере. Облачный запрос начнётся при озвучке.'
       : 'При первом локальном клонировании браузер скачает около 592 МБ.';
   }
@@ -389,7 +398,7 @@ export function initializeLibrary(handlers) {
     let cloud;
     const referenceText=transcript.value.trim();
     if(mode.value==='cloud'){
-      if(!referenceText || !form.elements.cloudConsent.checked)return;
+      if((transcript.required && !referenceText) || !form.elements.cloudConsent.checked)return;
       try{
         const config=configuredCloud();
         if(config.provider==='azure') throw new Error('Для HD-клона выбери Fish Audio, Replicate или Gradio. Azure доступен для готовых нейроголосов.');

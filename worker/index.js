@@ -1,3 +1,5 @@
+import {readAloud} from './edge-read-aloud.js';
+
 const isolatedAssets = {
   '/': ['/studio-shell.asset','text/html; charset=utf-8'],
   '/tiktok': ['/studio-shell.asset','text/html; charset=utf-8'],
@@ -46,7 +48,6 @@ async function recordMetric(request,env,url) {
 }
 
 const replicateApi = 'https://api.replicate.com/v1/predictions';
-const defaultF5 = 'e0e48acce40cb39931ed5f1b04e21492bdcf2eb0a0f96842a5e537531e86389b';
 const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const problem = (error,status) => json({error},status);
 
@@ -177,7 +178,7 @@ async function proxyClone(request,url) {
       });
       return outputAudio(reply);
     }
-    const entered=data.get('version')||defaultF5;
+    const entered=data.get('version');
     if (typeof entered!=='string' || !/^[a-f0-9]{64}$/.test(entered) || bytes.length>805_000) {
       return problem('Проверь ID версии F5-TTS и размер образца.',400);
     }
@@ -195,34 +196,40 @@ async function proxyClone(request,url) {
   }
 }
 
-const azureVoices = new Set(['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural']);
+const neuralVoices = new Set(['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural']);
 function xmlEscape(value) {
   return value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[character]);
 }
 
-async function azureTts(request,url) {
+async function neuralTts(request,url) {
   if(request.method!=='POST')return problem('Используй POST.',405);
   if(request.headers.get('origin')!==url.origin || request.headers.get('sec-fetch-site')==='cross-site') {
     return problem('Запрос доступен только со страницы студии.',403);
   }
-  const authorization=request.headers.get('authorization') || '';
-  const key=/^Bearer ([!-~]{8,350})$/.exec(authorization)?.[1];
-  if(!key)return problem('Добавь ключ Azure Speech в настройках.',401);
+  const signal=AbortSignal.timeout(24_000);
   try {
-    const {text,region,voice}=JSON.parse(new TextDecoder().decode(await boundedBody(request,4096)));
-    if (typeof text!=='string' || !text.trim() || text.length>500 ||
-        typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region) || !azureVoices.has(voice)) {
-      return problem('Проверь текст, голос и регион Azure Speech.',400);
+    const {text,region,voice,provider='azure',pitch='+0Hz',rate='+0%'}=JSON.parse(new TextDecoder().decode(await boundedBody(request,4096)));
+    if(typeof text!=='string' || !text.trim() || text.length>500 || !neuralVoices.has(voice) ||
+       !['edge-free','azure'].includes(provider) || typeof pitch!=='string' || !/^[+-]\d{1,2}Hz$/.test(pitch) ||
+       typeof rate!=='string' || !/^[+-]\d{1,2}%$/.test(rate)){
+      return problem('Проверь текст и параметры нейроголоса.',400);
     }
-    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'">'+xmlEscape(text)+'</voice></speak>';
-    const response=await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
+    const clean=text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,' ');
+    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'">'+xmlEscape(clean)+'</prosody></voice></speak>';
+    if(provider==='edge-free'){
+      const audio=await readAloud(body,signal);
+      return new Response(audio,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+    }
+    const key=/^Bearer ([!-~]{8,350})$/.exec(request.headers.get('authorization')||'')?.[1];
+    if(!key)return problem('Добавь ключ Azure Speech в настройках.',401);
+    if(typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region))return problem('Укажи регион Azure Speech.',400);
+    return outputAudio(await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
       method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'Golosovaya Studio'},
-      body,signal:AbortSignal.timeout(30_000),redirect:'error'
-    });
-    return outputAudio(response);
+      body,signal,redirect:'error'
+    }));
   } catch (error) {
     if(error instanceof SyntaxError || error instanceof RangeError)return problem('Некорректный запрос синтеза.',400);
-    return problem('Не удалось связаться с Microsoft Azure.',502);
+    return signal.aborted ? problem('Нейродвижок не успел ответить.',504) : problem('Нейродвижок временно недоступен.',502);
   }
 }
 
@@ -231,7 +238,7 @@ export default {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
-    if (url.pathname === '/api/tts') return azureTts(request,url);
+    if (url.pathname === '/api/tts') return neuralTts(request,url);
     if (url.pathname === '/api/metric') return recordMetric(request,env,url);
     if (url.pathname === '/tiktok/') return Response.redirect(new URL('/tiktok' + url.search,url),308);
     const isolated = isolatedAssets[url.pathname];
