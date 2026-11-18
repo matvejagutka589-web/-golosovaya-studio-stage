@@ -191,3 +191,61 @@ dialog .dialog-note { font-size:12px }
 
 .clone-preview { display:grid; gap:5px; margin:8px 0 12px; color:var(--lavender); font-size:12px }
 .clone-preview audio { width:100%; height:38px }
+
+.hero-actions,.track-settings,.fragment-actions,.clone-range-fields {
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+}
+.hero-actions { margin-top:16px }
+.hero-actions a { text-decoration:none }
+.hero-actions .outline-button { display:inline-flex; align-items:center; min-height:38px }
+.voice-choice,.mobile-engine-note { display:none }
+.generate-row { margin-top:10px }
+.generate-row .primary { margin-top:0 }
+.duration-note { color:var(--muted); font-size:12px; margin:6px 0 }
+.advanced { border-top:1px solid var(--line); margin-top:14px; padding-top:10px }
+.advanced summary { color:var(--muted); font-size:13px; cursor:pointer; width:fit-content }
+.advanced .presets { margin:9px 0 }
+.track-settings { justify-content:space-between; margin-top:10px }
+.fragment-controls { grid-row:1 / span 2; grid-column:2; min-width:0 }
+.fragment-controls .fragment-actions { gap:6px }
+.fragment .fragment-actions>* { grid-area:auto; white-space:nowrap }
+.fragment-controls audio,.compare-track audio,.clone-range audio { display:block; max-width:100%; min-width:0; height:40px }
+.fragment-controls audio { width:220px; margin-top:6px }
+.fragment-options { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0 0 }
+.fragment-options select { min-height:32px }
+.clone-range { margin:12px 0 }
+.clone-range audio,.compare-track audio { width:100% }
+.clone-source-actions { margin:0 0 6px }
+.clone-range-fields { align-items:end; gap:8px }
+.clone-range-fields .form-field { margin:6px 0 0; width:88px }
+.clone-range-fields button { min-height:35px }
+.compare-track { display:grid; gap:5px; margin:9px 0; color:var(--muted); font-size:13px }
+body.campaign-entry .hero { min-height:0; padding:16px 0 }
+body.campaign-entry .hero h1 { font-size:clamp(28px,5vw,50px); margin-bottom:8px }
+body.campaign-entry .hero-copy>p:first-of-type,body.campaign-entry .hero-actions a { display:none }
+body.campaign-entry .signal { height:112px }
+.privacy-page { max-width:680px; padding-block:36px }
+.privacy-page p { color:var(--muted) }
+.privacy-page a { color:var(--lavender) }
+@media(max-width:760px) {
+  .hero { min-height:0; padding:15px 0 12px }
+  .hero h1 { font-size:clamp(31px,7.5vw,48px); margin-bottom:7px; letter-spacing:-.065em }
+  .hero h1 br { display:none }
+  .hero p { font-size:13px }
+  .hero-actions { margin-top:9px }
+  .hero-actions .outline-button { min-height:36px }
+  .hero-actions a { display:none }
+  .signal { height:106px; right:0; opacity:.32 }
+  .studio .voices { display:none }
+  .voice-choice { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px }
+  .voice-choice select { max-width:160px }
+  .mobile-engine-note { display:block; margin-bottom:0 }
+  .editor-mode { margin-bottom:8px }
+  .composer textarea { min-height:100px; height:108px; }
+  .generate-row .primary { min-height:43px }
+  .work-nav { margin-bottom:8px }
+  .fragment-controls { grid-row:auto; grid-column:1 }
+  .fragment:has(.fragment-label) { grid-template-columns:minmax(0,1fr) }
+}
+.editor .casting { margin:0 0 8px }
+.voice-choice.in-dialogue label { display:none }

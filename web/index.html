@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111412">
   <meta name="description" content="Русская ИИ-озвучка для видео. Вставь сценарий, выбери голос и скачай готовую дорожку.">
+  <meta property="og:title" content="Голосовая — озвучка для коротких видео">
+  <meta property="og:description" content="Вставь сценарий, выбери голос и скачай WAV или MP3.">
   <title>Голосовая — ИИ-озвучка для видео</title>
   <link rel="icon" href="./icon.png">
   <link rel="stylesheet" href="./studio.css">
@@ -29,6 +31,8 @@
       <div class="hero-copy">
         <h1>Твой сценарий.<br><em>Твой голос.</em></h1>
         <p>Озвучка сценариев, диалогов и коротких видео. Настрой подачу и скачай дорожку для монтажа.</p>
+        <div class="hero-actions"><a class="outline-button" href="#editor">Открыть редактор</a><button class="outline-button lavender" id="listen-demo" type="button">▶ Послушать пример</button></div>
+        <p id="demo-status" class="section-status" role="status" hidden></p>
       </div>
       <div class="signal" aria-hidden="true"><canvas id="signal"></canvas></div>
     </section>
@@ -48,10 +52,34 @@
           <label class="select-label">Движок<select id="engine"><option value="local">Быстрый</option><option value="expressive">Выразительный</option></select></label>
           <label class="switch"><input type="checkbox" id="dialogue"> Два голоса</label>
         </div>
+        <div class="voice-choice" id="voice-choice">
+          <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
+          <button type="button" class="text-button lavender" id="open-library-mobile">Все голоса</button>
+        </div>
+        <div class="casting" id="casting" hidden>
+          <label><span>A</span><select id="voice-a" aria-label="Голос A"></select></label>
+          <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
+        </div>
         <div class="composer">
           <textarea id="script" rows="7" maxlength="1800" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span id="count">0 / 1 800</span></div>
         </div>
+        <div class="generate-row">
+          <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true">✦</span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
+          <p class="duration-note" id="duration-estimate" hidden></p>
+        </div>
+        <div class="feedback" id="feedback" aria-live="polite" hidden>
+          <p id="generation-step" class="duration-note" hidden></p>
+          <p id="status"></p>
+          <progress id="progress" hidden max="100"></progress>
+          <div class="entry-actions">
+            <button class="text-button" type="button" id="cancel-generation" hidden>Остановить</button>
+            <button class="text-button" type="button" id="retry-generation" hidden>Продолжить с этого фрагмента</button>
+          </div>
+        </div>
+        <details class="advanced" id="editor-tools" open>
+          <summary>Ремарки и настройки</summary>
+          <div class="presets"><button type="button" class="text-button lavender" id="short-preset">История на 30–40 секунд</button></div>
         <div class="tag-row" aria-label="Вставить ремарку">
           <button type="button" data-cue="[pause]">Пауза</button>
           <button type="button" data-cue="[long pause]">Длинная пауза</button>
@@ -67,25 +95,17 @@
         </div>
         <div class="settings">
           <label class="select-label">Темп<select id="speed"><option value="0.9">0,9×</option><option value="1" selected>1×</option><option value="1.1">1,1×</option><option value="1.2">1,2×</option></select></label>
-          <label class="select-label">Пауза между фрагментами<select id="gap"><option value="120">0,12 с</option><option value="250" selected>0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label>
+          <label class="select-label">Пауза между фрагментами<select id="gap"><option value="0">Без паузы</option><option value="120">0,12 с</option><option value="250" selected>0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label>
           <label class="select-label" id="intensity-setting" hidden>Выразительность<select id="intensity"><option value="0.3">Мягкая</option><option value="0.5" selected>Обычная</option><option value="0.8">Сильная</option><option value="1.15">Максимальная</option></select></label>
           <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
         </div>
-        <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true">✦</span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
-        <div class="feedback" id="feedback" aria-live="polite" hidden>
-          <p id="status"></p>
-          <progress id="progress" hidden max="100"></progress>
-          <button class="text-button" type="button" id="cancel-generation" hidden>Остановить</button>
-        </div>
+        </details>
+        <p id="mobile-engine-note" class="engine-note mobile-engine-note"></p>
       </div>
       <aside class="card voices" aria-labelledby="voices-title">
         <div class="card-head"><h2 id="voices-title">Голоса</h2><button class="text-button lavender" type="button" id="open-library">Все голоса →</button></div>
         <div id="voices"></div>
-        <div class="casting" id="casting" hidden>
-          <label><span>A</span><select id="voice-a" aria-label="Голос A"></select></label>
-          <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
-        </div>
-        <p class="engine-note" id="engine-note">При первой озвучке каждым голосом браузер скачает около 63 МБ. Текст обрабатывается на устройстве.</p>
+        <p class="engine-note" id="engine-note">Первая озвучка скачает модель. Текст обрабатывается на устройстве.</p>
         <p class="preview-message" id="preview-message" role="status" hidden></p>
       </aside>
     </section>
@@ -95,12 +115,14 @@
         <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button></div>
       </div>
       <audio id="player" controls preload="metadata"></audio>
+      <div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="select-label">Пауза во всей дорожке<select id="track-gap"><option value="0">Без паузы</option><option value="120">0,12 с</option><option value="250">0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label></div>
       <p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
       <div id="fragments"></div>
     </section>
     </div>
     <section class="card workspace-panel" id="library-view" aria-labelledby="library-heading" hidden>
       <div class="card-head panel-head"><h2 id="library-heading">Библиотека голосов</h2><button type="button" class="outline-button lavender" id="open-clone">+ Клонировать голос</button></div>
+      <p class="section-status">Демо голосов на одной фразе: «Когда поезд ушёл, на платформе стало тихо».</p>
       <div class="library-tabs" aria-label="Каталог">
         <button type="button" data-catalog="all" aria-pressed="true">Все голоса</button>
         <button type="button" data-catalog="own" aria-pressed="false">Мои голоса</button>
@@ -120,15 +142,25 @@
       <p id="history-status" class="section-status" role="status" hidden></p>
       <div id="history-list" class="history-list"></div>
     </section>
-    <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./licenses/sources.txt">Компоненты</a></footer>
+    <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./privacy.html">Данные</a><a href="./licenses/sources.txt">Компоненты</a></footer>
   </main>
   <dialog id="clone-dialog">
     <form id="clone-form">
       <div class="card-head panel-head"><h2>Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
-      <p>Выбери запись с разборчивой речью. Студия возьмёт до 15 секунд звука, обработает их на устройстве и сохранит голос в этом браузере.</p>
+      <p>Выбери запись с разборчивой речью. Отметь отрезок с 4–15 секундами чистой речи. Голос сохранится в этом браузере.</p>
       <label class="form-field">Название<input type="text" name="title" maxlength="70" required placeholder="Например, мой голос для видео"></label>
       <label class="form-field">Файл с образцом речи<input type="file" name="audio" accept=".mp4,.mp3,.wav,.m4a,.flac,.ogg,.webm,video/mp4,audio/mpeg" aria-describedby="clone-file-hint" required></label>
       <p class="dialog-note" id="clone-file-hint">От 4 секунд речи. MP4 до 100 МБ, аудио до 24 МБ.</p>
+      <div id="clone-range" class="clone-range" hidden>
+        <p id="clone-source-duration" class="dialog-note"></p>
+        <div class="clone-source-actions"><button type="button" id="use-playhead" class="text-button lavender">Начать с позиции плеера</button></div>
+        <audio id="clone-source" aria-label="Исходная запись" controls preload="metadata"></audio>
+        <div class="clone-range-fields">
+          <label class="form-field">Начало, с<input type="number" name="start" value="0" min="0" step="0.1"></label>
+          <label class="form-field">Длина, с<input type="number" name="length" value="15" min="4" max="15" step="0.1"></label>
+          <button type="button" class="outline-button" id="prepare-clone-range">Применить отрезок</button>
+        </div>
+      </div>
       <div id="clone-preview" class="clone-preview" hidden>
         <span>Фрагмент для клонирования</span>
         <audio id="clone-preview-audio" aria-label="Прослушать образец" controls preload="metadata"></audio>
@@ -138,6 +170,14 @@
       <p class="dialog-note">При первом клонировании браузер скачает около 592 МБ.</p>
       <button type="submit" class="primary" disabled>Создать голос</button>
     </form>
+  </dialog>
+  <dialog id="compare-dialog" aria-labelledby="compare-title">
+    <div class="card-head panel-head"><h2 id="compare-title">Проверка клона</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+    <label class="form-field">Тестовая фраза<input id="compare-text" type="text" maxlength="115" value="Когда поезд ушёл, на платформе стало тихо."></label>
+    <div class="compare-track"><span>Оригинал</span><audio id="compare-source" controls preload="metadata" aria-label="Исходный голос"></audio></div>
+    <div class="compare-track" id="compare-result" hidden><span>Клон</span><audio id="compare-audio" controls preload="metadata" aria-label="Озвучка клоном"></audio></div>
+    <p class="section-status" id="compare-status" role="status" hidden></p>
+    <div class="dialog-actions"><button type="button" class="outline-button" id="compare-cancel" hidden>Остановить</button><button type="button" class="primary" id="compare-generate">Озвучить клоном</button></div>
   </dialog>
 </body>
 </html>

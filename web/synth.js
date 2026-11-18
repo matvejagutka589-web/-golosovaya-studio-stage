@@ -5,7 +5,12 @@ env.wasm.numThreads = 1;
 env.wasm.wasmPaths = new URL('./engine/', import.meta.url).href;
 const modelBase = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/ru/ru_RU/';
 const cacheName = 'golosovaya-model-v1';
-const modelNames = ['dmitri', 'denis'];
+const modelNames = ['dmitri','denis','dmitri-compact'];
+const compactParts = [
+  ['dmitri.onnx.0',11534336],
+  ['dmitri.onnx.1',11534336],
+  ['dmitri.onnx.2',8968837]
+];
 let current;
 let phonemizer;
 let phonemeOutput;
@@ -14,33 +19,71 @@ function notify(stage, value) {
   self.postMessage({ stage, value });
 }
 
-async function fetchModel(url) {
+async function fetchModel(url,expectedBytes,onProgress) {
   const cache = await self.caches?.open(cacheName).catch(() => null);
   const cached = await cache?.match(url).catch(() => null);
-  if (cached) return cached.arrayBuffer();
+  if (cached) {
+    const data = await cached.arrayBuffer();
+    if (data.byteLength === expectedBytes) {
+      onProgress(expectedBytes);
+      return data;
+    }
+    await cache.delete(url).catch(() => {});
+  }
   const response = await fetch(url, { signal: AbortSignal.timeout(180_000) });
   if (!response.ok) throw new Error('model-http-' + response.status);
-  const contentLength = Number(response.headers.get('content-length')) || 63_221_984;
+  if (!response.body) throw new Error('model-download-incomplete');
   const reader = response.body.getReader();
   let size = 0;
   const parts = [];
-  let previousPercent = -1;
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     parts.push(value);
     size += value.byteLength;
-    const percent = Math.min(99, Math.round(size / contentLength * 100));
-    if (percent !== previousPercent) {
-      notify('download', percent);
-      previousPercent = percent;
-    }
+    if (size > expectedBytes) throw new Error('model-download-length');
+    onProgress(size);
   }
   const file = new Blob(parts, { type: 'application/octet-stream' });
   const data = await file.arrayBuffer();
-  if (data.byteLength < 5_000_000) throw new Error('model-download-incomplete');
+  if (data.byteLength !== expectedBytes) throw new Error('model-download-incomplete');
   await cache?.put(url, new Response(file)).catch(() => {});
   return data;
+}
+
+function reportBytes(total) {
+  let previous = -1;
+  return loaded => {
+    const percent = Math.floor(100 * loaded / total);
+    if (percent === previous) return;
+    previous = percent;
+    notify('download',percent);
+  };
+}
+
+async function loadCompactModel() {
+  const total = compactParts.reduce((sum,[,size]) => sum + size,0);
+  const report = reportBytes(total);
+  const sizes = compactParts.map(() => 0);
+  const parts = await Promise.all(compactParts.map(([name,size],index) =>
+    fetchModel(new URL('./engine/piper-compact/' + name,import.meta.url).href,size,loaded => {
+      sizes[index] = loaded;
+      report(sizes.reduce((sum,value) => sum + value,0));
+    })
+  ));
+  const model = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    model.set(new Uint8Array(part),offset);
+    offset += part.byteLength;
+  }
+  return model;
+}
+
+function loadFullModel(voice,modelFile) {
+  const sizes = {dmitri:63201294,denis:63201294};
+  const bytes = sizes[voice];
+  return fetchModel(modelBase + voice + '/medium/' + modelFile,bytes,reportBytes(bytes));
 }
 
 async function loadVoice(voice) {
@@ -51,17 +94,31 @@ async function loadVoice(voice) {
     current = undefined;
   }
   notify('loading');
-  const modelFile = 'ru_RU-' + voice + '-medium.onnx';
-  const configUrl = new URL('./engine/' + modelFile + '.json', import.meta.url);
-  const [model, config] = await Promise.all([
-    fetchModel(modelBase + voice + '/medium/' + modelFile),
-    fetch(configUrl).then(response => {
-      if (!response.ok) throw new Error('model-config');
-      return response.json();
-    })
-  ]);
-  notify('initializing');
-  const session = await InferenceSession.create(model, { executionProviders: ['wasm'] });
+  const compact = voice === 'dmitri-compact';
+  const base = compact ? 'dmitri' : voice;
+  const modelFile = 'ru_RU-' + base + '-medium.onnx';
+  const configUrl = new URL('./engine/' + modelFile + '.json',import.meta.url);
+  const config = await fetch(configUrl).then(response => {
+    if (!response.ok) throw new Error('model-config');
+    return response.json();
+  });
+  const options = {executionProviders:['wasm']};
+  async function initialize(model) {
+    notify('initializing');
+    return InferenceSession.create(model,options);
+  }
+  let session;
+  if (compact) {
+    try {
+      session = await initialize(await loadCompactModel());
+    } catch (error) {
+      console.warn('Compact voice model could not start:',error);
+      notify('compatibility');
+      session = await initialize(await loadFullModel(base,modelFile));
+    }
+  } else {
+    session = await initialize(await loadFullModel(base,modelFile));
+  }
   current = { voice, session, config };
   return current;
 }
@@ -81,6 +138,7 @@ async function phonemize(text, language) {
 
 async function synthesize(text, voice, speed) {
   const { session, config } = await loadVoice(voice);
+  notify('synthesizing');
   const ids = await phonemize(text, config.espeak.voice);
   const { noise_scale, length_scale, noise_w } = config.inference;
   const feeds = {

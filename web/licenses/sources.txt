@@ -11,6 +11,7 @@ https://github.com/Mintplex-Labs/piper-tts-web
 Piper Russian voice configurations, models and audio samples.
 https://huggingface.co/diffusionstudio/piper-voices/tree/main/ru/ru_RU
 See the corresponding model cards in this directory.
+The compact Dmitri model stores selected weights in float16 and converts them to float32 for inference.
 
 MP3 export uses unmodified LAME/lamejs 1.2.1 (LGPL).
 https://lame.sourceforge.io/

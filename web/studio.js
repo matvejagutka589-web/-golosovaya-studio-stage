@@ -1,5 +1,6 @@
 import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
 import {makeWav} from './wav.js';
+import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake} from './history.js';
 import {findVoice, initializeLibrary, rememberVoice, voicesFor} from './library.js';
 
@@ -29,6 +30,20 @@ let expressiveWorker;
 let expressiveRequest = 0;
 let cancelExpressive;
 let view = 'editor';
+let interrupted;
+let comparisonVoice;
+let comparisonBusy = false;
+let comparisonRevision = 0;
+let fragmentUrls = [];
+const draftKey = 'golosovaya-draft-v1';
+const comparisonUrls = new Set();
+let editedSinceLoad = false;
+let cloneBusy = false;
+const brief = [
+  'Проводник уже собирался закрыть пустое купе, когда заметил билет под сиденьем. На обороте была короткая просьба: [whisper] Не открывай дверь на следующей станции.',
+  '[normal] Он решил, что это чья-то шутка, и убрал билет в карман. Но перед самой остановкой за дверью постучали три раза. [pause] Поезд ещё шёл, а в коридоре никого не было.',
+  'Тогда проводник посмотрел в окно. На платформе стоял человек в такой же форме и держал в руке вторую половину того самого билета. Через стекло было видно лицо. [pause] Это был он сам.'
+];
 
 function indicate(message, percent, error = false) {
   get('feedback').hidden = !message;
@@ -40,13 +55,15 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, .fragment button, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, #voice-quick, #track-gap, .fragment button, .fragment select, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
 
 function handleStage({stage, value}) {
+  if (stage === 'compatibility') indicate('Переходим на обычную модель Дмитрия…');
   if (stage === 'loading') indicate('Подключаем голосовую модель…');
+  if (stage === 'synthesizing') indicate('Синтезируем речь…');
   if (stage === 'initializing') indicate('Модель загружена. Запускаем озвучку…');
   if (stage === 'download') indicate('Загружаем голосовую модель · ' + value + '%', value);
 }
@@ -67,7 +84,7 @@ function getWorker() {
       if (data.error) pending.reject(new Error(data.error));
       else pending.resolve({ samples: data.samples, rate: data.rate });
     };
-    worker.onerror = () => failWorker(new Error('worker'));
+    worker.onerror = worker.onmessageerror = () => failWorker(new Error('worker'));
   }
   return worker;
 }
@@ -77,9 +94,11 @@ function localSpeech(text, voice, speed) {
   return new Promise((resolve, reject) => {
     pending = { id, resolve, reject };
     timer = setTimeout(() => failWorker(new Error('timeout')), 200_000);
+    get('cancel-generation').hidden = false;
     getWorker().postMessage({ id, text, voice, speed });
   }).finally(() => {
     clearTimeout(timer);
+    get('cancel-generation').hidden = true;
     pending = undefined;
   });
 }
@@ -122,7 +141,7 @@ function runExpressive(payload,onProgress,wasmOnly) {
       reject(failure);
     };
     cancelExpressive = () => fail('Обработка остановлена.');
-    if (!cloning) get('cancel-generation').hidden = false;
+    if (!cloning && !comparisonBusy) get('cancel-generation').hidden = false;
     const onError = () => fail(cloning
       ? 'Браузер остановил клонирование. Освободи память и попробуй снова.'
       : 'Браузер остановил озвучку. Закрой другие вкладки и попробуй одну короткую фразу.',
@@ -231,7 +250,7 @@ function speechParts(text,maxLength) {
   return parts;
 }
 
-async function makeSpeech(text,voice,options) {
+async function makeSpeech(text,voice,options,onProgress = indicate) {
   if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   if (voice.custom && !findVoice(voice.id)) throw new Error('Профиль этого голоса удалён из библиотеки.');
   const expressive = voice.engine === 'expressive';
@@ -243,7 +262,7 @@ async function makeSpeech(text,voice,options) {
     const {rate,samples} = await expressiveCall({
       action:'speech',parts,voice:voice.id,profile:(findVoice(voice.id) || voice).profile,
       intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
-    },indicate);
+    },onProgress);
     return {rate,samples};
   }
   stopExpressiveWorker();
@@ -280,21 +299,28 @@ function splitScript(text, config) {
 
 function mergedTrack(take) {
   const rate = take.parts[0].rate;
-  const gap = new Int16Array(Math.round(rate * take.gap / 1000));
-  return {rate, samples:concatPcm(take.parts.flatMap((part,index) => index ? [gap,part.samples] : [part.samples]))};
+  const samples = concatPcm(take.parts.flatMap((part,index) => {
+    if (index === take.parts.length - 1) return [part.samples];
+    const gap = part.gapAfter ?? take.gap;
+    return [part.samples,new Int16Array(Math.round(rate * gap / 1000))];
+  }));
+  return {rate,samples};
 }
 
 function updateTrack() {
   const previous = fileUrl;
-  fileUrl = URL.createObjectURL(makeWav(mergedTrack(take)));
+  const audio = mergedTrack(take);
+  fileUrl = URL.createObjectURL(makeWav(audio));
   player.src = fileUrl;
+  get('actual-duration').textContent = 'Длительность: ' + formatSeconds(audio.samples.length / audio.rate);
+  get('track-gap').value = String(take.gap);
   get('download').href = fileUrl;
   if (previous) URL.revokeObjectURL(previous);
   result.hidden = false;
 }
 
 function generationError(error, config) {
-  const message = config?.engine === 'expressive' || /голоса|фрагмент|Вставь/.test(error.message)
+  const message = config?.engine === 'expressive' || /голоса|фрагмент|Вставь|остановлена/.test(error.message)
     ? error.message : 'Озвучка прервалась. Проверь подключение и попробуй ещё раз.';
   indicate(message, undefined, true);
   return message;
@@ -307,14 +333,34 @@ function storeCurrent() {
   saveTake(archived).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
 }
 
+function formatSeconds(seconds) {
+  return seconds.toLocaleString('ru-RU',{maximumFractionDigits:1}) + ' с';
+}
+
+function fragmentWav(part,index,view) {
+  const url = URL.createObjectURL(makeWav(part));
+  if (view) fragmentUrls.push(url);
+  else {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'golosovaya-f' + (index + 1) + '.wav';
+    link.click();
+    countEvent('download');
+    setTimeout(() => URL.revokeObjectURL(url),30_000);
+  }
+  return url;
+}
+
 function showFragments() {
+  for (const url of fragmentUrls) URL.revokeObjectURL(url);
+  fragmentUrls = [];
   fragmentList.replaceChildren();
   for (const [index, part] of take.parts.entries()) {
     const row = document.createElement('div');
     row.className = 'fragment';
     const voice = document.createElement('span');
     voice.className = 'fragment-label';
-    voice.textContent = part.voice.title;
+    voice.textContent = (index + 1) + ' · ' + part.voice.title + ' · ' + formatSeconds(part.samples.length / part.rate);
     const field = document.createElement('textarea');
     field.rows = 2;
     field.maxLength = take.engine === 'expressive' ? 300 : 350;
@@ -335,6 +381,7 @@ function showFragments() {
       button.textContent = 'Озвучиваем…';
       player.pause();
       indicate('Переозвучиваем фрагмент ' + (index + 1) + '…');
+      get('retry-generation').hidden = true;
       try {
         const audio = await makeSpeech(text, part.voice, currentTake);
         currentTake.parts[index] = {...part, text, ...audio};
@@ -348,6 +395,15 @@ function showFragments() {
         updateTrack();
         indicate('');
         storeCurrent();
+        saveDraft();
+        voice.textContent = (index + 1) + ' · ' + part.voice.title + ' · ' + formatSeconds(audio.samples.length / audio.rate);
+        if (audioPlayer.src) {
+          URL.revokeObjectURL(audioPlayer.src);
+          audioPlayer.removeAttribute('src');
+          audioPlayer.load();
+          audioPlayer.hidden = true;
+          listen.setAttribute('aria-expanded','false');
+        }
         button.textContent = 'Готово ✓';
       } catch (error) {
         button.title = generationError(error, currentTake);
@@ -359,7 +415,58 @@ function showFragments() {
     field.addEventListener('input', () => {
       if (!busy) button.textContent = 'Переозвучить';
     });
-    row.append(voice, field, button);
+    const controls = document.createElement('div');
+    controls.className = 'fragment-controls';
+    const actions = document.createElement('div');
+    actions.className = 'fragment-actions';
+    const listen = document.createElement('button');
+    listen.type = 'button';
+    listen.textContent = 'Послушать';
+    listen.setAttribute('aria-expanded','false');
+    const audioPlayer = document.createElement('audio');
+    audioPlayer.controls = true;
+    audioPlayer.hidden = true;
+    audioPlayer.setAttribute('aria-label','Прослушать фрагмент ' + (index + 1));
+    listen.addEventListener('click',() => {
+      audioPlayer.hidden = !audioPlayer.hidden;
+      listen.setAttribute('aria-expanded',String(!audioPlayer.hidden));
+      if (audioPlayer.hidden) audioPlayer.pause();
+      else {
+        if (!audioPlayer.src) audioPlayer.src = fragmentWav(take.parts[index],index,true);
+        audioPlayer.play().catch(() => {});
+      }
+    });
+    audioPlayer.addEventListener('play',() => {
+      player.pause();
+      stopPreview();
+      for (const other of fragmentList.querySelectorAll('audio')) if (other !== audioPlayer) other.pause();
+    });
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.textContent = 'WAV ↓';
+    download.setAttribute('aria-label','Скачать WAV фрагмента ' + (index + 1));
+    download.addEventListener('click',() => fragmentWav(take.parts[index],index,false));
+    actions.append(listen,download,button);
+    controls.append(actions,audioPlayer);
+    if (index < take.parts.length - 1) {
+      const label = document.createElement('label');
+      label.className = 'select-label fragment-options';
+      label.append('Пауза после');
+      const gap = get('track-gap').cloneNode(true);
+      gap.removeAttribute('id');
+      const defaultGap = new Option('Как во всей дорожке','');
+      gap.prepend(defaultGap);
+      gap.value = part.gapAfter === undefined ? '' : String(part.gapAfter);
+      gap.addEventListener('change',() => {
+        if (gap.value === '') delete take.parts[index].gapAfter;
+        else take.parts[index].gapAfter = Number(gap.value);
+        updateTrack();
+        storeCurrent();
+      });
+      label.append(gap);
+      controls.append(label);
+    }
+    row.append(voice,field,controls);
     fragmentList.append(row);
   }
 }
@@ -372,52 +479,94 @@ function selectedVoices(engine) {
   return [options.find(voice => voice.id === get('voices').querySelector('input:checked')?.value)];
 }
 
-generate.addEventListener('click', async () => {
-  if (busy) return;
+function readConfiguration() {
   const engine = get('engine').value;
-  const config = {
+  return {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
-    speed:Number(get('speed').value), gap:Number(get('gap').value),
-    dialogue:get('dialogue').checked, voices:selectedVoices(engine), script:script.value.trim()
+    speed:Number(get('speed').value),gap:Number(get('gap').value),
+    dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim()
   };
+}
+
+function signature(config) {
+  const {voices,...settings} = config;
+  return JSON.stringify({...settings,voices:voices.map(voice => voice?.id)});
+}
+
+async function generateTrack(resume = false) {
+  if (busy) return;
+  const config = readConfiguration();
+  const key = signature(config);
   if (!config.script) {
-    indicate('Вставь текст для озвучки.', undefined, true);
+    indicate('Вставь текст для озвучки.',undefined,true);
     script.focus();
     return;
   }
   if (config.voices.some(voice => !voice)) {
-    indicate('Выбери голос для озвучки.', undefined, true);
+    indicate('Выбери голос для озвучки.',undefined,true);
     return;
   }
   if (config.script.length > script.maxLength) {
-    indicate('Сократи сценарий до ' + script.maxLength.toLocaleString('ru-RU') + ' символов для выбранного движка.', undefined, true);
+    indicate('Сократи сценарий до ' + script.maxLength.toLocaleString('ru-RU') + ' символов для выбранного движка.',undefined,true);
     return;
   }
-
+  if (resume && interrupted?.key !== key) {
+    indicate('Сценарий или настройки изменились. Нажми «Озвучить текст», чтобы создать новую дорожку.',undefined,true);
+    get('retry-generation').hidden = true;
+    return;
+  }
+  let pieces;
+  try {
+    pieces = splitScript(config.script,config);
+    if (!pieces.length) throw new Error('Вставь текст для озвучки.');
+  } catch (error) {
+    generationError(error,config);
+    return;
+  }
+  const parts = resume ? interrupted.parts : [];
+  interrupted = undefined;
+  get('retry-generation').hidden = true;
   setBusy(true);
+  countEvent('start');
   player.pause();
   stopPreview();
-  const parts = [];
   try {
-    const pieces = splitScript(config.script, config);
-    if (!pieces.length) throw new Error('Вставь текст для озвучки.');
-    for (const [index, part] of pieces.entries()) {
-      indicate('Озвучиваем фрагмент ' + (index + 1) + ' из ' + pieces.length + '…');
-      const audio = await makeSpeech(part.text, part.voice, config);
-      parts.push({...part, ...audio});
+    for (let index = parts.length; index < pieces.length; index++) {
+      const part = pieces[index];
+      get('generation-step').textContent = 'Фрагмент ' + (index + 1) + ' из ' + pieces.length;
+      get('generation-step').hidden = false;
+      indicate('Готовим озвучку…');
+      const audio = await makeSpeech(part.text,part.voice,config);
+      parts.push({...part,...audio});
     }
     const created = Date.now();
-    take = {...config, id:created + '-' + crypto.randomUUID(), created, parts};
+    take = {...config,id:created + '-' + crypto.randomUUID(),created,parts};
     updateTrack();
     showFragments();
     indicate('');
+    countEvent('ready');
     storeCurrent();
-    result.scrollIntoView({behavior:'instant', block:'start'});
+    result.scrollIntoView({behavior:'instant',block:'start'});
   } catch (error) {
-    generationError(error, config);
+    interrupted = {key,parts};
+    get('retry-generation').hidden = false;
+    generationError(error,config);
   } finally {
+    get('generation-step').hidden = true;
     setBusy(false);
   }
+}
+
+generate.addEventListener('click',() => generateTrack());
+get('retry-generation').addEventListener('click',() => generateTrack(true));
+get('track-gap').addEventListener('change',event => {
+  if (!take || busy) return;
+  take.gap = Number(event.target.value);
+  get('gap').value = event.target.value;
+  updateTrack();
+  updateCount();
+  saveDraft();
+  storeCurrent();
 });
 
 function setPreviewButton(button, playing) {
@@ -427,6 +576,8 @@ function setPreviewButton(button, playing) {
 
 function stopPreview() {
   ++previewRevision;
+  get('listen-demo').setAttribute('aria-pressed','false');
+  get('listen-demo').textContent = '▶ Послушать пример';
   previewAudio.pause();
   if (previewUrl) {
     URL.revokeObjectURL(previewUrl);
@@ -439,6 +590,7 @@ function stopPreview() {
 async function playVoice(voice, button) {
   const same = button && button === activePreview;
   stopPreview();
+  for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
   if (same) return;
   const revision = previewRevision;
   player.pause();
@@ -450,7 +602,7 @@ async function playVoice(voice, button) {
     if (voice.source) {
       previewUrl = URL.createObjectURL(voice.source);
       previewAudio.src = previewUrl;
-    } else previewAudio.src = './demos/' + voice.id + '.mp3';
+    } else previewAudio.src = './demos/' + (voice.demo || voice.id) + '.mp3';
     await previewAudio.play();
   } catch (error) {
     if (revision !== previewRevision || error.name === 'AbortError') return;
@@ -479,9 +631,13 @@ function renderVoices(preferred, onlyCasting = false) {
   if (onlyCasting) return;
   const root = get('voices');
   const current = preferred || root.querySelector('input:checked')?.value;
-  const selected = voices.find(voice => voice.id === current) || voices[0];
+  const selected = voices.find(voice => voice.id === current) || voices.find(voice => voice.id === 'dmitri') || voices[0];
+  const quick = get('voice-quick');
+  quick.replaceChildren();
+  voices.forEach(voice => appendOption(quick,voice));
+  if (selected) quick.value = selected.id;
   root.replaceChildren();
-  const visible = selected ? [selected, ...voices.filter(voice => voice.id !== selected.id)].slice(0,2) : [];
+  const visible = selected ? [selected,...voices.filter(voice => voice.id !== selected.id)].slice(0,3) : [];
   for (const voice of visible) {
     const card = document.createElement('div');
     card.className = 'voice';
@@ -489,6 +645,11 @@ function renderVoices(preferred, onlyCasting = false) {
     const radio = card.querySelector('input');
     radio.value = voice.id;
     radio.checked = voice.id === selected.id;
+    radio.disabled = busy;
+    radio.addEventListener('change',() => {
+      quick.value = radio.value;
+      saveDraft();
+    });
     card.querySelector('.avatar').textContent = voice.title[0];
     card.querySelector('.voice-name').textContent = voice.title;
     card.querySelector('.voice-caption').textContent = voice.description;
@@ -508,6 +669,51 @@ function renderVoices(preferred, onlyCasting = false) {
 
 function updateCount() {
   get('count').textContent = script.value.length.toLocaleString('ru-RU') + ' / ' + script.maxLength.toLocaleString('ru-RU');
+  const config = readConfiguration();
+  const estimate = get('duration-estimate');
+  estimate.hidden = true;
+  try {
+    const pieces = splitScript(config.script,config);
+    let words = 0;
+    let explicitPauses = 0;
+    for (const piece of pieces) {
+      for (const part of speechParts(piece.text,350)) {
+        if (part.pause) explicitPauses += part.pause;
+        if (part.text) words += (part.text.match(/[\p{L}\p{N}]+(?:[-–][\p{L}\p{N}]+)*/gu)?.length || 0) / styleSpeed(part.style);
+      }
+    }
+    if (!words) return;
+    const pauses = explicitPauses + Math.max(0,pieces.length-1) * config.gap / 1000;
+    const minimum = Math.max(1,Math.round(words / (2.65 * config.speed) + pauses));
+    const maximum = Math.max(minimum + 1,Math.round(words / (2.05 * config.speed) + pauses));
+    estimate.textContent = 'Примерная длительность: ' + minimum + '–' + maximum + ' с';
+    estimate.hidden = false;
+  } catch { /* Invalid scripts show an explanation when the user starts generation. */ }
+}
+
+function saveDraft() {
+  const {voices,...settings} = readConfiguration();
+  const draft = {...settings,script:script.value,voiceIds:voices.map(voice => voice?.id)};
+  try { localStorage.setItem(draftKey,JSON.stringify(draft)); } catch { /* The editor remains available. */ }
+}
+
+function loadDraft() {
+  let draft;
+  try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch { return false; }
+  if (!draft || typeof draft.script !== 'string') return false;
+  script.value = draft.script;
+  get('engine').value = ['local','expressive'].includes(draft.engine) ? draft.engine : 'local';
+  get('dialogue').checked = Boolean(draft.dialogue);
+  for (const id of ['speed','gap','intensity','volume']) {
+    if (Array.from(get(id).options).some(option => option.value === String(draft[id]))) get(id).value = String(draft[id]);
+  }
+  updateMode(draft.voiceIds?.[0]);
+  for (const [index,id] of ['voice-a','voice-b'].entries()) {
+    const voice = draft.voiceIds?.[index];
+    if (Array.from(get(id).options).some(option => option.value === voice)) get(id).value = voice;
+  }
+  updateCount();
+  return true;
 }
 
 function updateMode(voice) {
@@ -516,8 +722,10 @@ function updateMode(voice) {
   get('intensity-setting').hidden = get('volume-setting').hidden = !expressive;
   get('engine-note').textContent = expressive
     ? 'Первая озвучка скачает около 600 МБ и может занять несколько минут. Держи вкладку открытой до появления дорожки.'
-    : 'Первая озвучка каждым голосом скачает около 63 МБ. Ремарки меняют темп и громкость прямо в быстром режиме.';
+    : 'Первая озвучка скачает 32 МБ для экономной модели Дмитрия или около 63 МБ для других быстрых голосов.';
+  get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
+  get('voice-choice').classList.toggle('in-dialogue',dialogue);
   get('speaker-tags').hidden = get('casting').hidden = !dialogue;
   get('editor-hint').textContent = dialogue ? 'Начни реплику с [A] или [B]' : 'Новый абзац — отдельный фрагмент';
   renderVoices(voice);
@@ -534,6 +742,7 @@ function insertText(text, newLine = false) {
   script.setRangeText(prefix + text + ' ', start, end, 'end');
   script.focus();
   updateCount();
+  saveDraft();
 }
 
 function restoreTake(entry) {
@@ -554,6 +763,7 @@ function restoreTake(entry) {
   }
   updateTrack();
   showFragments();
+  saveDraft();
   setView('editor');
   result.scrollIntoView({block:'start'});
 }
@@ -619,6 +829,83 @@ function setView(next) {
   if (view === 'history') showHistory();
 }
 
+const compareDialog = get('compare-dialog');
+function compareStatus(message) {
+  get('compare-status').hidden = !message;
+  get('compare-status').textContent = message;
+}
+
+function clearComparison() {
+  for (const id of ['compare-source','compare-audio']) {
+    const audio = get(id);
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+  for (const url of comparisonUrls) URL.revokeObjectURL(url);
+  comparisonUrls.clear();
+  get('compare-result').hidden = true;
+}
+
+function openComparison(voice) {
+  if (busy) return;
+  comparisonVoice = voice;
+  stopPreview();
+  player.pause();
+  for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
+  clearComparison();
+  compareStatus('');
+  const url = URL.createObjectURL(voice.source);
+  comparisonUrls.add(url);
+  get('compare-source').src = url;
+  compareDialog.showModal();
+}
+
+get('compare-source').addEventListener('play',() => get('compare-audio').pause());
+get('compare-audio').addEventListener('play',() => get('compare-source').pause());
+get('compare-cancel').addEventListener('click',() => cancelExpressive?.());
+compareDialog.addEventListener('close',() => {
+  comparisonRevision++;
+  if (comparisonBusy) cancelExpressive?.();
+  clearComparison();
+});
+get('compare-generate').addEventListener('click',async event => {
+  if (busy || !comparisonVoice) return;
+  const text = get('compare-text').value.trim();
+  if (!text) return compareStatus('Введи тестовую фразу.');
+  const revision = ++comparisonRevision;
+  const button = event.currentTarget;
+  get('compare-source').pause();
+  get('compare-audio').pause();
+  get('compare-result').hidden = true;
+  button.disabled = true;
+  get('compare-cancel').hidden = false;
+  setBusy(true);
+  comparisonBusy = true;
+  compareStatus('Готовим озвучку…');
+  try {
+    const audio = await makeSpeech(text,comparisonVoice,{speed:1},message => {
+      if (revision === comparisonRevision) compareStatus(message);
+    });
+    if (revision !== comparisonRevision) return;
+    const output = get('compare-audio');
+    const former = output.getAttribute('src');
+    if (former && comparisonUrls.delete(former)) URL.revokeObjectURL(former);
+    const url = URL.createObjectURL(makeWav(audio));
+    comparisonUrls.add(url);
+    output.src = url;
+    get('compare-result').hidden = false;
+    compareStatus('');
+  } catch (error) {
+    if (revision === comparisonRevision) compareStatus(error.message);
+  } finally {
+    comparisonBusy = false;
+    setBusy(false);
+    button.disabled = false;
+    get('compare-cancel').hidden = true;
+  }
+});
+
 initializeLibrary({
   select(voice) {
     if (busy) return;
@@ -626,6 +913,7 @@ initializeLibrary({
     get('engine').value = voice.engine;
     updateMode(voice.id);
     if (get('dialogue').checked) get('voice-a').value = voice.id;
+    saveDraft();
     setView('editor');
     get('editor').scrollIntoView({block:'start'});
   },
@@ -633,26 +921,44 @@ initializeLibrary({
   async clone(audio,onProgress) {
     if (busy) throw new Error('Дождись завершения озвучки.');
     setBusy(true);
+    cloneBusy = true;
     try {
       worker?.terminate();
       worker = undefined;
       const result = await expressiveCall({action:'clone',audio},onProgress);
       return result.profile;
     } finally {
+      cloneBusy = false;
       setBusy(false);
     }
   },
-  refresh() { renderVoices(); }
+  compare:openComparison,
+  refresh() {
+    const unchanged = !editedSinceLoad;
+    if (!unchanged || !loadDraft()) renderVoices();
+  }
 });
 
 for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => setView(button.dataset.view));
 }
 get('open-library').addEventListener('click',() => setView('library'));
-get('cancel-generation').addEventListener('click',() => cancelExpressive?.());
-get('clone-dialog').addEventListener('close',() => { if (busy) cancelExpressive?.(); });
-get('engine').addEventListener('change',() => updateMode());
-get('dialogue').addEventListener('change', () => updateMode());
+get('open-library-mobile').addEventListener('click',() => setView('library'));
+get('voice-quick').addEventListener('change',event => {
+  renderVoices(event.target.value);
+  saveDraft();
+});
+get('cancel-generation').addEventListener('click',() => {
+  if (pending) failWorker(new Error('Обработка остановлена.'));
+  else cancelExpressive?.();
+});
+get('clone-dialog').addEventListener('close',() => { if (cloneBusy) cancelExpressive?.(); });
+for (const id of ['engine','dialogue']) {
+  get(id).addEventListener('change',() => { updateMode(); saveDraft(); });
+}
+for (const id of ['speed','gap','voice-a','voice-b','intensity','volume']) {
+  get(id).addEventListener('change',() => { updateCount(); saveDraft(); });
+}
 for (const button of document.querySelectorAll('[data-cue]')) {
   button.addEventListener('click',() => insertText(button.dataset.cue));
 }
@@ -660,15 +966,55 @@ for (const button of document.querySelectorAll('[data-speaker]')) {
   button.addEventListener('click', () => insertText('[' + button.dataset.speaker + ']', true));
 }
 previewAudio.addEventListener('ended', stopPreview);
-player.addEventListener('play', stopPreview);
-script.addEventListener('input', updateCount);
+player.addEventListener('play',() => {
+  stopPreview();
+  for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
+});
+get('editor').addEventListener('input',() => { editedSinceLoad = true; });
+script.addEventListener('input',() => { updateCount(); saveDraft(); });
 get('example').addEventListener('click', () => {
   script.value = get('dialogue').checked
     ? '[A] Ночной поезд уже тронулся.\n[B] [pause] Ты тоже слышал этот стук?\n[A] Не открывай дверь.'
     : example.join('\n');
   updateCount();
+  editedSinceLoad = true;
+  saveDraft();
   script.focus();
 });
+get('short-preset').addEventListener('click',() => {
+  const template = brief.join('\n');
+  if (script.value.trim() && script.value !== template && !window.confirm('Заменить текущий сценарий шаблоном?')) return;
+  get('dialogue').checked = false;
+  get('gap').value = '250';
+  get('speed').value = '1';
+  editedSinceLoad = true;
+  script.value = template;
+  updateMode();
+  saveDraft();
+  script.focus();
+});
+get('listen-demo').addEventListener('click',async event => {
+  const button = event.currentTarget;
+  const playing = button.getAttribute('aria-pressed') === 'true';
+  stopPreview();
+  player.pause();
+  for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
+  get('demo-status').hidden = true;
+  if (playing) return;
+  const revision = previewRevision;
+  try {
+    previewAudio.src = './demos/narrator.mp3';
+    button.setAttribute('aria-pressed','true');
+    button.textContent = '■ Остановить пример';
+    await previewAudio.play();
+  } catch (error) {
+    if (revision !== previewRevision || error.name === 'AbortError') return;
+    stopPreview();
+    get('demo-status').textContent = 'Пример не загрузился. Попробуй ещё раз.';
+    get('demo-status').hidden = false;
+  }
+});
+get('download').addEventListener('click',() => { if (take) countEvent('download'); });
 
 get('download-mp3').addEventListener('click', () => {
   const button = get('download-mp3');
@@ -691,6 +1037,7 @@ get('download-mp3').addEventListener('click', () => {
     link.href = url;
     link.download = 'golosovaya.mp3';
     link.click();
+    countEvent('download');
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
   const timeout = setTimeout(() => finish(null), 60_000);
@@ -699,7 +1046,14 @@ get('download-mp3').addEventListener('click', () => {
   encoder.postMessage(audio,[audio.samples.buffer]);
 });
 
-updateMode();
+if (matchMedia('(max-width:760px)').matches) get('editor-tools').open = false;
+if (campaignEntry) document.body.classList.add('campaign-entry');
+if (!loadDraft()) {
+  if (campaignEntry) script.value = example.join('\n');
+  updateMode(campaignEntry || matchMedia('(max-width:760px)').matches ? 'dmitri-compact' : 'dmitri');
+}
+countEvent('visit');
+
 function drawSignal() {
   const canvas = get('signal');
   const { width, height } = canvas.getBoundingClientRect();
