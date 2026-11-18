@@ -140,6 +140,8 @@ export async function readAloud(ssml,signal) {
     const chunks=[];
     let size=0;
     let finished=false;
+    let receiving=Promise.resolve();
+    let lastPath='none';
     const cleanup=error=>{
       if(finished)return;
       finished=true;
@@ -151,32 +153,39 @@ export async function readAloud(ssml,signal) {
     const onAbort=()=>cleanup(signal.reason);
     if('binaryType' in socket)socket.binaryType='arraybuffer';
     socket.addEventListener('message',({data})=>{
-      if(finished)return;
-      if(typeof data==='string'){
-        if(/^Path:turn\.end\r?$/mi.test(data))cleanup();
-        return;
-      }
-      if(!(data instanceof ArrayBuffer) || data.byteLength<2)return;
-      const start=2+new DataView(data).getUint16(0);
-      if(start>=data.byteLength)return;
-      const header=new TextDecoder().decode(new Uint8Array(data,2,start-2));
-      if(!/^Path:audio\r?$/mi.test(header))return;
-      const frame=new Uint8Array(data,start);
-      size+=frame.length;
-      if(size>2*1024*1024)cleanup(new Error('Audio limit exceeded'));
-      else chunks.push(frame);
+      receiving=receiving.then(async ()=>{
+        if(finished)return;
+        if(typeof data==='string'){
+          lastPath=/^Path:\s*([a-z.]+)\s*$/mi.exec(data)?.[1] || 'unknown';
+          if(lastPath==='turn.end')cleanup();
+          return;
+        }
+        const bytes=data instanceof Blob ? await data.arrayBuffer() : data;
+        if(!(bytes instanceof ArrayBuffer) || bytes.byteLength<2)return;
+        const start=2+new DataView(bytes).getUint16(0);
+        if(start>=bytes.byteLength)return;
+        const header=new TextDecoder().decode(new Uint8Array(bytes,2,start-2));
+        if(!/^Path:\s*audio\s*$/mi.test(header))return;
+        const frame=new Uint8Array(bytes,start);
+        size+=frame.length;
+        if(size>2*1024*1024)cleanup(new Error('Audio limit exceeded'));
+        else chunks.push(frame);
+      }).catch(()=>cleanup(new Error('Audio frame unreadable')));
     });
     socket.addEventListener('error',()=>cleanup(new Error('Read Aloud connection error')));
-    socket.addEventListener('close',()=>cleanup(new Error('Read Aloud ended early')));
+    socket.addEventListener('close',event=>{
+      receiving.then(()=>cleanup(new Error('Read Aloud closed '+event.code+' after '+lastPath+' ('+size+' bytes)')));
+    });
     signal.addEventListener('abort',onAbort,{once:true});
     try{
       if(signal.aborted)throw signal.reason;
       socket.accept();
-      const timestamp=new Date().toUTCString();
+      const date=new Date();
+      const timestamp=date.toUTCString().replace(/^(\w+), (\d{2}) (\w+) (\d{4}) (\S+) GMT$/,'$1 $3 $2 $4 $5 GMT+0000 (Coordinated Universal Time)');
       const requestId=crypto.randomUUID().replaceAll('-','');
-      const config={context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'false',wordBoundaryEnabled:'false'},outputFormat:'audio-24khz-96kbitrate-mono-mp3'}}}};
-      socket.send('X-Timestamp:'+timestamp+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'+JSON.stringify(config));
-      socket.send('X-RequestId:'+requestId+'\r\nX-Timestamp:'+timestamp+'\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n'+ssml);
+      const config={context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'true',wordBoundaryEnabled:'false'},outputFormat:'audio-24khz-48kbitrate-mono-mp3'}}}};
+      socket.send('X-Timestamp:'+timestamp+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'+JSON.stringify(config)+'\r\n');
+      socket.send('X-RequestId:'+requestId+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+timestamp+'Z\r\nPath:ssml\r\n\r\n'+ssml);
     }catch(error){ cleanup(error); }
   });
 }

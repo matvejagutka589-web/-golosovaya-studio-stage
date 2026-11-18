@@ -215,7 +215,7 @@ async function neuralTts(request,url) {
       return problem('Проверь текст и параметры нейроголоса.',400);
     }
     const clean=text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,' ');
-    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'">'+xmlEscape(clean)+'</prosody></voice></speak>';
+    const body='<speak xmlns="http://www.w3.org/2001/10/synthesis" version="1.0" xml:lang="ru-RU"><voice name="'+voice+'"><prosody pitch="'+pitch+'" rate="'+rate+'" volume="+0%">'+xmlEscape(clean)+'</prosody></voice></speak>';
     if(provider==='edge-free'){
       const audio=await readAloud(body,signal);
       return new Response(audio,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
