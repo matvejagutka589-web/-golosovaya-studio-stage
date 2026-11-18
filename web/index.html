@@ -52,6 +52,7 @@
         <div class="editor-mode">
           <label class="select-label">Движок<select id="engine"><option value="local">Быстрый</option><option value="expressive">Выразительный</option></select></label>
           <label class="switch"><input type="checkbox" id="dialogue"> Два голоса</label>
+          <button class="text-button lavender" type="button" id="prepare-expressive" hidden>Загрузить модели · около 600 МБ</button>
         </div>
         <div class="voice-choice" id="voice-choice">
           <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
@@ -87,11 +88,14 @@
             <button type="button" class="text-button lavender" data-template="promo">Короткий анонс</button>
           </div>
         <div class="tag-row" aria-label="Вставить ремарку">
-          <button type="button" data-cue="[pause]">Пауза</button>
+          <button type="button" data-cue="[пауза]">Пауза</button>
           <button type="button" data-cue="[long pause]">Длинная пауза</button>
           <button type="button" data-cue="[calm]" data-style>Спокойно</button>
-          <button type="button" data-cue="[whisper]" data-style>Эффект шёпота</button>
-          <button type="button" data-cue="[emphasis]" data-style>Акцент</button>
+          <button type="button" data-cue="[шёпот]" data-style>Эффект шёпота</button>
+          <button type="button" data-cue="[акцент]" data-style>Акцент</button>
+          <button type="button" data-cue="[быстро]" data-style>Быстро</button>
+          <button type="button" data-cue="[медленно]" data-style>Медленно</button>
+          <button type="button" id="insert-stress" title="Вставить ударение над гласной">+́ Ударение</button>
           <button type="button" data-cue="[dramatic]" data-style>Драматично</button>
           <button type="button" data-cue="[energetic]" data-style>Энергично</button>
         </div>
@@ -101,7 +105,7 @@
         </div>
         <div class="settings">
           <label class="select-label">Темп<select id="speed"><option value="0.9">0,9×</option><option value="1" selected>1×</option><option value="1.1">1,1×</option><option value="1.2">1,2×</option></select></label>
-          <label class="select-label">Пауза между фрагментами<select id="gap"><option value="0">Без паузы</option><option value="120">0,12 с</option><option value="250" selected>0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label>
+          <label class="gap-slider">Пауза между абзацами <output id="gap-value" for="gap">0,35 с</output><input id="gap" type="range" min="100" max="1500" step="10" value="350"></label>
           <label class="select-label" id="intensity-setting" hidden>Выразительность<select id="intensity"><option value="0.3">Мягкая</option><option value="0.5" selected>Обычная</option><option value="0.8">Сильная</option><option value="1.15">Максимальная</option></select></label>
           <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
         </div>
@@ -123,19 +127,23 @@
     <section class="card results" id="results" aria-labelledby="result-title" hidden>
       <div class="card-head">
         <h2 id="result-title">Готовая дорожка</h2>
-        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button></div>
+        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button></div>
       </div>
+      <div class="mastering-row">
+        <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="radio">Рация / Телефон</option></select></label>
+        <span id="master-status" class="duration-note" role="status"></span>
+      </div>
+      <p id="fallback-note" class="section-status" hidden>Для отмеченных фрагментов использован быстрый голос «Дмитрий». Их можно переозвучить отдельно.</p>
       <audio id="player" controls preload="metadata"></audio>
       <div class="waveform"><canvas id="track-wave" aria-hidden="true"></canvas><input id="track-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Позиция в дорожке"></div>
       <div class="scene-nav" id="scene-nav" aria-label="Перейти к фрагменту"></div>
       <div class="montage-actions">
-        <button type="button" class="outline-button" id="download-srt">Субтитры SRT ↓</button>
         <button type="button" class="outline-button" id="download-zip">Всё для монтажа ZIP ↓</button>
         <button type="button" class="outline-button lavender" id="save-project-result">Сохранить в проект</button>
         <a href="#editor" class="text-button" id="back-to-editor">К сценарию</a>
       </div>
       <p class="section-status" id="montage-status" role="status" hidden></p>
-      <div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="select-label">Пауза во всей дорожке<select id="track-gap"><option value="0">Без паузы</option><option value="120">0,12 с</option><option value="250">0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label></div>
+      <div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="gap-slider">Пауза в готовой дорожке <output id="track-gap-value" for="track-gap">0,35 с</output><input id="track-gap" type="range" min="100" max="1500" step="10" value="350"></label></div>
       <p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
       <div id="fragments"></div>
     </section>

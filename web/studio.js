@@ -1,5 +1,7 @@
-import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
+import {applyStyle,concatPcm,convertRate,cueName,masterAudio,styleSpeed,tagMatches} from './speech-effects.js';
 import {makeWav} from './wav.js';
+import {normalizeRussian} from './russian-text.js';
+import {SpeechWorkers,combineSignals,fragmentLimitMs,timeoutSignal} from './speech-workers.js';
 import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,speakerText} from './montage.js';
 import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
@@ -22,19 +24,18 @@ const example = [
   'На обороте билета кто-то написал: «Не открывай дверь на следующей станции».',
   'Через минуту за дверью раздался стук.'
 ];
-let worker;
-let pending;
-let timer;
-let requestId = 0;
+const workers = new SpeechWorkers();
+let activeTask;
+let renderedAudio;
+let renderRevision = 0;
+let mastering = false;
+let encodingMp3 = false;
 let previewRevision = 0;
 let previewUrl;
 let busy = false;
 let take;
 let fileUrl;
 let activePreview;
-let expressiveWorker;
-let expressiveRequest = 0;
-let cancelExpressive;
 let view = 'editor';
 let interrupted;
 let comparisonVoice;
@@ -83,156 +84,59 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
 
-function handleStage({stage, value}) {
-  if (stage === 'compatibility') indicate('Переходим на обычную модель Дмитрия…');
-  if (stage === 'loading') indicate('Подключаем голосовую модель…');
-  if (stage === 'synthesizing') indicate('Синтезируем речь…');
-  if (stage === 'initializing') indicate('Модель загружена. Запускаем озвучку…');
-  if (stage === 'download') indicate('Загружаем голосовую модель · ' + value + '%', value);
+function workerProgress({stage,value,file},report) {
+  const messages = {
+    loading:'Подключаем голосовую модель…', initializing:'Запускаем модель озвучки…',
+    synthesizing:'Синтезируем речь…', compatibility:'Переходим на обычную модель Дмитрия…',
+    'expressive-load':'Подготовка: '+file+'…', 'expressive-cache':'Сохраняем модель в браузере…',
+    'expressive-generate':'Синтезируем речь…', 'expressive-decode':'Собираем звуковую дорожку…'
+  };
+  if (stage === 'download') report('Загружаем голосовую модель · '+value+'%',value);
+  else if (stage === 'expressive-download') report('Загрузка: '+file+' · '+value+'%',value);
+  else if (messages[stage]) report(messages[stage]);
 }
 
-function failWorker(error) {
-  worker?.terminate();
-  worker = undefined;
-  pending?.reject(error);
+function stopTask() {
+  activeTask?.abort(new DOMException('Обработка остановлена.','AbortError'));
 }
 
-function getWorker() {
-  if (!worker) {
-    worker = new Worker(new URL('./synth.js', import.meta.url), {type:'module'});
-    worker.onmessage = ({data}) => {
-      if (!pending) return;
-      if (data.stage) return handleStage(data);
-      if (data.id !== pending.id) return;
-      if (data.error) pending.reject(new Error(data.error));
-      else pending.resolve({ samples: data.samples, rate: data.rate });
-    };
-    worker.onerror = worker.onmessageerror = () => failWorker(new Error('worker'));
-  }
-  return worker;
-}
-
-function localSpeech(text, voice, speed) {
-  const id = ++requestId;
-  return new Promise((resolve, reject) => {
-    pending = { id, resolve, reject };
-    timer = setTimeout(() => failWorker(new Error('timeout')), 200_000);
-    get('cancel-generation').hidden = false;
-    getWorker().postMessage({ id, text, voice, speed });
-  }).finally(() => {
-    clearTimeout(timer);
-    get('cancel-generation').hidden = true;
-    pending = undefined;
-  });
-}
-
-function stopExpressiveWorker() {
-  expressiveWorker?.terminate();
-  expressiveWorker = undefined;
-}
-
-function runExpressive(payload,onProgress,wasmOnly) {
-  const cloning = payload.action === 'clone';
-  let current = expressiveWorker;
-  if (cloning || !current) {
-    const url = new URL('./expressive-worker.js', import.meta.url);
-    if (wasmOnly) url.searchParams.set('backend','wasm');
-    current = new Worker(url,{type:'module'});
-    if (!cloning) expressiveWorker = current;
-  }
-  const id = ++expressiveRequest;
-  return new Promise((resolve,reject) => {
-    let idleDeadline;
-    let totalDeadline;
-    const cleanup = dispose => {
-      clearTimeout(idleDeadline);
-      clearTimeout(totalDeadline);
-      cancelExpressive = undefined;
-      get('cancel-generation').hidden = true;
-      current.removeEventListener('message',onMessage);
-      current.removeEventListener('error',onError);
-      current.removeEventListener('messageerror',onError);
-      if (dispose || cloning) {
-        current.terminate();
-        if (expressiveWorker === current) expressiveWorker = undefined;
-      }
-    };
-    const fail = (message,retryable = false) => {
-      cleanup(true);
-      const failure = new Error(message);
-      failure.retryable = retryable;
-      reject(failure);
-    };
-    cancelExpressive = () => fail('Обработка остановлена.');
-    if (!cloning && !comparisonBusy) get('cancel-generation').hidden = false;
-    const onError = () => fail(cloning
-      ? 'Браузер остановил клонирование. Освободи память и попробуй снова.'
-      : 'Браузер остановил озвучку. Закрой другие вкладки и попробуй одну короткую фразу.',
-      !cloning);
-    let phase = 'запуск движка';
-    const resetIdleDeadline = () => {
-      clearTimeout(idleDeadline);
-      idleDeadline = setTimeout(() => fail(
-        'Браузер не завершил обработку на этапе «' + phase + '». Попробуй короткий текст и оставь вкладку открытой.'
-      ),600_000);
-    };
-    const onMessage = ({data}) => {
-      if (data.stage) {
-        const phases = {
-          'expressive-download':'загрузка модели',
-          'expressive-load':'подготовка модели',
-          'expressive-cache':'сохранение модели',
-          'expressive-generate':'синтез речи',
-          'expressive-decode':'сборка звуковой дорожки'
-        };
-        phase = phases[data.stage] || phase;
-        resetIdleDeadline();
-      }
-      if (data.stage === 'expressive-download') onProgress('Загрузка: ' + data.file + ' · ' + data.value + '%',data.value);
-      if (data.stage === 'expressive-load') onProgress('Подготовка: ' + data.file + '…');
-      if (data.stage === 'expressive-cache') onProgress('Сохраняем модель в браузере…');
-      if (data.stage === 'expressive-generate') onProgress('Синтезируем речь…',data.value);
-      if (data.stage === 'expressive-decode') onProgress('Собираем звуковую дорожку…');
-      if (data.id !== id) return;
-      if (data.error) {
-        fail(data.error,data.retryable);
-        return;
-      }
-      cleanup(false);
-      resolve(data);
-    };
-    resetIdleDeadline();
-    totalDeadline = setTimeout(() => fail(cloning
-      ? 'Создание клона заняло слишком много времени. Попробуй более короткий образец.'
-      : 'Озвучка заняла слишком много времени. Попробуй одну короткую фразу на этом голосе.'),1_800_000);
-    current.addEventListener('message',onMessage);
-    current.addEventListener('error',onError);
-    current.addEventListener('messageerror',onError);
-    try {
-      current.postMessage({...payload,id},payload.audio ? [payload.audio.buffer] : []);
-    } catch {
-      onError();
-    }
-  });
-}
-
-async function expressiveCall(payload,onProgress) {
-  if (payload.action === 'clone') {
-    stopExpressiveWorker();
-    return runExpressive(payload,onProgress,false);
-  }
+async function processing(limit,message,allowCancel,action) {
+  const controller = new AbortController();
+  const timeout = timeoutSignal(limit,message);
+  const signal = combineSignals(controller.signal,timeout.signal);
+  activeTask = controller;
+  if (allowCancel) get('cancel-generation').hidden = false;
   try {
-    return await runExpressive(payload,onProgress,false);
-  } catch (error) {
-    if (!error.retryable) throw error;
-    onProgress('Перезапускаем озвучку в режиме совместимости…');
-    return runExpressive(payload,onProgress,true);
+    signal.throwIfAborted();
+    const response = await action(signal);
+    signal.throwIfAborted();
+    return response;
+  } finally {
+    timeout.clear();
+    activeTask = undefined;
+    if (allowCancel) get('cancel-generation').hidden = true;
   }
+}
+
+async function localParts(parts,voice,speed,signal,report,rate,volume = 0) {
+  const output = [];
+  for (const part of parts) {
+    signal.throwIfAborted();
+    if (part.pause) {
+      output.push(new Int16Array(Math.round(rate*part.pause)));
+    } else {
+      const audio = await workers.run('local',{
+        text:part.text,voice,speed
+      },{signal,onProgress:event=>workerProgress(event,report)});
+      output.push(convertRate(applyStyle(audio.samples,audio.rate,part.style,{speed:styleSpeed(part.style),volume}),audio.rate,rate));
+    }
+  }
+  return {rate,samples:concatPcm(output),fallback:false};
 }
 
 function splitLong(text, maxLength) {
@@ -252,7 +156,6 @@ function splitLong(text, maxLength) {
 }
 
 function speechParts(text,maxLength) {
-  const marker = /\[(long pause|pause|calm|emphasis|dramatic|energetic|whisper|whispering|normal)\]|<(\/?(?:calm|emphasis|dramatic|energetic|whisper|whispering|normal))>/ig;
   const parts = [];
   let offset = 0;
   let style;
@@ -266,12 +169,11 @@ function speechParts(text,maxLength) {
     }
     for (const text of splitLong(clean,maxLength)) parts.push({text,style});
   };
-  for (const match of text.matchAll(marker)) {
+  for (const match of tagMatches(text)) {
     appendText(text.slice(offset,match.index));
-    const cue = (match[1] || match[2]).toLowerCase();
+    const cue = cueName(match[1] || match[2]);
     if (cue === 'pause' || cue === 'long pause') parts.push({pause:cue === 'pause' ? .35 : .8});
-    else if (cue.startsWith('/') || cue === 'normal') style = undefined;
-    else style = cue === 'whispering' ? 'whisper' : cue;
+    else style = cue === 'normal' ? undefined : cue;
     offset = match.index + match[0].length;
   }
   appendText(text.slice(offset));
@@ -282,38 +184,52 @@ async function makeSpeech(text,voice,options,onProgress = indicate) {
   if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   if (voice.custom && !findVoice(voice.id)) throw new Error('Профиль этого голоса удалён из библиотеки.');
   const expressive = voice.engine === 'expressive';
+  const limit = expressive ? 115 : 350;
+  const rate = expressive ? 24000 : 22050;
   const rules = pronunciationRules(options.dictionary || '');
-  const parts = speechParts(text,expressive ? 115 : 350).flatMap(part => {
-    if (!part.text || !rules.size) return [part];
-    const spoken = speakerText(part.text,rules);
-    return splitLong(spoken,expressive ? 115 : 350).map(text => ({...part,text}));
+  const parts = speechParts(text,limit).flatMap(part => {
+    if (!part.text) return [part];
+    const spoken = normalizeRussian(speakerText(part.text,rules));
+    return splitLong(spoken,limit).map(text => ({...part,text}));
   });
-  if (!parts.some(part=>part.text)) throw new Error('Вставь текст для озвучки.');
-  if (expressive) {
-    worker?.terminate();
-    worker = undefined;
-    const {rate,samples} = await expressiveCall({
-      action:'speech',parts,voice:voice.id,profile:(findVoice(voice.id) || voice).profile,
-      intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
-    },onProgress);
-    return {rate,samples};
-  }
-  stopExpressiveWorker();
-  const rate = 22050;
-  const buffers = [];
-  for (const part of parts) {
-    if (part.text) {
-      const audio = await localSpeech(part.text,voice.id,options.speed * styleSpeed(part.style));
-      buffers.push(applyStyle(audio.samples,rate,part.style));
-    } else buffers.push(new Int16Array(Math.round(rate*part.pause)));
-  }
-  return {rate,samples:concatPcm(buffers)};
+  if (!parts.length) throw new Error('Вставь текст для озвучки.');
+  const hasText = parts.some(part=>part.text);
+  const tagged = !tagMatches(text).next().done;
+  const mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const timeoutMessage = voice.custom ? 'Клон не успел озвучить фрагмент за 45 секунд. Подготовь модели или сократи реплику.'
+    : 'Истекли 45 секунд на фрагмент. Попробуй более короткую реплику или быстрый движок.';
+  return processing(fragmentLimitMs,timeoutMessage,!comparisonBusy,async signal => {
+    if (!hasText || !expressive) return localParts(parts,voice.id,options.speed,signal,onProgress,rate);
+    const standard = !voice.custom;
+    const fallback = async () => {
+      workers.select('local');
+      const audio = await localParts(parts,'dmitri-compact',options.speed,signal,
+        (message,value) => onProgress('Резервный «Дмитрий»: '+message,value),rate,options.volume || 0);
+      return {...audio,fallback:true};
+    };
+    if (mobile && tagged && standard) return fallback();
+
+    const soft = standard ? timeoutSignal(30_000,'Выразительный движок долго запускается.') : null;
+    try {
+      const result = await workers.run('expressive',{
+        action:'speech',parts,voice:voice.id,profile:(findVoice(voice.id) || voice).profile,
+        intensity:options.intensity || .5,speed:options.speed,volume:options.volume || 0
+      },{signal:soft ? combineSignals(signal,soft.signal) : signal,onProgress:event=>workerProgress(event,onProgress)});
+      return {rate:result.rate,samples:result.samples,fallback:false};
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!standard || error.name === 'AbortError') throw error;
+      return fallback();
+    } finally {
+      soft?.clear();
+    }
+  });
 }
 
 function splitScript(text, config) {
   const pieces = [];
   let voiceIndex = 0;
-  for (let line of text.trim().split(/\n+/)) {
+  for (let [paragraph,line] of text.trim().split(/\n+/).entries()) {
     line = line.trim();
     if (!line) continue;
     const speaker = line.match(/^\[([AB])\]\s*/i);
@@ -323,7 +239,7 @@ function splitScript(text, config) {
       line = line.slice(speaker[0].length).trim();
     }
     for (const text of splitLong(line, config.engine === 'expressive' ? 300 : 350)) {
-      pieces.push({text, voice:config.voices[voiceIndex], speaker:voiceIndex ? 'B' : 'A'});
+      pieces.push({text,voice:config.voices[voiceIndex],speaker:voiceIndex ? 'B' : 'A',paragraph});
     }
   }
   if (pieces.length > 36) throw new Error('В одном сценарии можно озвучить до 36 фрагментов.');
@@ -334,27 +250,60 @@ function mergedTrack(take) {
   const rate = take.parts[0].rate;
   const samples = concatPcm(take.parts.flatMap((part,index) => {
     if (index === take.parts.length - 1) return [part.samples];
-    const gap = fragmentGap(take,part);
+    const gap = fragmentGap(take,part,take.parts[index+1]);
     return [part.samples,new Int16Array(Math.round(rate * gap / 1000))];
   }));
   return {rate,samples};
 }
 
+function toggleMastering(value) {
+  mastering = value;
+  get('download-mp3').disabled = value || encodingMp3;
+  get('download-zip').disabled = value || exporting;
+  get('download').setAttribute('aria-disabled',String(value));
+  if (value) get('download').removeAttribute('href');
+  get('master-status').textContent = value ? 'Применяем мастеринг…' : '';
+}
+
 function updateTrack() {
-  const previous = fileUrl;
-  const audio = mergedTrack(take);
-  fileUrl = URL.createObjectURL(makeWav(audio));
-  player.src = fileUrl;
-  get('actual-duration').textContent = 'Длительность: ' + formatSeconds(audio.samples.length / audio.rate);
-  get('track-gap').value = String(take.gap);
-  get('download').href = fileUrl;
-  if (previous) URL.revokeObjectURL(previous);
+  const raw = mergedTrack(take);
+  const revision = ++renderRevision;
+  const active = take;
+  const preset = active.master || 'none';
+  get('master-preset').value = preset;
+  setGap('track-gap',active.gap);
+  get('actual-duration').textContent = 'Длительность: '+formatSeconds(raw.samples.length/raw.rate);
+  const fallback = active.parts.some(part=>part.fallback);
+  get('fallback-note').hidden = !fallback;
   result.hidden = false;
-  showTrack(audio,take);
+  function apply(audio,error = false) {
+    if (revision !== renderRevision) return;
+    const previous = fileUrl;
+    renderedAudio = audio;
+    fileUrl = URL.createObjectURL(makeWav(audio));
+    player.src = fileUrl;
+    get('download').href = fileUrl;
+    if (previous) URL.revokeObjectURL(previous);
+    toggleMastering(false);
+    if (error) get('master-status').textContent = 'Мастеринг не запустился. Доступна исходная дорожка.';
+    showTrack(audio,active);
+  }
+  if (preset === 'none') apply(raw);
+  else {
+    player.pause();
+    toggleMastering(true);
+    masterAudio(raw,preset).then(apply,() => {
+      if (revision !== renderRevision) return;
+      active.master = 'none';
+      get('master-preset').value = 'none';
+      storeCurrent();
+      apply(raw,true);
+    });
+  }
 }
 
 function generationError(error, config) {
-  const message = config?.engine === 'expressive' || /голоса|фрагмент|Вставь|остановлена/.test(error.message)
+  const message = config?.engine === 'expressive' || /голоса|фрагмент|Вставь|остановлена|памяти|движок/.test(error.message)
     ? error.message : 'Озвучка прервалась. Проверь подключение и попробуй ещё раз.';
   indicate(message, undefined, true);
   return message;
@@ -378,6 +327,9 @@ function clearTrack() {
   get('download').removeAttribute('href');
   if (fileUrl) URL.revokeObjectURL(fileUrl);
   fileUrl = undefined;
+  renderedAudio = undefined;
+  renderRevision++;
+  toggleMastering(false);
   take = undefined;
   for (const url of fragmentUrls) URL.revokeObjectURL(url);
   fragmentUrls = [];
@@ -389,7 +341,12 @@ function clearTrack() {
 
 function syncEditedTake() {
   const before = take.script;
-  take.script = take.parts.map(item => take.dialogue ? '[' + item.speaker + '] ' + item.text : item.text).join('\n');
+  take.script = take.parts.map((part,index) => {
+    const previous = take.parts[index-1];
+    if (index && part.paragraph !== undefined && part.paragraph === previous.paragraph) return ' '+part.text;
+    const line = take.dialogue ? '['+part.speaker+'] '+part.text : part.text;
+    return (index ? '\n' : '')+line;
+  }).join('');
   if (script.value.trim() === before) {
     script.value = take.script;
     updateCount();
@@ -400,9 +357,9 @@ function syncEditedTake() {
 }
 
 function selectVersion(part,version,remaining) {
-  const {text,samples,rate} = part;
-  const variants = [{text,samples,rate},...remaining].slice(0,2);
-  Object.assign(part,version,{variants});
+  const {text,samples,rate,fallback} = part;
+  const variants = [{text,samples,rate,fallback},...remaining].slice(0,2);
+  Object.assign(part,version,{variants,fallback:Boolean(version.fallback)});
   fragmentEdits.delete(part);
   syncEditedTake();
   showFragments();
@@ -475,7 +432,7 @@ function showFragments() {
     row.className = 'fragment';
     const voice = document.createElement('span');
     voice.className = 'fragment-label';
-    voice.textContent = (index + 1) + ' · ' + part.voice.title + ' · ' + formatSeconds(part.samples.length / part.rate);
+    voice.textContent = (index + 1) + ' · ' + (part.fallback ? 'Дмитрий (резерв)' : part.voice.title) + ' · ' + formatSeconds(part.samples.length / part.rate);
     const field = document.createElement('textarea');
     field.rows = 2;
     field.maxLength = take.engine === 'expressive' ? 300 : 350;
@@ -569,10 +526,13 @@ function showFragments() {
       const label = document.createElement('label');
       label.className = 'select-label fragment-options';
       label.append('Пауза после');
-      const gap = get('track-gap').cloneNode(true);
-      gap.removeAttribute('id');
-      const defaultGap = new Option('Как во всей дорожке','');
-      gap.prepend(defaultGap);
+      const gap = document.createElement('select');
+      for (const [value,label] of [['','Как во всей дорожке'],['0','Без паузы'],['100','0,1 с'],['350','0,35 с'],['800','0,8 с'],['1500','1,5 с']]) {
+        gap.add(new Option(label,value));
+      }
+      if (part.gapAfter !== undefined && !Array.from(gap.options).some(option=>option.value===String(part.gapAfter))) {
+        gap.add(new Option(formatSeconds(part.gapAfter/1000),String(part.gapAfter)));
+      }
       gap.value = part.gapAfter === undefined ? '' : String(part.gapAfter);
       gap.addEventListener('change',() => {
         if (gap.value === '') delete take.parts[index].gapAfter;
@@ -600,7 +560,7 @@ function readConfiguration() {
   const engine = get('engine').value;
   return {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
-    speed:Number(get('speed').value),gap:Number(get('gap').value),
+    speed:Number(get('speed').value),gap:readGap('gap'),
     dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value
   };
 }
@@ -638,7 +598,7 @@ async function generateTrack(resume = false) {
   const completed = interrupted?.parts || [];
   const prefixMatches = completed.every((part,index) => {
     const next = pieces[index];
-    return next && part.text === next.text && part.voice.id === next.voice.id && part.speaker === next.speaker;
+    return next && part.text === next.text && part.voice.id === next.voice.id && part.speaker === next.speaker && part.paragraph === next.paragraph;
   });
   if (resume && (interrupted?.key !== key || !prefixMatches)) {
     indicate('Готовые фрагменты или настройки изменились. Нажми «Озвучить текст», чтобы начать заново.',undefined,true);
@@ -681,10 +641,33 @@ async function generateTrack(resume = false) {
 
 generate.addEventListener('click',() => generateTrack());
 get('retry-generation').addEventListener('click',() => generateTrack(true));
+function showGap(id) {
+  const field = get(id);
+  const milliseconds = field.dataset.original ? Number(field.dataset.original) : Number(field.value);
+  get(id+'-value').textContent = (milliseconds/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})+' с';
+}
+
+function setGap(id,value) {
+  const field = get(id);
+  field.value = String(value ?? 350);
+  if (value !== undefined && Number(field.value) !== Number(value)) field.dataset.original = String(value);
+  else delete field.dataset.original;
+  showGap(id);
+}
+
+function readGap(id) {
+  const field = get(id);
+  return Number(field.dataset.original ?? field.value);
+}
+
+get('track-gap').addEventListener('input',event => {
+  delete event.target.dataset.original;
+  showGap('track-gap');
+});
 get('track-gap').addEventListener('change',event => {
   if (!take || busy) return;
   take.gap = Number(event.target.value);
-  get('gap').value = event.target.value;
+  setGap('gap',take.gap);
   updateTrack();
   updateCount();
   saveDraft();
@@ -805,7 +788,8 @@ function updateCount() {
       }
     }
     if (!words) return;
-    const pauses = explicitPauses + Math.max(0,pieces.length-1) * config.gap / 1000;
+    const breaks = pieces.filter((piece,index) => index && piece.paragraph !== pieces[index-1].paragraph).length;
+    const pauses = explicitPauses + breaks * config.gap / 1000;
     const minimum = Math.max(1,Math.round(words / (2.65 * config.speed) + pauses));
     const maximum = Math.max(minimum + 1,Math.round(words / (2.05 * config.speed) + pauses));
     estimate.textContent = 'Примерная длительность: ' + minimum + '–' + maximum + ' с';
@@ -837,7 +821,8 @@ function applyDraft(draft) {
   projects.setCurrent(draft.projectId);
   get('engine').value = ['local','expressive'].includes(draft.engine) ? draft.engine : 'local';
   get('dialogue').checked = Boolean(draft.dialogue);
-  for (const id of ['speed','gap','intensity','volume']) {
+  setGap('gap',draft.gap);
+  for (const id of ['speed','intensity','volume']) {
     if (Array.from(get(id).options).some(option => option.value === String(draft[id]))) get(id).value = String(draft[id]);
   }
   updateMode(draft.voiceIds?.[0]);
@@ -850,10 +835,12 @@ function applyDraft(draft) {
 
 function updateMode(voice) {
   const expressive = get('engine').value === 'expressive';
+  if (!busy) workers.select(expressive ? 'expressive' : 'local');
+  get('prepare-expressive').hidden = !expressive;
   script.maxLength = expressive ? 4200 : 1800;
   get('intensity-setting').hidden = get('volume-setting').hidden = !expressive;
   get('engine-note').textContent = expressive
-    ? 'Первая озвучка скачает около 600 МБ и может занять несколько минут. Держи вкладку открытой до появления дорожки.'
+    ? 'Подготовь модели перед первой выразительной озвучкой. На телефоне ремарки встроенных голосов обрабатывает быстрый резерв.'
     : 'Первая озвучка скачает 32 МБ для экономной модели Дмитрия или около 63 МБ для других быстрых голосов.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
@@ -886,7 +873,7 @@ function restoreTake(entry,project) {
   get('engine').value = entry.engine === 'fish' ? 'local' : entry.engine;
   get('dialogue').checked = entry.dialogue;
   get('speed').value = String(entry.speed);
-  get('gap').value = String(entry.gap);
+  setGap('gap',entry.gap);
   get('volume').value = String(entry.volume);
   get('intensity').value = String(entry.intensity || .5);
   entry.voices.forEach(rememberVoice);
@@ -1043,10 +1030,10 @@ function openComparison(voice) {
 
 get('compare-source').addEventListener('play',() => get('compare-audio').pause());
 get('compare-audio').addEventListener('play',() => get('compare-source').pause());
-get('compare-cancel').addEventListener('click',() => cancelExpressive?.());
+get('compare-cancel').addEventListener('click',stopTask);
 compareDialog.addEventListener('close',() => {
   comparisonRevision++;
-  if (comparisonBusy) cancelExpressive?.();
+  if (comparisonBusy) stopTask();
   clearComparison();
 });
 get('compare-generate').addEventListener('click',async event => {
@@ -1103,11 +1090,12 @@ initializeLibrary({
     setBusy(true);
     cloneBusy = true;
     try {
-      worker?.terminate();
-      worker = undefined;
-      const result = await expressiveCall({action:'clone',audio},onProgress);
+      const result = await processing(360_000,'Создание клона заняло слишком много времени.',false,signal =>
+        workers.run('expressive',{action:'clone',audio},{signal,onProgress:event=>workerProgress(event,onProgress)})
+      );
       return result.profile;
     } finally {
+      workers.stop();
       cloneBusy = false;
       setBusy(false);
     }
@@ -1128,11 +1116,48 @@ get('voice-quick').addEventListener('change',event => {
   renderVoices(event.target.value);
   saveDraft();
 });
-get('cancel-generation').addEventListener('click',() => {
-  if (pending) failWorker(new Error('Обработка остановлена.'));
-  else cancelExpressive?.();
+get('cancel-generation').addEventListener('click',stopTask);
+get('clone-dialog').addEventListener('close',() => { if (cloneBusy) stopTask(); });
+get('prepare-expressive').addEventListener('click',async () => {
+  if (busy) return;
+  setBusy(true);
+  indicate('Готовим загрузку выразительного движка…');
+  try {
+    await processing(360_000,'Подготовка моделей заняла слишком много времени. Попробуй ещё раз.',true,signal =>
+      workers.run('expressive',{action:'prepare'},{signal,onProgress:event=>workerProgress(event,indicate)})
+    );
+    indicate('Модели скачаны. Можно озвучивать.');
+  } catch (error) { indicate(error.message,undefined,true); }
+  finally {
+    workers.stop();
+    setBusy(false);
+  }
 });
-get('clone-dialog').addEventListener('close',() => { if (cloneBusy) cancelExpressive?.(); });
+get('gap').addEventListener('input',event => {
+  delete event.target.dataset.original;
+  showGap('gap');
+  updateCount();
+});
+get('master-preset').addEventListener('change',event => {
+  if (!take) return;
+  take.master = event.target.value;
+  updateTrack();
+  storeCurrent();
+});
+get('insert-stress').addEventListener('click',() => {
+  const cursor = script.selectionStart;
+  const vowels = /[аеёиоуыэюяaeiouy]/i;
+  const at = vowels.test(script.value[cursor-1] || '') ? cursor : vowels.test(script.value[cursor] || '') ? cursor+1 : -1;
+  if (at < 0) {
+    indicate('Поставь курсор на гласную или сразу после неё.',undefined,true);
+    script.focus();
+    return;
+  }
+  if (script.value[at] !== '\u0301' && script.value.length < script.maxLength) script.setRangeText('\u0301',at,at,'end');
+  script.focus();
+  updateCount();
+  saveDraft();
+});
 for (const id of ['engine','dialogue']) {
   get(id).addEventListener('change',() => { updateMode(); saveDraft(); });
 }
@@ -1171,7 +1196,7 @@ get('example').addEventListener('click', () => {
 function applyTemplate(template,dialogue) {
   if (script.value.trim() && script.value !== template && !window.confirm('Заменить текущий сценарий шаблоном?')) return;
   get('dialogue').checked = dialogue;
-  get('gap').value = '250';
+  setGap('gap',350);
   get('speed').value = '1';
   editedSinceLoad = true;
   script.value = template;
@@ -1209,11 +1234,11 @@ get('download-srt').addEventListener('click',() => {
   if (take) downloadFile(makeSubtitles(take),'golosovaya.srt');
 });
 get('download-zip').addEventListener('click',async event => {
-  if (!take || exporting) return;
+  if (!take || exporting || mastering) return;
   const button = event.currentTarget;
   const active = take;
   const snapshot = {...active,parts:active.parts.map(part => ({...part}))};
-  const audio = mergedTrack(snapshot);
+  const audio = renderedAudio || mergedTrack(snapshot);
   exporting = true;
   button.disabled = true;
   montageStatus('Собираем ZIP…');
@@ -1224,21 +1249,24 @@ get('download-zip').addEventListener('click',async event => {
     if (take === active) montageStatus('Не удалось собрать ZIP. Попробуй экспортировать файлы по отдельности.');
   } finally {
     exporting = false;
-    button.disabled = false;
+    button.disabled = mastering;
   }
 });
 
 get('download-mp3').addEventListener('click', () => {
   const button = get('download-mp3');
-  if (!take || button.disabled) return;
+  if (!take || button.disabled || mastering) return;
+  encodingMp3 = true;
   button.disabled = true;
   button.textContent = 'MP3…';
   const encoder = new Worker(new URL('./export-mp3.js', import.meta.url));
-  const audio = mergedTrack(take);
+  const current = renderedAudio || mergedTrack(take);
+  const audio = {...current,samples:current.samples.slice()};
   const finish = blob => {
     clearTimeout(timeout);
     encoder.terminate();
-    button.disabled = false;
+    encodingMp3 = false;
+    button.disabled = mastering;
     button.textContent = 'MP3 ↓';
     if (!blob?.size) {
       indicate('Не удалось подготовить MP3. Дорожка доступна в WAV.', undefined, true);
@@ -1252,6 +1280,7 @@ get('download-mp3').addEventListener('click', () => {
   encoder.postMessage(audio,[audio.samples.buffer]);
 });
 
+showGap('gap');
 if (matchMedia('(max-width:760px)').matches) get('editor-tools').open = false;
 if (campaignEntry) document.body.classList.add('campaign-entry');
 if (!loadDraft()) {

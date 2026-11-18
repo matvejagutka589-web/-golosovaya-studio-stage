@@ -7,17 +7,25 @@ const models = 'https://huggingface.co/onnx-community/chatterbox-multilingual-ON
 const decoder = 'https://huggingface.co/danyalmalik/Chatterbox-ONNX-WebGPU/resolve/54eb255c95ea64ea502f5efddb8a9869de30687f/onnx/conditional_decoder.onnx';
 const compactDecoder = new URL('./engine/expressive/compact-decoder.onnx',import.meta.url);
 const decoderBytes = 145358459;
+const speechAssets = [
+  {url:models+'embed_tokens.onnx',size:13286,label:'Токены'},
+  {url:models+'language_model_q4.onnx',size:227911,label:'Модель озвучки'},
+  {url:models+'embed_tokens.onnx_data',size:68390912,label:'Веса токенов'},
+  {url:models+'language_model_q4.onnx_data',size:353621248,label:'Веса модели озвучки'},
+  {url:decoder,size:decoderBytes,label:'Звуковой декодер'},
+  {url:compactDecoder.href,size:3764258,label:'Схема декодера'}
+];
 const cacheName = 'golosovaya-expressive-v1';
+const cacheChunkBytes = 8*1024*1024;
 const sampleRate = 24000;
 const startSpeech = 6561;
 const stopSpeech = 6562;
-const intensityByStyle = {calm:.55, emphasis:1.17, dramatic:1.25, energetic:1.26, whisper:.55};
 const voiceCache = new Map();
 let synth;
 let decoderSession;
 const preferWasm = new URL(self.location.href).searchParams.get('backend') === 'wasm';
 let preferredProvider = preferWasm ? false : undefined;
-let usesWebGpu = false;
+let activeId;
 
 env.wasm.wasmPaths = runtime;
 const threadBudget = (navigator.deviceMemory || 8) <= 4 ? 2 : 4;
@@ -27,7 +35,35 @@ env.wasm.numThreads = !preferWasm && self.crossOriginIsolated
 env.logLevel = 'error';
 
 function progress(stage, value, file) {
-  self.postMessage({stage,value,file});
+  self.postMessage({id:activeId,stage,value,file});
+}
+
+function chunkKey(url,index) {
+  const key = new URL('./engine/expressive/cache',import.meta.url);
+  key.searchParams.set('file',url);
+  key.searchParams.set('part',String(index));
+  return key.href;
+}
+
+async function readPrepared(cache,url,bytes) {
+  if (!cache || !bytes || !await cache.match(chunkKey(url,'ready'))) return;
+  const output = new Uint8Array(bytes);
+  for (let offset=0;offset<bytes;offset+=cacheChunkBytes) {
+    const response = await cache.match(chunkKey(url,offset/cacheChunkBytes));
+    const buffer = await response?.arrayBuffer();
+    if (!buffer || buffer.byteLength !== Math.min(cacheChunkBytes,bytes-offset)) {
+      await cache.delete(chunkKey(url,'ready'));
+      return;
+    }
+    output.set(new Uint8Array(buffer),offset);
+  }
+  return output.buffer;
+}
+
+function modelRequest(url) {
+  const address = new URL(url);
+  if (address.hostname === 'huggingface.co') address.searchParams.set('download','true');
+  return address;
 }
 
 async function curatedBuffer(url, name, expectedSize) {
@@ -38,7 +74,9 @@ async function curatedBuffer(url, name, expectedSize) {
     if (!expectedSize || data.byteLength === expectedSize) return data;
     await cache.delete(url);
   }
-  const response = await fetch(url, { signal:AbortSignal.timeout(360_000) });
+  const prepared = await readPrepared(cache,url,expectedSize);
+  if (prepared) return prepared;
+  const response = await fetch(modelRequest(url), {signal:AbortSignal.timeout(360_000)});
   if (!response.ok) throw new Error('Не удалось скачать компонент «' + name + '».');
   const total = Number(response.headers.get('content-length')) || expectedSize;
   if (!response.body || !total) return response.arrayBuffer();
@@ -70,6 +108,65 @@ async function curatedBuffer(url, name, expectedSize) {
   return bytes.buffer;
 }
 
+async function prepareSpeechAssets() {
+  const cache = await self.caches?.open(cacheName).catch(() => null);
+  if (!cache) throw new Error('Этот браузер не разрешает сохранять модели.');
+  const total = speechAssets.reduce((sum,asset) => sum+asset.size,0);
+  let complete = 0;
+  for (const {url,size,label} of speechAssets) {
+    const cached = await cache.match(url);
+    const cachedSize = Number(cached?.headers.get('content-length'));
+    if (cached && (!cachedSize || cachedSize === size)) {
+      complete += size;
+      continue;
+    }
+    if (await cache.match(chunkKey(url,'ready'))) {
+      complete += size;
+      continue;
+    }
+    const response = await fetch(modelRequest(url),{signal:AbortSignal.timeout(330_000)});
+    if (!response.ok || !response.body) throw new Error('Не удалось скачать «'+label+'».');
+    const reader = response.body.getReader();
+    let index = 0;
+    let loaded = 0;
+    let filled = 0;
+    let shown = -1;
+    let block = new Uint8Array(Math.min(cacheChunkBytes,size));
+    try {
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        for (let offset=0;offset<value.length;) {
+          const length = Math.min(block.length-filled,value.length-offset);
+          if (!length) throw new Error('Размер файла «'+label+'» изменился.');
+          block.set(value.subarray(offset,offset+length),filled);
+          filled += length;
+          offset += length;
+          loaded += length;
+          if (filled === block.length) {
+            await cache.put(chunkKey(url,index++),new Response(block));
+            block = new Uint8Array(Math.min(cacheChunkBytes,size-loaded));
+            filled = 0;
+          }
+        }
+        const percent = Math.floor((complete+loaded)*100/total);
+        if (percent !== shown) {
+          shown = percent;
+          progress('expressive-download',percent,label);
+        }
+      }
+      if (loaded !== size) throw new Error('Файл «'+label+'» загрузился не полностью.');
+      await cache.put(chunkKey(url,'ready'),new Response());
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      throw new Error(error.name === 'QuotaExceededError'
+        ? 'Для моделей не хватает свободного места в браузере.'
+        : 'Не удалось сохранить «'+label+'». '+(error.message || 'Проверь соединение.'));
+    }
+    complete += size;
+  }
+}
+
 async function createSession(filename, bytes, label, externalSize, forceWasm = false) {
   const graph = await curatedBuffer(filename,label,bytes);
   const path = filename.split('/').at(-1) + '_data';
@@ -90,7 +187,6 @@ async function openSession(graph,label,externalData,forceWasm) {
   if (!forceWasm && preferredProvider) {
     try {
       const session = await InferenceSession.create(graph,{...options,executionProviders:['webgpu','wasm']});
-      usesWebGpu = true;
       return session;
     } catch {
       preferredProvider = false;
@@ -143,14 +239,22 @@ async function getVoice(id, sample) {
   const raw = sample || await curatedBuffer(new URL('./voices/' + id + '.bin',import.meta.url).href,'Профиль голоса');
   const voice = readVoice(new Float32Array(raw));
   voiceCache.set(id,voice);
-  if (voiceCache.size > 8) voiceCache.delete(voiceCache.keys().next().value);
+  if (voiceCache.size > 3) {
+    const oldest = voiceCache.keys().next().value;
+    const oldVoice = voiceCache.get(oldest);
+    oldVoice.speaker.dispose();
+    oldVoice.features.dispose();
+    voiceCache.delete(oldest);
+  }
   return voice;
 }
 
 async function encodeVoice(audio) {
   const encoder = await createSession(models + 'speech_encoder.onnx',0,'Модель клонирования',591274880,true);
+  const input = asFloat(audio,[1,audio.length]);
+  let values;
   try {
-    const values = await encoder.run({audio_values:asFloat(audio,[1,audio.length])});
+    values = await encoder.run({audio_values:input});
     const [features,tokens,embedding,speaker] = encoder.outputNames.map(name => values[name]);
     const profile = new Float32Array(3 + features.size + tokens.size + embedding.size + speaker.size);
     profile.set([features.dims[1],tokens.dims[1],speaker.dims[1]],0);
@@ -160,17 +264,24 @@ async function encodeVoice(audio) {
     profile.set(speaker.data,3 + features.size + tokens.size + embedding.size);
     return profile;
   } finally {
+    input.dispose();
+    for (const tensor of Object.values(values || {})) tensor.dispose();
     await encoder.release();
   }
 }
 
 async function embeddings(session,ids,positions,intensity) {
-  const data = await session.run({
+  const inputs = {
     input_ids:asInt(ids,[1,ids.length]),
     position_ids:asInt(positions,[1,ids.length]),
     exaggeration:asFloat(Float32Array.of(intensity),[1])
-  });
-  return data.inputs_embeds;
+  };
+  try {
+    const data = await session.run(inputs);
+    return data.inputs_embeds;
+  } finally {
+    for (const tensor of Object.values(inputs)) tensor.dispose();
+  }
 }
 
 function pickToken(scores,history) {
@@ -186,7 +297,7 @@ function pickToken(scores,history) {
   return best;
 }
 
-async function generateTokens({text,style},voice,model,intensityValue) {
+async function generateTokens({text},voice,model,intensityValue) {
   const {embed,language,tokenizer} = model;
   const lang = /^\p{Script=Cyrillic}/u.test(text) || /[а-яё]/i.test(text) ? 'ru' : 'en';
   const clean = text.replaceAll('…','...').replace(/[«»]/g,'"').replace(/[—–]/g,'-');
@@ -194,11 +305,11 @@ async function generateTokens({text,style},voice,model,intensityValue) {
   const content = tokenizer.encode('[' + lang + ']' + normalized.normalize('NFD'),{add_special_tokens:false}).ids;
   const ids = [6563,255,...content.map(id => id < 2352 ? id : 1),0,startSpeech,startSpeech];
   if (!content.length) throw new Error('Выразительный движок не распознал текст.');
-  const intensity = Math.max(.15,Math.min(1.5,intensityValue * (intensityByStyle[style] ?? 1)));
+  const intensity = Math.max(.15,Math.min(1.5,intensityValue));
   const input = await embeddings(embed,ids,ids.map((id,index) => id >= startSpeech ? 0 : index-1),intensity);
   const inputData = new Float32Array(voice.prefix.length + input.size);
   inputData.set(voice.prefix);
-  inputData.set(input.data,voice.prefix.length);
+  try { inputData.set(input.data,voice.prefix.length); } finally { input.dispose(); }
   let hidden = asFloat(inputData,[1,voice.prefixLength + ids.length,1024]);
   const keys = language.inputNames.filter(name => name.startsWith('past_key_values.'));
   const blank = asFloat(new Float32Array(),[1,16,0,64]);
@@ -206,23 +317,33 @@ async function generateTokens({text,style},voice,model,intensityValue) {
   const history = new Set();
   const tokens = [];
   const limit = Math.max(85,Math.min(390,text.length * 4 + 30));
-  for (let index = 0; index < limit; index++) {
-    const maskSize = inputData.length / 1024 + index;
-    const output = await language.run({
-      inputs_embeds:hidden, attention_mask:new Tensor('int64',new BigInt64Array(maskSize).fill(1n),[1,maskSize]), ...past
-    });
+  try {
+    for (let index = 0; index < limit; index++) {
+      const maskSize = inputData.length / 1024 + index;
+      const mask = new Tensor('int64',new BigInt64Array(maskSize).fill(1n),[1,maskSize]);
+      let output;
+      try {
+        output = await language.run({inputs_embeds:hidden,attention_mask:mask,...past});
+      } finally {
+        mask.dispose();
+        hidden?.dispose();
+        hidden = undefined;
+      }
+      for (const tensor of new Set(Object.values(past))) if (tensor !== blank) tensor.dispose();
+      past = Object.fromEntries(keys.map(key => [key,output['present.' + key.slice(16)]]));
+      let token;
+      try { token = pickToken(await output.logits.getData(),history); } finally { output.logits.dispose(); }
+      if (token === stopSpeech) break;
+      tokens.push(token);
+      history.add(token);
+      if (index + 1 < limit) hidden = await embeddings(embed,[token],[index+1],intensity);
+      if (index % 20 === 0) progress('expressive-generate',Math.round(index / limit * 100));
+    }
+  } finally {
+    hidden?.dispose();
     for (const tensor of new Set(Object.values(past))) if (tensor !== blank) tensor.dispose();
-    past = Object.fromEntries(keys.map(key => [key,output['present.' + key.slice(16)]]));
-    const token = pickToken(await output.logits.getData(),history);
-    output.logits.dispose();
-    hidden.dispose();
-    if (token === stopSpeech) break;
-    tokens.push(token);
-    history.add(token);
-    if (index + 1 < limit) hidden = await embeddings(embed,[token],[index+1],intensity);
-    if (index % 20 === 0) progress('expressive-generate',Math.round(index / limit * 100));
+    blank.dispose();
   }
-  for (const tensor of new Set(Object.values(past))) if (tensor !== blank) tensor.dispose();
   if (!tokens.length) throw new Error('Модель не вернула звук. Попробуй целую фразу.');
   return tokens;
 }
@@ -248,12 +369,13 @@ async function decodeBatch(batch,voice,options) {
   const session = await getDecoder();
   progress('expressive-decode');
   const speechTokens = [...voice.tokens,...tokens];
-  const output = await session.run({
-    speech_tokens:asInt(speechTokens,[1,speechTokens.length]),
-    speaker_embeddings:voice.speaker,speaker_features:voice.features
-  });
-  const waveform = output[session.outputNames[0]];
+  const tokenTensor = asInt(speechTokens,[1,speechTokens.length]);
+  let waveform;
   try {
+    const output = await session.run({
+      speech_tokens:tokenTensor,speaker_embeddings:voice.speaker,speaker_features:voice.features
+    });
+    waveform = output[session.outputNames[0]];
     const wave = await waveform.getData();
     if (!wave.length || !wave.some(sample => Math.abs(sample) >= .0001)) {
       throw new Error('Движок выдал пустую дорожку. Попробуй короткую фразу из нескольких слов.');
@@ -271,7 +393,8 @@ async function decodeBatch(batch,voice,options) {
       });
     });
   } finally {
-    waveform.dispose();
+    waveform?.dispose();
+    tokenTensor.dispose();
   }
 }
 
@@ -300,8 +423,13 @@ async function generateSpeech(message) {
 }
 
 self.onmessage = async ({data}) => {
+  if (activeId !== undefined) return;
+  activeId = data.id;
   try {
-    if (data.action === 'clone') {
+    if (data.action === 'prepare') {
+      await prepareSpeechAssets();
+      self.postMessage({id:data.id,ready:true});
+    } else if (data.action === 'clone') {
       const profile = await encodeVoice(data.audio);
       self.postMessage({id:data.id,profile},[profile.buffer]);
     } else {
@@ -309,7 +437,8 @@ self.onmessage = async ({data}) => {
       self.postMessage({id:data.id,samples,rate:sampleRate},[samples.buffer]);
     }
   } catch (error) {
-    self.postMessage({id:data.id,error:error.message || 'Голосовая модель не запустилась.',
-      retryable:data.action === 'speech' && usesWebGpu});
+    self.postMessage({id:data.id,error:error.message || 'Голосовая модель не запустилась.'});
+  } finally {
+    activeId = undefined;
   }
 };

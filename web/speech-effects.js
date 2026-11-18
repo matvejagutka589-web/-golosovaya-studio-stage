@@ -3,7 +3,9 @@ const styles = {
   emphasis: {speed:.96,gain:1.17},
   dramatic: {speed:.94,gain:1.06},
   energetic: {speed:1.07,gain:1.09},
-  whisper: {speed:.9,gain:1}
+  whisper: {speed:.9,gain:1},
+  fast: {speed:1.25,gain:1},
+  slow: {speed:.78,gain:1}
 };
 
 export function styleSpeed(style) {
@@ -21,54 +23,52 @@ export function concatPcm(buffers) {
   return output;
 }
 
+const cueAliases = {
+  'пауза':'pause','длинная пауза':'long pause','шёпот':'whisper','шепот':'whisper',
+  'быстро':'fast','медленно':'slow','акцент':'emphasis','спокойно':'calm',
+  'драматично':'dramatic','энергично':'energetic','обычно':'normal'
+};
+const cues = [...Object.keys(styles),'pause','long pause','whispering','normal',...Object.keys(cueAliases)];
+const cuePattern = new RegExp('\\[(/?(?:' + cues.join('|') + '))\\]|<(/?(?:' + cues.join('|') + '))>','giu');
+
+export function tagMatches(text) { return text.matchAll(cuePattern); }
+
+export function cueName(cue) {
+  const raw = cue.toLowerCase();
+  if (raw.startsWith('/')) return 'normal';
+  return cueAliases[raw] || (raw === 'whispering' ? 'whisper' : raw);
+}
+
+export function stripSpeechTags(text) {
+  return text.replace(cuePattern,' ');
+}
+
 function whisperEffect(wave,rate) {
-  const frame = Math.round(rate / 80) * 2;
-  const hop = frame / 2;
-  const order = 18;
   const output = new Float32Array(wave.length);
-  const window = Float32Array.from({length:frame},(_,index) => .5-.5*Math.cos(2*Math.PI*index/(frame-1)));
-  const segment = new Float32Array(frame);
-  const noise = new Float32Array(frame);
-  for (let start = -hop; start < wave.length; start += hop) {
-    let energy = 0;
-    for (let index = 0; index < frame; index++) {
-      const position = start+index;
-      const sample = wave[position] || 0;
-      energy += sample*sample;
-      segment[index] = (sample - .94*(wave[position-1] || 0)) * window[index];
-    }
-    if (energy/frame < 1e-7) continue;
-    const correlations = new Float64Array(order+1);
-    for (let lag = 0; lag <= order; lag++) {
-      for (let index = lag; index < frame; index++) correlations[lag] += segment[index]*segment[index-lag];
-    }
-    let coefficients = Float64Array.of(1);
-    let predictionError = Math.max(correlations[0],1e-7);
-    for (let lag = 1; lag <= order; lag++) {
-      let residual = correlations[lag];
-      for (let index = 1; index < lag; index++) residual += coefficients[index]*correlations[lag-index];
-      const reflection = Math.max(-.94,Math.min(.94,-residual/predictionError));
-      const next = new Float64Array(lag+1);
-      next[0] = 1;
-      next[lag] = reflection;
-      for (let index = 1; index < lag; index++) next[index] = coefficients[index] + reflection*coefficients[lag-index];
-      coefficients = next;
-      predictionError *= 1-reflection*reflection;
-    }
-    let previous = 0;
-    let noiseEnergy = 0;
-    for (let index = 0; index < frame; index++) {
-      let value = Math.random()*2-1;
-      for (let lag = 1; lag <= Math.min(order,index); lag++) value -= coefficients[lag]*noise[index-lag];
-      noise[index] = value;
-      previous = .62*previous + value;
-      noiseEnergy += previous*previous;
-      segment[index] = previous;
-    }
-    const gain = .48*Math.sqrt(energy/Math.max(noiseEnergy,1e-7));
-    for (let index = 0; index < frame; index++) {
-      if (start+index >= 0 && start+index < output.length) output[start+index] += segment[index]*window[index]*gain;
-    }
+  const release = Math.exp(-1/(rate*.008));
+  const lowPass = 1-Math.exp(-2*Math.PI*5200/rate);
+  let previous = 0;
+  let breath = 0;
+  let envelope = 0;
+  for (let index=0;index<wave.length;index++) {
+    const sample = wave[index];
+    const detail = sample-.96*previous;
+    previous = sample;
+    envelope = Math.max(Math.abs(detail),envelope*release);
+    breath += lowPass * (Math.random()*2-1-breath);
+    output[index] = detail*.68 + breath*envelope*.46;
+  }
+  return output;
+}
+
+export function convertRate(samples,from,to) {
+  if (from === to) return samples;
+  const output = new Int16Array(Math.round(samples.length*to/from));
+  for (let index=0;index<output.length;index++) {
+    const position = index*from/to;
+    const first = Math.floor(position);
+    const left = samples[first] || 0;
+    output[index] = Math.round(left + ((samples[first+1] ?? left)-left)*(position-first));
   }
   return output;
 }
@@ -87,4 +87,66 @@ export function applyStyle(samples,rate,style,{speed=1,volume=0}={}) {
     pcm[index] = Math.round(Math.max(-1,Math.min(1,value * gain)) * 32767);
   }
   return pcm;
+}
+
+
+function filter(context,input,type,frequency,gain = 0) {
+  const node = context.createBiquadFilter();
+  node.type = type;
+  node.frequency.value = frequency;
+  node.gain.value = gain;
+  node.Q.value = .707;
+  input.connect(node);
+  return node;
+}
+
+function compressor(context,input,threshold,ratio) {
+  const node = context.createDynamicsCompressor();
+  node.threshold.value = threshold;
+  node.knee.value = 18;
+  node.ratio.value = ratio;
+  node.attack.value = .006;
+  node.release.value = .16;
+  input.connect(node);
+  return node;
+}
+
+export async function masterAudio(audio,preset) {
+  if (preset === 'none' || !audio.samples.length) return audio;
+  const {rate,samples} = audio;
+  const context = new OfflineAudioContext(1,samples.length,rate);
+  const source = context.createBufferSource();
+  source.buffer = context.createBuffer(1,samples.length,rate);
+  const input = source.buffer.getChannelData(0);
+  for (let index=0;index<samples.length;index++) input[index] = samples[index]/32768;
+
+  let node = source;
+  if (preset === 'tiktok') {
+    node = filter(context,node,'highpass',80);
+    node = filter(context,node,'lowshelf',120,4);
+    node = filter(context,node,'peaking',3500,3);
+    node = filter(context,node,'highshelf',8000,3);
+    node = compressor(context,node,-22,3.8);
+  }
+  if (preset === 'podcast') {
+    node = filter(context,node,'highpass',65);
+    node = filter(context,node,'highshelf',5600,-3);
+    node = compressor(context,node,-19,2.2);
+  }
+  if (preset === 'radio') {
+    node = filter(context,node,'highpass',400);
+    node = filter(context,node,'lowpass',3400);
+    const drive = context.createWaveShaper();
+    drive.curve = Float32Array.from({length:2049},(_,index) => Math.tanh((index/1024-1)*2.25)*.82);
+    node.connect(drive);
+    node = drive;
+  }
+  node.connect(context.destination);
+  source.start();
+  const processed = (await context.startRendering()).getChannelData(0);
+  let peak = 0;
+  for (const sample of processed) peak = Math.max(peak,Math.abs(sample));
+  const gain = peak > .0001 && preset === 'tiktok' ? 10**(-1/20)/peak : 1;
+  const output = Int16Array.from(processed,sample => Math.round(Math.max(-1,Math.min(1,sample*gain))*32767));
+  return {rate,samples:output};
 }

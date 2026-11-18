@@ -272,3 +272,15 @@ body.campaign-entry .signal { height:112px }
   .work-nav button { white-space:nowrap }
   .montage-actions .outline-button { min-height:36px }
 }
+
+.mastering-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px }
+.mastering-row .select-label { border-color:var(--lavender-line) }
+.mastering-row .duration-note:empty { display:none }
+.gap-slider { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 9px; min-width:min(215px,100%); color:var(--muted); font-size:12px }
+.gap-slider input { grid-column:1 / -1; width:100%; accent-color:var(--lavender); margin:4px 0 }
+.gap-slider output { color:var(--text); min-width:45px; text-align:right; font-variant-numeric:tabular-nums }
+.exports [aria-disabled="true"] { opacity:.5; pointer-events:none }
+@media(max-width:440px) {
+  .mastering-row select { max-width:170px }
+  .gap-slider input { min-height:28px }
+}

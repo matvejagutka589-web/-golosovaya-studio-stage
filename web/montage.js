@@ -1,13 +1,14 @@
 import {makeWav} from './wav.js';
 
-const cue = /\[(?:[AB]|long pause|pause|calm|emphasis|dramatic|energetic|whisper|whispering|normal)\]|<\/?(?:calm|emphasis|dramatic|energetic|whisper|whispering|normal)>/gi;
+import {stripSpeechTags} from './speech-effects.js';
 
 export function readableText(text) {
-  return text.replace(cue,' ').replace(/\s+/g,' ').replace(/\s+([,.!?…:;])/g,'$1').trim();
+  return stripSpeechTags(text).replace(/^\s*\[[AB]\]/i,' ').replace(/\s+/g,' ').replace(/\s+([,.!?…:;])/g,'$1').trim();
 }
 
-export function fragmentGap(take,part) {
-  return part.gapAfter ?? take.gap ?? 0;
+export function fragmentGap(take,part,next) {
+  const sameParagraph = part.paragraph !== undefined && part.paragraph === next?.paragraph;
+  return part.gapAfter ?? (sameParagraph ? 0 : (take.gap ?? 0));
 }
 
 export function timeline(take) {
@@ -17,7 +18,7 @@ export function timeline(take) {
     const start = cursor / rate;
     cursor += part.samples.length;
     const end = cursor / rate;
-    if (index < take.parts.length-1) cursor += Math.round(rate * fragmentGap(take,part) / 1000);
+    if (index < take.parts.length-1) cursor += Math.round(rate * fragmentGap(take,part,take.parts[index+1]) / 1000);
     return {start,end,part};
   });
 }
@@ -28,39 +29,33 @@ function srtTime(seconds) {
   return units.map(unit => String(unit).padStart(2,'0')).join(':') + ',' + String(ms%1000).padStart(3,'0');
 }
 
-function captionGroups(text) {
+function captionLines(text) {
   const lines = [];
   let current = '';
   for (const word of text.split(' ')) {
-    if (current && current.length + word.length + 1 > 40) {
+    if (current && current.length + word.length + 1 > 42) {
       lines.push(current);
       current = '';
     }
     current += (current ? ' ' : '') + word;
   }
   if (current) lines.push(current);
-  const captions = [];
-  for (let i=0;i<lines.length;i+=2) captions.push(lines.slice(i,i+2).join('\r\n'));
-  return captions;
+  return lines.join('\r\n');
 }
 
 export function makeSubtitles(take) {
-  const captions = timeline(take).flatMap(({start,end,part}) => {
+  const captions = [];
+  for (const {start,end,part} of timeline(take)) {
     const text = readableText(part.text);
-    if (!text || end <= start) return [];
-    const groups = captionGroups(text);
-    const weights = groups.map(group => group.replace(/\s/g,'').length);
-    const total = weights.reduce((sum,value) => sum+value,0);
-    let used = 0;
-    return groups.map((group,index) => {
-      const from = start + (end-start)*used/total;
-      used += weights[index];
-      const to = start + (end-start)*used/total;
-      return {from,to,group};
-    });
-  });
-  const srt = captions.filter(({from,to}) => Math.round(to*1000) > Math.round(from*1000))
-    .map(({from,to,group},index) => (index+1) + '\r\n' + srtTime(from) + ' --> ' + srtTime(to) + '\r\n' + group)
+    if (!text || Math.round(end*1000) <= Math.round(start*1000)) continue;
+    const previous = captions.at(-1);
+    if (previous && part.paragraph !== undefined && previous.paragraph === part.paragraph) {
+      previous.end = end;
+      previous.text += ' '+text;
+    } else captions.push({start,end,text,paragraph:part.paragraph});
+  }
+  const srt = captions.map(({start,end,text},index) =>
+    (index+1) + '\r\n' + srtTime(start) + ' --> ' + srtTime(end) + '\r\n' + captionLines(text))
     .join('\r\n\r\n');
   return new Blob(['\ufeff',srt,'\r\n'],{type:'application/x-subrip;charset=utf-8'});
 }

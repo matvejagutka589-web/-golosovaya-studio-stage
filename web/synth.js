@@ -14,9 +14,10 @@ const compactParts = [
 let current;
 let phonemizer;
 let phonemeOutput;
+let activeId;
 
 function notify(stage, value) {
-  self.postMessage({ stage, value });
+  self.postMessage({id:activeId,stage,value});
 }
 
 async function fetchModel(url,expectedBytes,onProgress) {
@@ -149,20 +150,30 @@ async function synthesize(text, voice, speed) {
   if (session.inputNames.includes('sid')) {
     feeds.sid = new Tensor('int64', BigInt64Array.of(0n), [1]);
   }
-  const { output } = await session.run(feeds);
-  let peak = 0;
-  for (const value of output.data) peak = Math.max(peak, Math.abs(value));
-  const gain = peak ? Math.min(4, .92 / peak) : 1;
-  const samples = new Int16Array(output.data.length);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.round(output.data[i] * gain * 32767);
-  return { samples, rate: config.audio.sample_rate };
+  let output;
+  try {
+    ({output} = await session.run(feeds));
+    let peak = 0;
+    for (const value of output.data) peak = Math.max(peak, Math.abs(value));
+    const gain = peak ? Math.min(4, .92 / peak) : 1;
+    const samples = new Int16Array(output.data.length);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.round(output.data[i] * gain * 32767);
+    return { samples, rate: config.audio.sample_rate };
+  } finally {
+    output?.dispose();
+    for (const tensor of Object.values(feeds)) tensor.dispose();
+  }
 }
 
 self.onmessage = async ({ data: { id, text, voice, speed } }) => {
+  if (activeId !== undefined) return;
+  activeId = id;
   try {
     const { samples, rate } = await synthesize(text, voice, speed);
     self.postMessage({ id, samples, rate }, [samples.buffer]);
-  } catch (error) {
-    self.postMessage({ id, error: error.message });
+  } catch {
+    self.postMessage({id,error:'Быстрый движок не смог загрузить модель или озвучить фрагмент.'});
+  } finally {
+    activeId = undefined;
   }
 };

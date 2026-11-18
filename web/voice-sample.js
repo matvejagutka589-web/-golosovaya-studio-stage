@@ -92,15 +92,53 @@ export async function prepareVoiceSample(source,start,length) {
   if (duration < minSeconds - .001) throw new Error('После выбранной позиции осталось меньше 4 секунд.');
   const buffers = await source.slice(start,duration);
   const context = new OfflineAudioContext(1,Math.round(duration*targetRate),targetRate);
+  const cleanup = context.createBiquadFilter();
+  cleanup.type = 'highpass';
+  cleanup.frequency.value = 85;
+  cleanup.Q.value = .707;
+  cleanup.connect(context.destination);
   for (const {buffer,offset,time,length} of buffers) {
     const node = context.createBufferSource();
     node.buffer = buffer;
-    node.connect(context.destination);
+    node.connect(cleanup);
     node.start(time,offset,length);
   }
-  const pcm = (await context.startRendering()).getChannelData(0);
-  const peak = pcm.reduce((max,sample) => Math.max(max,Math.abs(sample)),0);
-  if (peak < .008) throw new Error('На выбранном отрезке слишком тихо. Выбери другой участок с речью.');
-  const samples = Int16Array.from(pcm,sample => Math.round(Math.max(-1,Math.min(1,sample))*32767));
-  return {pcm,preview:makeWav({samples,rate:targetRate}),duration};
+  const filtered = (await context.startRendering()).getChannelData(0);
+  const pcm = trimReference(filtered,targetRate);
+  const samples = Int16Array.from(pcm,sample => Math.round(sample*32767));
+  return {pcm,preview:makeWav({samples,rate:targetRate}),duration:pcm.length/targetRate};
+}
+
+export function trimReference(samples,rate) {
+  const block = Math.max(1,Math.round(rate*.02));
+  const levels = [];
+  let peakRms = 0;
+  for (let start=0;start<samples.length;start+=block) {
+    const end = Math.min(start+block,samples.length);
+    let energy = 0;
+    for (let i=start;i<end;i++) energy += samples[i]*samples[i];
+    const rms = Math.sqrt(energy/(end-start));
+    levels.push(rms);
+    peakRms = Math.max(peakRms,rms);
+  }
+  const threshold = Math.max(.003,peakRms*.07);
+  const first = levels.findIndex(value=>value>=threshold);
+  const last = levels.findLastIndex(value=>value>=threshold);
+  if (first === -1) throw new Error('На выбранном отрезке слишком тихо. Выбери другой участок с речью.');
+  const edge = Math.round(rate*.07);
+  const start = Math.max(0,first*block-edge);
+  const end = Math.min(samples.length,(last+1)*block+edge);
+  if (end-start < rate*2.5) throw new Error('После обрезки осталось мало речи. Выбери более длинный фрагмент.');
+  const output = samples.slice(start,end);
+  let peak = 0;
+  let energy = 0;
+  for (const sample of output) {
+    peak = Math.max(peak,Math.abs(sample));
+    energy += sample*sample;
+  }
+  const rms = Math.sqrt(energy/output.length);
+  const gain = Math.min(8,.13/rms,.88/peak);
+  const fade = Math.round(rate*.008);
+  for (let i=0;i<output.length;i++) output[i] *= gain*Math.min(1,i/fade,(output.length-1-i)/fade);
+  return output;
 }
