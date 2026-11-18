@@ -479,6 +479,7 @@ function syncEditedTake() {
 }
 
 function selectVersion(part,version,remaining) {
+  if(take){beforeFit.delete(take);get('reset-fit').hidden=true;}
   const {text,samples,rate,fallback,voice,speed} = part;
   const variants = [{text,samples,rate,fallback,voice,speed},...remaining].slice(0,2);
   Object.assign(part,version,{variants,fallback:Boolean(version.fallback)});
@@ -591,6 +592,7 @@ function showFragments() {
         const audio = await makeSpeech(text, selected, {...currentTake,speed,generationBatch:crypto.randomUUID(),quality:selected.custom?currentTake.quality:'standard'});
         beforeFit.delete(currentTake);get('reset-fit').hidden=true;
         selectVersion(part,{text,voice:selected,speed,...audio},part.variants || []);
+        indicate('Фрагмент '+(index+1)+' обновлён. Остальная дорожка сохранена.');
         const replacement = fragmentList.children[index]?.querySelector('[data-regenerate]');
         if (replacement) {
           replacement.textContent = 'Готово ✓';
@@ -951,7 +953,8 @@ function updateCount() {
         }
       }
     }
-    get('token-estimate').textContent='≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
+    const ownProvider=config.voices.length&&config.voices.every(voice=>voice?.custom&&voice.cloud?.provider!=='hosted')&&config.quality!=='hd';
+    get('token-estimate').textContent=config.engine==='expressive'?'Локально · без токенов студии':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
     if (!words && !explicitPauses) return;
     const breaks = pieces.filter((piece,index) => index && piece.paragraph !== pieces[index-1].paragraph).length;
     const pauses = explicitPauses + breaks * config.gap / 1000;
@@ -1124,6 +1127,8 @@ async function showHistory() {
 }
 
 function setView(next) {
+  if(!['editor','library','history','projects','pricing','account'].includes(next))return;
+  history.replaceState(null,'',location.pathname+location.search+(next==='editor'?'':'#'+next));
   view = next;
   document.body.dataset.view=next;
   for (const button of document.querySelectorAll('[data-view]')) {

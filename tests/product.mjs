@@ -23,6 +23,12 @@ r=await metered(speechReq('сбой'),env,()=>new Response('oops',{status:502}))
 let payload={kind:'project',name:'Сохранённая история',content:{project:{id:'project-'+suffix,name:'Сохранённая история',draft:{script:'Привет'},updated:Date.now(),hasAudio:false}}};
 r=await call('/api/files/project-'+suffix,null,{method:'PUT',body:JSON.stringify(payload)});assert.equal(r.status,200);r=await call('/api/files');assert.equal((await r.json()).files[0].metadata.draft.script,'Привет');
 const signedCookie=cookie;cookie='';r=await call('/api/files/project-'+suffix);assert.equal(r.status,401);r=await call('/api/account/audio/'+generatedId);assert.equal(r.status,401);cookie=signedCookie;
+r=await call('/api/account/register',{email:'other-'+suffix+'@example.test',password,name:'Другой аккаунт',consent:true});assert.equal(r.status,200);const otherCookie=r.headers.get('set-cookie').split(';')[0];const otherUser=(await (await call('/api/account/me',null,{headers:{cookie:otherCookie}})).json()).user;
+r=await call('/api/files/project-'+suffix,null,{headers:{cookie:otherCookie}});assert.equal(r.status,404);r=await call('/api/account/audio/'+generatedId,null,{headers:{cookie:otherCookie}});assert.equal(r.status,404);
+for(let i=0;i<2;i++){r=await call('/api/files/project-'+suffix+'-'+i,null,{method:'PUT',body:JSON.stringify(payload)});assert.equal(r.status,200);}
+r=await call('/api/files/project-'+suffix+'-over',null,{method:'PUT',body:JSON.stringify(payload)});assert.equal(r.status,403);
+await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(otherUser.id).run();await DB.prepare('DELETE FROM accounts WHERE id=?').bind(otherUser.id).run();
+
 // Atomic quota enforcement: two successful attempts cannot overspend a remaining 10 tokens.
 await DB.prepare('UPDATE token_buckets SET used=4990 WHERE user_id=? AND period=?').bind(userId,me.balance.period).run();const attempts=await Promise.allSettled([metered(speechReq('абвгдежзий'),env,async()=>audio()),metered(speechReq('абвгдежзий'),env,async()=>audio())]);assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.find(x=>x.status==='rejected').reason.status,402);me=await (await call('/api/account/me')).json();assert.equal(me.balance.remaining,0);
 // Unauthenticated billing and forged events do not activate subscriptions.
