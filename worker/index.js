@@ -196,6 +196,23 @@ async function proxyClone(request,url) {
   }
 }
 
+const demoReferences = new Map([['Dmitry','ru_m.flac'],['Svetlana','fr_f1.flac'],['Dariya','en_f1.flac']]);
+async function demoReference(request,url) {
+  if(request.method!=='GET')return problem('Используй GET.',405);
+  const name=demoReferences.get(url.searchParams.get('speaker'));
+  if(!name)return problem('Такой демо-образец недоступен.',404);
+  try {
+    const upstream=await fetch('https://storage.googleapis.com/chatterbox-demo-samples/mtl_prompts/'+name,{
+      redirect:'error',signal:AbortSignal.timeout(12_000)
+    });
+    const audio=outputAudio(upstream);
+    if(!audio.ok)return audio;
+    const headers=new Headers(audio.headers);
+    headers.set('Cache-Control','public, max-age=86400');
+    return new Response(audio.body,{headers});
+  }catch{return problem('Не удалось открыть образец резервного голоса.',502);}
+}
+
 const neuralVoices = new Set(['ru-RU-DmitryNeural','ru-RU-SvetlanaNeural','ru-RU-DariyaNeural']);
 function xmlEscape(value) {
   return value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[character]);
@@ -241,6 +258,7 @@ export default {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
+    if (url.pathname === '/api/demo-reference') return demoReference(request,url);
     if (url.pathname === '/api/tts') return neuralTts(request,url);
     if (url.pathname === '/api/metric') return recordMetric(request,env,url);
     if (url.pathname === '/tiktok/') return Response.redirect(new URL('/tiktok' + url.search,url),308);

@@ -178,7 +178,7 @@ async function gradioFetch(url,config,options) {
   return response;
 }
 
-async function gradioAudio(config,voice,text,signal,report,{stock,expression=.5}={}) {
+async function gradioAudio(config,voice,text,signal,report,{expression=.5}={}) {
   const base=config.url+'/gradio_api';
   let file=null;
   if(voice.source){
@@ -187,8 +187,6 @@ async function gradioAudio(config,voice,text,signal,report,{stock,expression=.5}
     const [path]=await (await gradioFetch(base+'/upload',config,{method:'POST',body:form,signal})).json();
     if(typeof path!=='string' || !path)throw new Error('Gradio не принял WAV-образец.');
     file={path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
-  } else if(stock){
-    file={path:stock,url:stock,meta:{_type:'gradio.FileData'}};
   }
   const endpoint=base+'/call/'+encodeURIComponent(config.endpoint);
   const inputs=config.provider==='chatterbox'
@@ -220,6 +218,7 @@ export async function openCloudVoice(voice,signal) {
     throw new Error('Для этого клона восстанови исходный адрес Gradio в настройках.');
   }
   if(provider==='edge-free' || provider==='azure'){
+    let backupSource;
     const synthesize=async (text,report)=>{
       if(!synthesize.fallback){
         report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
@@ -232,10 +231,16 @@ export async function openCloudVoice(voice,signal) {
         synthesize.fallback=true;
       }
       report('Edge недоступен. Пробуем Chatterbox…');
-      const demo='https://storage.googleapis.com/chatterbox-demo-samples/mtl_prompts/';
-      const stock=speaker==='ru-RU-SvetlanaNeural' ? demo+'fr_f1.flac' : speaker==='ru-RU-DariyaNeural' ? demo+'en_f1.flac' : null;
+      if(!backupSource){
+        const preset=speaker.replace(/^ru-RU-|Neural$/g,'');
+        const demo=await fetch('/api/demo-reference?speaker='+encodeURIComponent(preset),{signal});
+        if(!demo.ok)throw new Error('Не удалось загрузить образец резервного голоса.');
+        const reference=await decodeAudio(await bytesLimited(demo,4*1024*1024),24000);
+        const samples=Int16Array.from(reference.slice(0,24000*12),value=>Math.round(Math.max(-1,Math.min(1,value))*32767));
+        backupSource=makeWav({samples,rate:24000});
+      }
       const expression=0.5+(parseInt(rate,10)||0)*.012;
-      const response=await gradioAudio(chatterbox,voice,text,signal,report,{stock,expression});
+      const response=await gradioAudio(chatterbox,{source:backupSource},text,signal,report,{expression});
       const wave=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);
       const {f0}=describeVoice(wave,24000);
       return f0 ? matchVoice(wave,24000,{f0:f0+(parseInt(pitch,10)||0)}) : wave;
