@@ -29,9 +29,12 @@ const cueAliases = {
   'драматично':'dramatic','энергично':'energetic','обычно':'normal'
 };
 const cues = [...Object.keys(styles),'pause','long pause','whispering','normal',...Object.keys(cueAliases)];
+const effectPattern = /\[звук:\s*(переход|whoosh|удар\/бум|удар|бум|напряжённый бум|напряженный бум|глитч|вдох)\]/giu;
 const cuePattern = new RegExp('\\[(/?(?:' + cues.join('|') + '))\\]|<(/?(?:' + cues.join('|') + '))>','giu');
 
-export function tagMatches(text) { return text.matchAll(cuePattern); }
+export function tagMatches(text) {
+  return [...text.matchAll(cuePattern),...text.matchAll(effectPattern)].sort((a,b)=>a.index-b.index);
+}
 
 export function cueName(cue) {
   const raw = cue.toLowerCase();
@@ -40,7 +43,7 @@ export function cueName(cue) {
 }
 
 export function stripSpeechTags(text) {
-  return text.replace(cuePattern,' ');
+  return text.replace(cuePattern,' ').replace(effectPattern,' ');
 }
 
 function whisperEffect(wave,rate) {
@@ -133,6 +136,18 @@ export async function masterAudio(audio,preset) {
     node = filter(context,node,'highshelf',5600,-3);
     node = compressor(context,node,-19,2.2);
   }
+  if (preset === 'horror') {
+    node = filter(context,node,'highpass',55);
+    node = filter(context,node,'lowshelf',150,5);
+    node = filter(context,node,'highshelf',4200,-4);
+    const dry = compressor(context,node,-22,3);
+    const delay = context.createDelay(.5);
+    delay.delayTime.value = .115;
+    const feedback = context.createGain();
+    feedback.gain.value = .17;
+    dry.connect(delay).connect(feedback).connect(context.destination);
+    node = dry;
+  }
   if (preset === 'radio') {
     node = filter(context,node,'highpass',400);
     node = filter(context,node,'lowpass',3400);
@@ -149,4 +164,103 @@ export async function masterAudio(audio,preset) {
   const gain = peak > .0001 && preset === 'tiktok' ? 10**(-1/20)/peak : 1;
   const output = Int16Array.from(processed,sample => Math.round(Math.max(-1,Math.min(1,sample*gain))*32767));
   return {rate,samples:output};
+}
+
+export function effectSeconds(name) {
+  if (name==='глитч') return .36;
+  if (name==='вдох') return .46;
+  return /удар|бум/.test(name) ? .61 : .48;
+}
+
+function noiseGenerator(seed) {
+  return () => {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/2147483648-1;
+  };
+}
+
+export function renderEffect(name,rate) {
+  const length=effectSeconds(name);
+  const output=new Int16Array(Math.round(rate*length));
+  const noise=noiseGenerator(725813);
+  let low=0,previous=0;
+  const strike=/удар|бум/.test(name);
+  for(let i=0;i<output.length;i++){
+    const t=i/rate;
+    const phase=t/length;
+    const white=noise();
+    low += (.02+.19*phase)*(white-low);
+    const high=white-previous;
+    previous=white;
+    let sample;
+    if(strike){
+      sample=.62*Math.sin(2*Math.PI*(53*t+3*(1-Math.exp(-34*t))))*Math.exp(-10*t)+.2*white*Math.exp(-48*t);
+    }else if(name==='глитч'){
+      sample=(Math.sign(Math.sin(2*Math.PI*(135+Math.floor(phase*8)*43)*t))*.27+white*.11)
+        *(Math.floor(phase*15)%3===2?.12:1)*(1-phase);
+    }else if(name==='вдох'){
+      sample=(low*.75+high*.11)*Math.sin(Math.PI*phase)**1.4*.29;
+    }else{
+      sample=(low*.6+high*.15)*Math.sin(Math.PI*phase)**2*.54;
+    }
+    const edge=Math.min(1,i/(rate*.007),(output.length-1-i)/(rate*.015));
+    output[i]=Math.round(Math.max(-1,Math.min(1,sample*edge))*32767);
+  }
+  return output;
+}
+
+export function trimSentencePauses(samples,rate,maxSeconds = .18) {
+  const block=Math.round(rate*.012);
+  const minBlocks=Math.ceil(.25*rate/block);
+  const retained=Math.round(rate*maxSeconds);
+  const copies=[];
+  let quietAt=-1,from=0;
+  for(let offset=0;offset<samples.length;offset+=block){
+    let energy=0;
+    const end=Math.min(offset+block,samples.length);
+    for(let i=offset;i<end;i++)energy+=samples[i]*samples[i];
+    const quiet=Math.sqrt(energy/(end-offset))<185;
+    if(quiet && quietAt<0) quietAt=offset;
+    if(quiet || quietAt<0)continue;
+    if(offset-quietAt>=minBlocks*block){
+      const leave=Math.min(retained,offset-quietAt);
+      copies.push(samples.subarray(from,quietAt+Math.floor(leave/2)),samples.subarray(offset-Math.ceil(leave/2),offset));
+      from=offset;
+    }
+    quietAt=-1;
+  }
+  if(!copies.length)return samples;
+  copies.push(samples.subarray(from));
+  return concatPcm(copies);
+}
+
+export async function atmosphere(audio,preset,amount) {
+  if(preset==='none' || !amount || !audio.samples.length)return audio;
+  const {rate,samples}=audio;
+  const context=new OfflineAudioContext(1,samples.length,rate);
+  const rain=preset==='rain';
+  const pulse=preset==='pulse';
+  const source=context.createBufferSource();
+  source.buffer=context.createBuffer(1,samples.length,rate);
+  const bed=source.buffer.getChannelData(0);
+  const random=noiseGenerator(472189);
+  let color=0,fast=0,env=0,duck=1;
+  const up=1-Math.exp(-1/(rate*.32)),down=1-Math.exp(-1/(rate*.045));
+  for(let i=0;i<bed.length;i++){
+    const t=i/rate;
+    const white=random();
+    color+=.026*(white-color);
+    fast+=.22*(white-fast);
+    env=Math.max(Math.abs(samples[i]/32768),env*.9991);
+    const target=env>.024?.23:1;
+    duck+=(target-duck)*(target<duck?down:up);
+    const pad=Math.sin(2*Math.PI*55*t)*.46+Math.sin(2*Math.PI*82.4*t)*.21+Math.sin(2*Math.PI*110.1*t)*.12;
+    const throb=.18+.82*Math.max(0,Math.sin(2*Math.PI*.9*t))**5;
+    const sound=rain ? .48*fast+.10*white+.13*pad : pulse ? pad*throb*.52+.12*color : .36*pad*(.7+.3*Math.sin(t*.71))+.14*color;
+    bed[i]=sound*duck*(amount/100)*.72*Math.min(1,t/.18,(bed.length-1-i)/(rate*.24));
+  }
+  source.connect(context.destination);
+  source.start();
+  const background=(await context.startRendering()).getChannelData(0);
+  return {rate,samples:Int16Array.from(samples,(value,index)=>Math.round(Math.max(-32767,Math.min(32767,value*.95+background[index]*32767))))};
 }

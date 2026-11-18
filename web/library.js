@@ -1,7 +1,10 @@
-import {openVoiceSample,prepareVoiceSample} from './voice-sample.js';
+import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
+import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
 const get = id => document.getElementById(id);
 const voices = [
+  {id:'azure-dmitry',title:'Дмитрий · Neural',description:'Нейроголос Microsoft Azure',engine:'cloud',group:'Дикторские',demo:false,cloud:{provider:'azure',voice:'ru-RU-DmitryNeural'}},
+  {id:'azure-svetlana',title:'Светлана · Neural',description:'Нейроголос Microsoft Azure',engine:'cloud',group:'Разговорные',demo:false,cloud:{provider:'azure',voice:'ru-RU-SvetlanaNeural'}},
   {id:'dmitri-compact',title:'Дмитрий · 32 МБ',description:'Экономная загрузка дикторского голоса',engine:'local',group:'Дикторские',demo:'dmitri-compact'},
   {id:'dmitri',title:'Дмитрий',description:'Ровный дикторский голос',engine:'local',group:'Дикторские'},
   {id:'denis',title:'Денис',description:'Мягкий разговорный голос',engine:'local',group:'Разговорные'},
@@ -25,7 +28,7 @@ let catalog = 'all';
 let events;
 
 export function rememberVoice(voice) {
-  if (voice?.id && ['local','expressive'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile)) {
+  if (voice?.id && ['local','expressive','cloud'].includes(voice.engine) && !registry.has(voice.id) && (!voice.custom || voice.profile || (voice.cloud && voice.source && voice.referenceText))) {
     registry.set(voice.id,voice);
   }
   return voice;
@@ -97,13 +100,14 @@ function renderLibrary() {
     description.textContent = voice.description;
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
-    actions.append(control('Послушать', async event => {
+    if (voice.demo!==false) actions.append(control('Послушать', async event => {
       const button = event.currentTarget;
       button.disabled = true;
       try { await events.preview(voice); }
       catch (error) { status('library-status',error.message); }
       finally { button.disabled = false; }
-    }),control('Выбрать',() => events.select(voice)));
+    }));
+    actions.append(control('Выбрать',() => events.select(voice)));
     const saved = favorites.includes(voice.id);
     const star = control(saved ? '★' : '☆',() => {
       favorites = saved ? favorites.filter(id => id !== voice.id) : [...favorites,voice.id];
@@ -166,6 +170,17 @@ export function initializeLibrary(handlers) {
   const applyRange = get('prepare-clone-range');
   const startField = form.elements.start;
   const lengthField = form.elements.namedItem('length');
+  const mode = form.elements.mode;
+  const transcript = form.elements.transcript;
+  const record = get('record-clone');
+  const modal = get('clone-dialog');
+  const openCloud = initializeCloudSettings(()=>{
+    form.elements.cloudConsent.checked=false;
+    updateMode();
+  });
+  let microphone;
+  let recordingRevision = 0;
+  let building = false;
   let selection = 0;
   let preparation = 0;
   let source;
@@ -173,6 +188,39 @@ export function initializeLibrary(handlers) {
   let sample;
   let sampleUrl;
   submit.disabled = true;
+
+  function updateMode() {
+    const cloud = mode.value==='cloud';
+    get('clone-cloud-consent').hidden = !cloud;
+    transcript.required = form.elements.cloudConsent.required = cloud;
+    const config=currentCloud();
+    const destination=cloudNames[config.provider]+(config.url && config.provider==='gradio' ? ' · '+new URL(config.url).hostname : '');
+    if(get('clone-cloud-destination').textContent !== destination+' получит данные при синтезе.') {
+      form.elements.cloudConsent.checked = false;
+    }
+    get('clone-cloud-destination').textContent = destination+' получит данные при синтезе.';
+    get('clone-engine-note').textContent = cloud ? 'Профиль сохранится в этом браузере. Облачный запрос начнётся при озвучке.'
+      : 'При первом локальном клонировании браузер скачает около 592 МБ.';
+  }
+  mode.addEventListener('change',updateMode);
+  get('clone-cloud-settings').addEventListener('click',openCloud);
+  get('editor-cloud-settings').addEventListener('click',openCloud);
+  updateMode();
+
+  function showQuality(quality) {
+    const entries = [
+      [quality.speech.toLocaleString('ru-RU',{maximumFractionDigits:1})+' с речи'+(quality.speech<6 ? ' · мало' : ''),quality.speech<6],
+      [quality.noise===null ? 'Шум: нет тихого участка' : 'Шум ≈ '+Math.round(quality.noise)+' дБFS',quality.noise!==null && quality.noise>-40],
+      [quality.clipping>.001 ? 'Перегруз '+(quality.clipping*100).toFixed(1)+'%' : 'Перегруз не обнаружен',quality.clipping>.001]
+    ];
+    const badges = entries.map(([name,warning])=>{
+      const badge=document.createElement('span');
+      badge.textContent=name;
+      badge.dataset.warning=String(warning);
+      return badge;
+    });
+    get('clone-quality').replaceChildren(...badges);
+  }
 
   function clearSample() {
     sample = undefined;
@@ -207,6 +255,7 @@ export function initializeLibrary(handlers) {
       const prepared = await prepareVoiceSample(source,startField.valueAsNumber,lengthField.valueAsNumber);
       if (current !== preparation) return;
       sample = prepared;
+      showQuality(prepared.quality);
       sampleUrl = URL.createObjectURL(sample.preview);
       player.src = sampleUrl;
       preview.hidden = false;
@@ -218,9 +267,8 @@ export function initializeLibrary(handlers) {
     }
   }
 
-  async function loadSample() {
+  async function loadSample(file) {
     const current = ++selection;
-    const file = input.files[0];
     clearSource();
     if (!file) return status('clone-status','');
     status('clone-status','Открываем запись…');
@@ -233,7 +281,7 @@ export function initializeLibrary(handlers) {
       range.hidden = false;
       startField.value = '0';
       startField.max = String(Math.floor((source.duration-4)*10)/10);
-      lengthField.value = String(Math.min(15,Math.floor(source.duration*10)/10));
+      lengthField.value = String(Math.min(maxSeconds,Math.floor(source.duration*10)/10));
       get('clone-source-duration').textContent = 'Длительность записи: ' + source.duration.toLocaleString('ru-RU',{maximumFractionDigits:1}) + ' с.';
       await prepareRange();
     } catch (error) {
@@ -241,7 +289,73 @@ export function initializeLibrary(handlers) {
     }
   }
 
-  input.addEventListener('change',loadSample);
+  input.addEventListener('change',() => loadSample(input.files[0]));
+  get('play-clean-sample').addEventListener('click',() => player.play().catch(()=>{}));
+  function stopMicrophone(discard = false) {
+    if(discard) recordingRevision++;
+    const active=microphone;
+    if(!active) return;
+    clearTimeout(active.limit);
+    if(active.recorder.state!=='inactive') active.recorder.stop();
+    if(discard) active.stream.getTracks().forEach(track=>track.stop());
+  }
+  record.addEventListener('click',async () => {
+    if(building)return;
+    if(microphone){stopMicrophone();return;}
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      status('clone-status','Микрофон недоступен в этом браузере. Загрузи запись файлом.');
+      return;
+    }
+    const revision=++recordingRevision;
+    record.disabled=true;
+    let stream;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{
+        channelCount:1,autoGainControl:false,noiseSuppression:false,echoCancellation:false
+      }});
+      if(revision!==recordingRevision || !modal.open){
+        stream.getTracks().forEach(track=>track.stop());
+        return;
+      }
+      const media=new MediaRecorder(stream);
+      const segments=[];
+      const started=performance.now();
+      media.addEventListener('dataavailable',event=>{if(event.data.size)segments.push(event.data);});
+      media.addEventListener('error',()=>{
+        stopMicrophone(true);
+        status('clone-status','Запись с микрофона прервалась.');
+      });
+      media.addEventListener('stop',async ()=>{
+        if(microphone?.recorder===media){
+          clearTimeout(microphone.limit);
+          microphone=undefined;
+        }
+        stream.getTracks().forEach(track=>track.stop());
+        record.textContent='Записать с микрофона (15 сек)';
+        record.disabled=input.disabled=false;
+        if(revision!==recordingRevision || !modal.open)return;
+        if(performance.now()-started<4000 || !segments.length){
+          status('clone-status','Запиши хотя бы 4 секунды речи.');
+          return;
+        }
+        input.value='';
+        const type=media.mimeType || segments[0].type;
+        const suffix=type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+        await loadSample(new File(segments,'microphone.'+suffix,{type}));
+      },{once:true});
+      media.start();
+      microphone={recorder:media,stream,limit:setTimeout(()=>stopMicrophone(),15_000)};
+      input.disabled=true;
+      record.textContent='Остановить запись';
+      record.disabled=false;
+      status('clone-status','Идёт запись. Прочитай текст подсказки. Автостоп через 15 секунд.');
+    }catch(error){
+      stream?.getTracks().forEach(track=>track.stop());
+      if(revision===recordingRevision) status('clone-status',error.name==='NotAllowedError'
+        ? 'Доступ к микрофону закрыт. Разреши его в браузере или загрузи файл.'
+        : 'Не удалось открыть микрофон.');
+    }finally{if(!microphone)record.disabled=false;}
+  });
   for (const field of [startField,lengthField]) field.addEventListener('input',() => {
     preparation++;
     clearSample();
@@ -258,8 +372,10 @@ export function initializeLibrary(handlers) {
   sourcePlayer.addEventListener('play',() => player.pause());
   get('clone-dialog').addEventListener('close',() => {
     selection++;
+    stopMicrophone(true);
     clearSource();
     form.reset();
+    updateMode();
     status('clone-status','');
   });
   form.addEventListener('submit',async event => {
@@ -269,15 +385,28 @@ export function initializeLibrary(handlers) {
       status('clone-status','Добавь название голоса.');
       return;
     }
-    if (!sample || !form.elements.consent.checked) return;
+    if (!sample || building || microphone || !form.elements.consent.checked) return;
+    let cloud;
+    const referenceText=transcript.value.trim();
+    if(mode.value==='cloud'){
+      if(!referenceText || !form.elements.cloudConsent.checked)return;
+      try{
+        const config=configuredCloud();
+        if(config.provider==='azure') throw new Error('Для HD-клона выбери Fish Audio, Replicate или Gradio. Azure доступен для готовых нейроголосов.');
+        cloud={provider:config.provider,...(config.url ? {url:config.url} : {})};
+      }catch(error){status('clone-status',error.message);return;}
+    }
+    building=true;
     const selectedSample = sample;
-    submit.disabled = input.disabled = startField.disabled = lengthField.disabled = applyRange.disabled = get('use-playhead').disabled = true;
+    submit.disabled = input.disabled = record.disabled = mode.disabled = startField.disabled = lengthField.disabled = applyRange.disabled = get('use-playhead').disabled = true;
     player.pause();
     status('clone-status','Готовим клон голоса…');
     try {
-      const profile = await events.clone(selectedSample.pcm.slice(),message => status('clone-status',message));
-      const voice = {id:'clone-' + crypto.randomUUID(),title,description:'Мой голос · на этом устройстве',
-        engine:'expressive',custom:true,source:selectedSample.preview,profile};
+      const profile = cloud ? undefined : await events.clone(selectedSample.pcm.slice(),message => status('clone-status',message));
+      if(!modal.open)return;
+      const voice = {id:'clone-' + crypto.randomUUID(),title,
+        description:cloud ? 'HD-клон · '+cloudNames[cloud.provider] : 'Мой голос · на этом устройстве',
+        engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,profile,cloud,referenceText,match:selectedSample.match};
       await changeSavedVoice('put',voice);
       rememberVoice(voice);
       get('clone-dialog').close();
@@ -287,7 +416,8 @@ export function initializeLibrary(handlers) {
     } catch (error) {
       status('clone-status',error.message);
     } finally {
-      input.disabled = startField.disabled = lengthField.disabled = applyRange.disabled = get('use-playhead').disabled = false;
+      building=false;
+      input.disabled = record.disabled = mode.disabled = startField.disabled = lengthField.disabled = applyRange.disabled = get('use-playhead').disabled = false;
       submit.disabled = !sample;
     }
   });

@@ -29,33 +29,24 @@ function srtTime(seconds) {
   return units.map(unit => String(unit).padStart(2,'0')).join(':') + ',' + String(ms%1000).padStart(3,'0');
 }
 
-function captionLines(text) {
-  const lines = [];
-  let current = '';
-  for (const word of text.split(' ')) {
-    if (current && current.length + word.length + 1 > 42) {
-      lines.push(current);
-      current = '';
-    }
-    current += (current ? ' ' : '') + word;
-  }
-  if (current) lines.push(current);
-  return lines.join('\r\n');
-}
-
 export function makeSubtitles(take) {
-  const captions = [];
-  for (const {start,end,part} of timeline(take)) {
-    const text = readableText(part.text);
-    if (!text || Math.round(end*1000) <= Math.round(start*1000)) continue;
-    const previous = captions.at(-1);
-    if (previous && part.paragraph !== undefined && previous.paragraph === part.paragraph) {
-      previous.end = end;
-      previous.text += ' '+text;
-    } else captions.push({start,end,text,paragraph:part.paragraph});
-  }
-  const srt = captions.map(({start,end,text},index) =>
-    (index+1) + '\r\n' + srtTime(start) + ' --> ' + srtTime(end) + '\r\n' + captionLines(text))
+  const captions = timeline(take).flatMap(({start,end,part})=>{
+    const words=readableText(part.text).split(' ').filter(Boolean);
+    if(!words.length || end<=start) return [];
+    const groups=[];
+    for(let offset=0;offset<words.length;){
+      const remaining=words.length-offset;
+      const size=remaining<=7 ? remaining : remaining===8 ? 5 : 6;
+      const from=start+(end-start)*offset/words.length;
+      const group=words.slice(offset,offset+size).join(' ');
+      offset+=size;
+      const to=start+(end-start)*offset/words.length;
+      if(Math.round(to*1000)>Math.round(from*1000))groups.push({from,to,group});
+    }
+    return groups;
+  });
+  const srt = captions.map(({from,to,group},index) =>
+    (index+1) + '\r\n' + srtTime(from) + ' --> ' + srtTime(to) + '\r\n' + group)
     .join('\r\n\r\n');
   return new Blob(['\ufeff',srt,'\r\n'],{type:'application/x-subrip;charset=utf-8'});
 }

@@ -1,4 +1,5 @@
 import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
+import {matchVoice} from './voice-match.js';
 import { env, InferenceSession, Tensor } from './engine/expressive/ort.mjs';
 import { Tokenizer } from './engine/expressive/tokenizers.mjs';
 
@@ -376,7 +377,8 @@ async function decodeBatch(batch,voice,options) {
       speech_tokens:tokenTensor,speaker_embeddings:voice.speaker,speaker_features:voice.features
     });
     waveform = output[session.outputNames[0]];
-    const wave = await waveform.getData();
+    const raw = await waveform.getData();
+    const wave = options.match ? matchVoice(raw,sampleRate,options.match) : raw;
     if (!wave.length || !wave.some(sample => Math.abs(sample) >= .0001)) {
       throw new Error('Движок выдал пустую дорожку. Попробуй короткую фразу из нескольких слов.');
     }
@@ -410,7 +412,7 @@ async function generateSpeech(message) {
       continue;
     }
     const tokens = await generateTokens(part,voice,model,message.intensity);
-    if (count && count + tokens.length > 180) {
+    if (count && count + tokens.length > 125) {
       audio.push(...await decodeBatch(batch,voice,message));
       batch = [];
       count = 0;
@@ -427,7 +429,11 @@ self.onmessage = async ({data}) => {
   activeId = data.id;
   try {
     if (data.action === 'prepare') {
-      await prepareSpeechAssets();
+      try { await prepareSpeechAssets(); } catch {
+        progress('expressive-load',undefined,'Модели в памяти браузера');
+      }
+      await getModel();
+      await getDecoder();
       self.postMessage({id:data.id,ready:true});
     } else if (data.action === 'clone') {
       const profile = await encodeVoice(data.audio);

@@ -284,3 +284,30 @@ body.campaign-entry .signal { height:112px }
   .mastering-row select { max-width:170px }
   .gap-slider input { min-height:28px }
 }
+
+.clone-modes { display:flex; flex-wrap:wrap; align-items:end; gap:8px }
+.clone-modes .form-field { flex:1 1 175px; min-width:0; margin:0 }
+.clone-modes .outline-button { min-height:36px }
+.clone-recording { padding:8px 0 2px }
+.clone-quality { display:flex; flex-wrap:wrap; gap:5px }
+.clone-quality span { font-size:11px; border:1px solid var(--line); border-radius:6px; padding:4px 7px; color:var(--text); background:var(--editor) }
+.clone-quality [data-warning="true"] { border-color:#8a6437; color:#ffd296 }
+#clone-form textarea { resize:vertical; min-height:65px; font-size:16px; padding:7px; border:1px solid var(--lavender-line); border-radius:7px; background:var(--editor); color:var(--text); font-family:inherit }
+#clone-dialog,#cloud-dialog { max-height:calc(100dvh - 32px); overflow:auto }
+
+.tiktok-hooks,.atmosphere-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0 }
+.tiktok-switch { margin-inline-start:auto }
+.composer-count { display:flex; flex-wrap:wrap; gap:7px; justify-content:flex-end }
+#duration-estimate[data-timing="short"] { color:#baf58c }
+#duration-estimate[data-timing="medium"] { color:var(--lavender) }
+#duration-estimate[data-timing="long"] { color:#ffd296 }
+#matched-reserve-setting { margin-top:10px }
+.mode-tiktok .editor { border-color:#54486a }
+@media(max-width:760px) {
+  .generate-row { position:sticky; bottom:max(8px,env(safe-area-inset-bottom)); z-index:2; background:var(--surface,#191e1a); border-radius:8px }
+  .editor .card-head { flex-wrap:wrap }
+  .tiktok-switch { margin-inline-start:0 }
+  .exports { flex-wrap:wrap }
+  .composer-count { gap:4px }
+  .tiktok-hooks .select-label { flex-wrap:wrap }
+}

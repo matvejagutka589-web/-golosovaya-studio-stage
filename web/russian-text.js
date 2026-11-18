@@ -10,7 +10,7 @@ const units = {
   'млн':['миллион','миллиона','миллионов'],
   'тыс':['тысяча','тысячи','тысяч']
 };
-const brands = {tiktok:'ТикТок',ai:'Эй-Ай',vip:'вип',youtube:'Ютуб',telegram:'Телеграм',chatgpt:'Чат Джи-Пи-Ти',capcut:'КапКат',google:'Гугл',apple:'Эпл',iphone:'Айфон',instagram:'Инстаграм',android:'Андроид',windows:'Виндоус',microsoft:'Майкрософт',openai:'Опен Эй-Ай',usb:'Ю-Эс-Би',mp3:'эм-пэ-три',wifi:'вай-фай','wi-fi':'вай-фай'};
+const brands = {tiktok:'ТикТок',ai:'ИИ',vpn:'ВиПиЭн',vip:'вип',youtube:'Ютуб',telegram:'Телеграм',chatgpt:'Чат Джи-Пи-Ти',capcut:'КапКат',google:'Гугл',apple:'Эпл',iphone:'Айфон',instagram:'Инстаграм',android:'Андроид',windows:'Виндоус',microsoft:'Майкрософт',openai:'Опен Эй-Ай',usb:'Ю-Эс-Би',mp3:'эм-пэ-три',wifi:'вай-фай','wi-fi':'вай-фай'};
 
 function form(number,words) {
   const value = Math.abs(number)%100;

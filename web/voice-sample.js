@@ -1,7 +1,10 @@
 import {makeWav} from './wav.js';
+import {describeVoice} from './voice-match.js';
 
 const targetRate = 24000;
-const maxSeconds = 15;
+export const maxSeconds = 25;
+const filterRate = 32000;
+const referenceRms = 10**(-18.7/20); // Mean RMS of the Studio and Narrator reference demos.
 const minSeconds = 4;
 const mib = 1024 * 1024;
 
@@ -50,7 +53,7 @@ async function openVideo(file) {
 }
 
 async function openAudio(file) {
-  const context = new OfflineAudioContext(1,1,targetRate);
+  const context = new OfflineAudioContext(1,1,filterRate);
   const buffer = await context.decodeAudioData(await file.arrayBuffer());
   return {
     duration:buffer.duration,first:0,
@@ -86,59 +89,127 @@ export async function openVoiceSample(file) {
 
 export async function prepareVoiceSample(source,start,length) {
   if (!Number.isFinite(start) || start < 0 || !Number.isFinite(length) || length < minSeconds || length > maxSeconds) {
-    throw new Error('Выбери начало и длину отрезка от 4 до 15 секунд.');
+    throw new Error('Выбери отрезок от 4 до 25 секунд.');
   }
   const duration = Math.min(length,source.duration-start);
-  if (duration < minSeconds - .001) throw new Error('После выбранной позиции осталось меньше 4 секунд.');
+  if (duration < minSeconds-.001) throw new Error('После выбранной позиции осталось меньше 4 секунд.');
   const buffers = await source.slice(start,duration);
-  const context = new OfflineAudioContext(1,Math.round(duration*targetRate),targetRate);
-  const cleanup = context.createBiquadFilter();
-  cleanup.type = 'highpass';
-  cleanup.frequency.value = 85;
-  cleanup.Q.value = .707;
-  cleanup.connect(context.destination);
+  const render = new OfflineAudioContext(1,Math.round(duration*filterRate),filterRate);
   for (const {buffer,offset,time,length} of buffers) {
-    const node = context.createBufferSource();
+    const node = render.createBufferSource();
     node.buffer = buffer;
-    node.connect(cleanup);
+    node.connect(render.destination);
     node.start(time,offset,length);
   }
-  const filtered = (await context.startRendering()).getChannelData(0);
-  const pcm = trimReference(filtered,targetRate);
-  const samples = Int16Array.from(pcm,sample => Math.round(sample*32767));
-  return {pcm,preview:makeWav({samples,rate:targetRate}),duration:pcm.length/targetRate};
+  const raw = await render.startRendering();
+  const waveform = raw.getChannelData(0);
+  let clipped=0;
+  for (const value of waveform) if (Math.abs(value)>=.985) clipped++;
+  const cleanup = new OfflineAudioContext(1,raw.length,filterRate);
+  const input = cleanup.createBufferSource();
+  input.buffer = raw;
+  const high = cleanup.createBiquadFilter();
+  high.type = 'highpass';
+  high.frequency.value = 85;
+  high.Q.value = .707;
+  const low = cleanup.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.value = 12000;
+  low.Q.value = .707;
+  input.connect(high).connect(low).connect(cleanup.destination);
+  input.start();
+  const filtered = await cleanup.startRendering();
+  const activity = cleanSpeech(filtered.getChannelData(0),filterRate);
+  const dynamics = new OfflineAudioContext(1,Math.round(activity.wave.length*targetRate/filterRate),targetRate);
+  const sourceNode = dynamics.createBufferSource();
+  sourceNode.buffer = dynamics.createBuffer(1,activity.wave.length,filterRate);
+  sourceNode.buffer.copyToChannel(activity.wave,0);
+  const comp = dynamics.createDynamicsCompressor();
+  comp.threshold.value = -22;
+  comp.knee.value = 20;
+  comp.ratio.value = 2.25;
+  comp.attack.value = .006;
+  comp.release.value = .16;
+  sourceNode.connect(comp).connect(dynamics.destination);
+  sourceNode.start();
+  const pcm = normalizeReference((await dynamics.startRendering()).getChannelData(0),targetRate);
+  const samples = Int16Array.from(pcm,sample=>Math.round(sample*32767));
+  return {pcm,preview:makeWav({samples,rate:targetRate}),duration:pcm.length/targetRate,
+    match:describeVoice(pcm,targetRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
 }
 
-export function trimReference(samples,rate) {
-  const block = Math.max(1,Math.round(rate*.02));
-  const levels = [];
-  let peakRms = 0;
-  for (let start=0;start<samples.length;start+=block) {
-    const end = Math.min(start+block,samples.length);
-    let energy = 0;
-    for (let i=start;i<end;i++) energy += samples[i]*samples[i];
-    const rms = Math.sqrt(energy/(end-start));
-    levels.push(rms);
-    peakRms = Math.max(peakRms,rms);
+export function cleanSpeech(samples,rate) {
+  const size=Math.round(rate*.02);
+  const levels=[];
+  for(let from=0;from<samples.length;from+=size){
+    const to=Math.min(samples.length,from+size);
+    let sum=0;
+    for(let i=from;i<to;i++)sum+=samples[i]**2;
+    levels.push(Math.sqrt(sum/(to-from)));
   }
-  const threshold = Math.max(.003,peakRms*.07);
-  const first = levels.findIndex(value=>value>=threshold);
-  const last = levels.findLastIndex(value=>value>=threshold);
-  if (first === -1) throw new Error('На выбранном отрезке слишком тихо. Выбери другой участок с речью.');
-  const edge = Math.round(rate*.07);
-  const start = Math.max(0,first*block-edge);
-  const end = Math.min(samples.length,(last+1)*block+edge);
-  if (end-start < rate*2.5) throw new Error('После обрезки осталось мало речи. Выбери более длинный фрагмент.');
-  const output = samples.slice(start,end);
-  let peak = 0;
-  let energy = 0;
-  for (const sample of output) {
-    peak = Math.max(peak,Math.abs(sample));
-    energy += sample*sample;
+  const sorted=levels.slice().sort((a,b)=>a-b);
+  const floor=sorted[Math.floor(sorted.length*.2)]||0;
+  const top=sorted[Math.floor(sorted.length*.9)]||0;
+  const measuredFloor=floor<top*.35;
+  const noise=measuredFloor ? 20*Math.log10(Math.max(floor,1e-5)) : null;
+  const threshold=Math.min(top*.6,Math.max(10**(-38/20),measuredFloor ? floor*2.5 : 0,top*.075));
+  if(top<.006)throw new Error('На записи слишком тихо. Выбери участок с чистой речью.');
+  const candidates=[];
+  for(let frame=0;frame<levels.length;){
+    if(levels[frame]<threshold){frame++;continue;}
+    const first=frame;
+    while(frame<levels.length && levels[frame]>=threshold)frame++;
+    candidates.push([first,frame]);
   }
-  const rms = Math.sqrt(energy/output.length);
-  const gain = Math.min(8,.13/rms,.88/peak);
-  const fade = Math.round(rate*.008);
-  for (let i=0;i<output.length;i++) output[i] *= gain*Math.min(1,i/fade,(output.length-1-i)/fade);
-  return output;
+  const runs=candidates.filter(([first,last],index)=>{
+    const preceding=candidates[index-1];
+    const following=candidates[index+1];
+    if(last-first>16 || (preceding && first-preceding[1]<6) || (following && following[0]-last<6)) return true;
+    const from=first*size;
+    const to=Math.min(samples.length,last*size);
+    let crossings=0;
+    let loudest=0;
+    for(let i=from+1;i<to;i++) if((samples[i]<0)!==(samples[i-1]<0))crossings++;
+    for(let i=first;i<last;i++)loudest=Math.max(loudest,levels[i]);
+    const broadNoise=crossings*rate/Math.max(1,to-from)>1800;
+    return !broadNoise || loudest>top*.72;
+  });
+  const speech=runs.reduce((sum,[first,end])=>sum+end-first,0)*size/rate;
+  if(speech<2.5)throw new Error('После очистки осталось мало речи. Выбери более длинный отрезок.');
+  const chunks=[];
+  let begin=runs[0][0],end=begin;
+  for(const [first,last] of runs){
+    if(first-end>14){
+      chunks.push([begin,end]);
+      begin=first;
+    }
+    end=last;
+  }
+  chunks.push([begin,end]);
+  const pad=3*size;
+  const ranges=chunks.map(([first,last])=>[Math.max(0,first*size-pad),Math.min(samples.length,last*size+pad)]);
+  const gap=Math.round(rate*.1);
+  const wave=new Float32Array(ranges.reduce((total,[first,last])=>total+last-first,0)+gap*(ranges.length-1));
+  let offset=0;
+  const fade=Math.round(rate*.006);
+  for(const [first,last] of ranges){
+    for(let i=first;i<last;i++)wave[offset++]=samples[i]*Math.min(1,(i-first)/fade,(last-1-i)/fade);
+    offset+=gap;
+  }
+  return {wave,speech,noise};
+}
+
+function normalizeReference(samples,rate) {
+  let peak=0;
+  let energy=0;
+  let active=0;
+  for(const sample of samples){
+    const level=Math.abs(sample);
+    peak=Math.max(peak,level);
+    if(level>.01){energy+=sample*sample;active++;}
+  }
+  const rms=Math.sqrt(energy/Math.max(1,active));
+  const gain=Math.min(9,referenceRms/Math.max(.001,rms),.89/Math.max(.001,peak));
+  const fade=Math.round(rate*.008);
+  return Float32Array.from(samples,(sample,index)=>sample*gain*Math.min(1,index/fade,(samples.length-1-index)/fade));
 }

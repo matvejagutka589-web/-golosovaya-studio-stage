@@ -46,13 +46,13 @@
     <section id="editor" class="studio" aria-label="Редактор озвучки">
       <div class="card editor">
         <div class="card-head">
-          <label for="script">Сценарий</label>
+          <label for="script">Сценарий</label><label class="switch tiktok-switch"><input type="checkbox" id="tiktok-mode"> Режим TikTok</label>
           <button class="text-button" type="button" id="example">Вставить пример</button>
         </div>
         <div class="editor-mode">
-          <label class="select-label">Движок<select id="engine"><option value="local">Быстрый</option><option value="expressive">Выразительный</option></select></label>
+          <label class="select-label">Движок<select id="engine"><option value="local">Быстрый</option><option value="expressive">Выразительный · локально</option><option value="cloud">Студийный Cloud HD</option></select></label>
           <label class="switch"><input type="checkbox" id="dialogue"> Два голоса</label>
-          <button class="text-button lavender" type="button" id="prepare-expressive" hidden>Загрузить модели · около 600 МБ</button>
+          <button class="text-button lavender" type="button" id="prepare-expressive" hidden>Подготовить выразительный движок</button><button class="text-button lavender" type="button" id="editor-cloud-settings" hidden>Настройки облака</button>
         </div>
         <div class="voice-choice" id="voice-choice">
           <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
@@ -62,13 +62,16 @@
           <label><span>A</span><select id="voice-a" aria-label="Голос A"></select></label>
           <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
         </div>
+        <div id="tiktok-templates" class="tiktok-hooks" hidden>
+          <label class="select-label">Шаблоны TikTok-хуков<select id="tiktok-hook"><option value="">Выбери структуру</option><option value="intrigue">Интрига</option><option value="horror">Хоррор-история</option><option value="fact">Факт / разбор</option><option value="twist">Диалог с подвохом</option></select></label>
+          <label class="select-label">Хронометраж<select id="tiktok-target"><option>15</option><option selected>30</option><option>60</option></select><span>с</span></label>
+        </div>
         <div class="composer">
-          <textarea id="script" rows="7" maxlength="1800" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
-          <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span id="count">0 / 1 800</span></div>
+          <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
+          <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
         </div>
         <div class="generate-row">
           <button class="primary" type="button" id="generate"><span class="button-icon" aria-hidden="true">✦</span><span>Озвучить текст</span><span class="button-arrow" aria-hidden="true">→</span></button>
-          <p class="duration-note" id="duration-estimate" hidden></p>
         </div>
         <div class="feedback" id="feedback" aria-live="polite" hidden>
           <p id="generation-step" class="duration-note" hidden></p>
@@ -79,7 +82,7 @@
             <button class="text-button" type="button" id="retry-generation" hidden>Продолжить с этого фрагмента</button>
           </div>
         </div>
-        <details class="advanced" id="editor-tools" open>
+        <details class="advanced" id="editor-tools">
           <summary>Ремарки и настройки</summary>
           <div class="presets">
             <button type="button" class="text-button lavender" id="short-preset">История на 30–40 секунд</button>
@@ -95,6 +98,10 @@
           <button type="button" data-cue="[акцент]" data-style>Акцент</button>
           <button type="button" data-cue="[быстро]" data-style>Быстро</button>
           <button type="button" data-cue="[медленно]" data-style>Медленно</button>
+          <button type="button" data-cue="[звук: переход]" data-style>Звук: переход</button>
+          <button type="button" data-cue="[звук: удар/бум]" data-style>Звук: бум</button>
+          <button type="button" data-cue="[звук: глитч]" data-style>Звук: глитч</button>
+          <button type="button" data-cue="[звук: вдох]" data-style>Звук: вдох</button>
           <button type="button" id="insert-stress" title="Вставить ударение над гласной">+́ Ударение</button>
           <button type="button" data-cue="[dramatic]" data-style>Драматично</button>
           <button type="button" data-cue="[energetic]" data-style>Энергично</button>
@@ -109,6 +116,7 @@
           <label class="select-label" id="intensity-setting" hidden>Выразительность<select id="intensity"><option value="0.3">Мягкая</option><option value="0.5" selected>Обычная</option><option value="0.8">Сильная</option><option value="1.15">Максимальная</option></select></label>
           <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
         </div>
+        <label class="switch" id="matched-reserve-setting" hidden><input type="checkbox" id="matched-reserve"> Разрешить быстрый резерв с подстройкой тембра при сбое</label>
           <details class="pronunciation">
             <summary>Словарь произношения</summary>
             <label for="pronunciation">Слово или фраза = как читать</label>
@@ -127,18 +135,21 @@
     <section class="card results" id="results" aria-labelledby="result-title" hidden>
       <div class="card-head">
         <h2 id="result-title">Готовая дорожка</h2>
-        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button></div>
+        <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button><button class="file-link" id="download-srt" type="button">SRT ↓</button><button class="file-link" id="download-zip" type="button">По фразам ↓</button></div>
       </div>
       <div class="mastering-row">
-        <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="radio">Рация / Телефон</option></select></label>
+        <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="horror">Хоррор / Триллер</option><option value="radio">Рация / Телефон</option></select></label>
         <span id="master-status" class="duration-note" role="status"></span>
       </div>
-      <p id="fallback-note" class="section-status" hidden>Для отмеченных фрагментов использован быстрый голос «Дмитрий». Их можно переозвучить отдельно.</p>
+      <p id="fallback-note" class="section-status" hidden>У отмеченных фрагментов быстрый резерв с приближённым тембром выбранного голоса.</p>
       <audio id="player" controls preload="metadata"></audio>
+      <div class="atmosphere-controls">
+        <label class="select-label">Фоновая атмосфера<select id="atmosphere"><option value="none">Нет</option><option value="dark">Тёмный эмбиент</option><option value="rain">Тёплый винил / Дождь</option><option value="pulse">Пульс напряжения</option></select></label>
+        <label class="gap-slider">Громкость фона <output for="atmosphere-level" id="atmosphere-level-value">15%</output><input id="atmosphere-level" type="range" min="0" max="35" value="15"></label>
+      </div>
       <div class="waveform"><canvas id="track-wave" aria-hidden="true"></canvas><input id="track-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Позиция в дорожке"></div>
       <div class="scene-nav" id="scene-nav" aria-label="Перейти к фрагменту"></div>
       <div class="montage-actions">
-        <button type="button" class="outline-button" id="download-zip">Всё для монтажа ZIP ↓</button>
         <button type="button" class="outline-button lavender" id="save-project-result">Сохранить в проект</button>
         <a href="#editor" class="text-button" id="back-to-editor">К сценарию</a>
       </div>
@@ -187,37 +198,72 @@
       <div class="dialog-actions"><button class="outline-button" type="button" id="project-copy" hidden>Сохранить как новый</button><button type="submit" class="primary" id="project-submit">Сохранить</button></div>
     </form>
   </dialog>
-  <dialog id="clone-dialog">
+  <dialog id="clone-dialog" aria-labelledby="clone-title">
     <form id="clone-form">
-      <div class="card-head panel-head"><h2>Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
-      <p>Выбери запись с разборчивой речью. Отметь отрезок с 4–15 секундами чистой речи. Голос сохранится в этом браузере.</p>
+      <div class="card-head panel-head"><h2 id="clone-title">Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+      <div class="clone-modes">
+        <label class="form-field">Режим<select name="mode"><option value="local">Локально (на устройстве)</option><option value="cloud">Студийный HD-Клон (Zero-Shot Cloud)</option></select></label>
+        <button type="button" id="clone-cloud-settings" class="outline-button lavender">Настройки облака</button>
+      </div>
+      <p>Для сходства тембра выбери 10–25 секунд речи без музыки и других голосов.</p>
       <label class="form-field">Название<input type="text" name="title" maxlength="70" required placeholder="Например, мой голос для видео"></label>
-      <label class="form-field">Файл с образцом речи<input type="file" name="audio" accept=".mp4,.mp3,.wav,.m4a,.flac,.ogg,.webm,video/mp4,audio/mpeg" aria-describedby="clone-file-hint" required></label>
-      <p class="dialog-note" id="clone-file-hint">От 4 секунд речи. MP4 до 100 МБ, аудио до 24 МБ.</p>
+      <label class="form-field">Файл с образцом речи<input type="file" name="audio" accept=".mp4,.mp3,.wav,.m4a,.flac,.ogg,.webm,video/mp4,audio/mpeg" aria-describedby="clone-file-hint"></label>
+      <p class="dialog-note" id="clone-file-hint">Запись от 4 секунд. MP4 до 100 МБ, аудио до 24 МБ.</p>
+      <div class="clone-recording">
+        <button type="button" id="record-clone" class="outline-button">Записать с микрофона (15 сек)</button>
+        <p id="record-prompt" class="dialog-note">Текст для диктовки: «Вечером я вышел на пустую улицу. За окнами горел тёплый свет, а с площади доносилась тихая музыка. Я немного постоял у двери и решил пройтись до старого моста».</p>
+      </div>
+      <label class="form-field">Текст образца (что говорится на записи)<textarea name="transcript" rows="2" maxlength="1800" placeholder="Дословно перепиши выбранный отрезок. Для HD-клона это обязательно."></textarea></label>
+      <div id="clone-cloud-consent" hidden>
+        <p class="dialog-note" id="clone-cloud-destination"></p>
+        <label class="switch consent"><input type="checkbox" name="cloudConsent"> Разрешаю отправлять очищенный WAV, его расшифровку и сценарий выбранному сервису при озвучке этим клоном.</label>
+      </div>
       <div id="clone-range" class="clone-range" hidden>
         <p id="clone-source-duration" class="dialog-note"></p>
         <div class="clone-source-actions"><button type="button" id="use-playhead" class="text-button lavender">Начать с позиции плеера</button></div>
         <audio id="clone-source" aria-label="Исходная запись" controls preload="metadata"></audio>
         <div class="clone-range-fields">
           <label class="form-field">Начало, с<input type="number" name="start" value="0" min="0" step="0.1"></label>
-          <label class="form-field">Длина, с<input type="number" name="length" value="15" min="4" max="15" step="0.1"></label>
+          <label class="form-field">Длина, с<input type="number" name="length" value="25" min="4" max="25" step="0.1"></label>
           <button type="button" class="outline-button" id="prepare-clone-range">Применить отрезок</button>
         </div>
       </div>
       <div id="clone-preview" class="clone-preview" hidden>
-        <span>Фрагмент для клонирования</span>
-        <audio id="clone-preview-audio" aria-label="Прослушать образец" controls preload="metadata"></audio>
+        <div id="clone-quality" class="clone-quality" aria-live="polite"></div>
+        <button type="button" id="play-clean-sample" class="outline-button">Прослушать очищенный образец</button>
+        <audio id="clone-preview-audio" aria-label="Очищенный образец" controls preload="metadata"></audio>
       </div>
       <label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
       <p class="section-status" id="clone-status" role="status" hidden></p>
-      <p class="dialog-note">При первом клонировании браузер скачает около 592 МБ.</p>
+      <p class="dialog-note" id="clone-engine-note">При первом локальном клонировании браузер скачает около 592 МБ.</p>
       <button type="submit" class="primary" disabled>Создать голос</button>
+    </form>
+  </dialog>
+  <dialog id="cloud-dialog" aria-labelledby="cloud-title">
+    <form id="cloud-form">
+      <div class="card-head panel-head"><h2 id="cloud-title">Облачный движок</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+      <label class="form-field">Провайдер<select id="cloud-provider"><option value="fish">Fish Audio</option><option value="replicate">F5-TTS / Replicate</option><option value="gradio">Gradio / Hugging Face</option><option value="azure">Microsoft Azure Neural TTS</option></select></label>
+      <label class="form-field">API-ключ<input type="password" id="cloud-key" autocomplete="off" maxlength="350" spellcheck="false"></label>
+      <p class="dialog-note">Ключ хранится в этом браузере. При озвучке сервис может списать средства с твоего аккаунта.</p>
+      <div id="cloud-azure-settings" hidden><label class="form-field">Регион Azure Speech<input id="cloud-region" placeholder="Например: westeurope" maxlength="28"></label><p class="dialog-note">Готовые голоса «Дмитрий» и «Светлана». Используй ключ ресурса Speech и его регион.</p></div>
+      <div id="cloud-replicate-settings" hidden>
+        <label class="form-field">ID версии модели Replicate<input id="cloud-version" placeholder="Необязательно · nyxynyx/f5-tts по умолчанию" maxlength="64"></label>
+        <p class="dialog-note">Для русского текста выбери версию F5‑TTS с поддержкой русского языка и входами ref_audio, ref_text и gen_text.</p>
+      </div>
+      <div id="cloud-gradio-settings" hidden>
+        <label class="form-field">HTTPS-адрес Gradio / Hugging Face Space<input id="cloud-url" type="url" placeholder="https://имя-приложения.hf.space"></label>
+        <label class="form-field">Метод из View API<input id="cloud-endpoint" maxlength="80" value="basic_tts"></label>
+        <label class="form-field">Дополнительные аргументы (JSON)<input id="cloud-extra" placeholder="[]"></label>
+        <p class="dialog-note">Порядок входов метода: WAV, текст WAV, сценарий, затем дополнительные аргументы. Нужен доступ из браузера (CORS). Токен нужен для приватных Spaces.</p>
+      </div>
+      <p id="cloud-status" class="section-status" role="status"></p>
+      <button type="submit" class="primary">Сохранить настройки</button>
     </form>
   </dialog>
   <dialog id="compare-dialog" aria-labelledby="compare-title">
     <div class="card-head panel-head"><h2 id="compare-title">Проверка клона</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
     <label class="form-field">Тестовая фраза<input id="compare-text" type="text" maxlength="115" value="Когда поезд ушёл, на платформе стало тихо."></label>
-    <div class="compare-track"><span>Оригинал</span><audio id="compare-source" controls preload="metadata" aria-label="Исходный голос"></audio></div>
+    <div class="compare-track"><span>Очищенный образец</span><audio id="compare-source" controls preload="metadata" aria-label="Исходный голос"></audio></div>
     <div class="compare-track" id="compare-result" hidden><span>Клон</span><audio id="compare-audio" controls preload="metadata" aria-label="Озвучка клоном"></audio></div>
     <p class="section-status" id="compare-status" role="status" hidden></p>
     <div class="dialog-actions"><button type="button" class="outline-button" id="compare-cancel" hidden>Остановить</button><button type="button" class="primary" id="compare-generate">Озвучить клоном</button></div>
