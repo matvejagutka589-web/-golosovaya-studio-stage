@@ -214,8 +214,8 @@ const ava='en-US-AvaMultilingualNeural';
 const brian='en-US-BrianMultilingualNeural';
 const andrew='en-US-AndrewMultilingualNeural';
 const emma='en-US-EmmaMultilingualNeural';
-const florian='de-DE-FlorianMultilingualNeural';
-const edgeVoices=new Set([dmitry,svetlana,ava,brian,andrew,emma,florian]);
+const remy='fr-FR-RemyMultilingualNeural';
+const edgeVoices=new Set([dmitry,svetlana,ava,brian,andrew,emma,remy]);
 const azureVoices=new Set([dmitry,svetlana,dariya]);
 const femaleVoices=new Set([svetlana,dariya,ava,emma]);
 function xmlEscape(value) {
@@ -231,7 +231,7 @@ function speechMarkup(text,voice,pitch,rate,lang='ru-RU') {
 function edgeMarkup(text,voice,pitch,rate) {
   const locale=voice.slice(0,5);
   const name='Microsoft Server Speech Text to Speech Voice ('+locale+', '+voice.slice(6)+')';
-  return speechMarkup(text,name,pitch,rate,voice.startsWith('de-DE-')?'de-DE':voice.endsWith('MultilingualNeural')?'ru-RU':'en-US');
+  return speechMarkup(text,name,pitch,rate,voice.startsWith('fr-FR-')?'fr-FR':voice.endsWith('MultilingualNeural')?'ru-RU':'en-US');
 }
 
 async function synthesizeEdge(text,voice,pitch,rate,signal) {

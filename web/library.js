@@ -6,7 +6,7 @@ export const defaultVoice='podcast-pro';
 const voices=[
   {id:'cinema-trailer',title:'Громкий Трейлер · Кино',description:'Раскатистый бас, размеренная подача',group:'Дикторские',speaker:'en-US-BrianMultilingualNeural',base:'Брайан',pitch:'-12Hz',rate:'-8%',tone:'cinema',color:'amber'},
   {id:'podcast-pro',title:'Профессиональный Подкастер',description:'Плотный голос, спокойная живая динамика',group:'Разговорные',speaker:'en-US-AndrewMultilingualNeural',base:'Эндрю',pitch:'-3Hz',rate:'+0%',tone:'podcast',color:'lime'},
-  {id:'reels-energy',title:'Энергичный Reels / TikTok',description:'Яркая дикция, быстрый уверенный ритм',group:'Разговорные',speaker:'de-DE-FlorianMultilingualNeural',base:'Флориан',pitch:'+3Hz',rate:'+12%',tone:'energy',color:'blue'},
+  {id:'reels-energy',title:'Энергичный Reels / TikTok',description:'Яркая дикция, быстрый уверенный ритм',group:'Разговорные',speaker:'fr-FR-RemyMultilingualNeural',base:'Реми',pitch:'+3Hz',rate:'+12%',tone:'energy',color:'blue'},
   {id:'studio-premium',title:'Студийная Озвучка · Премиум',description:'Мягкий женский тембр, чистый фокус на словах',group:'Дикторские',speaker:'en-US-AvaMultilingualNeural',base:'Ава',pitch:'-2Hz',rate:'-3%',tone:'silk',color:'violet'},
   {id:'lifestyle-girl',title:'Живой Лайфстайл · Девушка',description:'Тёплая разговорная интонация от первого лица',group:'Диалоги',speaker:'en-US-EmmaMultilingualNeural',base:'Эмма',pitch:'+2Hz',rate:'+5%',tone:'natural',color:'rose'}
 ].map(({speaker,pitch,rate,tone,...voice})=>({
