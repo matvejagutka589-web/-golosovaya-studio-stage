@@ -231,7 +231,7 @@ function speechMarkup(text,voice,pitch,rate,lang='ru-RU') {
 function edgeMarkup(text,voice,pitch,rate) {
   const locale=voice.slice(0,5);
   const name='Microsoft Server Speech Text to Speech Voice ('+locale+', '+voice.slice(6)+')';
-  return speechMarkup(text,name,pitch,rate,voice.endsWith('MultilingualNeural')?'ru-RU':'en-US');
+  return speechMarkup(text,name,pitch,rate,voice.startsWith('de-DE-')?'de-DE':voice.endsWith('MultilingualNeural')?'ru-RU':'en-US');
 }
 
 async function synthesizeEdge(text,voice,pitch,rate,signal) {

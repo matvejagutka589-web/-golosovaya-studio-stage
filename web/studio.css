@@ -427,10 +427,10 @@ textarea::placeholder { color:#5d6860 }
 .voice-name { font-size:12px; font-weight:500; line-height:1.4; margin-bottom:5px; letter-spacing:-.025em }
 .voice-caption { color:#7e8a82; font-size:10px; line-height:1.45 }
 .avatar,.voice:nth-child(2) .avatar,.voice:nth-child(3) .avatar { --voice-color:#caff85; width:42px; height:48px; flex:0 0 42px; border:1px solid color-mix(in srgb,var(--voice-color) 16%,transparent); border-radius:11px; display:flex; align-items:center; justify-content:center; gap:2px; background:radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--voice-color) 20%,transparent),#101510); color:var(--voice-color); overflow:hidden }
-[data-color=amber] .avatar { --voice-color:#dfb28c }
-[data-color=blue] .avatar { --voice-color:#9cb9e7 }
-[data-color=violet] .avatar { --voice-color:#c3abfa }
-[data-color=rose] .avatar { --voice-color:#d9a8be }
+.voice[data-color=amber] .avatar,.library-card[data-color=amber] .avatar { --voice-color:#dfb28c }
+.voice[data-color=blue] .avatar,.library-card[data-color=blue] .avatar { --voice-color:#9cb9e7 }
+.voice[data-color=violet] .avatar,.library-card[data-color=violet] .avatar { --voice-color:#c3abfa }
+.voice[data-color=rose] .avatar,.library-card[data-color=rose] .avatar { --voice-color:#d9a8be }
 .avatar i { display:block; width:2px; height:10px; border-radius:3px; background:currentColor; box-shadow:0 0 6px currentColor }
 .avatar i:nth-child(2) { height:20px }
 .avatar i:nth-child(3) { height:31px }

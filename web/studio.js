@@ -798,7 +798,7 @@ function stopPreview() {
   previewController?.abort();
   previewController=undefined;
   get('listen-demo').setAttribute('aria-pressed','false');
-  get('listen-demo').textContent = '▶ Послушать пример';
+  get('listen-demo').textContent = '▶︎ Послушать пример';
   previewAudio.pause();
   if (previewUrl) {
     URL.revokeObjectURL(previewUrl);
@@ -990,7 +990,7 @@ function updateMode(voice) {
   get('volume-setting').hidden=false;
   get('engine-note').textContent=expressive
     ? 'Локальные клоны. Если звук не готов за 25 секунд, текст озвучит резерв Edge. Модели можно загрузить заранее.'
-    : 'Готовые голоса используют Microsoft Edge. Название базовой модели указано в карточке голоса.';
+    : 'Пять дикторских профилей с индивидуальной подачей. Мастеринг применяется к готовой дорожке.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
   get('voice-choice').classList.toggle('in-dialogue',dialogue);
