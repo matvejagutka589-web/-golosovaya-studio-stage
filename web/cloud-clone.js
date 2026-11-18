@@ -232,8 +232,12 @@ export async function openCloudVoice(voice,signal) {
       }
       report('Edge недоступен. Пробуем Chatterbox…');
       if(!backupSource){
-        const preset=speaker.replace(/^ru-RU-|Neural$/g,'');
-        const demo=await fetch('/api/demo-reference?speaker='+encodeURIComponent(preset),{signal});
+        const preset={
+          'ru-RU-DmitryNeural':'conversational',
+          'ru-RU-SvetlanaNeural':'narrator',
+          'ru-RU-DariyaNeural':'studio'
+        }[speaker];
+        const demo=await fetch('./demos/'+preset+'.mp3',{signal});
         if(!demo.ok)throw new Error('Не удалось загрузить образец резервного голоса.');
         const reference=await decodeAudio(await bytesLimited(demo,4*1024*1024),24000);
         const samples=Int16Array.from(reference.slice(0,24000*12),value=>Math.round(Math.max(-1,Math.min(1,value))*32767));
