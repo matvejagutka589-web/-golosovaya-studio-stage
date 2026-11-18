@@ -1,3 +1,4 @@
+import {describeVoice,matchVoice} from './voice-match.js';
 import {makeWav} from './wav.js';
 
 const storageKey = 'golosovaya-cloud-v1';
@@ -177,16 +178,21 @@ async function gradioFetch(url,config,options) {
   return response;
 }
 
-async function gradioAudio(config,voice,text,signal,report) {
+async function gradioAudio(config,voice,text,signal,report,{stock,expression=.5}={}) {
   const base=config.url+'/gradio_api';
-  const form=new FormData();
-  form.append('files',voice.source,'reference.wav');
-  const [path]=await (await gradioFetch(base+'/upload',config,{method:'POST',body:form,signal})).json();
-  if(typeof path!=='string' || !path)throw new Error('Gradio не принял WAV-образец.');
-  const file={path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
+  let file=null;
+  if(voice.source){
+    const form=new FormData();
+    form.append('files',voice.source,'reference.wav');
+    const [path]=await (await gradioFetch(base+'/upload',config,{method:'POST',body:form,signal})).json();
+    if(typeof path!=='string' || !path)throw new Error('Gradio не принял WAV-образец.');
+    file={path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
+  } else if(stock){
+    file={path:stock,url:stock,meta:{_type:'gradio.FileData'}};
+  }
   const endpoint=base+'/call/'+encodeURIComponent(config.endpoint);
   const inputs=config.provider==='chatterbox'
-    ? [text,file,'ru',0.5,0.8,0,0.5]
+    ? [text,file,'ru',expression,0.8,0,0.5]
     : [file,voice.referenceText,text,...(config.extra || [])];
   const {event_id:id}=await (await gradioFetch(endpoint,config,{
     method:'POST',headers:{'Content-Type':'application/json'},signal,
@@ -213,17 +219,29 @@ export async function openCloudVoice(voice,signal) {
   if (provider==='gradio' && config.url!==voice.cloud.url) {
     throw new Error('Для этого клона восстанови исходный адрес Gradio в настройках.');
   }
-  if(provider==='edge-free' || provider==='azure') return async (text,report)=>{
-    report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
-    const response=await fetch('/api/tts',{method:'POST',headers:{
-      ...tokenHeader(config),'Content-Type':'application/json'
-    },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
-    if(!response.ok){
-      const {error}=await response.json().catch(()=>({}));
-      throw new Error(error || 'Нейродвижок не вернул аудио.');
-    }
-    return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
-  };
+  if(provider==='edge-free' || provider==='azure'){
+    const synthesize=async (text,report)=>{
+      if(!synthesize.fallback){
+        report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
+        const response=await fetch('/api/tts',{method:'POST',headers:{
+          ...tokenHeader(config),'Content-Type':'application/json'
+        },body:JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate}),signal});
+        if(response.ok) return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
+        const {error}=await response.json().catch(()=>({}));
+        if(provider!=='edge-free' || response.status<500)throw new Error(error || 'Нейродвижок не вернул аудио.');
+        synthesize.fallback=true;
+      }
+      report('Edge недоступен. Пробуем Chatterbox…');
+      const demo='https://storage.googleapis.com/chatterbox-demo-samples/mtl_prompts/';
+      const stock=speaker==='ru-RU-SvetlanaNeural' ? demo+'fr_f1.flac' : speaker==='ru-RU-DariyaNeural' ? demo+'en_f1.flac' : null;
+      const expression=0.5+(parseInt(rate,10)||0)*.012;
+      const response=await gradioAudio(chatterbox,voice,text,signal,report,{stock,expression});
+      const wave=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);
+      const {f0}=describeVoice(wave,24000);
+      return f0 ? matchVoice(wave,24000,{f0:f0+(parseInt(pitch,10)||0)}) : wave;
+    };
+    return synthesize;
+  }
   let reference=voice.source;
   if(config.provider==='replicate'){
     const pcm=await decodeAudio(await reference.arrayBuffer(),16000);
