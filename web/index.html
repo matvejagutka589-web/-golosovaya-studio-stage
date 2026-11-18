@@ -39,6 +39,7 @@
     <nav class="work-nav" aria-label="Студия">
       <button type="button" data-view="editor" aria-current="page">Редактор</button>
       <button type="button" data-view="library">Библиотека голосов</button>
+      <button type="button" data-view="projects">Проекты</button>
       <button type="button" data-view="history">История</button>
     </nav>
     <div id="editor-view">
@@ -79,7 +80,12 @@
         </div>
         <details class="advanced" id="editor-tools" open>
           <summary>Ремарки и настройки</summary>
-          <div class="presets"><button type="button" class="text-button lavender" id="short-preset">История на 30–40 секунд</button></div>
+          <div class="presets">
+            <button type="button" class="text-button lavender" id="short-preset">История на 30–40 секунд</button>
+            <button type="button" class="text-button lavender" data-template="dialogue">Диалог</button>
+            <button type="button" class="text-button lavender" data-template="recap">Историческая хроника</button>
+            <button type="button" class="text-button lavender" data-template="promo">Короткий анонс</button>
+          </div>
         <div class="tag-row" aria-label="Вставить ремарку">
           <button type="button" data-cue="[pause]">Пауза</button>
           <button type="button" data-cue="[long pause]">Длинная пауза</button>
@@ -99,6 +105,11 @@
           <label class="select-label" id="intensity-setting" hidden>Выразительность<select id="intensity"><option value="0.3">Мягкая</option><option value="0.5" selected>Обычная</option><option value="0.8">Сильная</option><option value="1.15">Максимальная</option></select></label>
           <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
         </div>
+          <details class="pronunciation">
+            <summary>Словарь произношения</summary>
+            <label for="pronunciation">Слово или фраза = как читать</label>
+            <textarea id="pronunciation" rows="3" maxlength="1200" placeholder="Например: СССР = эс эс эс эр"></textarea>
+          </details>
         </details>
         <p id="mobile-engine-note" class="engine-note mobile-engine-note"></p>
       </div>
@@ -115,6 +126,15 @@
         <div class="exports"><a class="file-link" id="download" download="golosovaya.wav">WAV ↓</a><button class="file-link" id="download-mp3" type="button">MP3 ↓</button></div>
       </div>
       <audio id="player" controls preload="metadata"></audio>
+      <div class="waveform"><canvas id="track-wave" aria-hidden="true"></canvas><input id="track-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Позиция в дорожке"></div>
+      <div class="scene-nav" id="scene-nav" aria-label="Перейти к фрагменту"></div>
+      <div class="montage-actions">
+        <button type="button" class="outline-button" id="download-srt">Субтитры SRT ↓</button>
+        <button type="button" class="outline-button" id="download-zip">Всё для монтажа ZIP ↓</button>
+        <button type="button" class="outline-button lavender" id="save-project-result">Сохранить в проект</button>
+        <a href="#editor" class="text-button" id="back-to-editor">К сценарию</a>
+      </div>
+      <p class="section-status" id="montage-status" role="status" hidden></p>
       <div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="select-label">Пауза во всей дорожке<select id="track-gap"><option value="0">Без паузы</option><option value="120">0,12 с</option><option value="250">0,25 с</option><option value="500">0,5 с</option><option value="800">0,8 с</option></select></label></div>
       <p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
       <div id="fragments"></div>
@@ -136,6 +156,12 @@
       <p id="library-status" class="section-status" role="status" hidden></p>
       <div id="library-list" class="library-list"></div>
     </section>
+    <section class="card workspace-panel" id="projects-view" aria-labelledby="projects-heading" hidden>
+      <div class="card-head panel-head"><h2 id="projects-heading">Проекты</h2><div class="entry-actions"><button type="button" class="outline-button" id="new-project">Новый сценарий</button><button type="button" class="outline-button lavender" id="save-project">Сохранить сценарий</button></div></div>
+      <p class="section-status">Проекты хранятся в этом браузере. Можно сохранить сценарий и выбранную готовую дорожку.</p>
+      <p id="projects-status" class="section-status" role="status" hidden></p>
+      <div id="projects-list" class="history-list"></div>
+    </section>
     <section class="card workspace-panel" id="history-view" aria-labelledby="history-heading" hidden>
       <div class="card-head panel-head"><h2 id="history-heading">История озвучек</h2></div>
       <p class="section-status">Последние 12 озвучек сохраняются в этом браузере.</p>
@@ -144,6 +170,15 @@
     </section>
     <footer class="site-footer"><span>Голосовая</span><span>ИИ-озвучка для коротких видео</span><a href="./privacy.html">Данные</a><a href="./licenses/sources.txt">Компоненты</a></footer>
   </main>
+  <dialog id="project-dialog" aria-labelledby="project-title">
+    <form id="project-form">
+      <div class="card-head panel-head"><h2 id="project-title">Сохранить проект</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
+      <label class="form-field">Название проекта<input id="project-name" maxlength="70" required></label>
+      <label class="switch" id="project-audio-field"><input type="checkbox" id="project-audio"> Сохранить текущую дорожку с фрагментами</label>
+      <p class="section-status" id="project-dialog-status" role="status" hidden></p>
+      <div class="dialog-actions"><button class="outline-button" type="button" id="project-copy" hidden>Сохранить как новый</button><button type="submit" class="primary" id="project-submit">Сохранить</button></div>
+    </form>
+  </dialog>
   <dialog id="clone-dialog">
     <form id="clone-form">
       <div class="card-head panel-head"><h2>Клонировать голос</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>

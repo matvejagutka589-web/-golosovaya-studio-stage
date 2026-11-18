@@ -1,5 +1,8 @@
 import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
 import {makeWav} from './wav.js';
+import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,speakerText} from './montage.js';
+import {initializeProjects} from './projects.js';
+import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake} from './history.js';
 import {findVoice, initializeLibrary, rememberVoice, voicesFor} from './library.js';
@@ -10,6 +13,9 @@ const generate = get('generate');
 const result = get('results');
 const fragmentList = get('fragments');
 const player = get('player');
+const dictionary = get('pronunciation');
+const showTrack = setupTrackView(player,get('track-wave'),get('track-seek'),get('scene-nav'));
+const fragmentEdits = new WeakMap();
 const previewAudio = new Audio();
 const example = [
   'Ночной поезд уже тронулся, когда проводник нашёл в пустом купе чужой билет.',
@@ -35,6 +41,7 @@ let comparisonVoice;
 let comparisonBusy = false;
 let comparisonRevision = 0;
 let fragmentUrls = [];
+let exporting = false;
 const draftKey = 'golosovaya-draft-v1';
 const comparisonUrls = new Set();
 let editedSinceLoad = false;
@@ -44,6 +51,27 @@ const brief = [
   '[normal] Он решил, что это чья-то шутка, и убрал билет в карман. Но перед самой остановкой за дверью постучали три раза. [pause] Поезд ещё шёл, а в коридоре никого не было.',
   'Тогда проводник посмотрел в окно. На платформе стоял человек в такой же форме и держал в руке вторую половину того самого билета. Через стекло было видно лицо. [pause] Это был он сам.'
 ];
+
+const additionalTemplates = {
+  dialogue: '[A] Ты слышал, как остановились часы?\n[B] [calm] Они не остановились. Это поезд больше не идёт.\n[A] [pause] Тогда почему за окном всё ещё движутся огни?',
+  recap: 'Всё началось с маленькой детали, которую никто не заметил.\n[calm] Чтобы понять, почему это произошло, вернёмся к тому, что знали очевидцы.\n[pause] А вот здесь версии расходятся. Посмотрим, что подтверждают документы, и что осталось только в воспоминаниях.',
+  promo: 'Эта история начинается с одного вопроса. [pause] Что происходит, когда самый обычный выбор меняет всё?\nЧерез несколько секунд ты поймёшь, почему этот эпизод запомнили надолго.'
+};
+
+function downloadFile(blob,filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  countEvent('download');
+  setTimeout(() => URL.revokeObjectURL(url),30_000);
+}
+
+function montageStatus(message) {
+  get('montage-status').textContent = message;
+  get('montage-status').hidden = !message;
+}
 
 function indicate(message, percent, error = false) {
   get('feedback').hidden = !message;
@@ -55,7 +83,7 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, #voice-quick, #track-gap, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
@@ -254,7 +282,12 @@ async function makeSpeech(text,voice,options,onProgress = indicate) {
   if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   if (voice.custom && !findVoice(voice.id)) throw new Error('Профиль этого голоса удалён из библиотеки.');
   const expressive = voice.engine === 'expressive';
-  const parts = speechParts(text,expressive ? 115 : 350);
+  const rules = pronunciationRules(options.dictionary || '');
+  const parts = speechParts(text,expressive ? 115 : 350).flatMap(part => {
+    if (!part.text || !rules.size) return [part];
+    const spoken = speakerText(part.text,rules);
+    return splitLong(spoken,expressive ? 115 : 350).map(text => ({...part,text}));
+  });
   if (!parts.some(part=>part.text)) throw new Error('Вставь текст для озвучки.');
   if (expressive) {
     worker?.terminate();
@@ -301,7 +334,7 @@ function mergedTrack(take) {
   const rate = take.parts[0].rate;
   const samples = concatPcm(take.parts.flatMap((part,index) => {
     if (index === take.parts.length - 1) return [part.samples];
-    const gap = part.gapAfter ?? take.gap;
+    const gap = fragmentGap(take,part);
     return [part.samples,new Int16Array(Math.round(rate * gap / 1000))];
   }));
   return {rate,samples};
@@ -317,6 +350,7 @@ function updateTrack() {
   get('download').href = fileUrl;
   if (previous) URL.revokeObjectURL(previous);
   result.hidden = false;
+  showTrack(audio,take);
 }
 
 function generationError(error, config) {
@@ -326,28 +360,109 @@ function generationError(error, config) {
   return message;
 }
 
-function storeCurrent() {
+function archiveTake(entry) {
+  if (!entry) return;
   const voiceInfo = ({id,title,description,engine,custom}) => ({id,title,description,engine,custom});
-  const archived = {...take,voices:take.voices.map(voiceInfo),
-    parts:take.parts.map(part => ({...part,voice:voiceInfo(part.voice)}))};
-  saveTake(archived).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
+  return {...entry,voices:entry.voices.map(voiceInfo),
+    parts:entry.parts.map(part => ({...part,voice:voiceInfo(part.voice)}))};
+}
+
+function storeCurrent() {
+  saveTake(archiveTake(take)).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
+}
+
+function clearTrack() {
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  get('download').removeAttribute('href');
+  if (fileUrl) URL.revokeObjectURL(fileUrl);
+  fileUrl = undefined;
+  take = undefined;
+  for (const url of fragmentUrls) URL.revokeObjectURL(url);
+  fragmentUrls = [];
+  fragmentList.replaceChildren();
+  result.hidden = true;
+  montageStatus('');
+  showTrack();
+}
+
+function syncEditedTake() {
+  const before = take.script;
+  take.script = take.parts.map(item => take.dialogue ? '[' + item.speaker + '] ' + item.text : item.text).join('\n');
+  if (script.value.trim() === before) {
+    script.value = take.script;
+    updateCount();
+    saveDraft();
+  }
+  updateTrack();
+  storeCurrent();
+}
+
+function selectVersion(part,version,remaining) {
+  const {text,samples,rate} = part;
+  const variants = [{text,samples,rate},...remaining].slice(0,2);
+  Object.assign(part,version,{variants});
+  fragmentEdits.delete(part);
+  syncEditedTake();
+  showFragments();
+}
+
+function fragmentControl(text,label,action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  if (label) {
+    button.setAttribute('aria-label',label);
+    button.title = label;
+  }
+  button.addEventListener('click',action);
+  return button;
+}
+
+function versionsPanel(part,index) {
+  if (!part.variants?.length) return;
+  const details = document.createElement('details');
+  details.className = 'fragment-versions';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Предыдущие дубли (' + part.variants.length + ')';
+  details.append(summary);
+  for (const [versionIndex,version] of part.variants.entries()) {
+    const item = document.createElement('div');
+    item.className = 'fragment-variant';
+    const label = document.createElement('span');
+    label.textContent = version.text;
+    const audio = document.createElement('audio');
+    audio.controls = true;
+    audio.preload = 'none';
+    audio.setAttribute('aria-label','Фрагмент ' + (index+1) + ', дубль ' + (versionIndex+1));
+    audio.addEventListener('play',() => {
+      player.pause();
+      stopPreview();
+      for (const other of fragmentList.querySelectorAll('audio')) if (other !== audio) other.pause();
+    });
+    details.addEventListener('toggle',() => {
+      if (details.open && !audio.getAttribute('src')) audio.src = fragmentWav(version);
+      if (!details.open) audio.pause();
+    });
+    const apply = fragmentControl('Вернуть дубль',null,() => {
+      if (busy) return;
+      if (fragmentEdits.has(part) && !window.confirm('Заменить текст фрагмента текстом из этого дубля?')) return;
+      selectVersion(part,version,part.variants.filter(item => item !== version));
+    });
+    item.append(label,audio,apply);
+    details.append(item);
+  }
+  return details;
 }
 
 function formatSeconds(seconds) {
   return seconds.toLocaleString('ru-RU',{maximumFractionDigits:1}) + ' с';
 }
 
-function fragmentWav(part,index,view) {
+function fragmentWav(part) {
   const url = URL.createObjectURL(makeWav(part));
-  if (view) fragmentUrls.push(url);
-  else {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'golosovaya-f' + (index + 1) + '.wav';
-    link.click();
-    countEvent('download');
-    setTimeout(() => URL.revokeObjectURL(url),30_000);
-  }
+  fragmentUrls.push(url);
   return url;
 }
 
@@ -365,10 +480,11 @@ function showFragments() {
     field.rows = 2;
     field.maxLength = take.engine === 'expressive' ? 300 : 350;
     field.setAttribute('aria-label', 'Фрагмент ' + (index + 1));
-    field.value = part.text;
+    field.value = fragmentEdits.get(part) ?? part.text;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = 'Переозвучить';
+    button.dataset.regenerate = '';
     if (take.engine === 'fish') {
       button.hidden = true;
       field.readOnly = true;
@@ -384,27 +500,13 @@ function showFragments() {
       get('retry-generation').hidden = true;
       try {
         const audio = await makeSpeech(text, part.voice, currentTake);
-        currentTake.parts[index] = {...part, text, ...audio};
-        const before = currentTake.script;
-        currentTake.script = currentTake.parts.map(item =>
-          currentTake.dialogue ? '[' + item.speaker + '] ' + item.text : item.text).join('\n');
-        if (script.value.trim() === before) {
-          script.value = currentTake.script;
-          updateCount();
+        selectVersion(part,{text,...audio},part.variants || []);
+        const replacement = fragmentList.children[index]?.querySelector('[data-regenerate]');
+        if (replacement) {
+          replacement.textContent = 'Готово ✓';
+          replacement.focus({preventScroll:true});
         }
-        updateTrack();
-        indicate('');
-        storeCurrent();
-        saveDraft();
-        voice.textContent = (index + 1) + ' · ' + part.voice.title + ' · ' + formatSeconds(audio.samples.length / audio.rate);
-        if (audioPlayer.src) {
-          URL.revokeObjectURL(audioPlayer.src);
-          audioPlayer.removeAttribute('src');
-          audioPlayer.load();
-          audioPlayer.hidden = true;
-          listen.setAttribute('aria-expanded','false');
-        }
-        button.textContent = 'Готово ✓';
+
       } catch (error) {
         button.title = generationError(error, currentTake);
         button.textContent = 'Повторить';
@@ -413,6 +515,8 @@ function showFragments() {
       }
     });
     field.addEventListener('input', () => {
+      if (field.value === part.text) fragmentEdits.delete(part);
+      else fragmentEdits.set(part,field.value);
       if (!busy) button.textContent = 'Переозвучить';
     });
     const controls = document.createElement('div');
@@ -432,7 +536,7 @@ function showFragments() {
       listen.setAttribute('aria-expanded',String(!audioPlayer.hidden));
       if (audioPlayer.hidden) audioPlayer.pause();
       else {
-        if (!audioPlayer.src) audioPlayer.src = fragmentWav(take.parts[index],index,true);
+        if (!audioPlayer.src) audioPlayer.src = fragmentWav(part);
         audioPlayer.play().catch(() => {});
       }
     });
@@ -445,9 +549,22 @@ function showFragments() {
     download.type = 'button';
     download.textContent = 'WAV ↓';
     download.setAttribute('aria-label','Скачать WAV фрагмента ' + (index + 1));
-    download.addEventListener('click',() => fragmentWav(take.parts[index],index,false));
+    download.addEventListener('click',() => downloadFile(makeWav(part),'golosovaya-f' + (index+1) + '.wav'));
     actions.append(listen,download,button);
+    for (const [step,arrow,label] of [[-1,'↑','Поднять'],[1,'↓','Опустить']]) {
+      const position = index+step;
+      if (position < 0 || position >= take.parts.length) continue;
+      actions.append(fragmentControl(arrow,label + ' фрагмент ' + (index+1),() => {
+        if (busy) return;
+        [take.parts[index],take.parts[position]] = [take.parts[position],take.parts[index]];
+        syncEditedTake();
+        showFragments();
+        fragmentList.children[position]?.querySelector('textarea')?.focus({preventScroll:true});
+      }));
+    }
     controls.append(actions,audioPlayer);
+    const versions = versionsPanel(part,index);
+    if (versions) controls.append(versions);
     if (index < take.parts.length - 1) {
       const label = document.createElement('label');
       label.className = 'select-label fragment-options';
@@ -484,12 +601,12 @@ function readConfiguration() {
   return {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value),gap:Number(get('gap').value),
-    dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim()
+    dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value
   };
 }
 
 function signature(config) {
-  const {voices,...settings} = config;
+  const {voices,script,...settings} = config;
   return JSON.stringify({...settings,voices:voices.map(voice => voice?.id)});
 }
 
@@ -510,11 +627,6 @@ async function generateTrack(resume = false) {
     indicate('Сократи сценарий до ' + script.maxLength.toLocaleString('ru-RU') + ' символов для выбранного движка.',undefined,true);
     return;
   }
-  if (resume && interrupted?.key !== key) {
-    indicate('Сценарий или настройки изменились. Нажми «Озвучить текст», чтобы создать новую дорожку.',undefined,true);
-    get('retry-generation').hidden = true;
-    return;
-  }
   let pieces;
   try {
     pieces = splitScript(config.script,config);
@@ -523,7 +635,16 @@ async function generateTrack(resume = false) {
     generationError(error,config);
     return;
   }
-  const parts = resume ? interrupted.parts : [];
+  const completed = interrupted?.parts || [];
+  const prefixMatches = completed.every((part,index) => {
+    const next = pieces[index];
+    return next && part.text === next.text && part.voice.id === next.voice.id && part.speaker === next.speaker;
+  });
+  if (resume && (interrupted?.key !== key || !prefixMatches)) {
+    indicate('Готовые фрагменты или настройки изменились. Нажми «Озвучить текст», чтобы начать заново.',undefined,true);
+    return;
+  }
+  const parts = resume ? completed : [];
   interrupted = undefined;
   get('retry-generation').hidden = true;
   setBusy(true);
@@ -541,6 +662,7 @@ async function generateTrack(resume = false) {
     }
     const created = Date.now();
     take = {...config,id:created + '-' + crypto.randomUUID(),created,parts};
+    montageStatus('');
     updateTrack();
     showFragments();
     indicate('');
@@ -691,9 +813,13 @@ function updateCount() {
   } catch { /* Invalid scripts show an explanation when the user starts generation. */ }
 }
 
-function saveDraft() {
+function editorDraft() {
   const {voices,...settings} = readConfiguration();
-  const draft = {...settings,script:script.value,voiceIds:voices.map(voice => voice?.id)};
+  return {...settings,script:script.value,voiceIds:voices.map(voice => voice?.id),projectId:projects.current()};
+}
+
+function saveDraft() {
+  const draft = editorDraft();
   try { localStorage.setItem(draftKey,JSON.stringify(draft)); } catch { /* The editor remains available. */ }
 }
 
@@ -701,7 +827,14 @@ function loadDraft() {
   let draft;
   try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch { return false; }
   if (!draft || typeof draft.script !== 'string') return false;
+  applyDraft(draft);
+  return true;
+}
+
+function applyDraft(draft) {
   script.value = draft.script;
+  dictionary.value = draft.dictionary || '';
+  projects.setCurrent(draft.projectId);
   get('engine').value = ['local','expressive'].includes(draft.engine) ? draft.engine : 'local';
   get('dialogue').checked = Boolean(draft.dialogue);
   for (const id of ['speed','gap','intensity','volume']) {
@@ -713,7 +846,6 @@ function loadDraft() {
     if (Array.from(get(id).options).some(option => option.value === voice)) get(id).value = voice;
   }
   updateCount();
-  return true;
 }
 
 function updateMode(voice) {
@@ -745,8 +877,11 @@ function insertText(text, newLine = false) {
   saveDraft();
 }
 
-function restoreTake(entry) {
+function restoreTake(entry,project) {
   if (busy) return;
+  projects.setCurrent(project?.id);
+  dictionary.value = entry.dictionary || '';
+  montageStatus('');
   take = entry;
   get('engine').value = entry.engine === 'fish' ? 'local' : entry.engine;
   get('dialogue').checked = entry.dialogue;
@@ -825,9 +960,54 @@ function setView(next) {
     if (button.dataset.view === view) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
-  for (const name of ['editor','library','history']) get(name + '-view').hidden = name !== view;
+  for (const name of ['editor','library','history','projects']) get(name + '-view').hidden = name !== view;
   if (view === 'history') showHistory();
+  if (view === 'projects') projects.refresh();
 }
+
+function openProjectDraft(draft) {
+  clearTrack();
+  interrupted = undefined;
+  get('retry-generation').hidden = true;
+  indicate('');
+  editedSinceLoad = true;
+  applyDraft(draft);
+  saveDraft();
+  setView('editor');
+  get('editor').scrollIntoView({block:'start'});
+}
+
+const projects = initializeProjects({
+  busy:() => busy,
+  draft:editorDraft,
+  take:() => archiveTake(take),
+  saveDraft,
+  confirmSwitch(draft) {
+    const current = editorDraft();
+    if (!current.script.trim() || current.script === draft.script && current.dictionary === draft.dictionary) return true;
+    return window.confirm('Открыть проект и заменить сценарий в редакторе?');
+  },
+  create() {
+    const draft = {...editorDraft(),script:'',dictionary:'',dialogue:false,projectId:undefined};
+    openProjectDraft(draft);
+    script.focus();
+  },
+  open(project) { openProjectDraft(project.draft); },
+  openAudio(project) { restoreTake(project.take,project); },
+  empty() {
+    setView('editor');
+    indicate('Вставь сценарий, чтобы сохранить проект.',undefined,true);
+    script.focus();
+  },
+  saved(name) {
+    const message = 'Сохранено в проект «' + name + '».';
+    if (view === 'editor') montageStatus(message);
+    else {
+      get('projects-status').textContent = message;
+      get('projects-status').hidden = false;
+    }
+  }
+});
 
 const compareDialog = get('compare-dialog');
 function compareStatus(message) {
@@ -972,6 +1152,13 @@ player.addEventListener('play',() => {
 });
 get('editor').addEventListener('input',() => { editedSinceLoad = true; });
 script.addEventListener('input',() => { updateCount(); saveDraft(); });
+dictionary.addEventListener('input',saveDraft);
+script.addEventListener('keydown',event => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    generateTrack();
+  }
+});
 get('example').addEventListener('click', () => {
   script.value = get('dialogue').checked
     ? '[A] Ночной поезд уже тронулся.\n[B] [pause] Ты тоже слышал этот стук?\n[A] Не открывай дверь.'
@@ -981,10 +1168,9 @@ get('example').addEventListener('click', () => {
   saveDraft();
   script.focus();
 });
-get('short-preset').addEventListener('click',() => {
-  const template = brief.join('\n');
+function applyTemplate(template,dialogue) {
   if (script.value.trim() && script.value !== template && !window.confirm('Заменить текущий сценарий шаблоном?')) return;
-  get('dialogue').checked = false;
+  get('dialogue').checked = dialogue;
   get('gap').value = '250';
   get('speed').value = '1';
   editedSinceLoad = true;
@@ -992,7 +1178,11 @@ get('short-preset').addEventListener('click',() => {
   updateMode();
   saveDraft();
   script.focus();
-});
+}
+get('short-preset').addEventListener('click',() => applyTemplate(brief.join('\n'),false));
+for (const button of document.querySelectorAll('[data-template]')) {
+  button.addEventListener('click',() => applyTemplate(additionalTemplates[button.dataset.template],button.dataset.template === 'dialogue'));
+}
 get('listen-demo').addEventListener('click',async event => {
   const button = event.currentTarget;
   const playing = button.getAttribute('aria-pressed') === 'true';
@@ -1015,6 +1205,28 @@ get('listen-demo').addEventListener('click',async event => {
   }
 });
 get('download').addEventListener('click',() => { if (take) countEvent('download'); });
+get('download-srt').addEventListener('click',() => {
+  if (take) downloadFile(makeSubtitles(take),'golosovaya.srt');
+});
+get('download-zip').addEventListener('click',async event => {
+  if (!take || exporting) return;
+  const button = event.currentTarget;
+  const active = take;
+  const snapshot = {...active,parts:active.parts.map(part => ({...part}))};
+  const audio = mergedTrack(snapshot);
+  exporting = true;
+  button.disabled = true;
+  montageStatus('Собираем ZIP…');
+  try {
+    downloadFile(await buildMontageZip(snapshot,audio),'golosovaya-montage.zip');
+    if (take === active) montageStatus('ZIP готов.');
+  } catch {
+    if (take === active) montageStatus('Не удалось собрать ZIP. Попробуй экспортировать файлы по отдельности.');
+  } finally {
+    exporting = false;
+    button.disabled = false;
+  }
+});
 
 get('download-mp3').addEventListener('click', () => {
   const button = get('download-mp3');
@@ -1032,13 +1244,7 @@ get('download-mp3').addEventListener('click', () => {
       indicate('Не удалось подготовить MP3. Дорожка доступна в WAV.', undefined, true);
       return;
     }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'golosovaya.mp3';
-    link.click();
-    countEvent('download');
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    downloadFile(blob,'golosovaya.mp3');
   };
   const timeout = setTimeout(() => finish(null), 60_000);
   encoder.onmessage = ({data}) => finish(data);
