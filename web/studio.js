@@ -1,5 +1,6 @@
 import {applyStyle,atmosphere,concatPcm,convertRate,cueName,effectSeconds,masterAudio,renderEffect,styleSpeed,tagMatches,trimSentencePauses} from './speech-effects.js';
 import {makeWav} from './wav.js';
+import {referenceRate} from './voice-sample.js';
 import {normalizeRussian} from './russian-text.js';
 import {openCloudVoice} from './cloud-clone.js';
 import {describeVoice,matchVoice} from './voice-match.js';
@@ -88,7 +89,7 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-hook, #matched-reserve, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('#generate, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-hook, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     control.disabled = value;
   }
 }
@@ -109,21 +110,34 @@ function stopTask() {
   activeTask?.abort(new DOMException('Обработка остановлена.','AbortError'));
 }
 
-async function processing(limit,message,allowCancel,action) {
-  const controller = new AbortController();
-  const timeout = timeoutSignal(limit,message);
-  const signal = combineSignals(controller.signal,timeout.signal);
-  activeTask = controller;
-  if (allowCancel) get('cancel-generation').hidden = false;
+const cloneLimitMs=25_000;
+
+async function runTimed(parent,limit,message,action) {
+  const timeout=timeoutSignal(limit,message);
+  const signal=combineSignals(parent,timeout.signal);
+  let stop;
+  const aborted=new Promise((resolve,reject)=>{
+    stop=()=>reject(signal.reason);
+    if(!signal.aborted)signal.addEventListener('abort',stop,{once:true});
+  });
   try {
     signal.throwIfAborted();
-    const response = await action(signal);
-    signal.throwIfAborted();
-    return response;
+    return await Promise.race([action(signal),aborted]);
   } finally {
+    signal.removeEventListener('abort',stop);
     timeout.clear();
-    activeTask = undefined;
-    if (allowCancel) get('cancel-generation').hidden = true;
+  }
+}
+
+async function processing(limit,message,allowCancel,action) {
+  const controller=new AbortController();
+  activeTask=controller;
+  if(allowCancel)get('cancel-generation').hidden=false;
+  try {
+    return await runTimed(controller.signal,limit,message,action);
+  } finally {
+    activeTask=undefined;
+    if(allowCancel)get('cancel-generation').hidden=true;
   }
 }
 
@@ -212,104 +226,102 @@ function shorterPhrases(text,limit) {
 
 async function expressiveParts(parts,voice,options,signal,report) {
   const chunks=[];
-  let adapted=false;
-  const run = async (part,budget) => {
-    const timeout=timeoutSignal(budget,'Выразительный движок не успел обработать короткую фразу.');
-    try {
-      const result=await workers.run('expressive',{
-        action:'speech',parts:[part],voice:voice.id,profile:voice.profile,match:voice.match,
-        intensity:options.intensity||.5,speed:options.speed,volume:options.volume||0
-      },{signal:combineSignals(signal,timeout.signal),onProgress:event=>{
-        if (event.stage === 'expressive-load' || event.stage === 'expressive-cache') {
-          timeout.reset(180_000,'Браузер не смог подготовить выразительную модель в памяти.');
-        } else if (event.stage === 'expressive-download') {
-          timeout.reset(90_000,'Загрузка модели остановилась. Проверь соединение и повтори.');
-        } else {
-          timeout.reset();
-        }
-        workerProgress(event,report);
-      }});
-      return result.samples;
-    } finally { timeout.clear(); }
-  };
   for(const part of parts){
     signal.throwIfAborted();
     if(part.effect){chunks.push(renderEffect(part.effect,24000));continue;}
     if(part.pause){chunks.push(new Int16Array(Math.round(24000*part.pause)));continue;}
-    try {
-      const samples=await run(part,135_000);
-      chunks.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
-    } catch {
-      signal.throwIfAborted();
-      report('Повторяем короткими фразами тем же голосом…');
-      const smaller=shorterPhrases(part.text,Math.max(26,Math.min(62,Math.ceil(part.text.length/2))));
-      const recovered=[];
-      try {
-        for(const text of smaller) {
-          const samples=await run({...part,text},105_000);
-          recovered.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
-        }
-        chunks.push(...recovered);
-      } catch (retryError) {
-        signal.throwIfAborted();
-        if(!options.reserve) throw new Error('Повтор тем же голосом не удался. '+(retryError.message || 'Проверь подготовку движка.'));
-        report('Применяем облачный резерв с тембром выбранного голоса…');
-        const target=await voiceFingerprint(voice,signal);
-        const synthesize=await openCloudVoice(findVoice(defaultVoice),signal);
-        const base=await synthesize(part.text,report);
-        const wave=matchVoice(base,24000,target);
-        const samples=applyStyle(wave,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});
-        chunks.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
-        adapted=true;
-      }
-    }
+    const {samples}=await workers.run('expressive',{
+      action:'speech',parts:[part],voice:voice.id,profile:voice.profile,match:voice.match,
+      intensity:options.intensity||.5,speed:options.speed,volume:options.volume||0
+    },{signal,onProgress:event=>workerProgress(event,report)});
+    if(!samples?.some(value=>Math.abs(value)>=4))throw new Error('Локальный движок вернул пустой звук.');
+    chunks.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
   }
-  return {rate:24000,samples:concatPcm(chunks),fallback:adapted};
+  return {rate:24000,samples:concatPcm(chunks),fallback:false};
 }
 
-async function makeSpeech(text,voice,options,onProgress = indicate) {
-  if (voice.engine === 'fish') throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
+async function cloudParts(parts,options,signal,synthesize,report,profile) {
+  const chunks=[];
+  for(const part of parts){
+    signal.throwIfAborted();
+    if(part.effect){chunks.push(renderEffect(part.effect,24000));continue;}
+    if(part.pause){chunks.push(new Int16Array(Math.round(24000*part.pause)));continue;}
+    const wave=await synthesize(part.text,report);
+    if(!wave.length || !wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустую дорожку.');
+    const matched=profile ? matchVoice(wave,24000,profile) : wave;
+    const styled=applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});
+    chunks.push(options.tiktok ? trimSentencePauses(styled,24000) : styled);
+  }
+  return {rate:24000,samples:concatPcm(chunks),fallback:false};
+}
+
+async function edgeReserve(parts,voice,options,signal,report) {
+  workers.stop();
+  let profile;
+  try { profile=await voiceFingerprint(voice,signal); }
+  catch { signal.throwIfAborted(); }
+  signal.throwIfAborted();
+  const reserve=findVoice(profile?.f0>=165 ? 'alina-vlog' : defaultVoice);
+  report('Продолжаем через Edge · '+reserve.title+'…');
+  const synthesize=await openCloudVoice(reserve,signal);
+  const audio=await cloudParts(parts,options,signal,synthesize,message=>report('Резерв Edge · '+reserve.title+' · '+message),profile);
+  return {...audio,fallback:true};
+}
+
+async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Set()) {
+  if(voice.engine==='fish')throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   const stored=findVoice(voice.id);
-  if (voice.custom && !stored) throw new Error('Профиль этого голоса удалён из библиотеки.');
+  if(voice.custom && !stored)throw new Error('Профиль этого голоса удалён из библиотеки.');
   const target=stored || voice;
   const cloud=target.cloud;
   const expressive=target.engine==='expressive' && !cloud;
-  const limit=cloud ? 280 : expressive ? 140 : 350;
-  const rate=expressive || cloud ? 24000 : 22050;
   const rules=pronunciationRules(options.dictionary || '');
-  const parts=speechParts(text,limit).flatMap(part=>{
+  const partsFor=(limit,local=false)=>speechParts(text,limit).flatMap(part=>{
     if(!part.text)return [part];
     const spoken=normalizeRussian(speakerText(part.text,rules));
-    const phrases=expressive && spoken.length>116 ? shorterPhrases(spoken,116) : splitLong(spoken,limit);
+    const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : splitLong(spoken,limit);
     return phrases.map(text=>({...part,text}));
   });
+  const parts=partsFor(cloud ? 280 : expressive ? 140 : 350,expressive);
   if(!parts.length)throw new Error('Вставь текст для озвучки.');
   const hasText=parts.some(part=>part.text);
-  if (cloud) {
+  if(expressive || (cloud && target.custom)){
+    return processing(75_000,'Озвучка фрагмента заняла слишком много времени.',!comparisonBusy,async signal=>{
+      if(!hasText)return cloudParts(parts,options,signal,null,onProgress);
+      if(!reserves.has(target.id)){
+        let setupError;
+        try {
+          return await runTimed(signal,cloneLimitMs,'Клон не вернул звук за 25 секунд.',async attempt=>{
+            const report=(...args)=>{ if(!attempt.aborted)onProgress(...args); };
+            if(expressive)return expressiveParts(parts,target,options,attempt,report);
+            workers.stop();
+            let synthesize;
+            try { synthesize=await openCloudVoice(target,attempt); }
+            catch(error){
+              if(!attempt.aborted && !(error instanceof RangeError))setupError=error;
+              throw error;
+            }
+            return cloudParts(parts,options,attempt,synthesize,report);
+          });
+        } catch(error) {
+          signal.throwIfAborted();
+          if(setupError || [401,403].includes(error.status))throw setupError || error;
+          reserves.add(target.id);
+        }
+      }
+      return runTimed(signal,48_000,'Резерв Edge не успел озвучить фрагмент.',attempt=>
+        edgeReserve(partsFor(280),target,options,attempt,onProgress));
+    });
+  }
+  if(cloud){
     return processing(150_000,'Облачный сервис не успел ответить за 150 секунд.',!comparisonBusy,async signal=>{
       workers.stop();
       const synthesize=hasText ? await openCloudVoice(target,signal) : null;
-      const buffers=[];
-      for(const part of parts){
-        signal.throwIfAborted();
-        if(part.effect)buffers.push(renderEffect(part.effect,rate));
-        else if(part.pause)buffers.push(new Int16Array(Math.round(rate*part.pause)));
-        else{
-          const wave=await synthesize(part.text,onProgress);
-          if(!wave.length || !wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустую дорожку.');
-          const samples=applyStyle(wave,rate,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});
-          buffers.push(options.tiktok ? trimSentencePauses(samples,rate) : samples);
-        }
-      }
-      return {rate,samples:concatPcm(buffers),fallback:false};
+      return cloudParts(parts,options,signal,synthesize,onProgress);
     });
   }
-  if(expressive && hasText) {
-    return processing(540_000,'Выразительный движок не завершил фрагмент. Можно продолжить с него.',!comparisonBusy,
-      signal=>expressiveParts(parts,target,options,signal,onProgress));
-  }
   return processing(fragmentLimitMs,'Истекли 45 секунд на фрагмент. Попробуй более короткую реплику.',!comparisonBusy,
-    signal=>localParts(parts,target.id,options.speed,signal,onProgress,rate,options.volume||0,options.tiktok));
+    signal=>localParts(parts,target.id,options.speed,signal,onProgress,22050,options.volume||0,options.tiktok));
 }
 
 function splitScript(text, config) {
@@ -654,12 +666,12 @@ function readConfiguration() {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value),gap:readGap('gap'),
     dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value,
-    tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value),reserve:get('matched-reserve').checked
+    tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value)
   };
 }
 
 function signature(config) {
-  const {voices,script,target,reserve,...settings} = config;
+  const {voices,script,target,...settings} = config;
   return JSON.stringify({...settings,voices:voices.map(voice => voice?.id)});
 }
 
@@ -698,6 +710,7 @@ async function generateTrack(resume = false) {
     return;
   }
   const parts = resume ? completed : [];
+  const reserves=new Set(parts.filter(part=>part.fallback).map(part=>part.voice.id));
   interrupted = undefined;
   get('retry-generation').hidden = true;
   setBusy(true);
@@ -710,7 +723,7 @@ async function generateTrack(resume = false) {
       get('generation-step').textContent = 'Фрагмент ' + (index + 1) + ' из ' + pieces.length;
       get('generation-step').hidden = false;
       indicate('Готовим озвучку…');
-      const audio = await makeSpeech(part.text,part.voice,config);
+      const audio = await makeSpeech(part.text,part.voice,config,indicate,reserves);
       parts.push({...part,...audio});
     }
     const created = Date.now();
@@ -935,7 +948,6 @@ function applyDraft(draft) {
   get('dialogue').checked = Boolean(draft.dialogue);
   get('tiktok-mode').checked=Boolean(draft.tiktok || campaignEntry);
   if([15,30,60].includes(draft.target))get('tiktok-target').value=String(draft.target);
-  get('matched-reserve').checked=Boolean(draft.reserve);
   setGap('gap',campaignEntry && !draft.tiktok ? 150 : draft.gap);
   for (const id of ['speed','intensity','volume']) {
     if (Array.from(get(id).options).some(option => option.value === String(draft[id]))) get(id).value = String(draft[id]);
@@ -955,7 +967,6 @@ function updateMode(voice) {
   if(!busy)workers.select(engine);
   get('prepare-expressive').hidden=!expressive;
   get('editor-cloud-settings').hidden=expressive;
-  get('matched-reserve-setting').hidden=!expressive;
   const tiktok=get('tiktok-mode').checked;
   document.body.classList.toggle('mode-tiktok',tiktok);
   get('tiktok-templates').hidden=!tiktok;
@@ -963,7 +974,7 @@ function updateMode(voice) {
   get('intensity-setting').hidden=!expressive;
   get('volume-setting').hidden=false;
   get('engine-note').textContent=expressive
-    ? 'Локальные клоны. «Подготовить» загружает и запускает модели заранее.'
+    ? 'Локальные клоны. Если звук не готов за 25 секунд, текст озвучит резерв Edge. Модели можно загрузить заранее.'
     : 'Готовые голоса используют Microsoft Edge. Название базовой модели указано в карточке голоса.';
   get('mobile-engine-note').textContent = get('engine-note').textContent;
   const dialogue = get('dialogue').checked;
@@ -996,7 +1007,6 @@ function restoreTake(entry,project) {
   get('engine').value = entry.engine==='expressive' && !retiredVoice(entry.voices[0].id) ? 'expressive' : 'cloud';
   get('dialogue').checked = entry.dialogue;
   get('tiktok-mode').checked=Boolean(entry.tiktok || campaignEntry);
-  get('matched-reserve').checked=Boolean(entry.reserve);
   get('speed').value = String(entry.speed);
   setGap('gap',entry.gap);
   get('volume').value = String(entry.volume);
@@ -1187,7 +1197,7 @@ get('compare-generate').addEventListener('click',async event => {
     comparisonUrls.add(url);
     output.src = url;
     get('compare-result').hidden = false;
-    compareStatus('');
+    compareStatus(audio.fallback ? 'Озвучено резервным голосом Edge с подстройкой тембра.' : '');
   } catch (error) {
     if (revision === comparisonRevision) compareStatus(error.message);
   } finally {
@@ -1210,13 +1220,28 @@ initializeLibrary({
     get('editor').scrollIntoView({block:'start'});
   },
   preview:playVoice,
+  async prepareClone(onProgress) {
+    if(busy)throw new Error('Дождись завершения озвучки.');
+    setBusy(true);
+    cloneBusy=true;
+    workers.stop();
+    try {
+      await processing(360_000,'Загрузка модели заняла больше 6 минут.',false,signal=>
+        workers.run('expressive',{action:'prepare-clone'},{signal,onProgress:event=>workerProgress(event,onProgress)}));
+    } finally {
+      workers.stop();
+      cloneBusy=false;
+      setBusy(false);
+    }
+  },
   async clone(audio,onProgress) {
     if (busy) throw new Error('Дождись завершения озвучки.');
     setBusy(true);
     cloneBusy = true;
     try {
-      const result = await processing(360_000,'Создание клона заняло слишком много времени.',false,signal =>
-        workers.run('expressive',{action:'clone',audio},{signal,onProgress:event=>workerProgress(event,onProgress)})
+      workers.stop();
+      const result = await processing(cloneLimitMs,'Локальный профиль не готов за 25 секунд. Попробуй режим «Облачный HD-клон».',false,signal =>
+        workers.run('expressive',{action:'clone',audio,rate:referenceRate},{signal,onProgress:event=>workerProgress(event,onProgress)})
       );
       return result.profile;
     } finally {
@@ -1342,7 +1367,6 @@ get('tiktok-mode').addEventListener('change',event=>{
   saveDraft();
 });
 get('tiktok-target').addEventListener('change',()=>{updateCount();saveDraft();});
-get('matched-reserve').addEventListener('change',saveDraft);
 get('tiktok-hook').addEventListener('change',event=>{
   const id=event.target.value;
   if(tiktokHooks[id])applyTemplate(tiktokHooks[id].join('\n'),id==='twist');

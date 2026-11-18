@@ -116,7 +116,6 @@
           <label class="select-label" id="intensity-setting" hidden>Выразительность<select id="intensity"><option value="0.3">Мягкая</option><option value="0.5" selected>Обычная</option><option value="0.8">Сильная</option><option value="1.15">Максимальная</option></select></label>
           <label class="select-label" id="volume-setting" hidden>Громкость<select id="volume"><option value="-3">−3 дБ</option><option value="0" selected>0 дБ</option><option value="3">+3 дБ</option></select></label>
         </div>
-        <label class="switch" id="matched-reserve-setting" hidden><input type="checkbox" id="matched-reserve"> Разрешить облачный резерв с подстройкой тембра при сбое</label>
           <details class="pronunciation">
             <summary>Словарь произношения</summary>
             <label for="pronunciation">Слово или фраза = как читать</label>
@@ -141,7 +140,7 @@
         <label class="select-label">Мастеринг<select id="master-preset"><option value="none">Без обработки</option><option value="tiktok">Диктор TikTok</option><option value="podcast">Тёплый подкаст</option><option value="horror">Хоррор / Триллер</option><option value="radio">Рация / Телефон</option></select></label>
         <span id="master-status" class="duration-note" role="status"></span>
       </div>
-      <p id="fallback-note" class="section-status" hidden>У отмеченных фрагментов облачный резерв с приближённым тембром выбранного голоса.</p>
+      <p id="fallback-note" class="section-status" hidden>Отмеченные фрагменты озвучены резервным голосом Edge с приближённым тембром клона.</p>
       <audio id="player" controls preload="metadata"></audio>
       <div class="atmosphere-controls">
         <label class="select-label">Фоновая атмосфера<select id="atmosphere"><option value="none">Нет</option><option value="dark">Тёмный эмбиент</option><option value="rain">Тёплый винил / Дождь</option><option value="pulse">Пульс напряжения</option></select></label>
@@ -205,7 +204,7 @@
         <label class="form-field">Режим<select name="mode"><option value="cloud">Облачный HD-клон</option><option value="local">Локальный клон (на устройстве)</option></select></label>
         <button type="button" id="clone-cloud-settings" class="outline-button lavender">Настройки облака</button>
       </div>
-      <p>Для сходства тембра выбери 10–25 секунд речи без музыки и других голосов.</p>
+      <p>Для сходства тембра выбери 6–15 секунд речи без музыки и других голосов.</p>
       <label class="form-field">Название<input type="text" name="title" maxlength="70" required placeholder="Например, мой голос для видео"></label>
       <label class="form-field">Файл с образцом речи<input type="file" name="audio" accept=".mp4,.mp3,.wav,.m4a,.flac,.ogg,.webm,video/mp4,audio/mpeg" aria-describedby="clone-file-hint"></label>
       <p class="dialog-note" id="clone-file-hint">Запись от 4 секунд. MP4 до 100 МБ, аудио до 24 МБ.</p>
@@ -225,7 +224,7 @@
         <audio id="clone-source" aria-label="Исходная запись" controls preload="metadata"></audio>
         <div class="clone-range-fields">
           <label class="form-field">Начало, с<input type="number" name="start" value="0" min="0" step="0.1"></label>
-          <label class="form-field">Длина, с<input type="number" name="length" value="25" min="4" max="25" step="0.1"></label>
+          <label class="form-field">Длина, с<input type="number" name="length" value="15" min="4" max="15" step="0.1"></label>
           <button type="button" class="outline-button" id="prepare-clone-range">Применить отрезок</button>
         </div>
       </div>
@@ -236,6 +235,7 @@
       </div>
       <label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
       <p class="section-status" id="clone-status" role="status" hidden></p>
+      <button type="button" id="prepare-clone" class="outline-button" hidden>Загрузить локальную модель заранее</button>
       <p class="dialog-note" id="clone-engine-note">При первом локальном клонировании браузер скачает около 592 МБ.</p>
       <button type="submit" class="primary" disabled>Создать голос</button>
     </form>

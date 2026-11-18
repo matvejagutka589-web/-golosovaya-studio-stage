@@ -182,6 +182,7 @@ export function initializeLibrary(handlers) {
   });
   const record = get('record-clone');
   const modal = get('clone-dialog');
+  const prepareClone = get('prepare-clone');
   const openCloud = initializeCloudSettings(()=>{
     form.elements.cloudConsent.checked=false;
     updateMode();
@@ -200,6 +201,7 @@ export function initializeLibrary(handlers) {
   function updateMode() {
     const cloud = mode.value==='cloud';
     get('clone-cloud-consent').hidden = !cloud;
+    prepareClone.hidden=cloud;
     form.elements.cloudConsent.required = cloud;
     const config=currentCloud();
     transcript.required=cloud && config.provider!=='chatterbox';
@@ -210,8 +212,24 @@ export function initializeLibrary(handlers) {
     get('clone-cloud-destination').textContent = destination+' получит данные при синтезе.';
     get('clone-consent-details').textContent = config.provider==='chatterbox' ? 'очищенный WAV и сценарий' : 'очищенный WAV, его расшифровку и сценарий';
     get('clone-engine-note').textContent = cloud ? 'Профиль сохранится в этом браузере. Облачный запрос начнётся при озвучке.'
-      : 'При первом локальном клонировании браузер скачает около 592 МБ.';
+      : 'Подготовка скачивает около 592 МБ. На создание локального профиля после запуска отводится 25 секунд.';
   }
+  prepareClone.addEventListener('click',async ()=>{
+    if(building || microphone)return;
+    building=true;
+    prepareClone.disabled=submit.disabled=mode.disabled=true;
+    status('clone-status','Начинаем загрузку модели клонирования…');
+    try {
+      await events.prepareClone(message=>status('clone-status',message));
+      if(modal.open)status('clone-status','Модель загружена. Можно создавать голос.');
+    } catch(error){
+      if(modal.open)status('clone-status',error.message);
+    } finally {
+      building=false;
+      prepareClone.disabled=mode.disabled=false;
+      submit.disabled=!sample;
+    }
+  });
   mode.addEventListener('change',updateMode);
   get('clone-cloud-settings').addEventListener('click',openCloud);
   get('editor-cloud-settings').addEventListener('click',openCloud);

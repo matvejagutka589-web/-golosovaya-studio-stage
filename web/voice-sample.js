@@ -1,8 +1,8 @@
 import {makeWav} from './wav.js';
 import {describeVoice} from './voice-match.js';
 
-const targetRate = 24000;
-export const maxSeconds = 25;
+export const referenceRate = 16000;
+export const maxSeconds = 15;
 const filterRate = 32000;
 const referenceRms = 10**(-18.7/20); // Mean RMS of the Studio and Narrator reference demos.
 const minSeconds = 4;
@@ -89,7 +89,7 @@ export async function openVoiceSample(file) {
 
 export async function prepareVoiceSample(source,start,length) {
   if (!Number.isFinite(start) || start < 0 || !Number.isFinite(length) || length < minSeconds || length > maxSeconds) {
-    throw new Error('Выбери отрезок от 4 до 25 секунд.');
+    throw new Error('Выбери отрезок от 4 до 15 секунд.');
   }
   const duration = Math.min(length,source.duration-start);
   if (duration < minSeconds-.001) throw new Error('После выбранной позиции осталось меньше 4 секунд.');
@@ -114,13 +114,14 @@ export async function prepareVoiceSample(source,start,length) {
   high.Q.value = .707;
   const low = cleanup.createBiquadFilter();
   low.type = 'lowpass';
-  low.frequency.value = 12000;
+  low.frequency.value = 7400;
   low.Q.value = .707;
   input.connect(high).connect(low).connect(cleanup.destination);
   input.start();
   const filtered = await cleanup.startRendering();
   const activity = cleanSpeech(filtered.getChannelData(0),filterRate);
-  const dynamics = new OfflineAudioContext(1,Math.round(activity.wave.length*targetRate/filterRate),targetRate);
+  const durationSamples=Math.min(referenceRate*maxSeconds,Math.round(activity.wave.length*referenceRate/filterRate));
+  const dynamics = new OfflineAudioContext(1,durationSamples,referenceRate);
   const sourceNode = dynamics.createBufferSource();
   sourceNode.buffer = dynamics.createBuffer(1,activity.wave.length,filterRate);
   sourceNode.buffer.copyToChannel(activity.wave,0);
@@ -132,10 +133,10 @@ export async function prepareVoiceSample(source,start,length) {
   comp.release.value = .16;
   sourceNode.connect(comp).connect(dynamics.destination);
   sourceNode.start();
-  const pcm = normalizeReference((await dynamics.startRendering()).getChannelData(0),targetRate);
+  const pcm = normalizeReference((await dynamics.startRendering()).getChannelData(0),referenceRate);
   const samples = Int16Array.from(pcm,sample=>Math.round(sample*32767));
-  return {pcm,preview:makeWav({samples,rate:targetRate}),duration:pcm.length/targetRate,
-    match:describeVoice(pcm,targetRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
+  return {pcm:samples,preview:makeWav({samples,rate:referenceRate}),duration:pcm.length/referenceRate,
+    match:describeVoice(pcm,referenceRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
 }
 
 export function cleanSpeech(samples,rate) {

@@ -1,4 +1,4 @@
-import {applyStyle,concatPcm,styleSpeed} from './speech-effects.js';
+import {applyStyle,concatPcm,convertRate,styleSpeed} from './speech-effects.js';
 import {matchVoice} from './voice-match.js';
 import { env, InferenceSession, Tensor } from './engine/expressive/ort.mjs';
 import { Tokenizer } from './engine/expressive/tokenizers.mjs';
@@ -8,6 +8,7 @@ const models = 'https://huggingface.co/onnx-community/chatterbox-multilingual-ON
 const decoder = 'https://huggingface.co/danyalmalik/Chatterbox-ONNX-WebGPU/resolve/54eb255c95ea64ea502f5efddb8a9869de30687f/onnx/conditional_decoder.onnx';
 const compactDecoder = new URL('./engine/expressive/compact-decoder.onnx',import.meta.url);
 const decoderBytes = 145358459;
+const encoderBytes = 591274880;
 const speechAssets = [
   {url:models+'embed_tokens.onnx',size:13286,label:'Токены'},
   {url:models+'language_model_q4.onnx',size:227911,label:'Модель озвучки'},
@@ -109,12 +110,12 @@ async function curatedBuffer(url, name, expectedSize) {
   return bytes.buffer;
 }
 
-async function prepareSpeechAssets() {
+async function prepareSpeechAssets(assets = speechAssets) {
   const cache = await self.caches?.open(cacheName).catch(() => null);
   if (!cache) throw new Error('Этот браузер не разрешает сохранять модели.');
-  const total = speechAssets.reduce((sum,asset) => sum+asset.size,0);
+  const total = assets.reduce((sum,asset) => sum+asset.size,0);
   let complete = 0;
-  for (const {url,size,label} of speechAssets) {
+  for (const {url,size,label} of assets) {
     const cached = await cache.match(url);
     const cachedSize = Number(cached?.headers.get('content-length'));
     if (cached && (!cachedSize || cachedSize === size)) {
@@ -250,9 +251,15 @@ async function getVoice(id, sample) {
   return voice;
 }
 
-async function encodeVoice(audio) {
-  const encoder = await createSession(models + 'speech_encoder.onnx',0,'Модель клонирования',591274880,true);
-  const input = asFloat(audio,[1,audio.length]);
+async function encodeVoice(audio,rate) {
+  if(!(audio instanceof Int16Array) && !(audio instanceof Float32Array))throw new Error('Не удалось прочитать образец клона.');
+  if(![16000,sampleRate].includes(rate))throw new Error('Частота образца клона не поддерживается.');
+  const limited=audio.subarray(0,rate*15);
+  const pcm=limited instanceof Int16Array ? limited : Int16Array.from(limited,sample=>Math.round(Math.max(-1,Math.min(1,sample))*32767));
+  // The transfer format is 16 kHz PCM; the ONNX encoder expects 24 kHz floats.
+  const inputAudio=Float32Array.from(convertRate(pcm,rate,sampleRate),sample=>sample/32768);
+  const encoder = await createSession(models + 'speech_encoder.onnx',0,'Модель клонирования',encoderBytes,true);
+  const input = asFloat(inputAudio,[1,inputAudio.length]);
   let values;
   try {
     values = await encoder.run({audio_values:input});
@@ -436,8 +443,11 @@ self.onmessage = async ({data}) => {
       await getModel();
       await getDecoder();
       self.postMessage({id:data.id,ready:true});
+    } else if(data.action==='prepare-clone') {
+      await prepareSpeechAssets([{url:models+'speech_encoder.onnx_data',size:encoderBytes,label:'Модель клонирования'}]);
+      self.postMessage({id:data.id,ready:true});
     } else if (data.action === 'clone') {
-      const profile = await encodeVoice(data.audio);
+      const profile = await encodeVoice(data.audio,data.rate || sampleRate);
       self.postMessage({id:data.id,profile},[profile.buffer]);
     } else {
       const samples = await generateSpeech(data);

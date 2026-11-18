@@ -1,4 +1,5 @@
 import {makeWav} from './wav.js';
+import {maxSeconds,referenceRate} from './voice-sample.js';
 
 const storageKey = 'golosovaya-cloud-v1';
 const chatterbox = {provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts-v3.hf.space',endpoint:'generate_tts_audio'};
@@ -107,7 +108,7 @@ async function proxy(path,config,body,signal) {
   },body,signal,cache:'no-store'});
   if(response.ok)return response;
   const error=await response.json().catch(()=>({}));
-  throw new Error(error.error || 'Облачный движок временно недоступен.');
+  throw Object.assign(new Error(error.error || 'Облачный движок временно недоступен.'),{status:response.status});
 }
 
 async function decodeAudio(bytes,rate) {
@@ -120,6 +121,23 @@ async function decodeAudio(bytes,rate) {
     for(let i=0;i<mono.length;i++) mono[i]+=samples[i]/decoded.numberOfChannels;
   }
   return mono;
+}
+
+async function compactReference(source,signal) {
+  if(!source?.size)throw new Error('Загрузи образец для облачного клона.');
+  const header=new DataView(await source.slice(0,44).arrayBuffer());
+  signal.throwIfAborted();
+  if(header.byteLength===44 && source.size<=44+2*referenceRate*maxSeconds &&
+     header.getUint32(0)===0x52494646 && header.getUint32(8)===0x57415645 &&
+     header.getUint32(12)===0x666d7420 && header.getUint16(20,true)===1 &&
+     header.getUint16(22,true)===1 && header.getUint32(24,true)===referenceRate &&
+     header.getUint16(34,true)===16 && header.getUint32(36)===0x64617461 &&
+     header.getUint32(40,true)===source.size-44) return source;
+  const pcm=await decodeAudio(await source.arrayBuffer(),referenceRate);
+  signal.throwIfAborted();
+  const samples=Int16Array.from(pcm.subarray(0,referenceRate*maxSeconds),value=>
+    Math.round(Math.max(-1,Math.min(1,value))*32767));
+  return makeWav({samples,rate:referenceRate});
 }
 
 async function bytesLimited(response,limit) {
@@ -177,20 +195,20 @@ async function gradioFetch(url,config,options) {
   return response;
 }
 
-async function gradioAudio(config,voice,text,signal,report,{expression=.5}={}) {
+async function uploadGradioReference(config,reference,signal) {
+  const form=new FormData();
+  form.append('files',reference,'reference.wav');
+  const [path]=await (await gradioFetch(config.url+'/gradio_api/upload',config,{method:'POST',body:form,signal})).json();
+  if(typeof path!=='string' || !path)throw new Error('Gradio не принял WAV-образец.');
+  return {path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
+}
+
+async function gradioAudio(config,file,referenceText,text,signal,report) {
   const base=config.url+'/gradio_api';
-  let file=null;
-  if(voice.source){
-    const form=new FormData();
-    form.append('files',voice.source,'reference.wav');
-    const [path]=await (await gradioFetch(base+'/upload',config,{method:'POST',body:form,signal})).json();
-    if(typeof path!=='string' || !path)throw new Error('Gradio не принял WAV-образец.');
-    file={path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
-  }
   const endpoint=base+'/call/'+encodeURIComponent(config.endpoint);
   const inputs=config.provider==='chatterbox'
-    ? [text,file,'ru',expression,0.8,0,0.5]
-    : [file,voice.referenceText,text,...(config.extra || [])];
+    ? [text,file,'ru',0.5,0.8,0,0.5]
+    : [file,referenceText,text,...(config.extra || [])];
   const {event_id:id}=await (await gradioFetch(endpoint,config,{
     method:'POST',headers:{'Content-Type':'application/json'},signal,
     body:JSON.stringify({data:inputs})
@@ -229,18 +247,16 @@ export async function openCloudVoice(voice,signal) {
     if(model && model!==speaker)throw new Error('Нейродвижок вернул другую модель. Повтори озвучку.');
     return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
   };
-  let reference=voice.source;
-  if(config.provider==='replicate'){
-    const pcm=await decodeAudio(await reference.arrayBuffer(),16000);
-    signal.throwIfAborted();
-    reference=makeWav({samples:Int16Array.from(pcm,value=>Math.round(value*32767)),rate:16000});
-  }
+  const reference=await compactReference(voice.source,signal);
+  let gradioFile;
   return async (text,report) => {
     signal.throwIfAborted();
     report('Отправляем очищенный образец и сценарий в '+cloudNames[config.provider]+'…');
     let response;
-    if(config.provider==='gradio' || config.provider==='chatterbox') response=await gradioAudio(config,voice,text,signal,report);
-    else {
+    if(config.provider==='gradio' || config.provider==='chatterbox'){
+      gradioFile ||= await uploadGradioReference(config,reference,signal);
+      response=await gradioAudio(config,gradioFile,voice.referenceText,text,signal,report);
+    } else {
       const form=new FormData();
       form.append('audio',reference,'reference.wav');
       form.append('text',text);

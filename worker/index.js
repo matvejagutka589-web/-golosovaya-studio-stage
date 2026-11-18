@@ -143,6 +143,17 @@ function dataWav(bytes) {
   return 'data:audio/wav;base64,'+btoa(characters);
 }
 
+const maxReferenceBytes=44+15*16000*2;
+function validCloneReference(bytes) {
+  if(bytes.byteLength<=44 || bytes.byteLength%2) return false;
+  const wav=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  return wav.getUint32(0)===0x52494646 && wav.getUint32(4,true)===bytes.byteLength-8 &&
+    wav.getUint32(8)===0x57415645 && wav.getUint32(12)===0x666d7420 && wav.getUint32(16,true)===16 &&
+    wav.getUint16(20,true)===1 && wav.getUint16(22,true)===1 && wav.getUint32(24,true)===16000 &&
+    wav.getUint32(28,true)===32000 && wav.getUint16(32,true)===2 && wav.getUint16(34,true)===16 &&
+    wav.getUint32(36)===0x64617461 && wav.getUint32(40,true)===bytes.byteLength-44;
+}
+
 async function proxyClone(request,url) {
   if (request.method!=='POST') return problem('Используй POST.',405);
   if (request.headers.get('origin')!==url.origin || request.headers.get('sec-fetch-site')==='cross-site') {
@@ -150,7 +161,7 @@ async function proxyClone(request,url) {
   }
   const auth=request.headers.get('authorization') || '';
   if (!/^Bearer [!-~]{8,350}$/.test(auth)) return problem('Добавь действующий API-ключ.',401);
-  const signal=AbortSignal.timeout(35_000);
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(25_000)]);
   const proxyHeaders={Authorization:auth};
   try {
     if (url.pathname==='/api/clone/replicate/status') {
@@ -161,16 +172,16 @@ async function proxyClone(request,url) {
     }
     const type = request.headers.get('content-type')||'';
     if (!type.startsWith('multipart/form-data;')) return problem('Нужен WAV в multipart-запросе.',400);
-    const data = await new Response(await boundedBody(request,1_300_000),{headers:{'Content-Type':type}}).formData();
+    const data = await new Response(await boundedBody(request,500_000),{headers:{'Content-Type':type}}).formData();
     const text = data.get('text');
     const refText = data.get('referenceText');
     const file = data.get('audio');
     if (typeof text!=='string' || !text.trim() || text.length>500 ||
         typeof refText!=='string' || !refText.trim() || refText.length>1800 ||
-        !(file instanceof Blob) || file.size<44 || file.size>1_210_000) return problem('Проверь текст и длину WAV-образца.',400);
+        !(file instanceof Blob))return problem('Проверь текст и WAV-образец.',400);
+    if(file.size>maxReferenceBytes)return problem('Образец превышает 15 секунд в WAV 16 кГц моно.',413);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.subarray(0,4))!=='RIFF' ||
-        new TextDecoder().decode(bytes.subarray(8,12))!=='WAVE') return problem('Образец должен быть в WAV.',400);
+    if(!validCloneReference(bytes))return problem('Нужен WAV PCM16, 16 кГц, моно, до 15 секунд.',400);
     if (url.pathname==='/api/clone/fish') {
       const reply=await fetch('https://api.fish.audio/v1/tts',{
         method:'POST',headers:{...proxyHeaders,model:'s2.1-pro','Content-Type':'application/msgpack'},
@@ -179,8 +190,8 @@ async function proxyClone(request,url) {
       return outputAudio(reply);
     }
     const entered=data.get('version');
-    if (typeof entered!=='string' || !/^[a-f0-9]{64}$/.test(entered) || bytes.length>805_000) {
-      return problem('Проверь ID версии F5-TTS и размер образца.',400);
+    if (typeof entered!=='string' || !/^[a-f0-9]{64}$/.test(entered)) {
+      return problem('Проверь ID версии F5-TTS.',400);
     }
     const upstream=await fetch(replicateApi,{
       method:'POST',headers:{...proxyHeaders,'Content-Type':'application/json',Prefer:'wait=5'},
