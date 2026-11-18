@@ -403,6 +403,7 @@ async function decodeBatch(batch,voice,options) {
 async function generateSpeech(message) {
   const voice = await getVoice(message.voice,message.profile);
   const model = await getModel();
+  if (message.parts.some(part => part.text)) await getDecoder();
   let batch = [];
   let count = 0;
   const audio = [];

@@ -218,7 +218,16 @@ async function expressiveParts(parts,voice,options,signal,report) {
       const result=await workers.run('expressive',{
         action:'speech',parts:[part],voice:voice.id,profile:voice.profile,match:voice.match,
         intensity:options.intensity||.5,speed:options.speed,volume:options.volume||0
-      },{signal:combineSignals(signal,timeout.signal),onProgress:event=>workerProgress(event,report)});
+      },{signal:combineSignals(signal,timeout.signal),onProgress:event=>{
+        if (event.stage === 'expressive-load' || event.stage === 'expressive-cache') {
+          timeout.reset(180_000,'Браузер не смог подготовить выразительную модель в памяти.');
+        } else if (event.stage === 'expressive-download') {
+          timeout.reset(90_000,'Загрузка модели остановилась. Проверь соединение и повтори.');
+        } else {
+          timeout.reset();
+        }
+        workerProgress(event,report);
+      }});
       return result.samples;
     } finally { timeout.clear(); }
   };
@@ -229,7 +238,7 @@ async function expressiveParts(parts,voice,options,signal,report) {
     try {
       const samples=await run(part,135_000);
       chunks.push(options.tiktok ? trimSentencePauses(samples,24000) : samples);
-    } catch (error) {
+    } catch {
       signal.throwIfAborted();
       report('Повторяем короткими фразами тем же голосом…');
       const smaller=shorterPhrases(part.text,Math.max(26,Math.min(62,Math.ceil(part.text.length/2))));
@@ -242,7 +251,7 @@ async function expressiveParts(parts,voice,options,signal,report) {
         chunks.push(...recovered);
       } catch (retryError) {
         signal.throwIfAborted();
-        if(!options.reserve) throw new Error('Выбранный голос не завершил повтор короткими фразами. Подготовь движок или сократи фрагмент.');
+        if(!options.reserve) throw new Error('Повтор тем же голосом не удался. '+(retryError.message || 'Проверь подготовку движка.'));
         report('Применяем быстрый резерв с тембром выбранного голоса…');
         const target=await voiceFingerprint(voice,signal);
         const base=await localParts([part],'dmitri-compact',options.speed,signal,
@@ -295,7 +304,7 @@ async function makeSpeech(text,voice,options,onProgress = indicate) {
     });
   }
   if(expressive && hasText) {
-    return processing(425_000,'Выразительный движок не завершил фрагмент. Можно продолжить с него.',!comparisonBusy,
+    return processing(540_000,'Выразительный движок не завершил фрагмент. Можно продолжить с него.',!comparisonBusy,
       signal=>expressiveParts(parts,target,options,signal,onProgress));
   }
   return processing(fragmentLimitMs,'Истекли 45 секунд на фрагмент. Попробуй более короткую реплику.',!comparisonBusy,

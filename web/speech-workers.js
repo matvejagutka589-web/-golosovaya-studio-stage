@@ -79,8 +79,14 @@ export const fragmentLimitMs = 45_000;
 
 export function timeoutSignal(milliseconds,message) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new DOMException(message,'TimeoutError')),milliseconds);
-  return {signal:controller.signal,clear:() => clearTimeout(timer)};
+  let timer;
+  const clear = () => clearTimeout(timer);
+  const reset = (delay = milliseconds, reason = message) => {
+    clear();
+    timer = setTimeout(() => controller.abort(new DOMException(reason,'TimeoutError')),delay);
+  };
+  reset();
+  return {signal:controller.signal,clear,reset};
 }
 
 export function combineSignals(...signals) {
