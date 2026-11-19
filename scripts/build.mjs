@@ -1,4 +1,5 @@
-import { cp, mkdir, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, rename, rm, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
@@ -11,4 +12,11 @@ await cp('worker', 'dist/server', { recursive: true });
 await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
 
 import {build} from 'esbuild';
+// One content-addressed entry prevents old cached modules mixing with new exports.
+const app=await build({entryPoints:['web/studio.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['./engine/*'],write:false});
+const code=app.outputFiles[0].contents;
+const name='studio-app.'+createHash('sha256').update(code).digest('hex').slice(0,12)+'.js';
+await writeFile('dist/client/'+name,code);
+const shell=await readFile('dist/client/studio-shell.asset','utf8');
+await writeFile('dist/client/studio-shell.asset',shell.replace('src="./studio.js"','src="./'+name+'"'));
 await build({entryPoints:['worker/index.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js'});
