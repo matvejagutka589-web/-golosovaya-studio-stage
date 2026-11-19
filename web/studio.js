@@ -398,12 +398,12 @@ function updateTrack() {
     if (revision !== renderRevision) return;
     const previous = fileUrl;
     renderedAudio = audio;
-    if(audio.metrics)get('master-status').textContent=audio.metrics.lufs.toFixed(1)+' LUFS · пик ≈ '+audio.metrics.estimatedTruePeak.toFixed(1)+' dBTP';
     fileUrl = URL.createObjectURL(makeWav(audio));
     player.src = fileUrl;
     get('download').href = fileUrl;
     if (previous) URL.revokeObjectURL(previous);
     toggleMastering(false);
+    if(audio.metrics)get('master-status').textContent=audio.metrics.lufs.toFixed(1)+' LUFS · пик ≈ '+audio.metrics.estimatedTruePeak.toFixed(1)+' dBTP';
     if (error) get('master-status').textContent = 'Мастеринг не запустился. Доступна исходная дорожка.';
     showTrack(audio,active);
   }

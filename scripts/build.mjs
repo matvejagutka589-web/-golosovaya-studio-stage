@@ -8,6 +8,7 @@ await rename('dist/client/index.html','dist/client/studio-shell.asset');
 await rename('dist/client/expressive-worker.js','dist/client/expressive-thread.asset');
 await rename('dist/client/synth.js','dist/client/fast-thread.asset');
 await rename('dist/client/export-mp3.js','dist/client/encoder-thread.asset');
+await rename('dist/client/dsp-worker.js','dist/client/dsp-thread.asset');
 await cp('worker', 'dist/server', { recursive: true });
 await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
 

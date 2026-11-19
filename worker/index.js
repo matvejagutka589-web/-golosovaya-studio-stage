@@ -15,6 +15,7 @@ const isolatedAssets = {
   '/index.html': ['/studio-shell.asset','text/html; charset=utf-8'],
   '/expressive-worker.js': ['/expressive-thread.asset','text/javascript; charset=utf-8'],
   '/synth.js': ['/fast-thread.asset','text/javascript; charset=utf-8'],
+  '/dsp-worker.js': ['/dsp-thread.asset','text/javascript; charset=utf-8'],
   '/export-mp3.js': ['/encoder-thread.asset','text/javascript; charset=utf-8']
 };
 
