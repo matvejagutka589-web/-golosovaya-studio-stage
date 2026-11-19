@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat,readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { extname, resolve, sep } from 'node:path';
 import worker from '../worker/index.js';
@@ -21,9 +21,12 @@ const assets = {
       '/studio-shell.asset':'/index.html',
       '/expressive-thread.asset':'/expressive-worker.js',
       '/fast-thread.asset':'/synth.js',
-      '/encoder-thread.asset':'/export-mp3.js'
+      '/encoder-thread.asset':'/export-mp3.js',
+      '/dsp-thread.asset':'/dsp-worker.js',
+      '/pwa-thread.asset':'/sw.js'
     };
     const source = aliases[pathname] || pathname;
+    if(source==='/sw.js')return new Response((await readFile(resolve(web,'sw.js'),'utf8')).replaceAll('__APP_VERSION__','local').replaceAll('__APP_ASSET__','studio.js'),{headers:{'content-type':'application/javascript'}});
     const filename = resolve(web, '.' + decodeURIComponent(source));
     if (!filename.startsWith(web + sep)) return new Response('Not found', { status: 404 });
     const info = await stat(filename).catch(() => null);

@@ -1,15 +1,17 @@
+import {initializeGrowth,initializeMiniPlayer} from './growth.js';
+import {initializeCreatorTools,clickableWords} from './creator-tools.js';
 import {resolveVariant} from './cloud-storage.js';
 import {initializeStudioFeatures,loadDashboard} from './studio-features.js';
 import {initializeAudition} from './voice-audition.js';
 import {initializeAccount,accountState,refreshAccount,cloudRead,api} from './account.js';
-import {applyStyle,atmosphere,concatPcm,convertRate,cueName,effectSeconds,masterAudio,renderEffect,styleSpeed,tagMatches,trimSentencePauses,stretchPcm} from './speech-effects.js';
+import {applyStyle,atmosphere,loadBackgroundMusic,mixBackgroundMusic,concatPcm,convertRate,cueName,effectSeconds,masterAudio,renderEffect,styleSpeed,tagMatches,trimSentencePauses,stretchPcm} from './speech-effects.js';
 import {makeWav} from './wav.js';
 import {referenceRate} from './voice-sample.js';
 import {normalizeRussian} from './russian-text.js';
 import {openCloudVoice} from './cloud-clone.js';
 import {describeVoice,matchVoice} from './voice-match.js';
 import {SpeechWorkers,combineSignals,fragmentLimitMs,timeoutSignal} from './speech-workers.js';
-import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,speakerText} from './montage.js';
+import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,normalizedSpeech,speakerText} from './montage.js';
 import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
@@ -52,6 +54,8 @@ let comparisonBusy = false;
 let comparisonRevision = 0;
 let fragmentUrls = [];
 let exporting = false;
+let paragraphVoices=[];let creatorTools;let selectedMusic;
+const tiktokEntry=/^\/tiktok\/?$/.test(location.pathname);
 const draftKey = ()=>'golosovaya-draft-v2:'+(accountState().user?.id||'guest');
 const pendingKey=()=>'golosovaya-pending-v2:'+(accountState().user?.id||'guest');
 const comparisonUrls = new Set();
@@ -96,7 +100,7 @@ function setBusy(value) {
   busy = value;
   document.body.classList.toggle('is-generating',value);
   get('generate').setAttribute('aria-busy',String(value));
-  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-hook, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-quick-test, #tiktok-hook, #clean-text, #paragraph-mode, #paragraph-casting select, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     if(control.tagName==='TEXTAREA')control.readOnly=value;else control.disabled = value;
   }
 }
@@ -286,7 +290,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   const rules=pronunciationRules(options.dictionary || '');
   const partsFor=(limit,local=false)=>speechParts(text,limit).flatMap(part=>{
     if(!part.text)return [part];
-    const spoken=normalizeRussian(speakerText(part.text,rules));
+    const spoken=normalizedSpeech(part.text,rules);
     const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : splitLong(spoken,limit);
     return phrases.map(text=>({...part,text}));
   });
@@ -342,12 +346,13 @@ function splitScript(text, config) {
     if (!line) continue;
     const speaker = line.match(/^\[([AB])\]\s*/i);
     if (speaker) {
-      if (!config.dialogue) throw new Error('Включи «Два голоса», чтобы использовать реплики A и B.');
+      if (!config.dialogue&&!config.paragraphMode) throw new Error('Включи «Два голоса», чтобы использовать реплики A и B.');
       voiceIndex = speaker[1].toUpperCase() === 'A' ? 0 : 1;
       line = line.slice(speaker[0].length).trim();
     }
     for (const text of splitLong(line, config.engine === 'expressive' ? 270 : 350)) {
-      pieces.push({text,voice:config.voices[voiceIndex],speaker:voiceIndex ? 'B' : 'A',paragraph});
+      const voice=config.paragraphMode?(findVoice(config.paragraphVoices[paragraph])||config.voices[0]):config.voices[voiceIndex];
+      pieces.push({text,voice,speaker:config.paragraphMode?'P'+paragraph:voiceIndex ? 'B' : 'A',paragraph});
     }
   }
   if (pieces.length > 90) throw new Error('В одном сценарии можно озвучить до 90 фрагментов.');
@@ -412,7 +417,7 @@ function updateTrack() {
     player.pause();
     toggleMastering(true);
     const tone=active.voices.length===1 ? findVoice(active.voices[0].id)?.studioTone : 'balanced';
-    atmosphere(raw,bed,level).then(sound=>masterAudio(sound,preset,tone)).then(apply,() => {
+    (bed==='custom'?mixBackgroundMusic(raw,active.music,level):atmosphere(raw,bed,level)).then(sound=>masterAudio(sound,preset,tone)).then(apply,() => {
       if (revision !== renderRevision) return;
       active.master = active.atmosphere = 'none';
       get('atmosphere').value='none';
@@ -613,6 +618,7 @@ function showFragments() {
       else fragmentEdits.set(part,field.value);
       if (!busy) button.textContent = 'Переозвучить';
     });
+    const wordline=document.createElement('p');wordline.className='fragment-wordline';wordline.setAttribute('aria-label','Исправить произношение фрагмента '+(index+1));const renderWords=()=>clickableWords(wordline,field.value,(word,b)=>creatorTools?.word(word,b,row));renderWords();field.addEventListener('input',renderWords);row.append(wordline);
     const controls = document.createElement('div');
     controls.className = 'fragment-controls';
     const actions = document.createElement('div');
@@ -681,7 +687,7 @@ function showFragments() {
       label.append(gap);
       controls.append(label);
     }
-    row.append(voice,field,controls);
+    row.append(voice,field,wordline,controls);
     fragmentList.append(row);
   }
 }
@@ -699,7 +705,7 @@ function readConfiguration() {
   return {
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value),gap:readGap('gap'),
-    dialogue:get('dialogue').checked,voices:selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value,
+    dialogue:get('dialogue').checked,paragraphMode:get('paragraph-mode').checked,paragraphVoices:[...paragraphVoices],voices:get('paragraph-mode').checked?[...new Set(script.value.trim().split(/\n+/).map((_,i)=>paragraphVoices[i]||selectedVoices(engine)[0]?.id))].map(findVoice):selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value,
     atmosphere:get('atmosphere').value,atmosphereLevel:Number(get('atmosphere-level').value),subtitleStyle:get('subtitle-style').value,quality:get('generation-quality').value,allowReserve:get('allow-reserve').checked,studioMaster:get('editor-master').value,tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value)
   };
 }
@@ -718,6 +724,8 @@ async function generateTrack(resume = false) {
     script.focus();
     return;
   }
+  if(config.paragraphMode&&config.voices.length>5){indicate('Выбери не больше пяти персонажей.',undefined,true);return;}
+  if(get('atmosphere').value==='custom'&&!selectedMusic){indicate('Загрузи свой музыкальный трек или выбери другую атмосферу.',undefined,true);return;}
   if (config.voices.some(voice => !voice)) {
     indicate('Выбери голос для озвучки.',undefined,true);
     return;
@@ -772,7 +780,7 @@ async function generateTrack(resume = false) {
       try{await saveTake(archiveTake({...config,id:checkpointId,created:checkpointCreated,parts:[...parts],incomplete:index<pieces.length-1,master:config.studioMaster||'studio'}));if(config.jobId)await api('/api/jobs/'+config.jobId,{method:'PATCH',body:JSON.stringify({state:index===pieces.length-1?'ready':'running',completed:parts.length,checkpointId})});}catch(error){get('sync-status').textContent=error.message;}
     }
     const created = Date.now();
-    take = {...config,id:checkpointId,created,parts,master:config.studioMaster || 'studio'};
+    take = {...config,music:selectedMusic,id:checkpointId,created,parts,master:config.studioMaster || 'studio'};
     montageStatus('');
     updateTrack();
     showFragments();
@@ -851,7 +859,7 @@ function stopPreview() {
   activePreview = undefined;
 }
 
-async function playVoice(voice, button) {
+async function playVoice(voice, button, demoGenre='classic') {
   const same = button && button === activePreview;
   stopPreview();
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
@@ -869,7 +877,7 @@ async function playVoice(voice, button) {
     } else {
       const controller=new AbortController();
       previewController=controller;
-      const synthesize=await openCloudVoice(voice,controller.signal,{demo:!voice.custom});
+      const synthesize=await openCloudVoice(voice,controller.signal,{demo:!voice.custom,demoGenre});
       const audio=await synthesize('Когда поезд ушёл, на платформе стало тихо.',()=>{});
       if(revision!==previewRevision)return;
       const samples=applyStyle(audio,24000);
@@ -962,7 +970,7 @@ function updateCount() {
         if (part.pause) explicitPauses += part.pause;
         if (part.effect) explicitPauses += effectSeconds(part.effect);
         if (part.text) {
-          const spoken = normalizeRussian(speakerText(part.text,rules));
+          const spoken = normalizedSpeech(part.text,rules);
           tokenEstimate+=Array.from(spoken).length;
           words += (spoken.match(/[\p{L}\p{N}]+(?:[-–][\p{L}\p{N}]+)*/gu)?.length || 0) / styleSpeed(part.style);
         }
@@ -1006,6 +1014,7 @@ function applyDraft(draft) {
   get('allow-reserve').checked=Boolean(draft.allowReserve);
   get('generation-quality').value=draft.quality==='hd'&&accountState().hdReady?'hd':'standard';
   get('atmosphere').value=['none','dark','rain','pulse'].includes(draft.atmosphere)?draft.atmosphere:'none';get('atmosphere-level').value=String(draft.atmosphereLevel??15);get('subtitle-style').value=['dynamic','minimal','cinema'].includes(draft.subtitleStyle)?draft.subtitleStyle:'dynamic';get('vertical-preview').dataset.style=get('subtitle-style').value;
+  paragraphVoices=Array.isArray(draft.paragraphVoices)?draft.paragraphVoices.map(canonicalVoiceId):[];get('paragraph-mode').checked=Boolean(draft.paragraphMode);
   script.value = draft.script;
   dictionary.value = draft.dictionary || '';
   get('editor-master').value=['studio','none','podcast','horror','radio','tiktok'].includes(draft.studioMaster)?draft.studioMaster:'studio';
@@ -1023,7 +1032,7 @@ function applyDraft(draft) {
     const voice = canonicalVoiceId(draft.voiceIds?.[index]);
     if (Array.from(get(id).options).some(option => option.value === voice)) get(id).value = voice;
   }
-  updateCount();
+  refreshParagraphs();updateCount();
 }
 
 function updateMode(voice) {
@@ -1046,7 +1055,8 @@ function updateMode(voice) {
   const dialogue = get('dialogue').checked;
   get('voice-choice').classList.toggle('in-dialogue',dialogue);
   get('speaker-tags').hidden = get('casting').hidden = !dialogue;
-  get('editor-hint').textContent = dialogue ? 'Начни реплику с [A] или [B]' : 'Новый абзац — отдельный фрагмент';
+  get('editor-hint').textContent=get('paragraph-mode').checked?'Выбери диктора у каждого абзаца':dialogue?'Начни реплику с [A] или [B]':'Новый абзац — отдельный фрагмент';
+  refreshParagraphs();
   renderVoices(voice);
   updateCount();
 }
@@ -1070,7 +1080,7 @@ function restoreTake(entry,project) {
   dictionary.value = entry.dictionary || '';
   get('editor-master').value=['studio','none','podcast','horror','radio','tiktok'].includes(entry.master)?entry.master:'studio';
   montageStatus('');
-  take = entry;get('subtitle-style').value=entry.subtitleStyle||'dynamic';get('vertical-preview').dataset.style=get('subtitle-style').value;
+  take = entry;selectedMusic=entry.music;paragraphVoices=entry.paragraphVoices||[];get('paragraph-mode').checked=Boolean(entry.paragraphMode);get('music-status').textContent=entry.music?'Свой трек: '+entry.music.name:'';get('music-upload-label').hidden=entry.atmosphere!=='custom';get('subtitle-style').value=entry.subtitleStyle||'dynamic';get('vertical-preview').dataset.style=get('subtitle-style').value;
   get('engine').value = entry.engine==='expressive' && !retiredVoice(entry.voices[0].id) ? 'expressive' : 'cloud';
   get('dialogue').checked = entry.dialogue;
   get('tiktok-mode').checked=Boolean(entry.tiktok || campaignEntry);
@@ -1398,7 +1408,7 @@ player.addEventListener('play',() => {
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
 });
 get('editor').addEventListener('input',() => { editedSinceLoad = true; });
-script.addEventListener('input',() => { updateCount(); saveDraft(); });
+script.addEventListener('input',() => { refreshParagraphs();updateCount(); saveDraft(); });
 dictionary.addEventListener('input',saveDraft);
 script.addEventListener('keydown',event => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -1448,8 +1458,10 @@ get('tiktok-hook').addEventListener('change',event=>{
   event.target.value='';
 });
 get('atmosphere').addEventListener('change',event=>{
+  get('music-upload-label').hidden=event.target.value!=='custom';
+  if(event.target.value==='custom'&&!selectedMusic){get('music-status').textContent='Загрузи MP3/WAV до 12 МБ, не длиннее 3 минут. Музыка остаётся на устройстве; в аккаунте сохраняется вместе с дорожкой.';get('music-upload').click();return;}
   if(!take)return;
-  take.atmosphere=event.target.value;
+  take.music=selectedMusic;take.atmosphere=event.target.value;
   updateTrack();
   storeCurrent();
 });
@@ -1531,10 +1543,11 @@ get('download-mp3').addEventListener('click', () => {
   encoder.postMessage(audio,[audio.samples.buffer]);
 });
 
+initializeGrowth();initializeMiniPlayer(player);
 initializeAccount();
 initializeAudition();
 for(const id of ['generation-quality','allow-reserve'])get(id).addEventListener('change',()=>{updateCount();saveDraft();});
-window.addEventListener('account-change',()=>{stopTask();workers.stop();clearTrack();get('history-list').replaceChildren();interrupted=undefined;script.value='';dictionary.value='';get('import-old-draft').hidden=!(localStorage.getItem('golosovaya-draft-v2:guest')||localStorage.getItem('golosovaya-draft-v1'));if(!loadDraft())updateMode(defaultVoice);updateCount();checkPending();});
+window.addEventListener('account-change',()=>{selectedMusic=undefined;paragraphVoices=[];get('paragraph-mode').checked=false;get('music-upload').value='';get('music-status').textContent='';stopTask();workers.stop();clearTrack();get('history-list').replaceChildren();interrupted=undefined;script.value='';dictionary.value='';get('import-old-draft').hidden=!(localStorage.getItem('golosovaya-draft-v2:guest')||localStorage.getItem('golosovaya-draft-v1'));if(!loadDraft())updateMode(defaultVoice);updateCount();checkPending();});
 const initialView=location.hash.slice(1);if(['editor','library','history','projects','pricing','account','admin'].includes(initialView))setView(initialView);
 window.addEventListener('hashchange',()=>{const next=location.hash.slice(1)||'editor';if(['editor','library','history','projects','pricing','account','admin'].includes(next))setView(next);});
 showGap('gap');
@@ -1548,6 +1561,7 @@ if (!loadDraft()) {
   }
   updateMode(defaultVoice);
 }
+if(tiktokEntry){get('hero-title').textContent='Озвучка для TikTok, которая держит до конца';get('hero-description').textContent='Цепляй с первой фразы. Управляй ритмом, добавляй субтитры и экспортируй готовую историю в CapCut.';get('tiktok-quick-test').hidden=false;get('tiktok-mode').checked=true;get('editor-master').value='tiktok';setGap('gap',150);updateMode();}
 countEvent('visit');
 
 function drawSignal() {
@@ -1615,4 +1629,13 @@ get('dismiss-job').addEventListener('click',()=>{localStorage.removeItem(pending
 get('import-old-draft').hidden=!(localStorage.getItem('golosovaya-draft-v1')||(accountState().user&&localStorage.getItem('golosovaya-draft-v2:guest')));get('import-old-draft').addEventListener('click',()=>{const draft=JSON.parse(localStorage.getItem('golosovaya-draft-v2:guest')||localStorage.getItem('golosovaya-draft-v1')||'null');if(draft){applyDraft(draft);saveDraft();get('import-old-draft').hidden=true;}});
 checkPending();
 
-initializeStudioFeatures({draft:editorDraft,applyDraft,saveDraft,setView,busy:()=>busy,take:()=>take,changed:()=>{storeCurrent();},async generate(text){script.value=text;updateCount();saveDraft();return generateTrack();},async render(entry){const raw=mergedTrack(entry);return masterAudio(await atmosphere(raw,entry.atmosphere||'none',entry.atmosphereLevel??15),entry.master||'studio',entry.voices.length===1?findVoice(entry.voices[0].id)?.studioTone:'balanced');}});
+initializeStudioFeatures({draft:editorDraft,applyDraft,saveDraft,setView,busy:()=>busy,take:()=>take,changed:()=>{storeCurrent();},async generate(text){script.value=text;updateCount();saveDraft();return generateTrack();},async render(entry){const raw=mergedTrack(entry);return masterAudio(await (entry.atmosphere==='custom'?mixBackgroundMusic(raw,entry.music,entry.atmosphereLevel??15):atmosphere(raw,entry.atmosphere||'none',entry.atmosphereLevel??15)),entry.master||'studio',entry.voices.length===1?findVoice(entry.voices[0].id)?.studioTone:'balanced');}});
+
+function refreshParagraphs(){
+ const container=get('paragraph-casting');container.hidden=!get('paragraph-mode').checked;if(container.hidden)return;container.replaceChildren();
+ const options=[...voicesFor('cloud'),...voicesFor('expressive')];const main=selectedVoices(get('engine').value)[0]?.id||defaultVoice;
+ for(const [i,line] of script.value.trim().split(/\n+/).entries()){if(!line.trim())continue;const row=document.createElement('div');row.className='paragraph-voice-row';const text=document.createElement('span');text.textContent=(i+1)+'. '+line.replace(/^\[[AB]\]\s*/i,'').slice(0,90);const select=document.createElement('select');select.setAttribute('aria-label','Голос абзаца '+(i+1));for(const voice of options)select.add(new Option(voice.title,voice.id));select.value=paragraphVoices[i]||main;select.disabled=busy;select.addEventListener('change',()=>{const proposed=[...paragraphVoices];proposed[i]=select.value;const used=new Set(script.value.trim().split(/\n+/).map((_,index)=>proposed[index]||main));if(used.size>5){select.value=paragraphVoices[i]||main;get('editor-tool-status').textContent='В одной истории можно использовать до пяти персонажей.';return;}paragraphVoices=proposed;get('editor-tool-status').textContent='Диктор абзаца обновлён.';updateCount();saveDraft();});row.append(text,select);container.append(row);}
+}
+get('music-upload').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;get('music-status').textContent='Подготавливаем музыку…';try{const owner=accountState().user?.id;const prepared=await loadBackgroundMusic(file);if(owner!==accountState().user?.id)return;selectedMusic=prepared;get('atmosphere').value='custom';get('music-upload-label').hidden=false;get('music-status').textContent='Свой трек: '+prepared.name+' · Auto-Ducking включён';if(take){take.music=prepared;take.atmosphere='custom';updateTrack();storeCurrent();}saveDraft();}catch(error){get('music-status').textContent=error.message;get('atmosphere').value=take?.atmosphere||'none';}});
+get('tiktok-quick-test').addEventListener('click',()=>{if(busy)return;script.value='Ты тоже пропустил эту деталь?';get('paragraph-mode').checked=get('dialogue').checked=false;paragraphVoices=[];get('engine').value='cloud';get('editor-master').value='tiktok';get('tiktok-mode').checked=true;setGap('gap',150);updateMode('reels-energy');saveDraft();setView('editor');generateTrack();});
+creatorTools=initializeCreatorTools({saveDraft,take:()=>take,changed:storeCurrent,busy:()=>busy,refreshParagraphs,download:downloadFile,async render(entry){const raw=mergedTrack(entry);return masterAudio(await (entry.atmosphere==='custom'?mixBackgroundMusic(raw,entry.music,entry.atmosphereLevel??15):atmosphere(raw,entry.atmosphere||'none',entry.atmosphereLevel??15)),entry.master||'none',entry.voices.length===1?findVoice(entry.voices[0].id)?.studioTone:'balanced');}});

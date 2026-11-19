@@ -1,3 +1,4 @@
+import {demoPhrases} from './demo-text.js';
 import {signedIn,accountState,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
 import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
@@ -113,7 +114,7 @@ function renderLibrary() {
     if (voice.source || voice.cloud?.provider==='edge-free') actions.append(control('Послушать', async event => {
       const button = event.currentTarget;
       button.disabled = true;
-      try { await events.preview(voice); }
+      try { await events.preview(voice,undefined,get('demo-genre').value); }
       catch (error) { status('library-status',error.message); }
       finally { button.disabled = false; }
     }));
@@ -161,6 +162,7 @@ function setCatalog(next) {
 
 export function initializeLibrary(handlers) {
   events = handlers;
+  const demoGenre=get('demo-genre');const showPhrase=()=>{get('demo-phrase').textContent='«'+demoPhrases[demoGenre.value]+'»';};demoGenre.addEventListener('change',showPhrase);showPhrase();
   for (const button of document.querySelectorAll('[data-catalog]')) {
     button.addEventListener('click',() => setCatalog(button.dataset.catalog));
   }

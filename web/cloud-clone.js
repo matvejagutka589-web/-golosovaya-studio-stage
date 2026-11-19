@@ -230,7 +230,7 @@ async function gradioAudio(config,file,referenceText,text,signal,report) {
   return gradioFetch(url.href,config,{signal});
 }
 
-export async function openCloudVoice(voice,signal,{demo=false,generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
+export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic',generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
   const {provider,pitch,rate,voice:speaker}=voice.cloud;
   const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
   if (provider==='gradio' && config.url!==voice.cloud.url) {
@@ -240,7 +240,7 @@ export async function openCloudVoice(voice,signal,{demo=false,generationBatch,jo
     report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
     const payload=JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate});
     const generationId=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+payload))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();
-    const response=demo ? await fetch('/api/demo?voice='+encodeURIComponent(voice.id),{signal}) : await fetch('/api/tts',{method:'POST',headers:{
+    const response=demo ? await fetch('/api/demo?voice='+encodeURIComponent(voice.id)+'&genre='+encodeURIComponent(demoGenre),{signal}) : await fetch('/api/tts',{method:'POST',headers:{
       ...tokenHeader(config),'Content-Type':'application/json','X-Generation-Id':generationId,'X-Account-Id':ownerId,...(jobId?{'X-Job-Id':jobId,'X-Segment-Id':generationId}:{})
     },body:payload,signal});
     if(!response.ok){

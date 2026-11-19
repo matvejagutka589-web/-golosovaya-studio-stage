@@ -1,3 +1,4 @@
+import {normalizeRussian} from './russian-text.js';
 import {makeWav} from './wav.js';
 
 import {stripSpeechTags} from './speech-effects.js';
@@ -127,3 +128,28 @@ export function speakerText(text,rules) {
   const regex = new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])','giu');
   return text.replace(regex,word => rules.get(word.toLowerCase()) ?? word);
 }
+
+function mp3ForVideo(audio,signal){return new Promise((resolve,reject)=>{const worker=new Worker(new URL('./export-mp3.js',import.meta.url));const timer=setTimeout(()=>finish(new Error('Кодирование звука заняло слишком долго.')),60000);const abort=()=>finish(signal.reason||new DOMException('Отменено','AbortError'));function finish(error,blob){clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();error?reject(error):resolve(blob);}worker.onmessage=({data})=>data?.size?finish(null,data):finish(new Error('Не удалось подготовить звук видео.'));worker.onerror=()=>finish(new Error('Аудиокодек не запустился.'));signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)return abort();const samples=audio.samples.slice();worker.postMessage({samples,rate:audio.rate},[samples.buffer]);});}
+export async function renderVerticalMp4(take,audio,{background='black',style='dynamic',signal,onProgress=()=>{}}={}){
+ const mb=await import('./engine/mediabunny.min.mjs');signal?.throwIfAborted();
+ const width=720,height=1280,fps=24,duration=audio.samples.length/audio.rate;
+ if(!duration||duration>300)throw new Error('MP4 на устройстве поддерживает дорожки до 5 минут. Более длинную историю экспортируй по частям.');
+ if(!await mb.canEncodeVideo('avc',{width,height,bitrate:1_500_000,frameRate:fps}))throw new Error('Этот браузер не поддерживает кодирование H.264. Открой студию в актуальном Chrome или Safari; SRT и ZIP доступны здесь.');
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:false});const target=new mb.BufferTarget();const output=new mb.Output({format:new mb.Mp4OutputFormat({fastStart:'in-memory'}),target});
+ const video=new mb.CanvasSource(canvas,{codec:'avc',bitrate:1_500_000,keyFrameInterval:2});output.addVideoTrack(video,{frameRate:fps});
+ let audioSource,input,track;const nativeAac=await mb.canEncodeAudio('aac',{numberOfChannels:1,sampleRate:audio.rate,bitrate:128000});
+ if(nativeAac)audioSource=new mb.AudioBufferSource({codec:'aac',bitrate:128000});
+ else{onProgress(0);const mp3=await mp3ForVideo(audio,signal);input=new mb.Input({source:new mb.BlobSource(mp3),formats:[mb.MP3]});track=await input.getPrimaryAudioTrack();audioSource=new mb.EncodedAudioPacketSource('mp3');}
+ output.addAudioTrack(audioSource);const abort=()=>{output.cancel().catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});
+ try{await output.start();
+  if(nativeAac){const buffer=new AudioBuffer({numberOfChannels:1,length:audio.samples.length,sampleRate:audio.rate});buffer.copyToChannel(Float32Array.from(audio.samples,x=>x/32768),0);await audioSource.add(buffer);}
+  else{const config=await track.getDecoderConfig(),sink=new mb.EncodedPacketSink(track);for await(const packet of sink.packets()){signal?.throwIfAborted();await audioSource.add(packet,{decoderConfig:config});}}
+  audioSource.close();const cues=captionCues(take);let cursor=0;const fontSize=style==='minimal'?44:style==='cinema'?46:54;
+  const frames=Math.ceil(duration*fps);for(let frame=0;frame<frames;frame++){signal?.throwIfAborted();const time=frame/fps;while(cursor<cues.length&&cues[cursor].to<=time)cursor++;const cue=cues[cursor];ctx.fillStyle=background==='green'?'#00FF00':'#000000';ctx.fillRect(0,0,width,height);
+   if(cue&&cue.from<=time&&cue.to>time){ctx.font='800 '+fontSize+'px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=7;ctx.strokeStyle='#0b0d0c';ctx.fillStyle=style==='dynamic'?'#caff85':style==='cinema'?'#f1e7ff':'#ffffff';const lines=[];let line='';for(const word of cue.text.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>width-100&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);for(const [i,lineText] of lines.entries()){const y=height*.74+(i-(lines.length-1)/2)*fontSize*1.2;ctx.strokeText(lineText,width/2,y,width-80);ctx.fillText(lineText,width/2,y,width-80);}}
+   await video.add(time,Math.min(1/fps,duration-time));if(frame%12===0){onProgress(Math.floor(frame/frames*100));await new Promise(resolve=>setTimeout(resolve,0));}}
+  video.close();await output.finalize();onProgress(100);return new Blob([target.buffer],{type:'video/mp4'});
+ }catch(error){await output.cancel().catch(()=>{});throw error;}finally{signal?.removeEventListener('abort',abort);input?.dispose();canvas.width=canvas.height=1;}
+}
+
+export function normalizedSpeech(text,rules){const normalized=new Map();for(const [word,reading] of rules){normalized.set(word.toLowerCase(),normalizeRussian(reading));normalized.set(normalizeRussian(word).toLowerCase(),normalizeRussian(reading));}return speakerText(normalizeRussian(text),normalized);}

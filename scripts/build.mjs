@@ -18,6 +18,7 @@ const app=await build({entryPoints:['web/studio.js'],bundle:true,format:'esm',pl
 const code=app.outputFiles[0].contents;
 const name='studio-app.'+createHash('sha256').update(code).digest('hex').slice(0,12)+'.js';
 await writeFile('dist/client/'+name,code);
+const sw=await readFile('web/sw.js','utf8');await writeFile('dist/client/pwa-thread.asset',sw.replaceAll('__APP_VERSION__',name).replaceAll('__APP_ASSET__',name));
 const shell=await readFile('dist/client/studio-shell.asset','utf8');
 await writeFile('dist/client/studio-shell.asset',shell.replace('src="./studio.js"','src="./'+name+'"'));
 await build({entryPoints:['worker/index.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js'});

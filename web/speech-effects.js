@@ -12,6 +12,27 @@ export function styleSpeed(style) {
   return styles[style]?.speed ?? 1;
 }
 
+export async function loadBackgroundMusic(file){
+ if(!file||file.size>12_000_000||!(/\.(mp3|wav)$/i.test(file.name)||['audio/mpeg','audio/wav','audio/x-wav'].includes(file.type)))throw new Error('Выбери MP3/WAV до 12 МБ и длительностью до 3 минут.');
+ const url=URL.createObjectURL(file),media=new Audio();
+ try{const duration=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Не удалось прочитать музыку.')),10000);media.onloadedmetadata=()=>{clearTimeout(timer);resolve(media.duration);};media.onerror=()=>{clearTimeout(timer);reject(new Error('Не удалось открыть аудиофайл.'));};media.preload='metadata';media.src=url;});if(!Number.isFinite(duration)||duration>180||duration<.1)throw new Error('Для мобильного монтажа выбери трек от 0,1 с до 3 минут.');
+ const rate=24000,context=new OfflineAudioContext(1,1,rate),decoded=await context.decodeAudioData(await file.arrayBuffer());const samples=new Int16Array(decoded.length);for(let i=0;i<samples.length;i++){let value=0;for(let ch=0;ch<decoded.numberOfChannels;ch++)value+=decoded.getChannelData(ch)[i]/decoded.numberOfChannels;samples[i]=Math.round(Math.max(-1,Math.min(1,value))*32767);}return {name:file.name.slice(0,100),rate:decoded.sampleRate,samples};
+ }finally{media.removeAttribute('src');media.load();URL.revokeObjectURL(url);}
+}
+export async function mixBackgroundMusic(audio,music,percent=15){
+ if(!music?.samples?.length)throw new Error('Сначала загрузи музыкальный трек.');
+ if(!percent)return audio;
+ const {samples,rate}=audio,context=new OfflineAudioContext(1,samples.length,rate),voice=context.createBufferSource(),bed=context.createBufferSource(),gain=context.createGain();
+ voice.buffer=context.createBuffer(1,samples.length,rate);voice.buffer.copyToChannel(Float32Array.from(samples,x=>x/32768),0);
+ bed.buffer=context.createBuffer(1,music.samples.length,music.rate);bed.buffer.copyToChannel(Float32Array.from(music.samples,x=>x/32768),0);bed.loop=true;
+ const duration=samples.length/rate,level=Math.min(35,Math.max(0,percent))/100;
+ gain.gain.setValueAtTime(0,0);gain.gain.linearRampToValueAtTime(level,.03);
+ const block=Math.max(1,Math.round(rate*.025));
+ for(let i=0;i<samples.length;i+=block){let energy=0;for(let j=i;j<Math.min(samples.length,i+block);j++)energy+=(samples[j]/32768)**2;const speech=Math.sqrt(energy/Math.min(block,samples.length-i))>.012;gain.gain.setTargetAtTime(level*(speech?.22:1),i/rate,speech?.018:.24);}
+ gain.gain.setTargetAtTime(0,Math.max(0,duration-.035),.01);voice.connect(context.destination);bed.connect(gain).connect(context.destination);voice.start();bed.start();bed.stop(duration);
+ const rendered=(await context.startRendering()).getChannelData(0);let peak=1;for(const value of rendered)peak=Math.max(peak,Math.abs(value));return {rate,samples:Int16Array.from(rendered,x=>Math.round(x/peak*32767))};
+}
+
 export function concatPcm(buffers) {
   const size = buffers.reduce((total, array) => total + array.length, 0);
   const output = new Int16Array(size);

@@ -1,3 +1,5 @@
+import {demoPhrases} from '../web/demo-text.js';
+import {growth} from './growth.js';
 import {align} from './alignment.js';
 import {assets} from './assets.js';
 import {jobs} from './jobs.js';
@@ -15,6 +17,7 @@ const isolatedAssets = {
   '/index.html': ['/studio-shell.asset','text/html; charset=utf-8'],
   '/expressive-worker.js': ['/expressive-thread.asset','text/javascript; charset=utf-8'],
   '/synth.js': ['/fast-thread.asset','text/javascript; charset=utf-8'],
+  '/sw.js': ['/pwa-thread.asset','text/javascript; charset=utf-8'],
   '/dsp-worker.js': ['/dsp-thread.asset','text/javascript; charset=utf-8'],
   '/export-mp3.js': ['/encoder-thread.asset','text/javascript; charset=utf-8']
 };
@@ -316,11 +319,12 @@ const demoVoices={
 async function demoTts(request,env,url){
  if(request.method!=='GET')return problem('Используй GET.',405);
  const id=url.searchParams.get('voice'),profile=demoVoices[id];if(!profile)return problem('Голос не найден.',404);
- const key='demos/v31/'+id;const cached=await env.BUCKET?.get(key);
+ const genre=url.searchParams.get('genre')||'classic';if(!Object.hasOwn(demoPhrases,genre))return problem('Жанр не найден.',400);
+ const key='demos/v37/'+id+'/'+genre;const cached=await env.BUCKET?.get(key);
  if(cached)return new Response(cached.body,{headers:{'Content-Type':cached.httpMetadata?.contentType||'audio/mpeg','Cache-Control':'public, max-age=86400'}});
- if(env.DB)await throttle(env,'demo:'+await ipKey(request),15,86400);
+ if(env.DB)await throttle(env,'demo:'+await ipKey(request),30,86400);
  const [voice,pitch,rate]=profile;
- const synthetic=new Request(new URL('/api/tts',url),{method:'POST',headers:{origin:url.origin,'content-type':'application/json'},body:JSON.stringify({text:'Когда поезд ушёл, на платформе стало тихо.',voice,pitch,rate,provider:'edge-free'})});
+ const synthetic=new Request(new URL('/api/tts',url),{method:'POST',headers:{origin:url.origin,'content-type':'application/json'},body:JSON.stringify({text:demoPhrases[genre],voice,pitch,rate,provider:'edge-free'})});
  const response=await neuralTts(synthetic,new URL(synthetic.url),env);if(!response.ok)return response;
  const bytes=await response.arrayBuffer();await env.BUCKET?.put(key,bytes,{httpMetadata:{contentType:response.headers.get('content-type')}});return new Response(bytes,{headers:{'Content-Type':response.headers.get('content-type'),'Cache-Control':'public, max-age=86400'}});
 }
@@ -340,6 +344,7 @@ const application={
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
     if (url.pathname.startsWith('/api/')) {
       try {
+        if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);
         if(url.pathname==='/api/csp-report')return await cspReport(request,env);
         if(url.pathname==='/api/align')return await align(request,env);
         if(url.pathname==='/api/events')return await recordProduct(request,env);
