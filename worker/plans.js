@@ -6,4 +6,4 @@ export const plans={
 export const topup={id:'topup',name:'Ещё 10 000 токенов',price:290,tokens:10000};
 export function currentPlan(user){return plans[user?.plan]&&user.plan!=='free'&&user.paid_until>Date.now()?plans[user.plan]:plans.free;}
 export function periodFor(user){return currentPlan(user).id==='free'?'free:'+new Date().toISOString().slice(0,7):user.quota_period;}
-export const billingReady=env=>Boolean(env.STRIPE_SECRET_KEY&&env.STRIPE_WEBHOOK_SECRET&&env.MERCHANT_NAME&&env.SUPPORT_EMAIL&&env.COMMERCIAL_TTS_APPROVED==='true'&&env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION);
+export const billingReady=env=>Boolean(env.STRIPE_SECRET_KEY&&env.STRIPE_WEBHOOK_SECRET&&env.MERCHANT_NAME&&env.SUPPORT_EMAIL&&env.COMMERCIAL_TTS_APPROVED==='true'&&env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION&&env.STRIPE_PRICE_CREATOR&&env.STRIPE_PRICE_PRO&&env.STRIPE_PRICE_TOPUP&&env.MERCHANT_COUNTRY&&env.SALES_ENABLED==='true'&&env.RESEND_API_KEY&&env.MAIL_FROM);

@@ -81,14 +81,8 @@ export function applyStyle(samples,rate,style,{speed=1,volume=0}={}) {
   let wave = samples instanceof Int16Array ? Float32Array.from(samples,sample=>sample / 32768) : samples;
   if (style === 'whisper') wave = whisperEffect(wave,rate);
   const gain = Math.pow(10,volume / 20) * (styles[style]?.gain ?? 1);
-  const pcm = new Int16Array(Math.floor(wave.length / speed));
-  for (let index = 0; index < pcm.length; index++) {
-    const position = index * speed;
-    const first = Math.floor(position);
-    const mix = position - first;
-    const value = wave[first] * (1-mix) + (wave[first+1] ?? wave[first]) * mix;
-    pcm[index] = Math.round(Math.max(-1,Math.min(1,value * gain)) * 32767);
-  }
+  const pcm=Int16Array.from(wave,value=>Math.round(Math.max(-1,Math.min(1,value*gain))*32767));
+  if(Math.abs(speed-1)>.001)return stretchPcm(pcm,rate,speed);
   return pcm;
 }
 
@@ -174,12 +168,14 @@ export async function masterAudio(audio,preset,tone='balanced') {
   }
   node.connect(context.destination);
   source.start();
-  const processed = (await context.startRendering()).getChannelData(0);
-  let peak = 0;
-  for (const sample of processed) peak = Math.max(peak,Math.abs(sample));
-  const gain = peak > .0001 && ['tiktok','studio'].includes(preset) ? 10**(-1/20)/peak : 1;
-  const output = Int16Array.from(processed,sample => Math.round(Math.max(-1,Math.min(1,sample*gain))*32767));
-  return {rate,samples:output};
+  const rendered=(await context.startRendering()).getChannelData(0).slice();
+  const processed=await inspectAudio(rendered,rate,['studio','tiktok','podcast'].includes(preset));
+  const target=preset==='podcast'?-18:-16;
+  const desired=['studio','tiktok','podcast'].includes(preset)?10**((target-processed.metrics.lufs)/20):1;
+  const gain=Math.min(desired,10**(-1.5/20)/Math.max(.0001,processed.metrics.peak));
+  const output=Int16Array.from(processed.samples,value=>Math.round(Math.max(-1,Math.min(1,value*gain))*32767));
+  return {rate,samples:output,metrics:{...processed.metrics,lufs:processed.metrics.lufs+20*Math.log10(Math.max(gain,1e-9)),estimatedTruePeak:processed.metrics.estimatedTruePeak+20*Math.log10(Math.max(gain,1e-9))}};
+
 }
 
 export function effectSeconds(name) {
@@ -283,7 +279,7 @@ export async function atmosphere(audio,preset,amount) {
 
 // WSOLA overlap matching changes duration without resampling the speaker's pitch.
 export function stretchPcm(samples,rate,speed){
- if(speed<.85||speed>1.2)throw new Error('Допустимая коррекция темпа — от 0,85× до 1,2×.');
+ if(!Number.isFinite(speed)||speed<.6||speed>1.6)throw new Error('Темп должен быть от 0,6× до 1,6×.');
  const length=Math.max(1,Math.round(samples.length/speed));
  const output=new Float32Array(length),weights=new Float32Array(length);
  const frame=Math.round(rate*.032),hop=Math.round(frame/2),search=Math.round(rate*.006);
@@ -294,3 +290,5 @@ export function stretchPcm(samples,rate,speed){
  }
  return Int16Array.from(output,(value,index)=>Math.round(Math.max(-32768,Math.min(32767,weights[index]>1e-7?value/weights[index]:0))));
 }
+
+function inspectAudio(samples,rate,deEss){return new Promise((resolve,reject)=>{const worker=new Worker(new URL('./dsp-worker.js',import.meta.url),{type:'module'});const timer=setTimeout(()=>finish(new Error('Анализ звука занял слишком долго.')),20000);function finish(error,result){clearTimeout(timer);worker.terminate();if(error)reject(error);else resolve(result);}worker.onmessage=({data})=>finish(data.error?new Error(data.error):null,data);worker.onerror=()=>finish(new Error('Не удалось обработать мастеринг.'));worker.postMessage({samples,rate,deEss},[samples.buffer]);});}

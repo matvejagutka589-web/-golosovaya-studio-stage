@@ -103,9 +103,9 @@ export function initializeCloudSettings(onSave) {
 
 const tokenHeader = config => config.key ? {Authorization:'Bearer '+config.key} : {};
 
-async function proxy(path,config,body,signal) {
+async function proxy(path,config,body,signal,tracking={}) {
   const response=await fetch('/api/clone/'+path,{method:'POST',headers:{
-    ...tokenHeader(config),'X-Generation-Id':crypto.randomUUID(),
+    ...tokenHeader(config),'X-Generation-Id':tracking.key||crypto.randomUUID(),...(tracking.jobId?{'X-Job-Id':tracking.jobId}:{}),...(tracking.ownerId?{'X-Account-Id':tracking.ownerId}:{}),
     ...(typeof body==='string'?{'Content-Type':'application/json'}:{})
   },body,signal,cache:'no-store'});
   if(response.ok)return response;
@@ -230,7 +230,7 @@ async function gradioAudio(config,file,referenceText,text,signal,report) {
   return gradioFetch(url.href,config,{signal});
 }
 
-export async function openCloudVoice(voice,signal,{demo=false,generationBatch}={}) {
+export async function openCloudVoice(voice,signal,{demo=false,generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
   const {provider,pitch,rate,voice:speaker}=voice.cloud;
   const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
   if (provider==='gradio' && config.url!==voice.cloud.url) {
@@ -241,7 +241,7 @@ export async function openCloudVoice(voice,signal,{demo=false,generationBatch}={
     const payload=JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate});
     const generationId=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+payload))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();
     const response=demo ? await fetch('/api/demo?voice='+encodeURIComponent(voice.id),{signal}) : await fetch('/api/tts',{method:'POST',headers:{
-      ...tokenHeader(config),'Content-Type':'application/json','X-Generation-Id':generationId
+      ...tokenHeader(config),'Content-Type':'application/json','X-Generation-Id':generationId,'X-Account-Id':ownerId,...(jobId?{'X-Job-Id':jobId,'X-Segment-Id':generationId}:{})
     },body:payload,signal});
     if(!response.ok){
       const {error}=await response.json().catch(()=>({}));
@@ -267,7 +267,7 @@ export async function openCloudVoice(voice,signal,{demo=false,generationBatch}={
       form.append('text',text);
       form.append('referenceText',voice.referenceText);
       if(config.version) form.append('version',config.version);
-      response=config.provider==='hosted' ? await proxy('hosted-fish',config,form,signal) : config.provider==='fish' ? await proxy('fish',config,form,signal)
+      response=config.provider==='hosted' ? await proxy('hosted-fish',config,form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()}) : config.provider==='fish' ? await proxy('fish',config,form,signal)
         : await replicateAudio(config,form,signal,report);
     }
     refreshAccount().catch(()=>{});

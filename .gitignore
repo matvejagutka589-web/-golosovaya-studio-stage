@@ -1,3 +1,5 @@
 dist/
 
 .golosovaya-dev/
+
+node_modules/

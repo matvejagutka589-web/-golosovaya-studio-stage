@@ -1,4 +1,4 @@
-import {signedIn,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
+import {signedIn,cloudList,cloudRead,cloudSave,cloudDelete,cloudVersions} from './account.js';
 const get = id => document.getElementById(id);
 let database;
 
@@ -27,7 +27,7 @@ function openDatabase() {
 }
 
 async function readProjects() {
-  if(signedIn())return (await cloudList('project')).map(file=>file.metadata);
+  if(signedIn())return (await cloudList('project')).map(file=>({...file.metadata,_cloudRevision:file.revision,folder:file.folder}));
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
     const request = db.transaction('projects').objectStore('projects').getAll();
@@ -50,7 +50,7 @@ async function writeProject(project,{audio,remove} = {}) {
   if(signedIn()){
     if(remove)return cloudDelete(project.id);
     if(!audio&&project.hasAudio)audio=(await cloudRead(project.id)).audio;
-    return cloudSave(project.id,'project',project.name,{project,audio});
+    return cloudSave(project.id,'project',project.name,{project,audio},{expectedRevision:project._expectedRevision,folder:project.folder||''});
   }
   const db = await openDatabase();
   return new Promise((resolve,reject) => {
@@ -85,6 +85,7 @@ function button(text,click) {
 export function initializeProjects(editor) {
   const dialog = get('project-dialog');
   let current;
+  let openedRevision;
   let listed = [];
   let listing = 0;
   let saving = false;
@@ -106,7 +107,8 @@ export function initializeProjects(editor) {
       const projects = await readProjects();
       if (revision !== listing) return;
       listed = projects;
-      const children = projects.map(project => {
+      const query=get('project-search').value.trim().toLowerCase();const folder=get('project-folder-filter').value.trim().toLowerCase();
+      const children = projects.filter(project=>(!query||(project.name+' '+project.draft.script).toLowerCase().includes(query))&&(!folder||(project.folder||'').toLowerCase().includes(folder))).map(project => {
         const row = document.createElement('article');
         row.className = 'history-card';
         const header = document.createElement('div');
@@ -114,13 +116,13 @@ export function initializeProjects(editor) {
         name.textContent = project.name;
         const detail = document.createElement('p');
         detail.textContent = new Date(project.updated).toLocaleDateString('ru-RU') +
-          (project.hasAudio ? ' · Сценарий и дорожка' : ' · Сценарий');
+          (project.hasAudio ? ' · Сценарий и дорожка' : ' · Сценарий')+(project.folder?' · '+project.folder:'');
         header.append(name,detail);
         const actions = document.createElement('div');
         actions.className = 'entry-actions';
         actions.append(button('Открыть',() => {
           if (!canSwitch(project.draft)) return;
-          current = project.id;
+          current = project.id;openedRevision=project._cloudRevision;
           editor.open(project);
         }));
         if (project.hasAudio) actions.append(button('Открыть дорожку',async event => {
@@ -131,11 +133,12 @@ export function initializeProjects(editor) {
             const take = await readAudio(project.id);
             if (!take) throw new Error('missing-audio');
             if (editor.busy()) return;
-            current = project.id;
+            current = project.id;openedRevision=project._cloudRevision;
             editor.openAudio({...project,take});
           } catch { status('projects-status','Не удалось открыть дорожку проекта.'); }
           finally { opening = control.disabled = false; }
         }));
+        if(signedIn())actions.append(button('Версии',async()=>{try{const result=await cloudVersions(project.id);const list=get('project-versions-list');list.replaceChildren();if(!result.versions.length)list.textContent='Предыдущих версий пока нет.';for(const version of result.versions){const control=button('Версия '+version.revision+' · открыть как копию',async()=>{try{const saved=await cloudRead(project.id,{version:version.revision});current=undefined;openedRevision=undefined;const copy={...saved.project,id:undefined,draft:{...saved.project.draft,projectId:undefined}};get('project-versions-dialog').close();if(saved.audio)editor.openAudio({...copy,take:saved.audio});else editor.open(copy);}catch(error){list.textContent=error.message;}});list.append(control);}get('project-versions-dialog').showModal();}catch(error){status('projects-status',error.message);}}));
         actions.append(button('Удалить',async () => {
           if (!window.confirm('Удалить сохранённый проект «' + project.name + '»?')) return;
           try {
@@ -168,7 +171,7 @@ export function initializeProjects(editor) {
     if (editor.busy() || saving || dialog.open) return;
     const active = listed.find(project => project.id === current);
     snapshot = {draft:editor.draft(),take:editor.take(),active};
-    get('project-name').value = active?.name || '';
+    get('project-name').value = active?.name || '';get('project-folder').value=active?.folder||'';
     get('project-audio-field').hidden = !snapshot.take;
     get('project-audio').checked = includeAudio && Boolean(snapshot.take);
     get('project-copy').hidden = !active;
@@ -184,11 +187,11 @@ export function initializeProjects(editor) {
     const id = active?.id || crypto.randomUUID();
     const audio = get('project-audio').checked ? snapshot.take : undefined;
     const hasAudio = Boolean(audio || active?.hasAudio);
-    const project = {id,name,updated:Date.now(),hasAudio,draft:{...snapshot.draft,projectId:id}};
+    const project = {id,name,folder:get('project-folder').value.trim(),_expectedRevision:active?(openedRevision??active._cloudRevision):0,updated:Date.now(),hasAudio,draft:{...snapshot.draft,projectId:id}};
     saving = true;
     get('project-submit').disabled = get('project-copy').disabled = true;
     try {
-      await writeProject(project,{audio});
+      const response=await writeProject(project,{audio});openedRevision=response?.revision;
       current = id;
       editor.saveDraft();
       dialog.close();
@@ -201,7 +204,8 @@ export function initializeProjects(editor) {
     }
   }
 
-  window.addEventListener('account-change',()=>{current=undefined;refresh();});
+  window.addEventListener('account-change',()=>{current=undefined;openedRevision=undefined;get('projects-list').replaceChildren();get('project-search').value='';get('project-folder-filter').value='';refresh();});
+  get('project-search').addEventListener('input',refresh);get('project-folder-filter').addEventListener('input',refresh);
   get('new-project').addEventListener('click',() => {
     if (!canSwitch({script:'',dictionary:''})) return;
     current = undefined;

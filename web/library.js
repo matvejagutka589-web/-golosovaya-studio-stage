@@ -1,4 +1,4 @@
-import {signedIn,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
+import {signedIn,accountState,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
 import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
@@ -461,7 +461,9 @@ export function initializeLibrary(handlers) {
   });
   renderLibrary();
   window.addEventListener('account-change',async()=>{for(const [id,voice] of registry)if(voice.custom)registry.delete(id);try{(await ownVoices()).forEach(rememberVoice);}catch{}events.refresh();renderLibrary();});
+  const initialOwner=accountState().user?.id;
   ownVoices().then(entries => {
+    if(initialOwner!==accountState().user?.id)return;
     entries.forEach(rememberVoice);
     events.refresh();
     renderLibrary();

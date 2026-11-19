@@ -33,3 +33,5 @@ https://github.com/huggingface/tokenizers.js
 MP4 track extraction uses unmodified Mediabunny 1.66.0 (MPL-2.0).
 Corresponding source: https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.0.tgz
 https://github.com/Vanilagy/mediabunny
+
+@noble/hashes — MIT, серверное хеширование паролей. См. noble-hashes.txt.

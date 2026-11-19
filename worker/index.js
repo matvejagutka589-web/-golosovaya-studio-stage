@@ -1,3 +1,7 @@
+import {align} from './alignment.js';
+import {assets} from './assets.js';
+import {jobs} from './jobs.js';
+import {recordProduct,dashboard,cspReport} from './analytics.js';
 import {handleAccount} from './accounts.js';
 import {metered,accountAudio} from './usage.js';
 import {cloudFiles} from './cloud-files.js';
@@ -320,7 +324,7 @@ async function demoTts(request,env,url){
  const bytes=await response.arrayBuffer();await env.BUCKET?.put(key,bytes,{httpMetadata:{contentType:response.headers.get('content-type')}});return new Response(bytes,{headers:{'Content-Type':response.headers.get('content-type'),'Cache-Control':'public, max-age=86400'}});
 }
 
-export default {
+const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
@@ -328,13 +332,19 @@ export default {
       try {
         if(!env.FISH_API_KEY)return productJson({error:'Студийный HD-движок ещё не подключён.'},503);
         const headers=new Headers(request.headers);headers.set('Authorization','Bearer '+env.FISH_API_KEY);
-        const upstream=new Request(request,{headers});const cloneUrl=new URL(url);cloneUrl.pathname='/api/clone/fish';
-        return await metered(request,env,()=>proxyClone(upstream,cloneUrl),{hd:true});
+        const cloneUrl=new URL(url);cloneUrl.pathname='/api/clone/fish';
+        return await metered(request,env,prepared=>proxyClone(new Request(prepared,{headers}),cloneUrl),{hd:true});
       } catch(error){return productJson({error:error.status?error.message:'HD-движок временно недоступен.'},error.status||503);}
     }
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
     if (url.pathname.startsWith('/api/')) {
       try {
+        if(url.pathname==='/api/csp-report')return await cspReport(request,env);
+        if(url.pathname==='/api/align')return await align(request,env);
+        if(url.pathname==='/api/events')return await recordProduct(request,env);
+        if(url.pathname==='/api/admin')return await dashboard(request,env);
+        if(url.pathname.startsWith('/api/assets/'))return await assets(request,env,url);
+        if(url.pathname.startsWith('/api/jobs'))return await jobs(request,env,url);
         if(url.pathname==='/api/demo')return await demoTts(request,env,url);
         if(url.pathname==='/api/billing/webhook')return await webhook(request,env);
         if(url.pathname==='/api/billing/checkout')return await checkout(request,env,url);
@@ -342,7 +352,7 @@ export default {
         if(url.pathname.startsWith('/api/account/audio/'))return await accountAudio(request,env,url);
         if(url.pathname.startsWith('/api/account/'))return await handleAccount(request,env,url);
         if(url.pathname.startsWith('/api/files'))return await cloudFiles(request,env,url);
-        if(url.pathname==='/api/tts')return await metered(request,env,()=>neuralTts(request,url,env));
+        if(url.pathname==='/api/tts')return await metered(request,env,prepared=>neuralTts(prepared,url,env));
       } catch(error) { return productJson({error:error.status?error.message:'Сервис временно недоступен. Попробуй ещё раз.'},error.status||503); }
     }
     if (url.pathname === '/api/metric') return recordMetric(request,env,url);
@@ -361,3 +371,5 @@ export default {
     return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers});
   }
 };
+
+export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};

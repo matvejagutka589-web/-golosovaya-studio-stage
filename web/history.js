@@ -48,3 +48,5 @@ export async function deleteTake(id) {
     tx.onabort = () => reject(tx.error);
   });
 }
+
+export async function getLocalTake(id){const db=await openDatabase();return new Promise((resolve,reject)=>{const req=db.transaction('takes').objectStore('takes').get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}

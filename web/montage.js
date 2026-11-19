@@ -29,27 +29,15 @@ function srtTime(seconds) {
   return units.map(unit => String(unit).padStart(2,'0')).join(':') + ',' + String(ms%1000).padStart(3,'0');
 }
 
-export function makeSubtitles(take) {
-  const captions = timeline(take).flatMap(({start,end,part})=>{
-    const words=readableText(part.text).split(' ').filter(Boolean);
-    if(!words.length || end<=start) return [];
-    const groups=[];
-    for(let offset=0;offset<words.length;){
-      const remaining=words.length-offset;
-      const size=remaining<=7 ? remaining : remaining===8 ? 5 : 6;
-      const from=start+(end-start)*offset/words.length;
-      const group=words.slice(offset,offset+size).join(' ');
-      offset+=size;
-      const to=start+(end-start)*offset/words.length;
-      if(Math.round(to*1000)>Math.round(from*1000))groups.push({from,to,group});
-    }
-    return groups;
-  });
-  const srt = captions.map(({from,to,group},index) =>
-    (index+1) + '\r\n' + srtTime(from) + ' --> ' + srtTime(to) + '\r\n' + group)
-    .join('\r\n\r\n');
-  return new Blob(['\ufeff',srt,'\r\n'],{type:'application/x-subrip;charset=utf-8'});
+export function captionCues(take){
+ if(take.subtitleCues)return take.subtitleCues;
+ return timeline(take).flatMap(({start,end,part})=>{
+  const slices=part.cues?.length?part.cues.map(cue=>({...cue,start:start+cue.start,end:start+cue.end})):[{start,end,text:part.text}];
+  return slices.flatMap(slice=>{const words=readableText(slice.text).split(' ').filter(Boolean),groups=[];for(let offset=0;offset<words.length;){let size=Math.min(6,words.length-offset);while(size>1&&words.slice(offset,offset+size).join(' ').length>58)size--;const from=slice.start+(slice.end-slice.start)*offset/words.length,text=words.slice(offset,offset+size).join(' ');offset+=size;const to=slice.start+(slice.end-slice.start)*offset/words.length;if(to>from)groups.push({from,to,text});}return groups;});
+ });
 }
+export function makeSubtitles(take){const lines=captionCues(take).map((cue,index)=>(index+1)+'\r\n'+srtTime(cue.from)+' --> '+srtTime(cue.to)+'\r\n'+cue.text);return new Blob(['\ufeff',lines.join('\r\n\r\n'),'\r\n'],{type:'application/x-subrip;charset=utf-8'});}
+export function makeAss(take,style='dynamic'){const styles={dynamic:{font:82,color:'&H0085FFCA',border:5},minimal:{font:64,color:'&H00FFFFFF',border:2},cinema:{font:68,color:'&H00E4D6F5',border:3}},s=styles[style]||styles.dynamic;const time=value=>{const cent=Math.round(value*100);return Math.floor(cent/360000)+':'+String(Math.floor(cent/6000)%60).padStart(2,'0')+':'+String(Math.floor(cent/100)%60).padStart(2,'0')+'.'+String(cent%100).padStart(2,'0');};return new Blob(['[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\nStyle: Default,Arial,'+s.font+','+s.color+',&H00101210,-1,1,'+s.border+',1,2,80,80,350\n[Events]\nFormat: Layer, Start, End, Style, Text\n'+captionCues(take).map(cue=>'Dialogue: 0,'+time(cue.from)+','+time(cue.to)+',Default,'+cue.text.replace(/[{}]/g,'').replace(/\r?\n/g,'\\N')).join('\n')],{type:'text/plain;charset=utf-8'});}
 
 export function makeScript(take) {
   return new Blob(['\ufeff',take.parts.map(part => readableText(part.text)).join('\r\n')],{type:'text/plain;charset=utf-8'});
@@ -115,6 +103,7 @@ export function buildMontageZip(take,audio) {
     ['track.wav',makeWav(audio)],
     ['subtitles.srt',makeSubtitles(take)],
     ['script.txt',makeScript(take)],
+    ['README.txt',new Blob(['track.wav — итоговая дорожка с обработкой.\r\nfragments/ — отдельные реплики до общего мастеринга.\r\nsubtitles.srt — текст и таймкоды для монтажа.'],{type:'text/plain;charset=utf-8'})],
     ...take.parts.map((part,index) => ['fragments/' + String(index+1).padStart(2,'0') + '.wav',makeWav(part)])
   ]);
 }
