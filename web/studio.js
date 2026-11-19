@@ -1459,7 +1459,7 @@ get('tiktok-hook').addEventListener('change',event=>{
 });
 get('atmosphere').addEventListener('change',event=>{
   get('music-upload-label').hidden=event.target.value!=='custom';
-  if(event.target.value==='custom'&&!selectedMusic){get('music-status').textContent='Загрузи MP3/WAV до 12 МБ, не длиннее 3 минут. Музыка остаётся на устройстве; в аккаунте сохраняется вместе с дорожкой.';get('music-upload').click();return;}
+  if(event.target.value==='custom'&&!selectedMusic){get('music-status').textContent='Загрузи MP3/WAV до 12 МБ, не длиннее 3 минут. Музыка остаётся на устройстве; в аккаунте сохраняется вместе с дорожкой.';return;}
   if(!take)return;
   take.music=selectedMusic;take.atmosphere=event.target.value;
   updateTrack();
@@ -1632,7 +1632,7 @@ checkPending();
 initializeStudioFeatures({draft:editorDraft,applyDraft,saveDraft,setView,busy:()=>busy,take:()=>take,changed:()=>{storeCurrent();},async generate(text){script.value=text;updateCount();saveDraft();return generateTrack();},async render(entry){const raw=mergedTrack(entry);return masterAudio(await (entry.atmosphere==='custom'?mixBackgroundMusic(raw,entry.music,entry.atmosphereLevel??15):atmosphere(raw,entry.atmosphere||'none',entry.atmosphereLevel??15)),entry.master||'studio',entry.voices.length===1?findVoice(entry.voices[0].id)?.studioTone:'balanced');}});
 
 function refreshParagraphs(){
- const container=get('paragraph-casting');container.hidden=!get('paragraph-mode').checked;if(container.hidden)return;container.replaceChildren();
+ const container=get('paragraph-casting');container.hidden=!get('paragraph-mode').checked;get('editor-hint').textContent=container.hidden?(get('dialogue').checked?'Начни реплику с [A] или [B]':'Новый абзац — отдельный фрагмент'):'Выбери диктора у каждого абзаца';if(container.hidden)return;container.replaceChildren();
  const options=[...voicesFor('cloud'),...voicesFor('expressive')];const main=selectedVoices(get('engine').value)[0]?.id||defaultVoice;
  for(const [i,line] of script.value.trim().split(/\n+/).entries()){if(!line.trim())continue;const row=document.createElement('div');row.className='paragraph-voice-row';const text=document.createElement('span');text.textContent=(i+1)+'. '+line.replace(/^\[[AB]\]\s*/i,'').slice(0,90);const select=document.createElement('select');select.setAttribute('aria-label','Голос абзаца '+(i+1));for(const voice of options)select.add(new Option(voice.title,voice.id));select.value=paragraphVoices[i]||main;select.disabled=busy;select.addEventListener('change',()=>{const proposed=[...paragraphVoices];proposed[i]=select.value;const used=new Set(script.value.trim().split(/\n+/).map((_,index)=>proposed[index]||main));if(used.size>5){select.value=paragraphVoices[i]||main;get('editor-tool-status').textContent='В одной истории можно использовать до пяти персонажей.';return;}paragraphVoices=proposed;get('editor-tool-status').textContent='Диктор абзаца обновлён.';updateCount();saveDraft();});row.append(text,select);container.append(row);}
 }
