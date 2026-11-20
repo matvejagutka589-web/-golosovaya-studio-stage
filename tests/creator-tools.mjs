@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import {DB,BUCKET} from '../scripts/local-store.mjs';
-import {signupReferral} from '../worker/rewards.js';
+import {signupReferral,grantReferral} from '../worker/rewards.js';
 import {normalizedSpeech,pronunciationRules} from '../web/montage.js';
 import {cleanScript} from '../web/creator-tools.js';
 const origin='https://creator.example',run=crypto.randomUUID();let cookie='';const password='Creator-test-'+run;
@@ -11,8 +11,8 @@ async function checked(response,status=200){assert.equal(response.status,status,
 async function register(email,referral){const r=await checked(await call('/api/account/register','POST',{email,password,consent:true,referral}));cookie=r.headers.get('set-cookie').split(';')[0];return (await(await call('/api/account/me')).json()).user;}
 const users=[];try{
  const inviter=await register('inviter-'+run+'@example.test');users.push({user:inviter,cookie});const inviterCookie=cookie;const {code}=await(await checked(await call('/api/referral'))).json();assert.match(code,/^[a-f0-9]{16}$/);
- const friend=await register('friend-'+run+'@example.test',code);users.push({user:friend,cookie});const friendCookie=cookie;assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);
- await signupReferral(env,friend.id,code);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);cookie=inviterCookie;assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);
+ const friend=await register('friend-'+run+'@example.test',code);users.push({user:friend,cookie});const friendCookie=cookie;assert.equal((await(await call('/api/account/me')).json()).balance.remaining,5000);await grantReferral(env,friend.id);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,5000);await DB.prepare('UPDATE accounts SET verified=1 WHERE id=?').bind(friend.id).run();await grantReferral(env,friend.id);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,5000);await DB.prepare("INSERT INTO generation_usage (id,user_id,request_key,fingerprint,period,tokens,created,title,state) VALUES (?,?,?,?,?,?,?,?,?)").bind('reward-'+run,friend.id,'reward-'+run,'qa','free:qa',0,Date.now(),'QA','ready').run();await grantReferral(env,friend.id);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);
+ await signupReferral(env,friend.id,code);await grantReferral(env,friend.id);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);cookie=inviterCookie;assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7000);
  await checked(await call('/api/promo','POST',{code:'qacreator'}));await checked(await call('/api/promo','POST',{code:'QACREATOR'}),409);assert.equal((await(await call('/api/account/me')).json()).balance.remaining,7321);cookie=friendCookie;await checked(await call('/api/promo','POST',{code:'QACREATOR'}),409);await checked(await call('/api/promo','POST',{code:'NOT_REAL'}),400);
  await checked(await call('/api/waitlist','POST',{plan:'creator',currency:'BYN'}));await checked(await call('/api/waitlist','POST',{plan:'creator',currency:'BYN'}));const row=await DB.prepare('SELECT COUNT(*) AS count FROM studio_waitlist WHERE user_id=?').bind(friend.id).first();assert.equal(row.count,1);cookie='';await checked(await call('/api/referral'),401);await checked(await call('/api/waitlist','POST',{plan:'pro',email:'guest-'+run+'@example.test'}),400);
  await checked(await call('/api/waitlist','POST',{plan:'pro',email:'guest-'+run+'@example.test',consent:true}));

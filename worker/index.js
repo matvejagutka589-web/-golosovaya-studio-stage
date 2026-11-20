@@ -1,3 +1,4 @@
+import {releaseApi,maintenance} from './release.js';
 import {demoPhrases} from '../web/demo-text.js';
 import {growth} from './growth.js';
 import {align} from './alignment.js';
@@ -156,14 +157,14 @@ function dataWav(bytes) {
   return 'data:audio/wav;base64,'+btoa(characters);
 }
 
-const maxReferenceBytes=44+15*16000*2;
+const maxReferenceBytes=44+15*24000*2;
 function validCloneReference(bytes) {
   if(bytes.byteLength<=44 || bytes.byteLength%2) return false;
   const wav=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   return wav.getUint32(0)===0x52494646 && wav.getUint32(4,true)===bytes.byteLength-8 &&
     wav.getUint32(8)===0x57415645 && wav.getUint32(12)===0x666d7420 && wav.getUint32(16,true)===16 &&
-    wav.getUint16(20,true)===1 && wav.getUint16(22,true)===1 && wav.getUint32(24,true)===16000 &&
-    wav.getUint32(28,true)===32000 && wav.getUint16(32,true)===2 && wav.getUint16(34,true)===16 &&
+    wav.getUint16(20,true)===1 && wav.getUint16(22,true)===1 && wav.getUint32(24,true)===24000 &&
+    wav.getUint32(28,true)===48000 && wav.getUint16(32,true)===2 && wav.getUint16(34,true)===16 &&
     wav.getUint32(36)===0x64617461 && wav.getUint32(40,true)===bytes.byteLength-44;
 }
 
@@ -174,7 +175,7 @@ async function proxyClone(request,url) {
   }
   const auth=request.headers.get('authorization') || '';
   if (!/^Bearer [!-~]{8,350}$/.test(auth)) return problem('Добавь действующий API-ключ.',401);
-  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(25_000)]);
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(90_000)]);
   const proxyHeaders={Authorization:auth};
   try {
     if (url.pathname==='/api/clone/replicate/status') {
@@ -185,16 +186,16 @@ async function proxyClone(request,url) {
     }
     const type = request.headers.get('content-type')||'';
     if (!type.startsWith('multipart/form-data;')) return problem('Нужен WAV в multipart-запросе.',400);
-    const data = await new Response(await boundedBody(request,500_000),{headers:{'Content-Type':type}}).formData();
+    const data = await new Response(await boundedBody(request,750_000),{headers:{'Content-Type':type}}).formData();
     const text = data.get('text');
     const refText = data.get('referenceText');
     const file = data.get('audio');
     if (typeof text!=='string' || !text.trim() || text.length>500 ||
         typeof refText!=='string' || !refText.trim() || refText.length>1800 ||
         !(file instanceof Blob))return problem('Проверь текст и WAV-образец.',400);
-    if(file.size>maxReferenceBytes)return problem('Образец превышает 15 секунд в WAV 16 кГц моно.',413);
+    if(file.size>maxReferenceBytes)return problem('Образец превышает 15 секунд в WAV 24 кГц моно.',413);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if(!validCloneReference(bytes))return problem('Нужен WAV PCM16, 16 кГц, моно, до 15 секунд.',400);
+    if(!validCloneReference(bytes))return problem('Нужен WAV PCM16, 24 кГц, моно, до 15 секунд.',400);
     if (url.pathname==='/api/clone/fish') {
       const reply=await fetch('https://api.fish.audio/v1/tts',{
         method:'POST',headers:{...proxyHeaders,model:'s2.1-pro','Content-Type':'application/msgpack'},
@@ -345,6 +346,7 @@ const application={
     if (url.pathname.startsWith('/api/')) {
       try {
         if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);
+        if(['/api/health','/api/support','/api/admin/release','/api/admin/backup','/api/admin/backup-key'].includes(url.pathname)||url.pathname.startsWith('/api/admin/backup/'))return await releaseApi(request,env,url);
         if(url.pathname==='/api/csp-report')return await cspReport(request,env);
         if(url.pathname==='/api/align')return await align(request,env);
         if(url.pathname==='/api/events')return await recordProduct(request,env);
@@ -378,4 +380,4 @@ const application={
   }
 };
 
-export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
+export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};

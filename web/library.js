@@ -295,6 +295,7 @@ export function initializeLibrary(handlers) {
       const prepared = await prepareVoiceSample(source,startField.valueAsNumber,lengthField.valueAsNumber);
       if (current !== preparation) return;
       sample = prepared;
+      get('clone-preparation-note').textContent='WAV 24 кГц · моно · PCM16 · срез ниже 60 Гц · края с плавным затуханием 20 мс · без компрессии и нарезки пауз.';
       showQuality(prepared.quality);
       sampleUrl = URL.createObjectURL(sample.preview);
       player.src = sampleUrl;
@@ -351,7 +352,7 @@ export function initializeLibrary(handlers) {
     let stream;
     try{
       stream=await navigator.mediaDevices.getUserMedia({audio:{
-        channelCount:1,autoGainControl:false,noiseSuppression:false,echoCancellation:false
+        channelCount:1,sampleRate:24000,autoGainControl:false,noiseSuppression:false,echoCancellation:false
       }});
       if(revision!==recordingRevision || !modal.open){
         stream.getTracks().forEach(track=>track.stop());

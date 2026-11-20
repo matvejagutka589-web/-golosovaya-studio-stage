@@ -1,3 +1,5 @@
+import {initializeReleaseUi} from './release-ui.js';
+import {cloudLimitMs} from './gradio-client.js';
 import {initializeGrowth,initializeMiniPlayer} from './growth.js';
 import {initializeCreatorTools,clickableWords} from './creator-tools.js';
 import {resolveVariant} from './cloud-storage.js';
@@ -256,7 +258,7 @@ async function cloudParts(parts,options,signal,synthesize,report,profile) {
  for(const part of parts){signal.throwIfAborted();let samples;
   if(part.effect)samples=renderEffect(part.effect,24000);
   else if(part.pause)samples=new Int16Array(Math.round(24000*part.pause));
-  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile?matchVoice(wave,24000,profile):wave;const styled=applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
+  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
   chunks.push(samples);cursor+=samples.length;
  }
  return {rate:24000,samples:concatPcm(chunks),cues,fallback:false};
@@ -297,7 +299,15 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   const parts=partsFor(cloud ? 280 : expressive ? 140 : 350,expressive);
   if(!parts.length)throw new Error('Вставь текст для озвучки.');
   const hasText=parts.some(part=>part.text);
-  if(expressive || (cloud && target.custom)){
+  if(cloud && target.custom){
+    return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
+      workers.stop();
+      try{const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+        return await cloudParts(parts,{...options,cloudClone:true},signal,synthesize,onProgress);
+      }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
+    });
+  }
+  if(expressive){
     return processing(75_000,'Озвучка фрагмента заняла слишком много времени.',!comparisonBusy,async signal=>{
       if(!hasText)return cloudParts(parts,options,signal,null,onProgress);
       if(!reserves.has(target.id)){
@@ -886,7 +896,7 @@ async function playVoice(voice, button, demoGenre='classic') {
       previewUrl=URL.createObjectURL(makeWav(mastered));
       previewAudio.src=previewUrl;
     }
-    await previewAudio.play();
+    await previewAudio.play();countEvent('demo');
   } catch (error) {
     if (revision !== previewRevision || error.name === 'AbortError') return;
     stopPreview();
@@ -932,7 +942,7 @@ function renderVoices(preferred, onlyCasting = false) {
     radio.disabled = busy;
     radio.addEventListener('change',() => {
       quick.value = radio.value;
-      if(voice.studioTone)get('editor-master').value='studio';
+      if(voice.custom&&voice.cloud)get('editor-master').value='none';else if(voice.studioTone)get('editor-master').value='studio';
       saveDraft();
     });
     card.querySelector('.avatar').innerHTML='<i></i><i></i><i></i><i></i><i></i>';
@@ -1294,7 +1304,7 @@ initializeLibrary({
   select(voice) {
     if (busy) return;
     rememberVoice(voice);
-    if(voice.studioTone)get('editor-master').value='studio';
+    if(voice.custom&&voice.cloud)get('editor-master').value='none';else if(voice.studioTone)get('editor-master').value='studio';
     get('engine').value = voice.engine;
     updateMode(voice.id);
     if (get('dialogue').checked) get('voice-a').value = voice.id;
@@ -1346,7 +1356,7 @@ for (const button of document.querySelectorAll('[data-view]')) {
 get('open-library').addEventListener('click',() => setView('library'));
 get('open-library-mobile').addEventListener('click',() => setView('library'));
 get('voice-quick').addEventListener('change',event => {
-  if(findVoice(event.target.value)?.studioTone)get('editor-master').value='studio';
+  const chosen=findVoice(event.target.value);if(chosen?.custom&&chosen.cloud)get('editor-master').value='none';else if(chosen?.studioTone)get('editor-master').value='studio';
   renderVoices(event.target.value);
   saveDraft();
 });
@@ -1639,3 +1649,6 @@ function refreshParagraphs(){
 get('music-upload').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;get('music-status').textContent='Подготавливаем музыку…';try{const owner=accountState().user?.id;const prepared=await loadBackgroundMusic(file);if(owner!==accountState().user?.id)return;selectedMusic=prepared;get('atmosphere').value='custom';get('music-upload-label').hidden=false;get('music-status').textContent='Свой трек: '+prepared.name+' · Auto-Ducking включён';if(take){take.music=prepared;take.atmosphere='custom';updateTrack();storeCurrent();}saveDraft();}catch(error){get('music-status').textContent=error.message;get('atmosphere').value=take?.atmosphere||'none';}});
 get('tiktok-quick-test').addEventListener('click',()=>{if(busy)return;script.value='Ты тоже пропустил эту деталь?';get('paragraph-mode').checked=get('dialogue').checked=false;paragraphVoices=[];get('engine').value='cloud';get('editor-master').value='tiktok';get('tiktok-mode').checked=true;setGap('gap',150);updateMode('reels-energy');saveDraft();setView('editor');generateTrack();});
 creatorTools=initializeCreatorTools({saveDraft,take:()=>take,changed:storeCurrent,busy:()=>busy,refreshParagraphs,download:downloadFile,async render(entry){const raw=mergedTrack(entry);return masterAudio(await (entry.atmosphere==='custom'?mixBackgroundMusic(raw,entry.music,entry.atmosphereLevel??15):atmosphere(raw,entry.atmosphere||'none',entry.atmosphereLevel??15)),entry.master||'none',entry.voices.length===1?findVoice(entry.voices[0].id)?.studioTone:'balanced');}});
+
+window.addEventListener('studio-account-registered',()=>countEvent('register'));
+initializeReleaseUi({setView,generate:()=>generateTrack(),applyTemplate,saveDraft});

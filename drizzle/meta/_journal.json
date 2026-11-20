@@ -29,6 +29,13 @@
       "when": 1795109400000,
       "tag": "0003_creator_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795113000000,
+      "tag": "0004_release_readiness",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ export async function growth(request,env,url){
  if(!env.DB)fail('Сервис временно недоступен.',503);
  if(url.pathname==='/api/referral'){
   if(request.method!=='GET')fail('Используй GET.',405);
-  const user=await requireAccount(request,env);const code=await referralCode(env,user);const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM referral_rewards WHERE inviter=?').bind(user.id).first();return json({code,invited:count.total,reward:2000});
+  const user=await requireAccount(request,env);const code=await referralCode(env,user);const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM referral_rewards WHERE inviter=?').bind(user.id).first();const pending=await env.DB.prepare('SELECT COUNT(*) AS total FROM referral_pending WHERE inviter=? AND credited=0').bind(user.id).first();return json({code,invited:count.total,pending:pending.total,reward:2000});
  }
  sameOrigin(request);if(request.method!=='POST')fail('Используй POST.',405);
  if(url.pathname==='/api/waitlist'){

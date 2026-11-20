@@ -1,9 +1,10 @@
+import {publicSpaces,cloudError,gradioError,buildGradioInputs,readGradioEvents,gradioFileResult,cloudLimitMs} from './gradio-client.js';
 import {accountState,refreshAccount} from './account.js';
 import {makeWav} from './wav.js';
 import {maxSeconds,referenceRate} from './voice-sample.js';
 
 const storageKey = 'golosovaya-cloud-v1';
-const chatterbox = {provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts-v3.hf.space',endpoint:'generate_tts_audio'};
+const selectedSpace=()=>({...publicSpaces.find(space=>space.id===settings().chatterbox?.preset)||publicSpaces[0],key:settings().chatterbox?.key||''});
 export const cloudNames = {hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
 const get = id => document.getElementById(id);
 
@@ -22,14 +23,14 @@ function spaceAddress(value) {
 }
 
 export function currentCloud() {
-  if(accountState().hdReady&&accountState().user&&accountState().user.plan!=='free')return {provider:'hosted'};
   const saved = settings();
+  if(!saved.provider&&accountState().hdReady&&accountState().user&&accountState().user.plan!=='free')return {provider:'hosted'};
   const provider = Object.hasOwn(cloudNames,saved.provider) ? saved.provider : 'chatterbox';
-  return provider==='chatterbox' ? chatterbox : {provider,...saved[provider]};
+  return provider==='chatterbox' ? {...selectedSpace()} : {provider,...saved[provider]};
 }
 
 export function configuredCloud(provider) {
-  const config = provider==='chatterbox' ? chatterbox : provider ? {provider,...settings()[provider]} : currentCloud();
+  const config = provider==='chatterbox' ? {...selectedSpace()} : provider ? {provider,...settings()[provider]} : currentCloud();
   if (config.provider==='chatterbox'||config.provider==='hosted') return config;
   if (config.provider==='gradio') {
     if (!config.url || !config.endpoint) throw new Error('Укажи адрес и метод Gradio в настройках облака.');
@@ -48,7 +49,9 @@ export function initializeCloudSettings(onSave) {
   const status = get('cloud-status');
   function refresh(config) {
     key.value = config.key || '';
-    get('cloud-key-field').hidden=provider.value==='chatterbox';
+    get('cloud-space-preset').value=config.id||settings().chatterbox?.preset||publicSpaces[0].id;
+    get('cloud-input-mode').value=config.inputMode||'auto';
+    get('cloud-key-field').hidden=false;get('cloud-key-label').textContent=provider.value==='chatterbox'?'Токен Hugging Face (необязательно)':'API-ключ';
     get('cloud-chatterbox-settings').hidden=provider.value!=='chatterbox';
     get('cloud-url').value = config.url || '';
     get('cloud-endpoint').value = config.endpoint || 'basic_tts';
@@ -60,6 +63,7 @@ export function initializeCloudSettings(onSave) {
     get('cloud-replicate-settings').hidden = provider.value!=='replicate';
     status.textContent = '';
   }
+  for(const button of document.querySelectorAll('[data-cloud-preset]'))button.addEventListener('click',()=>{const value=button.dataset.cloudPreset;provider.value=value==='fish'||value==='replicate'?value:'chatterbox';refresh(settings()[provider.value]||{});if(provider.value==='chatterbox')get('cloud-space-preset').value=value;});
   provider.addEventListener('change',() => refresh(settings()[provider.value] || {}));
   form.addEventListener('submit',event => {
     event.preventDefault();
@@ -68,12 +72,14 @@ export function initializeCloudSettings(onSave) {
       const token=key.value.trim();
       if (token && !/^[!-~]{8,350}$/.test(token)) throw new Error('Проверь формат API-ключа.');
       const config={key:token};
+      if(mode==='chatterbox')config.preset=get('cloud-space-preset').value;
       if(mode==='gradio'){
         config.url=spaceAddress(get('cloud-url').value);
         config.endpoint=get('cloud-endpoint').value.trim().replace(/^\/+/, '');
         if(!/^[\w-]{1,80}$/.test(config.endpoint)) throw new Error('Укажи имя метода из View API в Gradio.');
         const raw=get('cloud-extra').value.trim();
         config.extra=raw ? JSON.parse(raw) : [];
+        config.inputMode=get('cloud-input-mode').value;
         if(!Array.isArray(config.extra) || config.extra.length>16) throw new Error('Дополнительные параметры должны быть массивом JSON.');
       }
       if(mode==='azure'){
@@ -125,7 +131,7 @@ async function decodeAudio(bytes,rate) {
   return mono;
 }
 
-async function compactReference(source,signal) {
+export async function compactReference(source,signal) {
   if(!source?.size)throw new Error('Загрузи образец для облачного клона.');
   const header=new DataView(await source.slice(0,44).arrayBuffer());
   signal.throwIfAborted();
@@ -142,7 +148,7 @@ async function compactReference(source,signal) {
   return makeWav({samples,rate:referenceRate});
 }
 
-async function bytesLimited(response,limit) {
+export async function bytesLimited(response,limit) {
   const reader=response.body?.getReader();
   if(!reader)throw new Error('Облачный сервис вернул пустую дорожку.');
   let total=0;
@@ -153,7 +159,7 @@ async function bytesLimited(response,limit) {
       if(done)break;
       total+=value.length;
       if(total>limit){
-        await reader.cancel();
+        reader.cancel().catch(()=>{});
         throw new Error('Облачный сервис вернул слишком большой файл.');
       }
       chunks.push(value);
@@ -183,19 +189,11 @@ async function replicateAudio(config,form,signal,report) {
 }
 
 async function gradioFetch(url,config,options) {
-  let response;
-  try {
-    response=await fetch(url,{...options,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',headers:{
-      ...tokenHeader(config),...options.headers
-    }});
-  } catch (error) {
-    if(options.signal?.aborted) throw options.signal.reason;
-    throw new Error('Не удалось открыть Gradio. Проверь адрес, соединение и разрешение CORS.');
-  }
-  if(response.status===429)throw new Error('Квота Hugging Face закончилась. Попробуй позже.');
-  if(!response.ok)throw new Error('Gradio отклонил запрос. Проверь доступ, CORS и метод в View API.');
-  return response;
+ let response;try{response=await fetch(url,{...options,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',headers:{...tokenHeader(config),...options.headers}});}catch(error){if(options.signal?.aborted)throw options.signal.reason;throw cloudError('Соединение с Gradio оборвалось. Проверь сеть, адрес Space и CORS.',{retryable:true});}
+ if(!response.ok){let reason='HTTP '+response.status;try{const raw=new TextDecoder().decode(await bytesLimited(response,65536));const parsed=JSON.parse(raw);reason=parsed.error||parsed.detail||parsed.message||raw;}catch{}if(response.status===429)reason='ZeroGPU quota: '+reason;const error=gradioError(reason);error.status=response.status;if([502,503,504].includes(response.status)&&! /queue|quota|zerogpu|overload/i.test(error.message))error.retryable=true;throw error;}return response;
 }
+const schemaCache=new Map();
+async function gradioSchema(config,signal){const key=config.url+'#'+config.endpoint;if(schemaCache.has(key))return schemaCache.get(key);const response=await gradioFetch(config.url+'/gradio_api/info',config,{signal});const info=JSON.parse(new TextDecoder().decode(await bytesLimited(response,512*1024)));const method=info.named_endpoints?.['/'+config.endpoint];if(!method?.parameters)throw cloudError('Space не публикует метод «'+config.endpoint+'». Проверь View API.');schemaCache.set(key,method.parameters);return method.parameters;}
 
 async function uploadGradioReference(config,reference,signal) {
   const form=new FormData();
@@ -205,37 +203,26 @@ async function uploadGradioReference(config,reference,signal) {
   return {path,orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
 }
 
-async function gradioAudio(config,file,referenceText,text,signal,report) {
-  const base=config.url+'/gradio_api';
-  const endpoint=base+'/call/'+encodeURIComponent(config.endpoint);
-  const inputs=config.provider==='chatterbox'
-    ? [text,file,'ru',0.5,0.8,0,0.5]
-    : [file,referenceText,text,...(config.extra || [])];
-  const {event_id:id}=await (await gradioFetch(endpoint,config,{
-    method:'POST',headers:{'Content-Type':'application/json'},signal,
-    body:JSON.stringify({data:inputs})
-  })).json();
-  if(typeof id!=='string' || !id)throw new Error('Gradio не вернул ID синтеза.');
-  report('Gradio синтезирует речь…');
-  const stream=await gradioFetch(endpoint+'/'+encodeURIComponent(id),config,{signal});
-  const events=new TextDecoder().decode(await bytesLimited(stream,96*1024));
-  const complete=events.split(/\r?\n\r?\n/).find(event=>/^event: complete/m.test(event));
-  if(!complete && /quota|ZeroGPU|GPU allocation/i.test(events)) throw new Error('Бесплатная квота Hugging Face сейчас недоступна. Попробуй позже.');
-  if(!complete)throw new Error('Gradio завершил запрос без аудио. Проверь входные параметры метода.');
-  const result=JSON.parse(complete.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n'));
-  const output=result.find(item=>item && typeof item==='object' && (item.url || item.path));
-  if(!output)throw new Error('Выбранный метод Gradio должен вернуть аудиофайл.');
-  const url=new URL(output.url || base+'/file='+encodeURI(output.path),config.url);
-  if(url.origin!==new URL(config.url).origin)throw new Error('Gradio вернул файл с другого адреса.');
-  return gradioFetch(url.href,config,{signal});
+export async function gradioAudio(config,reference,referenceText,text,signal,report) {
+ const base=config.url+'/gradio_api',endpoint=base+'/call/'+encodeURIComponent(config.endpoint);
+ const manual=config.provider==='gradio'&&config.inputMode==='manual';
+ let id,outputUrl,file;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   signal.throwIfAborted();file ||= await uploadGradioReference(config,reference,signal);
+   const inputs=buildGradioInputs(manual?null:await gradioSchema(config,signal),{file,referenceText,text,extra:config.extra||[],manual});
+   if(!id){const response=await gradioFetch(endpoint,config,{method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({data:inputs})});const value=await response.json();id=value.event_id;if(typeof id!=='string'||! /^[a-zA-Z0-9_-]{1,100}$/.test(id))throw cloudError('Gradio не вернул ID задания.',{retryable:true});}
+   if(!outputUrl){report('Ожидаем очередь GPU / синтез речи · до 90 секунд…');const stream=await gradioFetch(endpoint+'/'+encodeURIComponent(id),config,{signal});const result=await readGradioEvents(stream,{signal,report});const output=gradioFileResult(result);if(!output){id=undefined;throw cloudError('Gradio вернул пустой результат без аудиофайла.',{retryable:true});}const url=new URL(output.url||base+'/file='+encodeURI(output.path),config.url);if(url.origin!==new URL(config.url).origin)throw cloudError('Gradio вернул аудио с другого адреса. Проверь конфигурацию Space.');outputUrl=url.href;}
+   const response=await gradioFetch(outputUrl,config,{signal});const bytes=await bytesLimited(response,16*1024*1024);if(bytes.byteLength<44){outputUrl=undefined;id=undefined;throw cloudError('Gradio вернул пустой аудиофайл.',{retryable:true});}return new Response(bytes,{headers:{'Content-Type':response.headers.get('content-type')||'audio/wav'}});
+  }catch(error){signal.throwIfAborted();if(error.newJob)id=outputUrl=undefined;if(attempt||!error.retryable)throw error;report('Связь с Gradio прервалась. Один повтор через 2 секунды…');await delay(2000,signal);}
+ }
 }
 
 export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic',generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
-  const {provider,pitch,rate,voice:speaker}=voice.cloud;
+  const {pitch,rate,voice:speaker}=voice.cloud;let provider=voice.cloud.provider;const preference=currentCloud();if(voice.custom&&['chatterbox','gradio','fish','replicate','hosted'].includes(preference.provider))provider=preference.provider;
   const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
-  if (provider==='gradio' && config.url!==voice.cloud.url) {
-    throw new Error('Для этого клона восстанови исходный адрес Gradio в настройках.');
-  }
+  // Switching a provider is explicit in cloud settings; no hidden cross-provider fallback.
+  if(provider==='chatterbox'&&voice.cloud.preset&&!settings().provider)Object.assign(config,publicSpaces.find(space=>space.id===voice.cloud.preset)||{});
   if(provider==='edge-free' || provider==='azure') return async (text,report)=>{
     report((provider==='edge-free'?'Edge Read Aloud':'Microsoft Azure')+' синтезирует речь…');
     const payload=JSON.stringify({text,region:config.region,voice:speaker,provider,pitch,rate});
@@ -253,14 +240,12 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
   };
   const reference=await compactReference(voice.source,signal);
-  let gradioFile;
   return async (text,report) => {
     signal.throwIfAborted();
     report('Отправляем очищенный образец и сценарий в '+cloudNames[config.provider]+'…');
     let response;
     if(config.provider==='gradio' || config.provider==='chatterbox'){
-      gradioFile ||= await uploadGradioReference(config,reference,signal);
-      response=await gradioAudio(config,gradioFile,voice.referenceText,text,signal,report);
+      response=await gradioAudio(config,reference,voice.referenceText,text,signal,report);
     } else {
       const form=new FormData();
       form.append('audio',reference,'reference.wav');
@@ -272,6 +257,6 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     }
     refreshAccount().catch(()=>{});
     report('Собираем WAV от облачного движка…');
-    return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
+    const pcm=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);if(!pcm.length)throw cloudError('Облачный сервис вернул пустую звуковую дорожку.');return pcm;
   };
 }
