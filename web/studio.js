@@ -1,3 +1,5 @@
+import {initializePowerStudio} from './power-studio.js';
+import {sentences,trimPart,splicePhrase,snapshotTake,auditScript} from './editor-tools.js';
 import {initializeReleaseUi} from './release-ui.js';
 import {cloudLimitMs} from './gradio-client.js';
 import {initializeGrowth,initializeMiniPlayer} from './growth.js';
@@ -10,7 +12,7 @@ import {applyStyle,atmosphere,loadBackgroundMusic,mixBackgroundMusic,concatPcm,c
 import {makeWav} from './wav.js';
 import {referenceRate} from './voice-sample.js';
 import {normalizeRussian} from './russian-text.js';
-import {openCloudVoice} from './cloud-clone.js';
+import {openCloudVoice,checkCloudAvailability,currentCloud,voiceAvailability} from './cloud-clone.js';
 import {describeVoice,matchVoice} from './voice-match.js';
 import {SpeechWorkers,combineSignals,fragmentLimitMs,timeoutSignal} from './speech-workers.js';
 import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,normalizedSpeech,speakerText} from './montage.js';
@@ -37,6 +39,7 @@ const example = [
   'Через минуту за дверью раздался стук.'
 ];
 const workers = new SpeechWorkers();
+let powerTools;
 let activeTask;
 let renderedAudio;
 let renderRevision = 0;
@@ -100,9 +103,10 @@ function indicate(message, percent, error = false) {
 
 function setBusy(value) {
   busy = value;
+  window.dispatchEvent(new CustomEvent('studio-busy'));
   document.body.classList.toggle('is-generating',value);
   get('generate').setAttribute('aria-busy',String(value));
-  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-quick-test, #tiktok-hook, #clean-text, #paragraph-mode, #paragraph-casting select, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #phrase-preview-run, #phrase-preview-use, #split-phrases, #script-shorten, #shorten-apply, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-quick-test, #tiktok-hook, #clean-text, #paragraph-mode, #paragraph-casting select, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     if(control.tagName==='TEXTAREA')control.readOnly=value;else control.disabled = value;
   }
 }
@@ -293,7 +297,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   const partsFor=(limit,local=false)=>speechParts(text,limit).flatMap(part=>{
     if(!part.text)return [part];
     const spoken=normalizedSpeech(part.text,rules);
-    const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : splitLong(spoken,limit);
+    const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : cloud ? sentences(spoken).flatMap(sentence=>splitLong(sentence,limit)) : splitLong(spoken,limit);
     return phrases.map(text=>({...part,text}));
   });
   const parts=partsFor(cloud ? 280 : expressive ? 140 : 350,expressive);
@@ -302,7 +306,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   if(cloud && target.custom){
     return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
-      try{const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+      try{if(hasText){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
         return await cloudParts(parts,{...options,cloudClone:true},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });
@@ -376,6 +380,7 @@ function mergedTrack(take) {
     const gap = fragmentGap(take,part,take.parts[index+1]);
     return [part.samples,new Int16Array(Math.round(rate * gap / 1000))];
   }));
+  const gain=Math.max(0,Math.min(2,take.voiceGain??1));if(gain!==1)for(let i=0;i<samples.length;i++)samples[i]=Math.round(Math.max(-32768,Math.min(32767,samples[i]*gain)));
   return {rate,samples};
 }
 
@@ -393,6 +398,7 @@ function updateTrack() {
   const revision = ++renderRevision;
   const active = take;
   const preset = active.master || 'none';
+  get('track-voice-gain').value=String(active.voiceGain??1);get('track-voice-gain-value').textContent=Math.round((active.voiceGain??1)*100)+'%';
   get('master-preset').value = preset;
   const bed=active.atmosphere || 'none';
   const level=active.atmosphereLevel ?? 15;
@@ -421,6 +427,7 @@ function updateTrack() {
     if(audio.metrics)get('master-status').textContent=audio.metrics.lufs.toFixed(1)+' LUFS · пик ≈ '+audio.metrics.estimatedTruePeak.toFixed(1)+' dBTP';
     if (error) get('master-status').textContent = 'Мастеринг не запустился. Доступна исходная дорожка.';
     showTrack(audio,active);
+    window.dispatchEvent(new CustomEvent('studio-track-updated'));
   }
   if (preset === 'none' && (bed==='none' || !level)) apply(raw);
   else {
@@ -453,6 +460,7 @@ function archiveTake(entry) {
 }
 
 function storeCurrent() {
+  powerTools?.commit(true);
   saveTake(archiveTake(take)).catch(() => indicate('Дорожка готова. История недоступна в этом браузере.'));
 }
 
@@ -467,7 +475,7 @@ function clearTrack() {
   renderRevision++;
   toggleMastering(false);
   take = undefined;
-  get('reset-fit').hidden=true;get('fit-status').textContent='';
+  get('reset-fit').hidden=true;get('fit-status').textContent='';get('last-generation-cost').textContent='';
   for (const url of fragmentUrls) URL.revokeObjectURL(url);
   fragmentUrls = [];
   fragmentList.replaceChildren();
@@ -570,6 +578,7 @@ function showFragments() {
   for (const [index, part] of take.parts.entries()) {
     const row = document.createElement('div');
     row.className = 'fragment';
+    const dragHandle=document.createElement('button');dragHandle.type='button';dragHandle.className='fragment-drag-handle';dragHandle.draggable=true;dragHandle.textContent='Переместить';dragHandle.setAttribute('aria-label','Перетащить фрагмент '+(index+1));dragHandle.addEventListener('dragstart',event=>{if(busy){event.preventDefault();return;}event.dataTransfer.setData('application/x-golosovaya-fragment',String(index));});row.addEventListener('dragover',event=>{if(!busy&&event.dataTransfer.types.includes('application/x-golosovaya-fragment')){event.preventDefault();row.classList.add('drag-over');}});row.addEventListener('dragleave',()=>row.classList.remove('drag-over'));row.addEventListener('drop',event=>{event.preventDefault();row.classList.remove('drag-over');if(busy)return;const raw=event.dataTransfer.getData('application/x-golosovaya-fragment');if(!/^\d+$/.test(raw))return;const from=Number(raw);if(from===index||from>=take.parts.length)return;powerTools?.commit(true);const [part]=take.parts.splice(from,1);take.parts.splice(index,0,part);syncEditedTake();showFragments();});row.append(dragHandle);
     const voice = document.createElement('span');
     voice.className = 'fragment-label';
     voice.textContent = (index + 1) + ' · ' + (part.fallback ? part.voice.title+' · облачный резерв' : part.voice.title) + ' · ' + formatSeconds(part.samples.length / part.rate);
@@ -697,7 +706,7 @@ function showFragments() {
       label.append(gap);
       controls.append(label);
     }
-    row.append(voice,field,wordline,controls);
+    row.append(voice,field,wordline,controls,fragmentStudioTools(part,index,field));
     fragmentList.append(row);
   }
 }
@@ -728,6 +737,8 @@ function signature(config) {
 async function generateTrack(resume = false) {
   if (busy) return;
   const config = readConfiguration();
+  const invalid=auditScript(config.script).find(issue=>issue.type==='tag');if(invalid){indicate(invalid.message+': '+invalid.text+'. Открой «Проверка сценария» для исправления.',undefined,true);return;}
+  const balanceBefore=accountState().balance?{...accountState().balance}:null,ownerBefore=accountState().user?.id;
   const key = signature(config);
   if (!config.script) {
     indicate('Вставь текст для озвучки.',undefined,true);
@@ -810,7 +821,7 @@ async function generateTrack(resume = false) {
   } finally {
     get('generation-step').hidden = true;
     setBusy(false);
-    refreshAccount().catch(()=>{});
+    refreshAccount().then(state=>{if(ownerBefore&&state.user?.id===ownerBefore&&balanceBefore?.period===state.balance?.period){const spent=Math.max(0,state.balance.used-balanceBefore.used);get('last-generation-cost').textContent='Списано / зарезервировано за этот запуск: '+spent.toLocaleString('ru-RU')+' токенов. Готовые части сохраняются; неудачные запросы возвращаются на баланс.';}}).catch(()=>{});
   }
 }
 
@@ -947,7 +958,7 @@ function renderVoices(preferred, onlyCasting = false) {
     });
     card.querySelector('.avatar').innerHTML='<i></i><i></i><i></i><i></i><i></i>';
     card.querySelector('.voice-name').textContent = voice.title;
-    card.querySelector('.voice-caption').textContent = voice.description;
+    card.querySelector('.voice-caption').textContent = voice.description;card.title=voiceAvailability(voice).label+' · '+voiceAvailability(voice).detail;
     const button = card.querySelector('button');
     button.dataset.name = voice.title;
     setPreviewButton(button, false);
@@ -968,7 +979,7 @@ function updateCount() {
   const config = readConfiguration();
   get('count').dataset.nearLimit=String(script.value.length>=script.maxLength*.9);
   const estimate = get('duration-estimate');
-  estimate.hidden = true;
+  estimate.hidden = true;estimate.dataset.seconds='0';
   try {
     const pieces = splitScript(config.script,config);
     const rules = pronunciationRules(config.dictionary || '');
@@ -997,6 +1008,8 @@ function updateCount() {
     const target=config.tiktok ? ' · цель '+config.target+' с' : '';
     estimate.dataset.timing=seconds<=15?'short':seconds<=60?'medium':'long';
     estimate.dataset.nearLimit=String(config.tiktok && seconds>=config.target*.9);
+    estimate.dataset.seconds=String(seconds);
+    window.dispatchEvent(new CustomEvent('studio-editor-updated'));
     estimate.textContent='≈ '+seconds+' с · '+format+target;
     estimate.hidden = false;
   } catch { /* Invalid scripts show an explanation when the user starts generation. */ }
@@ -1009,6 +1022,8 @@ function editorDraft() {
 
 function saveDraft() {
   const draft = editorDraft();
+  powerTools?.commit();
+  window.dispatchEvent(new CustomEvent('studio-editor-updated'));
   try { localStorage.setItem(draftKey(),JSON.stringify(draft)); } catch { /* The editor remains available. */ }
 }
 
@@ -1652,3 +1667,19 @@ creatorTools=initializeCreatorTools({saveDraft,take:()=>take,changed:storeCurren
 
 window.addEventListener('studio-account-registered',()=>countEvent('register'));
 initializeReleaseUi({setView,generate:()=>generateTrack(),applyTemplate,saveDraft});
+
+function fragmentStudioTools(part,index,field){
+ const details=document.createElement('details');details.className='fragment-edit-tools';const summary=document.createElement('summary');summary.textContent='Монтаж и замена фразы';details.append(summary);
+ const status=document.createElement('p');status.className='duration-note';status.setAttribute('role','status');
+ const duration=part.samples.length/part.rate,inputs={};for(const [name,label,value,max] of [['start','Начало, с',0,duration],['end','Конец, с',duration,duration],['gain','Громкость ×',1,2]]){const wrap=document.createElement('label');wrap.className='select-label';wrap.append(label);const input=document.createElement('input');input.type='number';input.min=0;input.max=max;input.step=name==='gain'?.05:.01;input.value=Number(value).toFixed(3);input.setAttribute('aria-label',label+' фрагмента '+(index+1));wrap.append(input);details.append(wrap);inputs[name]=input;}
+ const trim=fragmentControl('Применить монтаж',null,()=>{if(busy)return;try{const edited=trimPart(part,Number(inputs.start.value),Number(inputs.end.value),Number(inputs.gain.value));selectVersion(part,edited,part.variants||[]);}catch(error){status.textContent=error.message;}});
+ const remove=fragmentControl('Убрать фрагмент',null,()=>{if(busy)return;if(take.parts.length===1){status.textContent='В дорожке должен остаться хотя бы один фрагмент.';return;}powerTools?.commit(true);take.parts.splice(index,1);syncEditedTake();showFragments();});
+ details.append(trim,remove);
+ if(part.cues?.length){const select=document.createElement('select');select.setAttribute('aria-label','Озвученная фраза фрагмента '+(index+1));part.cues.forEach((cue,i)=>select.add(new Option(cue.text,i)));const replacement=document.createElement('textarea');replacement.rows=2;replacement.maxLength=280;replacement.setAttribute('aria-label','Новый текст фразы фрагмента '+(index+1));replacement.value=part.cues[0].text;select.addEventListener('change',()=>{replacement.value=part.cues[Number(select.value)].text;});const replace=fragmentControl('Заменить только эту фразу',null,async()=>{if(busy)return;const cue=part.cues[Number(select.value)],text=replacement.value.trim();if(!text)return;const owner=accountState().user?.id||'guest';setBusy(true);try{const audio=await makeSpeech(text,part.voice,{...take,speed:part.speed||take.speed,generationBatch:crypto.randomUUID()},message=>status.textContent=message);if(owner!==(accountState().user?.id||'guest'))return;const edited=splicePhrase(part,cue,audio);edited.text=edited.cues.map(c=>c.text).join(' ');selectVersion(part,edited,part.variants||[]);indicate('Заменена одна озвученная фраза. Остальной звук сохранён.');}catch(error){status.textContent=error.message;}finally{setBusy(false);refreshAccount().catch(()=>{});}});details.append(select,replacement,replace);const note=document.createElement('p');note.className='duration-note';note.textContent='Границы известны по запросам синтеза. Текст показан в том виде, как произнесён. Стоимость — только новая фраза.';details.append(note);}
+ else{const note=document.createElement('p');note.textContent='В этой старой или локальной записи нет границ фраз. Можно обрезать края или переозвучить весь фрагмент.';note.className='duration-note';details.append(note);}
+ details.append(status);return details;
+}
+get('split-phrases').addEventListener('click',()=>{if(!take||busy)return;const parts=[];for(const part of take.parts){if(!part.cues?.length){parts.push(part);continue;}let cursor=0;for(const [index,cue] of part.cues.entries()){const end=index===part.cues.length-1?part.samples.length:Math.round(cue.end*part.rate),offset=cursor/part.rate;const next={...part,text:cue.text,samples:part.samples.slice(cursor,end),cues:[{...cue,start:cue.start-offset,end:cue.end-offset}],variants:[]};if(index<part.cues.length-1)next.gapAfter=0;parts.push(next);cursor=end;}}if(parts.length===take.parts.length){montageStatus('Фрагменты уже разделены или границы фраз недоступны.');return;}powerTools?.commit(true);take.parts=parts;syncEditedTake();showFragments();montageStatus('Готовые фразы разделены без синтеза. Изменение можно отменить.');});
+powerTools=initializePowerStudio({draft:editorDraft,take:()=>take,voice:()=>selectedVoices(get('engine').value)[0],busy:()=>busy,changed:storeCurrent,cancel:stopTask,cloudSettings:()=>get('editor-cloud-settings').click(),restore(state){clearTrack();applyDraft(state.draft);if(state.take){take=state.take;selectedMusic=take.music;updateTrack();showFragments();storeCurrent();}saveDraft();},async preview(text,report){const voice=selectedVoices(get('engine').value)[0];if(!voice)throw new Error('Выбери голос.');const owner=accountState().user?.id||'guest';setBusy(true);player.pause();stopPreview();try{const audio=await makeSpeech(text,voice,{...readConfiguration(),generationBatch:crypto.randomUUID()},report);if(owner!==(accountState().user?.id||'guest'))throw new Error('Аккаунт изменился.');return makeWav(audio);}finally{setBusy(false);refreshAccount().catch(()=>{});}}});
+
+get('track-voice-gain').addEventListener('change',()=>{if(!take||busy)return;take.voiceGain=Number(get('track-voice-gain').value);updateTrack();storeCurrent();});

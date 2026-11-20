@@ -1,7 +1,7 @@
 import {demoPhrases} from './demo-text.js';
 import {signedIn,accountState,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
-import {cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
+import {voiceAvailability,checkCloudAvailability,cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
 const get = id => document.getElementById(id);
 export const defaultVoice='podcast-pro';
@@ -108,7 +108,7 @@ function renderLibrary() {
     const title = document.createElement('h3');
     title.textContent = voice.title;
     const description = document.createElement('p');
-    description.textContent = voice.description;
+    const availability=voiceAvailability(voice);description.textContent = voice.description+' · '+availability.label;description.title=availability.detail;
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
     if (voice.source || voice.cloud?.provider==='edge-free') actions.append(control('Послушать', async event => {
@@ -443,6 +443,7 @@ export function initializeLibrary(handlers) {
     player.pause();
     status('clone-status','Готовим клон голоса…');
     try {
+      if(cloud){status('clone-status','Проверяем API выбранного сервера…');await checkCloudAvailability(currentCloud());if(!modal.open)return;}
       const profile = cloud ? undefined : await events.clone(selectedSample.pcm.slice(),message => status('clone-status',message));
       if(!modal.open)return;
       const voice = {id:'clone-' + crypto.randomUUID(),title,

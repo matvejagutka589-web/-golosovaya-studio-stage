@@ -1,3 +1,4 @@
+import {paintCaption} from './editor-tools.js';
 import {normalizeRussian} from './russian-text.js';
 import {makeWav} from './wav.js';
 
@@ -38,7 +39,7 @@ export function captionCues(take){
  });
 }
 export function makeSubtitles(take){const lines=captionCues(take).map((cue,index)=>(index+1)+'\r\n'+srtTime(cue.from)+' --> '+srtTime(cue.to)+'\r\n'+cue.text);return new Blob(['\ufeff',lines.join('\r\n\r\n'),'\r\n'],{type:'application/x-subrip;charset=utf-8'});}
-export function makeAss(take,style='dynamic'){const styles={dynamic:{font:82,color:'&H0085FFCA',border:5},minimal:{font:64,color:'&H00FFFFFF',border:2},cinema:{font:68,color:'&H00E4D6F5',border:3}},s=styles[style]||styles.dynamic;const time=value=>{const cent=Math.round(value*100);return Math.floor(cent/360000)+':'+String(Math.floor(cent/6000)%60).padStart(2,'0')+':'+String(Math.floor(cent/100)%60).padStart(2,'0')+'.'+String(cent%100).padStart(2,'0');};return new Blob(['[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\nStyle: Default,Arial,'+s.font+','+s.color+',&H00101210,-1,1,'+s.border+',1,2,80,80,350\n[Events]\nFormat: Layer, Start, End, Style, Text\n'+captionCues(take).map(cue=>'Dialogue: 0,'+time(cue.from)+','+time(cue.to)+',Default,'+cue.text.replace(/[{}]/g,'').replace(/\r?\n/g,'\\N')).join('\n')],{type:'text/plain;charset=utf-8'});}
+export function makeAss(take,style='dynamic'){const styles={dynamic:{font:82,color:'&H0085FFCA',border:5},minimal:{font:64,color:'&H00FFFFFF',border:2},cinema:{font:68,color:'&H00E4D6F5',border:3}},s={...(styles[style]||styles.dynamic)};if(take.captionOptions){s.font=Math.round((take.captionOptions.size||54)*1.5);s.family=take.captionOptions.font==='serif'?'Georgia':'Arial';s.margin=Math.round(1920*(1-(take.captionOptions.position||74)/100));}const time=value=>{const cent=Math.round(value*100);return Math.floor(cent/360000)+':'+String(Math.floor(cent/6000)%60).padStart(2,'0')+':'+String(Math.floor(cent/100)%60).padStart(2,'0')+'.'+String(cent%100).padStart(2,'0');};return new Blob(['[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\nStyle: Default,'+(s.family||'Arial')+','+s.font+','+s.color+',&H00101210,-1,1,'+s.border+',1,2,80,140,'+(s.margin||350)+'\n[Events]\nFormat: Layer, Start, End, Style, Text\n'+captionCues(take).map(cue=>'Dialogue: 0,'+time(cue.from)+','+time(cue.to)+',Default,'+cue.text.replace(/[{}]/g,'').replace(/\r?\n/g,'\\N')).join('\n')],{type:'text/plain;charset=utf-8'});}
 
 export function makeScript(take) {
   return new Blob(['\ufeff',take.parts.map(part => readableText(part.text)).join('\r\n')],{type:'text/plain;charset=utf-8'});
@@ -56,7 +57,7 @@ function crc32(bytes) {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-async function makeZip(entries) {
+export async function makeZip(entries) {
   const chunks = [];
   const directory = [];
   let offset = 0;
@@ -146,7 +147,7 @@ export async function renderVerticalMp4(take,audio,{background='black',style='dy
   else{const config=await track.getDecoderConfig(),sink=new mb.EncodedPacketSink(track);for await(const packet of sink.packets()){signal?.throwIfAborted();await audioSource.add(packet,{decoderConfig:config});}}
   audioSource.close();const cues=captionCues(take);let cursor=0;const fontSize=style==='minimal'?44:style==='cinema'?46:54;
   const frames=Math.ceil(duration*fps);for(let frame=0;frame<frames;frame++){signal?.throwIfAborted();const time=frame/fps;while(cursor<cues.length&&cues[cursor].to<=time)cursor++;const cue=cues[cursor];ctx.fillStyle=background==='green'?'#00FF00':'#000000';ctx.fillRect(0,0,width,height);
-   if(cue&&cue.from<=time&&cue.to>time){ctx.font='800 '+fontSize+'px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=7;ctx.strokeStyle='#0b0d0c';ctx.fillStyle=style==='dynamic'?'#caff85':style==='cinema'?'#f1e7ff':'#ffffff';const lines=[];let line='';for(const word of cue.text.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>width-100&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);for(const [i,lineText] of lines.entries()){const y=height*.74+(i-(lines.length-1)/2)*fontSize*1.2;ctx.strokeText(lineText,width/2,y,width-80);ctx.fillText(lineText,width/2,y,width-80);}}
+   if(cue&&cue.from<=time&&cue.to>time){paintCaption(ctx,cue,time,width,height,take.captionOptions,style);}
    await video.add(time,Math.min(1/fps,duration-time));if(frame%12===0){onProgress(Math.floor(frame/frames*100));await new Promise(resolve=>setTimeout(resolve,0));}}
   video.close();await output.finalize();onProgress(100);return new Blob([target.buffer],{type:'video/mp4'});
  }catch(error){await output.cancel().catch(()=>{});throw error;}finally{signal?.removeEventListener('abort',abort);input?.dispose();canvas.width=canvas.height=1;}

@@ -64,6 +64,7 @@ export function initializeCloudSettings(onSave) {
     status.textContent = '';
   }
   for(const button of document.querySelectorAll('[data-cloud-preset]'))button.addEventListener('click',()=>{const value=button.dataset.cloudPreset;provider.value=value==='fish'||value==='replicate'?value:'chatterbox';refresh(settings()[provider.value]||{});if(provider.value==='chatterbox')get('cloud-space-preset').value=value;});
+  get('cloud-check').addEventListener('click',async()=>{const button=get('cloud-check');button.disabled=true;status.textContent='Проверяем сохранённые настройки…';try{status.textContent=(await checkCloudAvailability()).message;}catch(error){status.textContent=error.message;}finally{button.disabled=false;}});
   provider.addEventListener('change',() => refresh(settings()[provider.value] || {}));
   form.addEventListener('submit',event => {
     event.preventDefault();
@@ -259,4 +260,29 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     report('Собираем WAV от облачного движка…');
     const pcm=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);if(!pcm.length)throw cloudError('Облачный сервис вернул пустую звуковую дорожку.');return pcm;
   };
+}
+
+export function voiceAvailability(voice){
+ if(!voice)return {label:'Выбери голос',detail:'',ready:false};
+ if(!voice.cloud)return {label:'Локально · экспериментально',detail:'Работает на устройстве. Модель около 592 МБ; на телефоне возможна нехватка памяти.',ready:true};
+ let provider=voice.custom?currentCloud().provider:voice.cloud.provider;
+ if(provider==='hosted'&&(!accountState().hdReady||!accountState().user||accountState().user.plan==='free'))return {label:'Студийный HD',detail:'Нужен подключённый HD-движок и тариф Автор или Pro.',ready:false};
+ if(provider==='edge-free')return {label:'Облако · Edge',detail:'Нужен интернет. Ключ не требуется; доступность внешнего сервиса не гарантируется.',ready:true};
+ try{configuredCloud(provider);return {label:cloudNames[provider]||provider,detail:['gradio','chatterbox'].includes(provider)?'Образец отправляется выбранному Space. Есть очередь GPU; проверка API не гарантирует свободный GPU.':'Образец отправляется провайдеру. Применяется его тариф.',ready:provider!=='hosted'||accountState().hdReady};}
+ catch(error){return {label:cloudNames[provider]||provider,detail:error.message,ready:false};}
+}
+export async function checkCloudAvailability(config=currentCloud(),signal){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(new Error('Сервер не ответил за 8 секунд.')),8000);
+ const abort=()=>controller.abort(signal.reason);signal?.addEventListener('abort',abort,{once:true});
+ try{signal?.throwIfAborted();
+  if(['chatterbox','gradio'].includes(config.provider)){
+   if(config.provider==='gradio')config={...config,url:spaceAddress(config.url)};
+   schemaCache.delete(config.url+'#'+config.endpoint);const parameters=await gradioSchema(config,controller.signal);
+   if(config.inputMode!=='manual')buildGradioInputs(parameters,{text:'Проверка',referenceText:'Проверка',file:{path:'reference.wav',meta:{_type:'gradio.FileData'}}});
+   return {ready:true,message:'API доступен, параметры метода проверены. Свободный GPU и очередь станут известны только при синтезе.',checkedAt:Date.now()};
+  }
+  if(config.provider==='hosted'){if(!accountState().hdReady)throw new Error('HD-провайдер студии ещё не подключён.');return {ready:true,message:'HD-провайдер подключён. Доступность генерации проверяется при запросе.'};}
+  configuredCloud(config.provider);return {ready:true,message:'Обязательные настройки заполнены. Ключ и баланс провайдер проверит при синтезе; платный пробный запрос не отправлен.'};
+ }catch(error){if(controller.signal.aborted)throw controller.signal.reason;throw error;}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
