@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import worker from '../worker/index.js';
+import {DB,BUCKET} from '../scripts/local-store.mjs';
+import {verifyCryptoSignature} from '../worker/crypto-commerce.js';
+
+const suffix=crypto.randomUUID(),origin='https://test.golosovaya.example',secret='test-ipn-secret';
+const sign=async value=>{const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-512'},false,['sign']);return Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(JSON.stringify(value)))).toString('hex');};
+const payload={order_id:'a',payment_id:123,invoice_id:456,payment_status:'finished',price_currency:'usd',price_amount:5.9};
+assert.equal(await verifyCryptoSignature(payload,await sign({invoice_id:456,order_id:'a',payment_id:123,payment_status:'finished',price_amount:5.9,price_currency:'usd'}),secret),true);
+assert.equal(await verifyCryptoSignature({...payload,price_amount:0.01},await sign({invoice_id:456,order_id:'a',payment_id:123,payment_status:'finished',price_amount:5.9,price_currency:'usd'}),secret),false);
+
+const env={DB,BUCKET,ASSETS:{fetch:()=>new Response('asset')}};
+const req=(path,body,headers={})=>new Request(origin+path,{method:'POST',headers:{origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+let response=await worker.fetch(req('/api/account/register',{email:suffix+'@example.test',password:'Strong-Password-'+suffix,name:'Тест криптооплаты',consent:true}),env);
+assert.equal(response.status,200);
+const cookie=response.headers.get('set-cookie').split(';')[0];
+const user=(await (await worker.fetch(new Request(origin+'/api/account/me',{headers:{cookie}}),env)).json()).user;
+response=await worker.fetch(req('/api/billing/crypto/checkout',{plan:'creator'},{cookie}),env);
+assert.equal(response.status,503);
+response=await worker.fetch(req('/api/billing/crypto/webhook',payload,{'x-nowpayments-sig':'00'.repeat(64)}),{...env,NOWPAYMENTS_API_KEY:'test',NOWPAYMENTS_IPN_SECRET:secret});
+assert.equal(response.status,403);
+assert.equal((await (await worker.fetch(new Request(origin+'/api/account/me',{headers:{cookie}}),env)).json()).user.plan,'free');
+await DB.prepare('UPDATE accounts SET verified=1 WHERE id=?').bind(user.id).run();
+const ready={...env,NOWPAYMENTS_API_KEY:'test-api',NOWPAYMENTS_IPN_SECRET:secret,MERCHANT_NAME:'Test',SUPPORT_EMAIL:'test@example.test',MERCHANT_COUNTRY:'DE',SALES_ENABLED:'true',RESEND_API_KEY:'test',MAIL_FROM:'test@example.test',COMMERCIAL_TTS_APPROVED:'true',DEVICE_QA_APPROVED:'true',PAYMENTS_QA_APPROVED:'true',VOICE_QA_APPROVED:'true',LEGAL_REVIEW_APPROVED:'true'};
+const originalFetch=globalThis.fetch;
+let invoiceOrder;
+globalThis.fetch=async(url,options)=>{
+  if(String(url).endsWith('/v1/invoice')){invoiceOrder=JSON.parse(options.body);return Response.json({id:'123456',invoice_url:'https://nowpayments.io/payment/?iid=123456',order_id:invoiceOrder.order_id,price_currency:'usd',price_amount:5.9});}
+  if(String(url).endsWith('/v1/payment/789012'))return Response.json({payment_id:789012,invoice_id:123456,order_id:invoiceOrder.order_id,payment_status:'finished',price_currency:'usd',price_amount:5.9});
+  throw new Error('Unexpected provider request: '+url);
+};
+response=await worker.fetch(req('/api/billing/crypto/checkout',{plan:'creator'},{cookie}),ready);
+assert.equal(response.status,200);
+assert.equal((await response.json()).url,'https://nowpayments.io/payment/?iid=123456');
+assert.equal(invoiceOrder.price_amount,5.9);
+const paid={payment_id:789012,invoice_id:123456,order_id:invoiceOrder.order_id,payment_status:'finished',price_currency:'usd',price_amount:5.9};
+const verifiedSignature=await sign({invoice_id:123456,order_id:invoiceOrder.order_id,payment_id:789012,payment_status:'finished',price_amount:5.9,price_currency:'usd'});
+response=await worker.fetch(req('/api/billing/crypto/webhook',paid,{'x-nowpayments-sig':verifiedSignature}),ready);
+assert.equal(response.status,200);
+let balance=(await (await worker.fetch(new Request(origin+'/api/account/me',{headers:{cookie}}),ready)).json());
+assert.equal(balance.user.plan,'creator');assert.equal(balance.balance.total,30000);
+response=await worker.fetch(req('/api/billing/crypto/webhook',paid,{'x-nowpayments-sig':verifiedSignature}),ready);
+assert.equal(response.status,200);
+balance=(await (await worker.fetch(new Request(origin+'/api/account/me',{headers:{cookie}}),ready)).json());
+assert.equal(balance.balance.total,30000);
+globalThis.fetch=originalFetch;
+await DB.prepare('DELETE FROM crypto_orders WHERE user_id=?').bind(user.id).run();
+await DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id).run();
+await DB.prepare('DELETE FROM accounts WHERE id=?').bind(user.id).run();
+console.log('PASS crypto: sorted signature, tamper rejection, disabled checkout and unsigned webhook do not grant access.');

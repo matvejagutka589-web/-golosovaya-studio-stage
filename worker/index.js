@@ -13,6 +13,7 @@ import {handleAccount} from './accounts.js';
 import {metered,accountAudio} from './usage.js';
 import {cloudFiles} from './cloud-files.js';
 import {checkout,portal,webhook} from './commerce.js';
+import {cryptoCheckout,cryptoWebhook} from './crypto-commerce.js';
 import {json as productJson,throttle,ipKey} from './http.js';
 import {readAloud} from './edge-read-aloud.js';
 import {ownClone} from './own-clone.js';
@@ -365,6 +366,8 @@ const application={
         if(url.pathname.startsWith('/api/jobs'))return await jobs(request,env,url);
         if(url.pathname==='/api/demo')return await demoTts(request,env,url);
         if(url.pathname==='/api/billing/webhook')return await webhook(request,env);
+        if(url.pathname==='/api/billing/crypto/webhook')return await cryptoWebhook(request,env);
+        if(url.pathname==='/api/billing/crypto/checkout')return await cryptoCheckout(request,env,url);
         if(url.pathname==='/api/billing/checkout')return await checkout(request,env,url);
         if(url.pathname==='/api/billing/portal')return await portal(request,env,url);
         if(url.pathname.startsWith('/api/account/audio/'))return await accountAudio(request,env,url);
