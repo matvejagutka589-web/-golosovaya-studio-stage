@@ -1,3 +1,4 @@
+import {referenceChannel} from './clone-audio.js';
 import {publicSpaces,cloudError,gradioError,buildGradioInputs,readGradioEvents,gradioFileResult,cloudLimitMs} from './gradio-client.js';
 import {accountState,refreshAccount} from './account.js';
 import {makeWav} from './wav.js';
@@ -124,13 +125,7 @@ async function proxy(path,config,body,signal,tracking={}) {
 async function decodeAudio(bytes,rate) {
   const decoder=new OfflineAudioContext(1,1,rate);
   const decoded=await decoder.decodeAudioData(bytes);
-  if(decoded.numberOfChannels===1) return decoded.getChannelData(0);
-  const mono=new Float32Array(decoded.length);
-  for(let channel=0;channel<decoded.numberOfChannels;channel++){
-    const samples=decoded.getChannelData(channel);
-    for(let i=0;i<mono.length;i++) mono[i]+=samples[i]/decoded.numberOfChannels;
-  }
-  return mono;
+  return referenceChannel(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i))).wave;
 }
 
 export async function compactReference(source,signal) {

@@ -1,3 +1,4 @@
+import {referenceChannel} from './clone-audio.js';
 import {makeWav} from './wav.js';
 import {describeVoice} from './voice-match.js';
 
@@ -96,7 +97,11 @@ export async function prepareVoiceSample(source,start,length) {
   const render = new OfflineAudioContext(1,Math.round(duration*filterRate),filterRate);
   for (const {buffer,offset,time,length} of buffers) {
     const node = render.createBufferSource();
-    node.buffer = buffer;
+    // Do not sum stereo: a delayed/phase-reversed copy can sound hollow or like a radio.
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    const selected=referenceChannel(channels);
+    const mono=render.createBuffer(1,buffer.length,buffer.sampleRate);mono.copyToChannel(selected.wave,0);
+    node.buffer = mono;
     node.connect(render.destination);
     node.start(time,offset,length);
   }
@@ -118,7 +123,7 @@ export async function prepareVoiceSample(source,start,length) {
   const pcm = normalizeReference(activity.wave,referenceRate);
   const samples = Int16Array.from(pcm,sample=>Math.round(sample*32767));
   return {pcm:samples,preview:makeWav({samples,rate:referenceRate}),duration:pcm.length/referenceRate,
-    match:describeVoice(pcm,referenceRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
+    referenceVersion:2,match:describeVoice(pcm,referenceRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
 }
 
 // Activity is measured for quality and edge detection only. Internal pauses stay intact.
@@ -138,6 +143,7 @@ export function normalizeReference(samples,rate) {
  const fade=Math.max(1,Math.round(rate*.02));
  const wave=Float32Array.from(samples,(value,index)=>value*Math.min(1,index/fade,(samples.length-1-index)/fade));
  let peak=0;for(const value of wave)peak=Math.max(peak,Math.abs(value));
- const gain=peak>1e-6?10**(-1.5/20)/peak:1;
+ // Avoid lifting a quiet recording and its room noise by tens of dB.
+ const gain=peak>1e-6?Math.min(10**(12/20),10**(-1.5/20)/peak):1;
  return Float32Array.from(wave,value=>Math.max(-1,Math.min(1,value*gain)));
 }

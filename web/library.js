@@ -86,6 +86,15 @@ export async function updateVoiceTranscript(voice,text){
  Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
 }
 
+export async function replaceVoiceReference(voice,prepared){
+ if(!voice?.custom||voice.publicId||!voice.cloud)throw new Error('Замена доступна для своего облачного клона.');
+ const owner=accountState().user?.id;
+ const updated={...voice,source:prepared.preview,referenceVersion:2,referenceText:'',match:prepared.match};
+ await changeSavedVoice('put',updated);
+ if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился. Открой голос заново.');
+ Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
+}
+
 function status(id, message) {
   const element = get(id);
   element.hidden = !message;
@@ -308,7 +317,7 @@ export function initializeLibrary(handlers) {
       const prepared = await prepareVoiceSample(source,startField.valueAsNumber,lengthField.valueAsNumber);
       if (current !== preparation) return;
       sample = prepared;
-      get('clone-preparation-note').textContent='WAV 24 кГц · моно · PCM16 · срез ниже 60 Гц · края с плавным затуханием 20 мс · без компрессии и нарезки пауз.';
+      get('clone-preparation-note').textContent='WAV 24 кГц · один канал без смешивания · PCM16 · срез ниже 60 Гц · края с плавным затуханием 20 мс · без компрессии и нарезки пауз.';
       showQuality(prepared.quality);
       sampleUrl = URL.createObjectURL(sample.preview);
       player.src = sampleUrl;
@@ -461,7 +470,7 @@ export function initializeLibrary(handlers) {
       if(!modal.open)return;
       const voice = {id:'clone-' + crypto.randomUUID(),title,
         description:cloud ? 'HD-клон · '+cloudNames[cloud.provider] : 'Мой голос · на этом устройстве',
-        engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,profile,cloud,referenceText,match:selectedSample.match};
+        engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,referenceVersion:2,profile,cloud,referenceText,match:selectedSample.match};
       await changeSavedVoice('put',voice);
       rememberVoice(voice);
       const publishRequested=get('publish-new-clone').checked;

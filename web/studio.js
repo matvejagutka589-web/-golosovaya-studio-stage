@@ -1,3 +1,4 @@
+import {cloneDefaults,cleanClonePcm} from './clone-audio.js';
 import {initializePowerStudio} from './power-studio.js';
 import {sentences,trimPart,splicePhrase,snapshotTake,auditScript} from './editor-tools.js';
 import {initializeReleaseUi} from './release-ui.js';
@@ -10,7 +11,7 @@ import {initializeAudition} from './voice-audition.js';
 import {initializeAccount,accountState,refreshAccount,cloudRead,api} from './account.js';
 import {applyStyle,atmosphere,loadBackgroundMusic,mixBackgroundMusic,concatPcm,convertRate,cueName,effectSeconds,masterAudio,renderEffect,styleSpeed,tagMatches,trimSentencePauses,stretchPcm} from './speech-effects.js';
 import {makeWav} from './wav.js';
-import {referenceRate} from './voice-sample.js';
+import {openVoiceSample,prepareVoiceSample,maxSeconds,referenceRate} from './voice-sample.js';
 import {normalizeRussian} from './russian-text.js';
 import {openCloudVoice,checkCloudAvailability,currentCloud,voiceAvailability} from './cloud-clone.js';
 import {describeVoice,matchVoice} from './voice-match.js';
@@ -20,7 +21,7 @@ import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake,getLocalTake} from './history.js';
-import {updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
+import {replaceVoiceReference, updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -262,7 +263,7 @@ async function cloudParts(parts,options,signal,synthesize,report,profile) {
  for(const part of parts){signal.throwIfAborted();let samples;
   if(part.effect)samples=renderEffect(part.effect,24000);
   else if(part.pause)samples=new Int16Array(Math.round(24000*part.pause));
-  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=options.cloudClone&&!part.style?Int16Array.from(matched,value=>Math.round(Math.max(-1,Math.min(1,value))*32767)):applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok&&!options.cloudClone?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
+  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=options.cloudClone&&!part.style?cleanClonePcm(matched):applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok&&!options.cloudClone?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
   chunks.push(samples);cursor+=samples.length;
  }
  return {rate:24000,samples:concatPcm(chunks),cues,fallback:false};
@@ -722,12 +723,12 @@ function selectedVoices(engine) {
 
 function readConfiguration() {
   const engine = get('engine').value;
-  return {
+  return cloneDefaults({
     engine,intensity:Number(get('intensity').value),volume:Number(get('volume').value),
     speed:Number(get('speed').value),gap:readGap('gap'),
     dialogue:get('dialogue').checked,paragraphMode:get('paragraph-mode').checked,paragraphVoices:[...paragraphVoices],voices:get('paragraph-mode').checked?[...new Set(script.value.trim().split(/\n+/).map((_,i)=>paragraphVoices[i]||selectedVoices(engine)[0]?.id))].map(findVoice):selectedVoices(engine),script:script.value.trim(),dictionary:dictionary.value,
     atmosphere:get('atmosphere').value,atmosphereLevel:Number(get('atmosphere-level').value),subtitleStyle:get('subtitle-style').value,quality:get('generation-quality').value,allowReserve:get('allow-reserve').checked,studioMaster:get('editor-master').value,tiktok:get('tiktok-mode').checked,target:Number(get('tiktok-target').value)
-  };
+  });
 }
 
 function signature(config) {
@@ -955,7 +956,7 @@ function renderVoices(preferred, onlyCasting = false) {
     radio.disabled = busy;
     radio.addEventListener('change',() => {
       quick.value = radio.value;
-      if(voice.custom&&voice.cloud){get('editor-master').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
+      if(voice.custom&&voice.cloud){get('editor-master').value='none';get('atmosphere').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
       saveDraft();
     });
     card.querySelector('.avatar').innerHTML='<i></i><i></i><i></i><i></i><i></i>';
@@ -1264,6 +1265,9 @@ function openComparison(voice) {
   get('compare-reference-field').hidden=!voice.custom||Boolean(voice.publicId);
   get('compare-reference-text').value=voice.referenceText||'';
   get('compare-reference-status').textContent='';
+  get('compare-reference-replace').hidden=!voice.cloud||Boolean(voice.publicId);
+  get('compare-reference-file').value='';
+  get('compare-reference-note').textContent=voice.referenceVersion===2?'Чистый референс: один канал, без компрессии и эффектов.':'Старый образец мог быть сохранён с прежней обработкой. Если он уже звучит глухо или с эхом, замени его исходным файлом: потерянные детали восстановить нельзя.';
   stopPreview();
   player.pause();
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
@@ -1285,6 +1289,21 @@ get('compare-reference-save').addEventListener('click',async()=>{
  try{await saveComparisonReference();get('compare-reference-status').textContent='Текст образца сохранён.';}
  catch(error){get('compare-reference-status').textContent=error.message;}
  finally{button.disabled=false;}
+});
+get('compare-reference-file').addEventListener('change',async event=>{
+ const file=event.target.files?.[0],voice=comparisonVoice,owner=accountState().user?.id;if(!file||busy||!voice)return;
+ const button=get('compare-generate');button.disabled=true;get('compare-reference-save').disabled=true;
+ compareStatus('Готовим новый образец без эффектов…');let source;
+ try{source=await openVoiceSample(file);const prepared=await prepareVoiceSample(source,0,Math.min(maxSeconds,source.duration));
+  if(voice!==comparisonVoice||!compareDialog.open||owner!==accountState().user?.id)return;
+  await replaceVoiceReference(voice,prepared);if(voice!==comparisonVoice||!compareDialog.open)return;
+  const previous=get('compare-source').getAttribute('src');get('compare-source').pause();
+  const url=URL.createObjectURL(voice.source);comparisonUrls.add(url);get('compare-source').src=url;
+  if(previous&&comparisonUrls.delete(previous))URL.revokeObjectURL(previous);
+  get('compare-reference-text').value='';get('compare-reference-note').textContent='Новый образец сохранён. Использованы первые '+prepared.duration.toFixed(1)+' с; расшифровка прежней записи очищена.';
+  get('compare-result').hidden=true;get('compare-audio').pause();compareStatus('Послушай новый образец, затем запусти проверку клона.');
+ }catch(error){if(voice===comparisonVoice)compareStatus(error.message);}
+ finally{source?.close();button.disabled=false;get('compare-reference-save').disabled=false;event.target.value='';}
 });
 get('compare-source').addEventListener('play',() => get('compare-audio').pause());
 get('compare-audio').addEventListener('play',() => get('compare-source').pause());
@@ -1337,7 +1356,7 @@ initializeLibrary({
   select(voice) {
     if (busy) return;
     rememberVoice(voice);
-    if(voice.custom&&voice.cloud){get('editor-master').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
+    if(voice.custom&&voice.cloud){get('editor-master').value='none';get('atmosphere').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
     get('engine').value = voice.engine;
     updateMode(voice.id);
     if (get('dialogue').checked) get('voice-a').value = voice.id;
@@ -1389,7 +1408,7 @@ for (const button of document.querySelectorAll('[data-view]')) {
 get('open-library').addEventListener('click',() => setView('library'));
 get('open-library-mobile').addEventListener('click',() => setView('library'));
 get('voice-quick').addEventListener('change',event => {
-  const chosen=findVoice(event.target.value);if(chosen?.custom&&chosen.cloud)get('editor-master').value='none';else if(chosen?.studioTone)get('editor-master').value='studio';
+  const chosen=findVoice(event.target.value);if(chosen?.custom&&chosen.cloud){get('editor-master').value='none';get('atmosphere').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(chosen?.studioTone)get('editor-master').value='studio';
   renderVoices(event.target.value);
   saveDraft();
 });

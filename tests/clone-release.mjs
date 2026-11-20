@@ -18,3 +18,13 @@ await assert.rejects(readGradioEvents(response(['event: complete\ndata: []\n\n']
 const heartbeat='event: heartbeat\ndata: null\n\n';const big=heartbeat.repeat(4000);assert.ok(big.length>96*1024);assert.deepEqual(await readGradioEvents(response([big,'event: complete\ndata: [{"path":"large"}]\n\n'])),[{path:'large'}]);
 assert.ok(gradioError('queue is full').message.includes('переполнена'));
 console.log('PASS clone: 24k PCM, intact pauses, peak -1.5 dB/fades, actual API argument ordering, SSE split/CRLF/error/queue/empty/128KB.');
+const {referenceChannel,cloneDefaults,cleanClonePcm}=await import('../web/clone-audio.js');
+const a=Float32Array.from({length:2400},(_,i)=>.4*Math.sin(i*.07)),opposite=Float32Array.from(a,x=>-x);
+assert.deepEqual(referenceChannel([a,opposite]).wave,a,'opposite stereo channels must not cancel');
+const delayed=Float32Array.from(a,(_,i)=>i>120?a[i-120]:0);assert.ok([a,delayed].includes(referenceChannel([a,delayed]).wave),'no delayed-channel mix/comb filtering');
+assert.equal(referenceChannel([new Float32Array(a.length),a]).channel,1,'ignore silent channel');
+const studio={voices:[{custom:true,cloud:{provider:'chatterbox'}}],studioMaster:'radio',atmosphere:'rain',speed:1.4,volume:9,allowReserve:true};const dry=cloneDefaults(studio);assert.equal(dry.studioMaster,'none');assert.equal(dry.atmosphere,'none');assert.equal(dry.speed,1);assert.equal(dry.allowReserve,false);assert.equal(studio.studioMaster,'radio');
+const stock={voices:[{id:'stock'}],studioMaster:'horror'};assert.equal(cloneDefaults(stock),stock,'stock voice effects preserved');
+assert.deepEqual(cleanClonePcm(Float32Array.of(0,.25,-.25,1,-1)),Int16Array.of(0,8192,-8192,32767,-32767));
+const quiet=normalizeReference(Float32Array.from({length:2400},()=>.003),rate);assert.ok(Math.max(...quiet)<=.003*10**(12/20)+1e-8,'quiet room noise is not boosted by 40 dB');
+console.log('PASS clone fidelity: phase-safe mono, no delay/EQ/pitch in dry PCM, clone defaults override stale radio/horror/background, bounded reference gain.');
