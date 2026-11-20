@@ -1,3 +1,5 @@
+import {publicVoices} from './public-voices.js';
+import {reliableGradio} from './gradio-tts.js';
 import {releaseApi,maintenance} from './release.js';
 import {demoPhrases} from '../web/demo-text.js';
 import {growth} from './growth.js';
@@ -98,7 +100,8 @@ function fishPayload(text,referenceText,audio) {
   }
   const map = value => data.push(Uint8Array.of(0x80+value));
   const samples = audio.length;
-  map(5);
+  map(6);
+  word('language');word('ru');
   word('text');word(text);
   word('format');word('wav');
   word('sample_rate');data.push(Uint8Array.of(0xcd,0x5d,0xc0));
@@ -345,6 +348,8 @@ const application={
     if (['/api/clone/fish','/api/clone/replicate','/api/clone/replicate/status'].includes(url.pathname)) return proxyClone(request,url);
     if (url.pathname.startsWith('/api/')) {
       try {
+        if(url.pathname.startsWith('/api/public-voices'))return await publicVoices(request,env,url,{proxyClone});
+        if(url.pathname==='/api/clone/gradio')return await metered(request,env,async prepared=>{const form=await prepared.formData();return reliableGradio(form,env,request.signal);},{reference:true});
         if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);
         if(['/api/health','/api/support','/api/admin/release','/api/admin/backup','/api/admin/backup-key'].includes(url.pathname)||url.pathname.startsWith('/api/admin/backup/'))return await releaseApi(request,env,url);
         if(url.pathname==='/api/csp-report')return await cspReport(request,env);

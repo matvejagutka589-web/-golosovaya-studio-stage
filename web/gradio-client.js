@@ -13,7 +13,7 @@ export function gradioError(value){
  if(/queue.*(?:full|busy)|overload|too many|capacity|concurren/i.test(reason))return cloudError('Очередь бесплатного сервера переполнена. Попробуй через минуту или подключи свой API-ключ Fish Audio / Replicate. Ответ сервера: '+reason);
  return cloudError('Gradio: '+reason);
 }
-export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],manual=false}){
+export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],manual=false,similarity=false}){
  if(manual)return [file,referenceText,text,...extra];
  if(!Array.isArray(parameters))throw cloudError('Сервер не публикует схему выбранного метода. Укажи правильный метод из View API или ручной порядок аргументов.');
  return parameters.map(parameter=>{const name=parameter.parameter_name?.toLowerCase();
@@ -22,6 +22,10 @@ export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],m
   if(['language_id','language_id_input','language'].includes(name)){if(parameter.type?.enum&&!parameter.type.enum.includes('ru'))throw cloudError('Этот Space не поддерживает русский язык. Выбери другой сервер.');return 'ru';}
   if(['ref_text','ref_text_input','reference_text','reference_text_input'].includes(name))return referenceText||'';
   if(name==='remove_silence')return false;
+  if(similarity&&['exaggeration_input','exaggeration'].includes(name))return .3;
+  if(similarity&&['temperature_input','temperature'].includes(name))return .65;
+  if(similarity&&['seed_num_input','seed_num','seed'].includes(name))return 42;
+  if(similarity&&['cfgw_input','cfg_weight','cfgw'].includes(name))return .5;
   if(parameter.parameter_has_default)return parameter.parameter_default;
   throw cloudError('Метод требует неизвестный параметр «'+(name||parameter.label)+'». Проверь View API: запрос не отправлен.');
  });

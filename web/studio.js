@@ -262,7 +262,7 @@ async function cloudParts(parts,options,signal,synthesize,report,profile) {
  for(const part of parts){signal.throwIfAborted();let samples;
   if(part.effect)samples=renderEffect(part.effect,24000);
   else if(part.pause)samples=new Int16Array(Math.round(24000*part.pause));
-  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
+  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=options.cloudClone&&!part.style?Int16Array.from(matched,value=>Math.round(Math.max(-1,Math.min(1,value))*32767)):applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok&&!options.cloudClone?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
   chunks.push(samples);cursor+=samples.length;
  }
  return {rate:24000,samples:concatPcm(chunks),cues,fallback:false};
@@ -284,9 +284,9 @@ async function edgeReserve(parts,voice,options,signal,report) {
 async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Set()) {
   if(voice.engine==='fish')throw new Error('Это архивная дорожка Fish Audio. Выбери голос из новой библиотеки.');
   const stored=findVoice(voice.id);
-  if(voice.custom && !stored)throw new Error('Профиль этого голоса удалён из библиотеки.');
+  if(voice.custom && !stored&&!voice.publicId)throw new Error('Профиль этого голоса удалён из библиотеки.');
   let target=stored || voice;
-  if(options.quality==='hd'){
+  if(options.quality==='hd'&&!target.publicId){
     if(!target.custom||!target.source)throw new Error('Выбери свой клон для HD-генерации.');
     if(!accountState().hdReady)throw new Error('Студийный HD-движок ещё не подключён.');
     target={...target,engine:'cloud',cloud:{provider:'hosted'}};
@@ -297,7 +297,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   const partsFor=(limit,local=false)=>speechParts(text,limit).flatMap(part=>{
     if(!part.text)return [part];
     const spoken=normalizedSpeech(part.text,rules);
-    const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : cloud ? sentences(spoken).flatMap(sentence=>splitLong(sentence,limit)) : splitLong(spoken,limit);
+    const phrases=local && spoken.length>116 ? shorterPhrases(spoken,116) : cloud&&target.custom ? splitLong(spoken,limit) : cloud ? sentences(spoken).flatMap(sentence=>splitLong(sentence,limit)) : splitLong(spoken,limit);
     return phrases.map(text=>({...part,text}));
   });
   const parts=partsFor(cloud ? 280 : expressive ? 140 : 350,expressive);
@@ -306,7 +306,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   if(cloud && target.custom){
     return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
-      try{if(hasText){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+      try{if(hasText&&!target.publicId){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
         return await cloudParts(parts,{...options,cloudClone:true},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });
@@ -333,6 +333,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
           signal.throwIfAborted();
           if(setupError || [401,403].includes(error.status))throw setupError || error;
           if(target.cloud?.provider==='hosted')throw new Error('HD-задание ещё может завершаться на сервере. Нажми «Продолжить»: сохранённый ответ вернётся без повторного списания.');
+          if(target.custom)throw new Error('Локальный профиль не является точной нейросетевой копией голоса. Выбери облачный клон и исходную запись. Другой диктор не подставлен.');
           if(!options.allowReserve)throw new Error('Клон не вернул аудио. Баланс не расходуется за неудачный облачный запрос. Повтори фрагмент или разреши резервный голос под редактором.');
           reserves.add(target.id);
         }
@@ -454,7 +455,7 @@ function generationError(error, config) {
 
 function archiveTake(entry) {
   if (!entry) return;
-  const voiceInfo = ({id,title,description,engine,custom}) => ({id,title,description,engine,custom});
+  const voiceInfo = ({id,title,description,engine,custom,publicId}) => ({id,title,description,engine,custom,...(publicId?{publicId,cloud:{provider:'community'}}:{})});
   return {...entry,voices:entry.voices.map(voiceInfo),
     parts:entry.parts.map(part => ({...part,voice:voiceInfo(part.voice)}))};
 }
@@ -953,7 +954,7 @@ function renderVoices(preferred, onlyCasting = false) {
     radio.disabled = busy;
     radio.addEventListener('change',() => {
       quick.value = radio.value;
-      if(voice.custom&&voice.cloud)get('editor-master').value='none';else if(voice.studioTone)get('editor-master').value='studio';
+      if(voice.custom&&voice.cloud){get('editor-master').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
       saveDraft();
     });
     card.querySelector('.avatar').innerHTML='<i></i><i></i><i></i><i></i><i></i>';
@@ -998,7 +999,7 @@ function updateCount() {
       }
     }
     get('token-estimate').dataset.tokens=String(tokenEstimate*(config.quality==='hd'?3:1));
-    const ownProvider=config.voices.length&&config.voices.every(voice=>voice?.custom&&voice.cloud?.provider!=='hosted')&&config.quality!=='hd';
+    const ownProvider=config.voices.length&&config.voices.every(voice=>voice?.custom&&!voice.publicId&&voice.cloud?.provider!=='hosted')&&config.quality!=='hd';
     get('token-estimate').textContent=config.engine==='expressive'?'Локально · без токенов студии':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
     if (!words && !explicitPauses) return;
     const breaks = pieces.filter((piece,index) => index && piece.paragraph !== pieces[index-1].paragraph).length;
@@ -1319,7 +1320,7 @@ initializeLibrary({
   select(voice) {
     if (busy) return;
     rememberVoice(voice);
-    if(voice.custom&&voice.cloud)get('editor-master').value='none';else if(voice.studioTone)get('editor-master').value='studio';
+    if(voice.custom&&voice.cloud){get('editor-master').value='none';get('speed').value='1';get('volume').value='0';get('allow-reserve').checked=false;}else if(voice.studioTone)get('editor-master').value='studio';
     get('engine').value = voice.engine;
     updateMode(voice.id);
     if (get('dialogue').checked) get('voice-a').value = voice.id;

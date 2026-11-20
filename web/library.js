@@ -1,3 +1,4 @@
+import {initializeCommunity,publicVoice} from './community.js';
 import {demoPhrases} from './demo-text.js';
 import {signedIn,accountState,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
@@ -32,11 +33,12 @@ try {
   favorites = Array.isArray(favorites) ? [...new Set(favorites.map(canonicalVoiceId))] : [];
 } catch { /* Storage can be unavailable. */ }
 let database;
-let catalog = 'all';
+let catalog = 'community';
+let community;
 let events;
 
 export function rememberVoice(voice) {
-  if (voice?.id && !retiredVoice(voice.id) && ['expressive','cloud'].includes(voice.engine) && !registry.has(canonicalVoiceId(voice.id)) && (!voice.custom || voice.profile || (voice.cloud && voice.source && (voice.referenceText || voice.cloud.provider==='chatterbox')))) {
+  if (voice?.id && !retiredVoice(voice.id) && ['expressive','cloud'].includes(voice.engine) && !registry.has(canonicalVoiceId(voice.id)) && (!voice.custom || voice.publicId&&voice.cloud?.provider==='community' || voice.profile || (voice.cloud && voice.source && (voice.referenceText || voice.cloud.provider==='chatterbox')))) {
     registry.set(voice.id,voice);
   }
   return voice;
@@ -92,11 +94,12 @@ function control(title, action, className = 'outline-button') {
 }
 
 function renderLibrary() {
+  if(['community','published'].includes(catalog)&&community){community.load(catalog);return;}community?.stop();
   const list = get('library-list');
   const text = get('voice-search').value.trim().toLowerCase();
   const group = get('voice-group').value;
   const entries = Array.from(registry.values()).filter(voice =>
-    (catalog === 'all' ? !voice.custom : catalog === 'own' ? voice.custom : favorites.includes(voice.id)) &&
+    (catalog === 'all' ? !voice.custom : catalog === 'own' ? voice.custom&&!voice.publicId : favorites.includes(voice.id)) &&
     (!group || group === voice.group) && (voice.title + ' ' + voice.description).toLowerCase().includes(text));
   list.replaceChildren();
   status('library-status', entries.length ? '' :
@@ -128,7 +131,7 @@ function renderLibrary() {
     star.setAttribute('aria-label',(saved ? 'Убрать из избранного · ' : 'В избранное · ') + voice.title);
     star.setAttribute('aria-pressed',String(saved));
     actions.append(star);
-    if (voice.custom && voice.source) actions.append(control('Сравнить клон',() => events.compare(voice)));
+    if (voice.custom && voice.source) actions.append(control('Опубликовать',()=>community.openPublish(voice)),control('Проверить голос',() => events.compare(voice)));
     if (voice.custom) actions.append(control('Удалить', async () => {
       if (!window.confirm('Удалить голос «' + voice.title + '» с этого устройства?')) return;
       try {
@@ -162,6 +165,7 @@ function setCatalog(next) {
 
 export function initializeLibrary(handlers) {
   events = handlers;
+  community=initializeCommunity({select:events.select,remember:rememberVoice,onPublished:()=>setCatalog('published')});
   const demoGenre=get('demo-genre');const showPhrase=()=>{get('demo-phrase').textContent='«'+demoPhrases[demoGenre.value]+'»';};demoGenre.addEventListener('change',showPhrase);showPhrase();
   for (const button of document.querySelectorAll('[data-catalog]')) {
     button.addEventListener('click',() => setCatalog(button.dataset.catalog));
@@ -216,8 +220,8 @@ export function initializeLibrary(handlers) {
     prepareClone.hidden=cloud;
     form.elements.cloudConsent.required = cloud;
     const config=currentCloud();
-    transcript.required=cloud && config.provider!=='chatterbox';
-    const destination=cloudNames[config.provider]+(config.url ? ' · '+new URL(config.url).hostname : '');
+    transcript.required=cloud;get('clone-reference-advice').hidden=!cloud;
+    const destination=(config.provider==='chatterbox'&&config.pool?'ResembleAI Chatterbox V3 и Multilingual · Hugging Face':cloudNames[config.provider])+(config.url ? ' · '+new URL(config.url).hostname : '');
     if(get('clone-cloud-destination').textContent !== destination+' получит данные при синтезе.') {
       form.elements.cloudConsent.checked = false;
     }
@@ -428,13 +432,13 @@ export function initializeLibrary(handlers) {
     }
     if (!sample || building || microphone || !form.elements.consent.checked) return;
     let cloud;
-    const referenceText=transcript.value.trim();
+    const referenceText=transcript.value.trim();if(mode.value==='cloud'&&!/[а-яё]/i.test(referenceText)){status('clone-status','Добавь точный русский текст образца. Для русского сценария нужен референс с русской речью.');return;}
     if(mode.value==='cloud'){
       if((transcript.required && !referenceText) || !form.elements.cloudConsent.checked)return;
       try{
         const config=configuredCloud();
         if(config.provider==='azure') throw new Error('Для HD-клона выбери Fish Audio, Replicate или Gradio. Azure доступен для готовых нейроголосов.');
-        cloud={provider:config.provider,...(config.url ? {url:config.url} : {})};
+        cloud={provider:config.provider,...(config.pool?{poolConsent:true}:{}),...(config.url ? {url:config.url} : {})};
       }catch(error){status('clone-status',error.message);return;}
     }
     building=true;
@@ -451,10 +455,11 @@ export function initializeLibrary(handlers) {
         engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,profile,cloud,referenceText,match:selectedSample.match};
       await changeSavedVoice('put',voice);
       rememberVoice(voice);
+      const publishRequested=get('publish-new-clone').checked;
       get('clone-dialog').close();
       setCatalog('own');
       events.select(voice);
-      events.compare(voice);
+      if(publishRequested)community.openPublish(voice);else events.compare(voice);
     } catch (error) {
       status('clone-status',error.message);
     } finally {

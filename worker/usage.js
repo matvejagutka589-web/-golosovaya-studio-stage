@@ -5,17 +5,18 @@ import {currentPlan,periodFor} from './plans.js';
 import {json,fail,hash,random,ipKey,changed,body,sameOrigin,data} from './http.js';
 export async function refund(env,id){await env.DB.batch([env.DB.prepare("UPDATE token_buckets SET used=MAX(0,used-(SELECT tokens FROM generation_usage WHERE id=?)) WHERE (user_id,period) IN (SELECT user_id,period FROM generation_usage WHERE id=? AND state='pending')").bind(id,id),env.DB.prepare("UPDATE generation_usage SET state='failed' WHERE id=? AND state='pending'").bind(id)]);}
 export async function clearStale(env,owner){const stale=await env.DB.prepare("SELECT id FROM generation_usage WHERE user_id=? AND state='pending' AND created<? LIMIT 12").bind(owner,Date.now()-240000).all();for(const row of stale.results)await refund(env,row.id);}
-export async function metered(request,env,run,{hd=false}={}){
+export async function metered(request,env,run,{hd=false,reference=false}={}){
+ reference=reference||hd;
  sameOrigin(request);if(!env.DB)fail('Учёт генераций временно недоступен.',503);
- let text,bytes,referenceForm;const raw=await body(request,hd?750000:8192);const prepared=new Request(request.url,{method:request.method,headers:request.headers,body:raw,signal:request.signal});
- if(hd){try{referenceForm=await new Response(raw,{headers:{'Content-Type':request.headers.get('content-type')||''}}).formData();text=referenceForm.get('text');}catch{fail('Некорректный WAV-запрос.');}}
+ let text,bytes,referenceForm;const raw=await body(request,reference?750000:8192);const prepared=new Request(request.url,{method:request.method,headers:request.headers,body:raw,signal:request.signal});
+ if(reference){try{referenceForm=await new Response(raw,{headers:{'Content-Type':request.headers.get('content-type')||''}}).formData();text=referenceForm.get('text');}catch{fail('Некорректный WAV-запрос.');}}
  else{try{text=JSON.parse(new TextDecoder().decode(raw)).text;}catch{fail('Некорректный запрос генерации.');}}
  if(typeof text!=='string'||!text.trim()||text.length>600)fail('Проверь текст фрагмента.');
  const user=await account(request,env);if(hd&&!user)fail('Войди в аккаунт для HD-клона.',401);if(hd&&currentPlan(user).id==='free')fail('HD-клон доступен на тарифах Автор и Pro.',403);
  const expectedOwner=request.headers.get('x-account-id');if(expectedOwner&&expectedOwner!==(user?.id||'guest'))fail('Аккаунт изменился. Генерация остановлена.',409);
  const owner=user?.id||'guest:'+await ipKey(request);const period=user?periodFor(user):'trial:'+new Date().toISOString().slice(0,10);const quota=user?currentPlan(user).tokens:600;
  const key=request.headers.get('x-generation-id');if(!/^[a-zA-Z0-9_-]{8,100}$/.test(key||''))fail('Не указан идентификатор генерации. Обнови страницу.');
- const fingerprint=hd?await hash(JSON.stringify({text,referenceText:referenceForm.get('referenceText'),audio:await hash(await referenceForm.get('audio').arrayBuffer())})):await hash(new TextDecoder().decode(raw));
+ const fingerprint=reference?await hash(JSON.stringify({text,...(referenceForm.get('publicVoiceId')?{publicVoiceId:referenceForm.get('publicVoiceId')}:{}),referenceText:referenceForm.get('referenceText'),audio:await hash(await referenceForm.get('audio').arrayBuffer())})):await hash(new TextDecoder().decode(raw));
  const orphaned=await env.DB.prepare("SELECT id FROM generation_usage WHERE state='pending' AND created<? LIMIT 10").bind(Date.now()-240000).all();for(const row of orphaned.results)await refund(env,row.id);
  await clearStale(env,owner);
  const previous=await env.DB.prepare('SELECT * FROM generation_usage WHERE user_id=? AND request_key=?').bind(owner,key).first();
