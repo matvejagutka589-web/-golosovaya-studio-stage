@@ -9,3 +9,5 @@ assert.ok(auditScript('[шёпот] Привет. [пауза] Обычный т
 console.log('PASS editing: phrase PCM splice preserves unrelated audio, cue offsets, trim/fades, bounded undo/redo branching/shared memory, sentence/tag audit, shortening, word highlighting.');
 const {readFile}=await import('node:fs/promises');const html=await readFile(new URL('../web/index.html',import.meta.url),'utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size,'HTML IDs must be unique');for(const file of ['power-studio.js','batch-tools.js']){const source=await readFile(new URL('../web/'+file,import.meta.url),'utf8');for(const match of source.matchAll(/get\('([^']+)'\)/g))assert.ok(ids.includes(match[1]),file+' references missing #'+match[1]);}
 console.log('PASS UI contract: editor/batch controls exist and HTML IDs are unique.');
+
+const {makeZip}=await import('../web/montage.js');const archive=new Uint8Array(await(await makeZip([['История/track.wav',new Blob(['sample'])]])).arrayBuffer());assert.equal(new DataView(archive.buffer).getUint16(6,true),0x0800,'UTF8 flag for Russian folder names');console.log('PASS batch ZIP: UTF-8 folder names.');

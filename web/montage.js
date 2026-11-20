@@ -70,6 +70,7 @@ export async function makeZip(entries) {
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0,0x04034b50,true);
     local.setUint16(4,20,true);
+    local.setUint16(6,0x0800,true); // UTF-8 filenames (including Russian batch names).
     local.setUint16(12,33,true); // DOS date 1980-01-01.
     local.setUint32(14,checksum,true);
     local.setUint32(18,data.length,true);
@@ -81,6 +82,7 @@ export async function makeZip(entries) {
     entry.setUint32(0,0x02014b50,true);
     entry.setUint16(4,20,true);
     entry.setUint16(6,20,true);
+    entry.setUint16(8,0x0800,true);
     entry.setUint16(14,33,true);
     entry.setUint32(16,checksum,true);
     entry.setUint32(20,data.length,true);
