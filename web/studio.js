@@ -818,6 +818,7 @@ async function generateTrack(resume = false) {
     interrupted = {key,parts,generationBatch:config.generationBatch,checkpointId};
     if(config.jobId)api('/api/jobs/'+config.jobId,{method:'PATCH',body:JSON.stringify({state:error.name==='AbortError'?'paused':'failed',completed:parts.length,error:error.message})}).catch(()=>{});
     get('retry-generation').hidden = false;
+    get('retry-generation').textContent=parts.length?'Продолжить с этого фрагмента':'Повторить генерацию';
     generationError(error,config);
     return null;
   } finally {

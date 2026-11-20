@@ -119,7 +119,7 @@ async function proxy(path,config,body,signal,tracking={}) {
   },body,signal,cache:'no-store'});
   if(response.ok)return response;
   const error=await response.json().catch(()=>({}));
-  throw Object.assign(new Error(error.error || 'Облачный движок временно недоступен.'),{status:response.status});
+  throw Object.assign(new Error(error.error || 'Облачный движок временно недоступен.'),{status:response.status,code:error.code,retryAfter:Number(error.retryAfter||response.headers.get('retry-after'))||0});
 }
 
 async function decodeAudio(bytes,rate) {
@@ -243,7 +243,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     report('Отправляем очищенный образец и сценарий в '+cloudNames[config.provider]+'…');
     let response;
     if(config.provider==='chatterbox'){
-      const form=new FormData();form.append('audio',reference,'reference.wav');form.append('referenceText',voice.referenceText||'');form.append('text',text);form.append('preset',config.id||'chatterbox-v3');if(voice.cloud.poolConsent&&config.pool)form.append('allowPool','yes');if(config.key)form.append('hfToken',config.key);
+      const form=new FormData();form.append('audio',reference,'reference.wav');form.append('referenceText',voice.referenceText||'');form.append('text',text);form.append('preset',config.id||'chatterbox-v3');if(config.pool)form.append('allowPool','yes');if(config.key)form.append('hfToken',config.key);
       response=await proxy('gradio',{},form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()});
     }else if(config.provider==='gradio'){
       response=await gradioAudio(config,reference,voice.referenceText,text,signal,report);
