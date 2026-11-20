@@ -4,6 +4,7 @@ export const plans={
  pro:{id:'pro',name:'Pro',price:1490,tokens:120000,projects:150,clones:20,storage:1_000_000_000,features:['Всё из тарифа Автор','120 000 токенов каждый месяц','150 облачных проектов · 20 клонов','Для регулярного выпуска роликов']}
 };
 export const topup={id:'topup',name:'Ещё 10 000 токенов',price:290,tokens:10000};
-export function currentPlan(user){return plans[user?.plan]&&user.plan!=='free'&&user.paid_until>Date.now()?plans[user.plan]:plans.free;}
-export function periodFor(user){return currentPlan(user).id==='free'?'free:'+new Date().toISOString().slice(0,7):user.quota_period;}
+export function applyPlanAccess(user,env={}){if(!user)return null;const ids=new Set(String(env.PRO_ACCESS_USER_IDS||'').split(',').map(id=>id.trim()).filter(Boolean));return ids.has(user.id)?{...user,complimentaryPro:true}:user;}
+export function currentPlan(user){if(user?.complimentaryPro)return plans.pro;return plans[user?.plan]&&user.plan!=='free'&&user.paid_until>Date.now()?plans[user.plan]:plans.free;}
+export function periodFor(user){return user?.complimentaryPro||currentPlan(user).id==='free'?'free:'+new Date().toISOString().slice(0,7):user.quota_period;}
 export const billingReady=env=>Boolean(env.STRIPE_SECRET_KEY&&env.STRIPE_WEBHOOK_SECRET&&env.MERCHANT_NAME&&env.SUPPORT_EMAIL&&env.COMMERCIAL_TTS_APPROVED==='true'&&env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION&&env.STRIPE_PRICE_CREATOR&&env.STRIPE_PRICE_PRO&&env.STRIPE_PRICE_TOPUP&&env.MERCHANT_COUNTRY&&env.SALES_ENABLED==='true'&&env.RESEND_API_KEY&&env.MAIL_FROM&&env.DEVICE_QA_APPROVED==='true'&&env.PAYMENTS_QA_APPROVED==='true'&&env.VOICE_QA_APPROVED==='true'&&env.LEGAL_REVIEW_APPROVED==='true');
