@@ -1,3 +1,4 @@
+import {fishModel} from './fish-models.js';
 import {referenceChannel} from './clone-audio.js';
 import {publicSpaces,cloudError,gradioError,buildGradioInputs,readGradioEvents,gradioFileResult,cloudLimitMs} from './gradio-client.js';
 import {accountState,refreshAccount} from './account.js';
@@ -51,6 +52,7 @@ export function initializeCloudSettings(onSave) {
   function refresh(config) {
     key.value = config.key || '';
     get('cloud-allow-pool').checked=Boolean(config.pool);
+    get('cloud-fish-settings').hidden=provider.value!=='fish';get('cloud-fish-model').value=fishModel(config.model);
     get('cloud-space-preset').value=config.id||settings().chatterbox?.preset||publicSpaces[0].id;
     get('cloud-input-mode').value=config.inputMode||'auto';
     get('cloud-key-field').hidden=false;get('cloud-key-label').textContent=provider.value==='chatterbox'?'Токен Hugging Face (необязательно)':'API-ключ';
@@ -74,7 +76,7 @@ export function initializeCloudSettings(onSave) {
       const mode=provider.value;
       const token=key.value.trim();
       if (token && !/^[!-~]{8,350}$/.test(token)) throw new Error('Проверь формат API-ключа.');
-      const config={key:token};
+      const config={key:token};if(mode==='fish')config.model=fishModel(get('cloud-fish-model').value);
       if(mode==='chatterbox'){config.preset=get('cloud-space-preset').value;config.pool=get('cloud-allow-pool').checked;}
       if(mode==='gradio'){
         config.url=spaceAddress(get('cloud-url').value);
@@ -216,7 +218,7 @@ export async function gradioAudio(config,reference,referenceText,text,signal,rep
 }
 
 export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic',generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
-  if(voice.publicId){return async(text,report)=>{if(!accountState().user)throw new Error('Войди в бесплатный аккаунт, чтобы озвучить публичным голосом.');report('Клонируем выбранный публичный голос · русский язык…');const preferred=currentCloud(),byok=preferred.provider==='fish'&&preferred.key;const payload=JSON.stringify({text,provider:byok?'fish':accountState().hdReady&&accountState().user.plan!=='free'?'hosted':'chatterbox'});const id=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.publicId+text))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();const response=await fetch('/api/public-voices/'+encodeURIComponent(voice.publicId)+'/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Account-Id':ownerId,'X-Generation-Id':id,...(byok?tokenHeader(preferred):{})},body:payload,signal,cache:'no-store'});if(!response.ok){const value=await response.json().catch(()=>({}));throw new Error(value.error||'Публичный голос временно недоступен.');}refreshAccount().catch(()=>{});return decodeAudio(await bytesLimited(response,16*1024*1024),24000);};}
+  if(voice.publicId){return async(text,report)=>{if(!accountState().user)throw new Error('Войди в бесплатный аккаунт, чтобы озвучить публичным голосом.');report('Клонируем выбранный публичный голос · русский язык…');const preferred=currentCloud(),byok=preferred.provider==='fish'&&preferred.key;const payload=JSON.stringify({text,...(byok?{model:fishModel(preferred.model)}:{}),provider:byok?'fish':accountState().hdReady&&accountState().user.plan!=='free'?'hosted':'chatterbox'});const id=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.publicId+text))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();const response=await fetch('/api/public-voices/'+encodeURIComponent(voice.publicId)+'/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Account-Id':ownerId,'X-Generation-Id':id,...(byok?tokenHeader(preferred):{})},body:payload,signal,cache:'no-store'});if(!response.ok){const value=await response.json().catch(()=>({}));throw new Error(value.error||'Публичный голос временно недоступен.');}refreshAccount().catch(()=>{});return decodeAudio(await bytesLimited(response,16*1024*1024),24000);};}
   const {pitch,rate,voice:speaker}=voice.cloud;let provider=voice.cloud.provider;const preference=currentCloud();if(voice.custom&&['chatterbox','gradio','fish','replicate','hosted'].includes(preference.provider))provider=preference.provider;
   const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
   // Switching a provider is explicit in cloud settings; no hidden cross-provider fallback.
@@ -237,6 +239,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     if(model && model!==speaker)throw new Error('Нейродвижок вернул другую модель. Повтори озвучку.');
     return decodeAudio(await bytesLimited(response,16*1024*1024),24000);
   };
+  if(provider==='fish'&&voice.fishReference?.id)return async(text,report)=>{report('Fish Audio · '+fishModel(config.model)+' · сохранённый голосовой профиль…');const response=await proxy('fish/reference',config,JSON.stringify({referenceId:voice.fishReference.id,text,model:fishModel(config.model)}),signal);return decodeAudio(await bytesLimited(response,16*1024*1024),24000);};
   const reference=await compactReference(voice.source,signal);
   return async (text,report) => {
     signal.throwIfAborted();
@@ -252,7 +255,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
       form.append('audio',reference,'reference.wav');
       form.append('text',text);
       form.append('referenceText',voice.referenceText);
-      if(config.version) form.append('version',config.version);
+      if(config.version) form.append('version',config.version);if(config.provider==='fish')form.append('fishModel',fishModel(config.model));
       response=config.provider==='hosted' ? await proxy('hosted-fish',config,form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()}) : config.provider==='fish' ? await proxy('fish',config,form,signal)
         : await replicateAudio(config,form,signal,report);
     }
@@ -260,6 +263,12 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     report('Собираем WAV от облачного движка…');
     const pcm=await decodeAudio(await bytesLimited(response,16*1024*1024),24000);if(!pcm.length)throw cloudError('Облачный сервис вернул пустую звуковую дорожку.');return pcm;
   };
+}
+
+export async function createFishProfile(voice,referenceText,signal){
+ const config=configuredCloud('fish');const reference=await compactReference(voice.source,signal);
+ const form=new FormData();form.append('audio',reference,'reference.wav');form.append('referenceText',referenceText);form.append('title',voice.title);form.append('consent','fish-private-profile-v1');
+ const response=await proxy('fish/profile',config,form,signal);return response.json();
 }
 
 export function voiceAvailability(voice){

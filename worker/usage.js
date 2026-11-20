@@ -16,7 +16,7 @@ export async function metered(request,env,run,{hd=false,reference=false}={}){
  const expectedOwner=request.headers.get('x-account-id');if(expectedOwner&&expectedOwner!==(user?.id||'guest'))fail('Аккаунт изменился. Генерация остановлена.',409);
  const owner=user?.id||'guest:'+await ipKey(request);const period=user?periodFor(user):'trial:'+new Date().toISOString().slice(0,10);const quota=user?currentPlan(user).tokens:600;
  const key=request.headers.get('x-generation-id');if(!/^[a-zA-Z0-9_-]{8,100}$/.test(key||''))fail('Не указан идентификатор генерации. Обнови страницу.');
- const fingerprint=reference?await hash(JSON.stringify({text,...(referenceForm.get('publicVoiceId')?{publicVoiceId:referenceForm.get('publicVoiceId')}:{}),referenceText:referenceForm.get('referenceText'),audio:await hash(await referenceForm.get('audio').arrayBuffer())})):await hash(new TextDecoder().decode(raw));
+ const fingerprint=reference?await hash(JSON.stringify({text,...(referenceForm.get('fishModel')?{fishModel:referenceForm.get('fishModel')}:{}),...(referenceForm.get('publicVoiceId')?{publicVoiceId:referenceForm.get('publicVoiceId')}:{}),referenceText:referenceForm.get('referenceText'),audio:await hash(await referenceForm.get('audio').arrayBuffer())})):await hash(new TextDecoder().decode(raw));
  const orphaned=await env.DB.prepare("SELECT id FROM generation_usage WHERE state='pending' AND created<? LIMIT 10").bind(Date.now()-240000).all();for(const row of orphaned.results)await refund(env,row.id);
  await clearStale(env,owner);
  const previous=await env.DB.prepare('SELECT * FROM generation_usage WHERE user_id=? AND request_key=?').bind(owner,key).first();

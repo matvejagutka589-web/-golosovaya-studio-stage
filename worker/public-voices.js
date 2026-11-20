@@ -1,3 +1,4 @@
+import {fishModel} from '../web/fish-models.js';
 import {account,requireAccount} from './accounts.js';
 import {currentPlan} from './plans.js';
 import {metered} from './usage.js';
@@ -45,7 +46,7 @@ export async function publicVoices(request,env,url,{proxyClone}={}){
  if(path[1]==='tts'&&request.method==='POST'){
   sameOrigin(request);const listener=await requireAccount(request,env);await throttle(env,'public-tts:'+listener.id,30,3600);const input=await data(request);if(typeof input.text!=='string'||!input.text.trim()||input.text.length>500)fail('Текст фрагмента — от 1 до 500 символов.');const sample=await env.BUCKET.get(voice.object_key);if(!sample)fail('Авторский образец недоступен.',410);const reference=new Uint8Array(await new Response(sample.body).arrayBuffer());checkReference(reference);
   const form=new FormData();form.append('audio',new Blob([reference],{type:'audio/wav'}),'reference.wav');form.append('referenceText',voice.reference_text);form.append('text',input.text);form.append('preset','chatterbox-v3');form.append('allowPool','yes');form.append('publicVoiceId',voice.id);
-  const headers=new Headers(request.headers);headers.delete('Content-Type');const prepared=new Request(request.url,{method:'POST',headers,body:form,signal:request.signal});const fish=input.provider==='fish'||env.FISH_API_KEY&&input.provider!=='chatterbox';
+  if(input.provider==='fish')form.append('fishModel',fishModel(input.model));const headers=new Headers(request.headers);headers.delete('Content-Type');const prepared=new Request(request.url,{method:'POST',headers,body:form,signal:request.signal});const fish=input.provider==='fish'||env.FISH_API_KEY&&input.provider!=='chatterbox';
   const result=await metered(prepared,env,async bounded=>{if(fish){const proxyHeaders=new Headers(bounded.headers);if(input.provider!=='fish')proxyHeaders.set('Authorization','Bearer '+env.FISH_API_KEY);const target=new URL(url);target.pathname='/api/clone/fish';return proxyClone(new Request(bounded,{headers:proxyHeaders}),target);}return reliableGradio(await bounded.formData(),env,request.signal);},{reference:true,hd:Boolean(fish&&input.provider!=='fish')});
   if(result.ok&&/^audio\//i.test(result.headers.get('content-type')||''))await recordPublicUse(env,voice.id,listener.id).catch(()=>{});return result;
  }

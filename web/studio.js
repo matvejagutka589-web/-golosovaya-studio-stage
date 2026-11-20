@@ -1,3 +1,4 @@
+import {fishDirection} from './fish-models.js';
 import {cloneDefaults,cleanClonePcm} from './clone-audio.js';
 import {initializePowerStudio} from './power-studio.js';
 import {sentences,trimPart,splicePhrase,snapshotTake,auditScript} from './editor-tools.js';
@@ -13,7 +14,7 @@ import {applyStyle,atmosphere,loadBackgroundMusic,mixBackgroundMusic,concatPcm,c
 import {makeWav} from './wav.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds,referenceRate} from './voice-sample.js';
 import {normalizeRussian} from './russian-text.js';
-import {openCloudVoice,checkCloudAvailability,currentCloud,voiceAvailability} from './cloud-clone.js';
+import {createFishProfile,openCloudVoice,checkCloudAvailability,currentCloud,voiceAvailability} from './cloud-clone.js';
 import {describeVoice,matchVoice} from './voice-match.js';
 import {SpeechWorkers,combineSignals,fragmentLimitMs,timeoutSignal} from './speech-workers.js';
 import {buildMontageZip,fragmentGap,makeSubtitles,pronunciationRules,normalizedSpeech,speakerText} from './montage.js';
@@ -21,7 +22,7 @@ import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake,getLocalTake} from './history.js';
-import {replaceVoiceReference, updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
+import {saveFishReference,replaceVoiceReference, updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -263,7 +264,7 @@ async function cloudParts(parts,options,signal,synthesize,report,profile) {
  for(const part of parts){signal.throwIfAborted();let samples;
   if(part.effect)samples=renderEffect(part.effect,24000);
   else if(part.pause)samples=new Int16Array(Math.round(24000*part.pause));
-  else{const wave=await synthesize(part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=options.cloudClone&&!part.style?cleanClonePcm(matched):applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok&&!options.cloudClone?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
+  else{const wave=await synthesize((options.nativeFish?fishDirection(part.style):'')+part.text,report);if(!wave.length||!wave.some(sample=>Math.abs(sample)>.0001))throw new Error('Облачный движок вернул пустое аудио.');const matched=profile&&!options.cloudClone?matchVoice(wave,24000,profile):wave;const styled=options.cloudClone&&(!part.style||options.nativeFish)?cleanClonePcm(matched):applyStyle(matched,24000,part.style,{speed:options.speed*styleSpeed(part.style),volume:options.volume||0});samples=options.tiktok&&!options.cloudClone?trimSentencePauses(styled,24000):styled;cues.push({start:cursor/24000,end:(cursor+samples.length)/24000,text:part.text});}
   chunks.push(samples);cursor+=samples.length;
  }
  return {rate:24000,samples:concatPcm(chunks),cues,fallback:false};
@@ -308,7 +309,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
     return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
       try{if(hasText&&!target.publicId&&currentCloud().provider!=='chatterbox'){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
-        return await cloudParts(parts,{...options,cloudClone:true},signal,synthesize,onProgress);
+        return await cloudParts(parts,{...options,cloudClone:true,nativeFish:!target.publicId&&['fish','hosted'].includes(target.cloud?.provider==='hosted'?'hosted':currentCloud().provider)},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });
   }
@@ -1265,7 +1266,7 @@ function openComparison(voice) {
   comparisonVoice = voice;
   get('compare-reference-field').hidden=!voice.custom||Boolean(voice.publicId);
   get('compare-reference-text').value=voice.referenceText||'';
-  get('compare-reference-status').textContent='';
+  get('compare-reference-status').textContent='';get('compare-fish-profile').hidden=!voice.cloud||Boolean(voice.publicId);get('compare-fish-status').textContent=voice.fishReference?.id?'Приватный профиль Fish Audio сохранён. Для озвучки выбери Fish Audio в настройках.':'';
   get('compare-reference-replace').hidden=!voice.cloud||Boolean(voice.publicId);
   get('compare-reference-file').value='';
   get('compare-reference-note').textContent=voice.referenceVersion===3?'Чистый референс: один канал, без компрессии и эффектов.':'Старый образец мог быть сохранён с прежней обработкой. Если он уже звучит глухо или с эхом, замени его исходным файлом: потерянные детали восстановить нельзя.';
@@ -1290,6 +1291,14 @@ get('compare-reference-save').addEventListener('click',async()=>{
  try{await saveComparisonReference();get('compare-reference-status').textContent='Текст образца сохранён.';}
  catch(error){get('compare-reference-status').textContent=error.message;}
  finally{button.disabled=false;}
+});
+get('compare-fish-profile').addEventListener('click',async()=>{
+ if(busy||!comparisonVoice)return;const voice=comparisonVoice,owner=accountState().user?.id;if(voice.fishReference?.id){get('compare-fish-status').textContent='Профиль уже сохранён. Для генерации выбери Fish Audio в настройках.';return;}const button=get('compare-fish-profile');button.disabled=true;get('compare-fish-status').textContent='Создаём приватный голосовой профиль Fish Audio…';
+ setBusy(true);comparisonBusy=true;get('compare-cancel').hidden=false;
+ try{await saveComparisonReference();if(owner!==accountState().user?.id||voice!==comparisonVoice||!compareDialog.open)return;if(!voice.referenceText?.trim())throw new Error('Добавь точный текст исходной записи и сохрани его.');
+ const profile=await processing(cloudLimitMs,'Fish Audio не завершил создание профиля за 90 секунд.',false,signal=>createFishProfile(voice,voice.referenceText,signal));if(owner!==accountState().user?.id||voice!==comparisonVoice)return;
+ await saveFishReference(voice,profile);get('compare-fish-status').textContent='Профиль сохранён в твоём Fish Audio: '+profile.state+'. Выбери Fish Audio в настройках для озвучки.';
+ }catch(error){if(voice===comparisonVoice)get('compare-fish-status').textContent=error.message;}finally{comparisonBusy=false;setBusy(false);get('compare-cancel').hidden=true;button.disabled=false;}
 });
 get('compare-reference-file').addEventListener('change',async event=>{
  const file=event.target.files?.[0],voice=comparisonVoice,owner=accountState().user?.id;if(!file||busy||!voice)return;

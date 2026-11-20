@@ -19,3 +19,19 @@ try{
  const original=globalThis.fetch;try{globalThis.fetch=async url=>{assert.equal(String(url),'https://api.fish.audio/v1/tts');return new Response(new Uint8Array(100),{headers:{'Content-Type':'audio/wav'}});};for(const [rate,status] of [[24000,200],[16000,400]]){const form=new FormData();form.append('text','Привет');form.append('referenceText','Пример записи');form.append('audio',makeWav({rate,samples:new Int16Array(rate*15)}),'sample.wav');await ok(await call('/api/clone/fish','POST',form,{authorization:'Bearer fixture-key'}),status);}}finally{globalThis.fetch=original;}
  console.log('PASS release: atomic daily budget, owner-only readiness/backup, support storage, encrypted snapshot + full fresh SQLite restore/FK check, tamper rejection, TAR export, 24k WAV proxy accepts 720KB/rejects 16k.');
 }finally{await ok(await call('/api/account/delete','POST',{password}));if(backup){const file=await BUCKET.get(backup.manifest_key);if(file){const value=JSON.parse(new TextDecoder().decode(await openBackup(new Uint8Array(await new Response(file.body).arrayBuffer()),secret,backup.id+':manifest')));await BUCKET.delete(value.objects.map(o=>o.destination));await BUCKET.delete(backup.manifest_key);}await DB.prepare('DELETE FROM backup_runs WHERE id=?').bind(backup.id).run();}}
+// Fish official IVC flow: private reusable profile, then reference_id synthesis.
+{
+ const original=globalThis.fetch;let calls=0;
+ try{
+ globalThis.fetch=async(url,options)=>{calls++;assert.equal(options.redirect,'manual');assert.equal(options.headers.Authorization,'Bearer fixture-key');
+ if(String(url)==='https://api.fish.audio/model'){assert.ok(options.body instanceof FormData);assert.equal(options.body.get('visibility'),'private');assert.equal(options.body.get('train_mode'),'fast');assert.equal(options.body.get('texts'),'Точный текст записи.');assert.equal(options.body.get('enhance_audio_quality'),'false');assert.ok(options.body.get('voices').size>44);return Response.json({_id:'0123456789abcdef0123456789abcdef',state:'trained'});}
+ assert.equal(String(url),'https://api.fish.audio/v1/tts');assert.equal(options.headers.model,'s2.1-pro-free');const value=JSON.parse(options.body);assert.equal(value.reference_id,'0123456789abcdef0123456789abcdef');assert.equal(value.language,'ru');assert.equal(value.prosody.speed,1);return new Response(new Uint8Array(100),{headers:{'Content-Type':'audio/wav'}});};
+ const form=new FormData();form.append('audio',makeWav({rate:24000,samples:Int16Array.from({length:24000*6},(_,i)=>Math.sin(i/30)*5000)}),'sample.wav');form.append('title','Личный клон');form.append('referenceText','Точный текст записи.');
+ await ok(await call('/api/clone/fish/profile','POST',form,{authorization:'Bearer fixture-key'}),400);assert.equal(calls,0,'no upload without explicit private-profile consent');form.append('consent','fish-private-profile-v1');
+ const profile=await(await ok(await call('/api/clone/fish/profile','POST',form,{authorization:'Bearer fixture-key'}))).json();assert.equal(profile.visibility,'private');assert.equal(profile.referenceId,'0123456789abcdef0123456789abcdef');
+ await ok(await call('/api/clone/fish/reference','POST',{referenceId:profile.referenceId,text:'Проверяем профиль.',model:'s2.1-pro-free'},{authorization:'Bearer fixture-key'}));
+ const before=calls;await ok(await call('/api/clone/fish/reference','POST',{referenceId:profile.referenceId,text:'Тест',model:'unknown'},{authorization:'Bearer fixture-key'}),400);assert.equal(calls,before,'unknown model never reaches paid provider');
+ await ok(await call('/api/clone/fish/reference','POST',{referenceId:profile.referenceId,text:'Тест'}),401);
+ }finally{globalThis.fetch=original;}
+ console.log('PASS Fish IVC: explicit private upload, exact transcript, reusable reference ID, free model selection, no key/no consent rejection, unknown model fails closed.');
+}

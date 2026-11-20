@@ -1,3 +1,5 @@
+import {fishProfile} from './fish-profile.js';
+import {fishModel} from '../web/fish-models.js';
 import {publicVoices} from './public-voices.js';
 import {reliableGradio} from './gradio-tts.js';
 import {releaseApi,maintenance} from './release.js';
@@ -201,7 +203,7 @@ async function proxyClone(request,url) {
     if(!validCloneReference(bytes))return problem('Нужен WAV PCM16, 24 кГц, моно, до 15 секунд.',400);
     if (url.pathname==='/api/clone/fish') {
       const reply=await fetch('https://api.fish.audio/v1/tts',{
-        method:'POST',headers:{...proxyHeaders,model:'s2.1-pro','Content-Type':'application/msgpack'},
+        method:'POST',headers:{...proxyHeaders,model:fishModel(data.get('fishModel')||'s2.1-pro'),'Content-Type':'application/msgpack'},
         body:fishPayload(text,refText,bytes),signal,redirect:'manual'
       });
       return outputAudio(reply);
@@ -337,6 +339,7 @@ const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
+    if(['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}
     if(url.pathname==='/api/clone/hosted-fish'){
       try {
         if(!env.FISH_API_KEY)return productJson({error:'Студийный HD-движок ещё не подключён.'},503);

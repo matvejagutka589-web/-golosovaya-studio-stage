@@ -81,17 +81,24 @@ async function changeSavedVoice(action, input) {
 export async function updateVoiceTranscript(voice,text){
  if(!voice?.custom||voice.publicId||!voice.source)throw new Error('Изменить можно только свой клон.');
  const referenceText=text.trim();if(referenceText.length>1800)throw new Error('Максимум 1800 символов.');
- const owner=accountState().user?.id;const updated={...voice,referenceText};await changeSavedVoice('put',updated);
+ const owner=accountState().user?.id;const updated={...voice,referenceText};delete updated.fishReference;await changeSavedVoice('put',updated);
  if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился. Открой голос заново.');
- Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
+ delete voice.fishReference;Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
 }
 
 export async function replaceVoiceReference(voice,prepared){
  if(!voice?.custom||voice.publicId||!voice.cloud)throw new Error('Замена доступна для своего облачного клона.');
  const owner=accountState().user?.id;
- const updated={...voice,source:prepared.preview,referenceVersion:3,referenceText:'',match:prepared.match};
+ const updated={...voice,source:prepared.preview,referenceVersion:3,referenceText:'',match:prepared.match};delete updated.fishReference;
  await changeSavedVoice('put',updated);
  if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился. Открой голос заново.');
+ delete voice.fishReference;Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
+}
+
+export async function saveFishReference(voice,profile){
+ if(!voice?.custom||voice.publicId||!voice.source)throw new Error('Выбери свой клон.');
+ const owner=accountState().user?.id,updated={...voice,fishReference:{id:profile.referenceId,state:profile.state}};
+ await changeSavedVoice('put',updated);if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился.');
  Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
 }
 
