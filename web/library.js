@@ -89,7 +89,7 @@ export async function updateVoiceTranscript(voice,text){
 export async function replaceVoiceReference(voice,prepared){
  if(!voice?.custom||voice.publicId||!voice.cloud)throw new Error('Замена доступна для своего облачного клона.');
  const owner=accountState().user?.id;
- const updated={...voice,source:prepared.preview,referenceVersion:2,referenceText:'',match:prepared.match};
+ const updated={...voice,source:prepared.preview,referenceVersion:3,referenceText:'',match:prepared.match};
  await changeSavedVoice('put',updated);
  if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился. Открой голос заново.');
  Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
@@ -237,6 +237,7 @@ export function initializeLibrary(handlers) {
     prepareClone.hidden=cloud;
     form.elements.cloudConsent.required = cloud;
     const config=currentCloud();
+    get('clone-reference-advice').textContent=config.provider==='chatterbox'?'Chatterbox использует до 6 секунд речи. Выбери чистый отрезок с русской речью без музыки, шума и эха; расшифровка необязательна. Модель не гарантирует точного повторения тембра и произношения.':'Выбери русскую речь одного человека без музыки. Для Fish Audio / F5-TTS добавь точную расшифровку выбранного отрезка.';
     transcript.required=cloud&&['fish','replicate','hosted'].includes(config.provider);get('clone-reference-advice').hidden=!cloud;
     const destination=(config.provider==='chatterbox'&&config.pool?'ResembleAI Chatterbox V3 и Multilingual · Hugging Face':cloudNames[config.provider])+(config.url ? ' · '+new URL(config.url).hostname : '');
     if(get('clone-cloud-destination').textContent !== destination+' получит данные при синтезе.') {
@@ -344,7 +345,7 @@ export function initializeLibrary(handlers) {
       range.hidden = false;
       startField.value = '0';
       startField.max = String(Math.floor((source.duration-4)*10)/10);
-      lengthField.value = String(Math.min(maxSeconds,Math.floor(source.duration*10)/10));
+      lengthField.value = String(Math.min(currentCloud().provider==='chatterbox'?6:maxSeconds,Math.floor(source.duration*10)/10));
       get('clone-source-duration').textContent = 'Длительность записи: ' + source.duration.toLocaleString('ru-RU',{maximumFractionDigits:1}) + ' с.';
       await prepareRange();
     } catch (error) {
@@ -470,7 +471,7 @@ export function initializeLibrary(handlers) {
       if(!modal.open)return;
       const voice = {id:'clone-' + crypto.randomUUID(),title,
         description:cloud ? 'HD-клон · '+cloudNames[cloud.provider] : 'Мой голос · на этом устройстве',
-        engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,referenceVersion:2,profile,cloud,referenceText,match:selectedSample.match};
+        engine:cloud ? 'cloud' : 'expressive',custom:true,source:selectedSample.preview,referenceVersion:3,profile,cloud,referenceText,match:selectedSample.match};
       await changeSavedVoice('put',voice);
       rememberVoice(voice);
       const publishRequested=get('publish-new-clone').checked;

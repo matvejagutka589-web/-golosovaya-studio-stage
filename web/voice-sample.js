@@ -1,4 +1,4 @@
-import {referenceChannel} from './clone-audio.js';
+import {referenceChannelForSegments} from './clone-audio.js';
 import {makeWav} from './wav.js';
 import {describeVoice} from './voice-match.js';
 
@@ -95,12 +95,13 @@ export async function prepareVoiceSample(source,start,length) {
   if (duration < minSeconds-.001) throw new Error('После выбранной позиции осталось меньше 4 секунд.');
   const buffers = await source.slice(start,duration);
   const render = new OfflineAudioContext(1,Math.round(duration*filterRate),filterRate);
-  for (const {buffer,offset,time,length} of buffers) {
+  const segmentChannels=buffers.map(({buffer})=>Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i)));
+  const channel=referenceChannelForSegments(segmentChannels);
+  for (const [index,{buffer,offset,time,length}] of buffers.entries()) {
     const node = render.createBufferSource();
     // Do not sum stereo: a delayed/phase-reversed copy can sound hollow or like a radio.
-    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
-    const selected=referenceChannel(channels);
-    const mono=render.createBuffer(1,buffer.length,buffer.sampleRate);mono.copyToChannel(selected.wave,0);
+    // Keep ONE channel for the entire clip, not a new channel for every AAC packet.
+    const mono=render.createBuffer(1,buffer.length,buffer.sampleRate);mono.copyToChannel(segmentChannels[index][channel],0);
     node.buffer = mono;
     node.connect(render.destination);
     node.start(time,offset,length);
@@ -123,7 +124,7 @@ export async function prepareVoiceSample(source,start,length) {
   const pcm = normalizeReference(activity.wave,referenceRate);
   const samples = Int16Array.from(pcm,sample=>Math.round(sample*32767));
   return {pcm:samples,preview:makeWav({samples,rate:referenceRate}),duration:pcm.length/referenceRate,
-    referenceVersion:2,match:describeVoice(pcm,referenceRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
+    referenceVersion:3,channel,match:describeVoice(pcm,referenceRate),quality:{speech:activity.speech,noise:activity.noise,clipping:clipped/waveform.length}};
 }
 
 // Activity is measured for quality and edge detection only. Internal pauses stay intact.

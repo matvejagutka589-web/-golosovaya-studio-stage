@@ -1267,7 +1267,7 @@ function openComparison(voice) {
   get('compare-reference-status').textContent='';
   get('compare-reference-replace').hidden=!voice.cloud||Boolean(voice.publicId);
   get('compare-reference-file').value='';
-  get('compare-reference-note').textContent=voice.referenceVersion===2?'Чистый референс: один канал, без компрессии и эффектов.':'Старый образец мог быть сохранён с прежней обработкой. Если он уже звучит глухо или с эхом, замени его исходным файлом: потерянные детали восстановить нельзя.';
+  get('compare-reference-note').textContent=voice.referenceVersion===3?'Чистый референс: один канал, без компрессии и эффектов.':'Старый образец мог быть сохранён с прежней обработкой. Если он уже звучит глухо или с эхом, замени его исходным файлом: потерянные детали восстановить нельзя.';
   stopPreview();
   player.pause();
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
@@ -1294,13 +1294,13 @@ get('compare-reference-file').addEventListener('change',async event=>{
  const file=event.target.files?.[0],voice=comparisonVoice,owner=accountState().user?.id;if(!file||busy||!voice)return;
  const button=get('compare-generate');button.disabled=true;get('compare-reference-save').disabled=true;
  compareStatus('Готовим новый образец без эффектов…');let source;
- try{source=await openVoiceSample(file);const prepared=await prepareVoiceSample(source,0,Math.min(maxSeconds,source.duration));
+ try{source=await openVoiceSample(file);const prepared=await prepareVoiceSample(source,0,Math.min(currentCloud().provider==='chatterbox'?6:maxSeconds,source.duration));
   if(voice!==comparisonVoice||!compareDialog.open||owner!==accountState().user?.id)return;
   await replaceVoiceReference(voice,prepared);if(voice!==comparisonVoice||!compareDialog.open)return;
   const previous=get('compare-source').getAttribute('src');get('compare-source').pause();
   const url=URL.createObjectURL(voice.source);comparisonUrls.add(url);get('compare-source').src=url;
   if(previous&&comparisonUrls.delete(previous))URL.revokeObjectURL(previous);
-  get('compare-reference-text').value='';get('compare-reference-note').textContent='Новый образец сохранён. Использованы первые '+prepared.duration.toFixed(1)+' с; расшифровка прежней записи очищена.';
+  get('compare-reference-text').value='';get('compare-reference-note').textContent='Новый образец сохранён. Использован отрезок с начала записи: '+prepared.duration.toFixed(1)+' с; расшифровка прежней записи очищена.';
   get('compare-result').hidden=true;get('compare-audio').pause();compareStatus('Послушай новый образец, затем запусти проверку клона.');
  }catch(error){if(voice===comparisonVoice)compareStatus(error.message);}
  finally{source?.close();button.disabled=false;get('compare-reference-save').disabled=false;event.target.value='';}

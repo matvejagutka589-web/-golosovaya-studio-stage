@@ -28,3 +28,9 @@ const stock={voices:[{id:'stock'}],studioMaster:'horror'};assert.equal(cloneDefa
 assert.deepEqual(cleanClonePcm(Float32Array.of(0,.25,-.25,1,-1)),Int16Array.of(0,8192,-8192,32767,-32767));
 const quiet=normalizeReference(Float32Array.from({length:2400},()=>.003),rate);assert.ok(Math.max(...quiet)<=.003*10**(12/20)+1e-8,'quiet room noise is not boosted by 40 dB');
 console.log('PASS clone fidelity: phase-safe mono, no delay/EQ/pitch in dry PCM, clone defaults override stale radio/horror/background, bounded reference gain.');
+const {referenceChannelForSegments}=await import('../web/clone-audio.js');
+const segments=Array.from({length:40},(_,i)=>[Float32Array.from(a,x=>x*(i%2?1:1.01)),Float32Array.from(a,x=>-x*(i%2?1.01:1))]);
+const fixedChannel=referenceChannelForSegments(segments);assert.ok([0,1].includes(fixedChannel));
+const joined=Float32Array.from(segments.flatMap(channels=>Array.from(channels[fixedChannel])));assert.equal(Math.sign(joined[100]),Math.sign(joined[a.length+100]),'one channel for all AAC packets avoids phase jumps');
+const neutral=buildGradioInputs(parameters(['exaggeration_input','temperature_input','cfgw_input','language_id_input']),{similarity:true});assert.deepEqual(neutral,[.5,.65,.5,'ru'],'neutral expression without lowering voice expressiveness');
+console.log('PASS MP4 fidelity: one stable channel across alternating stereo packet energies; neutral Russian conditioning.');

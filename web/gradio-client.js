@@ -22,7 +22,7 @@ export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],m
   if(['language_id','language_id_input','language'].includes(name)){if(parameter.type?.enum&&!parameter.type.enum.includes('ru'))throw cloudError('Этот Space не поддерживает русский язык. Выбери другой сервер.');return 'ru';}
   if(['ref_text','ref_text_input','reference_text','reference_text_input'].includes(name))return referenceText||'';
   if(name==='remove_silence')return false;
-  if(similarity&&['exaggeration_input','exaggeration'].includes(name))return .3;
+  if(similarity&&['exaggeration_input','exaggeration'].includes(name))return .5;
   if(similarity&&['temperature_input','temperature'].includes(name))return .65;
   if(similarity&&['seed_num_input','seed_num','seed'].includes(name))return 42;
   if(similarity&&['cfgw_input','cfg_weight','cfgw'].includes(name))return .5;
