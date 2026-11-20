@@ -306,10 +306,11 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   if(!parts.length)throw new Error('Вставь текст для озвучки.');
   const hasText=parts.some(part=>part.text);
   if(cloud && target.custom){
-    const own=currentCloud().provider==='own';
-    return processing(own?Math.min(600000,Math.max(180000,parts.length*120000)):cloudLimitMs,own?'Собственная модель не завершила синтез вовремя. Повтори короткий текст; неудачный фрагмент не списывает баланс.':'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
+    const provider=currentCloud().provider,own=provider==='own',browserModel=provider==='zonos3';
+    const limit=browserModel?Math.min(900000,Math.max(600000,parts.length*120000)):own?Math.min(600000,Math.max(180000,parts.length*120000)):cloudLimitMs;
+    return processing(limit,browserModel?'Локальная модель остановилась или превысила время ожидания. Обнови страницу, чтобы освободить память телефона.':own?'Собственная модель не завершила синтез вовремя. Повтори короткий текст; неудачный фрагмент не списывает баланс.':'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
-      try{if(hasText&&!target.publicId&&currentCloud().provider!=='chatterbox'){onProgress(own?'Подготавливаем собственную модель…':'Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+      try{if(hasText&&!target.publicId&&provider!=='chatterbox'){onProgress(browserModel?'Проверяем WebGPU перед загрузкой модели…':own?'Подготавливаем собственную модель…':'Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
         return await cloudParts(parts,{...options,cloudClone:true,nativeFish:!target.publicId&&['fish','hosted'].includes(target.cloud?.provider==='hosted'?'hosted':currentCloud().provider)},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });
@@ -1005,7 +1006,7 @@ function updateCount() {
     }
     get('token-estimate').dataset.tokens=String(tokenEstimate*(config.quality==='hd'?3:1));
     const ownProvider=config.voices.length&&config.voices.every(voice=>voice?.custom&&!voice.publicId&&voice.cloud?.provider!=='hosted')&&config.quality!=='hd';
-    get('token-estimate').textContent=config.engine==='expressive'?'Локально · без токенов студии':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
+    get('token-estimate').textContent=config.engine==='expressive'||ownProvider&&currentCloud().provider==='zonos3'?'На устройстве · без токенов':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
     if (!words && !explicitPauses) return;
     const breaks = pieces.filter((piece,index) => index && piece.paragraph !== pieces[index-1].paragraph).length;
     const pauses = explicitPauses + breaks * config.gap / 1000;
@@ -1275,7 +1276,7 @@ function openComparison(voice) {
   player.pause();
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
   clearComparison();
-  compareStatus(voice.cloud ? 'При озвучке очищенный образец и текст отправятся облачному сервису.' : '');
+  compareStatus(voice.cloud ? currentCloud().provider==='zonos3'?'Образец и текст останутся на твоём устройстве; для генерации нужен WebGPU и загрузка весов модели.':'При озвучке очищенный образец и текст отправятся облачному сервису.' : '');
   const url = URL.createObjectURL(voice.source);
   comparisonUrls.add(url);
   get('compare-source').src = url;
