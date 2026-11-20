@@ -78,6 +78,14 @@ async function changeSavedVoice(action, input) {
   });
 }
 
+export async function updateVoiceTranscript(voice,text){
+ if(!voice?.custom||voice.publicId||!voice.source)throw new Error('Изменить можно только свой клон.');
+ const referenceText=text.trim();if(referenceText.length>1800)throw new Error('Максимум 1800 символов.');
+ const owner=accountState().user?.id;const updated={...voice,referenceText};await changeSavedVoice('put',updated);
+ if(owner!==accountState().user?.id)throw new Error('Аккаунт изменился. Открой голос заново.');
+ Object.assign(voice,updated);registry.set(voice.id,voice);events?.refresh();return voice;
+}
+
 function status(id, message) {
   const element = get(id);
   element.hidden = !message;
@@ -220,7 +228,7 @@ export function initializeLibrary(handlers) {
     prepareClone.hidden=cloud;
     form.elements.cloudConsent.required = cloud;
     const config=currentCloud();
-    transcript.required=cloud;get('clone-reference-advice').hidden=!cloud;
+    transcript.required=cloud&&['fish','replicate','hosted'].includes(config.provider);get('clone-reference-advice').hidden=!cloud;
     const destination=(config.provider==='chatterbox'&&config.pool?'ResembleAI Chatterbox V3 и Multilingual · Hugging Face':cloudNames[config.provider])+(config.url ? ' · '+new URL(config.url).hostname : '');
     if(get('clone-cloud-destination').textContent !== destination+' получит данные при синтезе.') {
       form.elements.cloudConsent.checked = false;
@@ -248,6 +256,7 @@ export function initializeLibrary(handlers) {
   });
   mode.addEventListener('change',updateMode);
   get('clone-cloud-settings').addEventListener('click',openCloud);
+  get('compare-cloud-settings').addEventListener('click',openCloud);
   get('editor-cloud-settings').addEventListener('click',openCloud);
   updateMode();
 
@@ -432,7 +441,7 @@ export function initializeLibrary(handlers) {
     }
     if (!sample || building || microphone || !form.elements.consent.checked) return;
     let cloud;
-    const referenceText=transcript.value.trim();if(mode.value==='cloud'&&!/[а-яё]/i.test(referenceText)){status('clone-status','Добавь точный русский текст образца. Для русского сценария нужен референс с русской речью.');return;}
+    const referenceText=transcript.value.trim();if(mode.value==='cloud'&&transcript.required&&!/[а-яё]/i.test(referenceText)){status('clone-status','Добавь точный русский текст образца. Для русского сценария нужен референс с русской речью.');return;}
     if(mode.value==='cloud'){
       if((transcript.required && !referenceText) || !form.elements.cloudConsent.checked)return;
       try{
@@ -447,7 +456,7 @@ export function initializeLibrary(handlers) {
     player.pause();
     status('clone-status','Готовим клон голоса…');
     try {
-      if(cloud){status('clone-status','Проверяем API выбранного сервера…');await checkCloudAvailability(currentCloud());if(!modal.open)return;}
+      if(cloud&&currentCloud().provider!=='chatterbox'){status('clone-status','Проверяем API выбранного сервера…');await checkCloudAvailability(currentCloud());if(!modal.open)return;}
       const profile = cloud ? undefined : await events.clone(selectedSample.pcm.slice(),message => status('clone-status',message));
       if(!modal.open)return;
       const voice = {id:'clone-' + crypto.randomUUID(),title,

@@ -7,3 +7,8 @@ Preset Gradio requests now run through the bounded server adapter, use the live 
 Validation: all eight npm test suites and npm run build passed. Browser checks covered compact editor, public catalog and /tiktok; no application console errors, no horizontal overflow at 340 CSS px. A real Chatterbox V3 request using a synthetic Russian reference returned HTTP 200, 130604-byte PCM WAV at 24 kHz (2.72 seconds). This confirms transport and decoding, not human voice similarity, absence of accent, or GPU availability. No real user voice reference was available for listening comparison. Paid Fish synthesis was not live-tested without credentials.
 
 Free public GPU providers may queue, reject requests or impose limits. The UI reports provider errors; exact one-to-one reproduction is not guaranteed. Commercial licensing remains a launch prerequisite documented in existing terms.
+
+## Clone hotfix
+Removed an incorrect transcript requirement for the preset Chatterbox API, which accepts language/reference audio but no reference transcript. Fish/F5 transcription remains available. Added editing and durable saving of legacy clone transcripts through the comparison dialog and a contextual editor entry. Browser verification confirmed saving survives reload.
+
+Replaced unsupported Cloudflare Workers redirect:error with manual and fail-closed response checks. The old live endpoint reproduced a 503 before this change; the regression fixture now enforces Workers-compatible fetch options and successful private cloning without transcript. Also writes the processed service worker to both served aliases, removing unresolved __APP_ASSET__ cache requests.

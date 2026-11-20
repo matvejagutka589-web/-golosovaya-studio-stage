@@ -145,7 +145,7 @@ async function replicateResult(upstream,signal) {
     try {
       const url = new URL(file);
       if (!isReplicateFile(url)) return problem('Replicate вернул неизвестный адрес аудио.',502);
-      return outputAudio(await fetch(url,{signal,redirect:'error'}));
+      return outputAudio(await fetch(url,{signal,redirect:'manual'}));
     } catch { return problem('Не удалось открыть результат Replicate.',502); }
   }
   if (['starting','processing'].includes(result.status) && /^[a-zA-Z0-9_-]{8,80}$/.test(result.id || '')) {
@@ -185,7 +185,7 @@ async function proxyClone(request,url) {
       const raw=await boundedBody(request,256);
       const {predictionId}=JSON.parse(new TextDecoder().decode(raw));
       if (!/^[a-zA-Z0-9_-]{8,80}$/.test(predictionId || '')) return problem('Некорректный ID запроса.',400);
-      return await replicateResult(await fetch(replicateApi+'/'+predictionId,{headers:proxyHeaders,signal,redirect:'error'}),signal);
+      return await replicateResult(await fetch(replicateApi+'/'+predictionId,{headers:proxyHeaders,signal,redirect:'manual'}),signal);
     }
     const type = request.headers.get('content-type')||'';
     if (!type.startsWith('multipart/form-data;')) return problem('Нужен WAV в multipart-запросе.',400);
@@ -202,7 +202,7 @@ async function proxyClone(request,url) {
     if (url.pathname==='/api/clone/fish') {
       const reply=await fetch('https://api.fish.audio/v1/tts',{
         method:'POST',headers:{...proxyHeaders,model:'s2.1-pro','Content-Type':'application/msgpack'},
-        body:fishPayload(text,refText,bytes),signal,redirect:'error'
+        body:fishPayload(text,refText,bytes),signal,redirect:'manual'
       });
       return outputAudio(reply);
     }
@@ -213,7 +213,7 @@ async function proxyClone(request,url) {
     const upstream=await fetch(replicateApi,{
       method:'POST',headers:{...proxyHeaders,'Content-Type':'application/json',Prefer:'wait=5'},
       body:JSON.stringify({version:entered,input:{ref_audio:dataWav(bytes),ref_text:refText,gen_text:text,remove_silence:false}}),
-      signal,redirect:'error'
+      signal,redirect:'manual'
     });
     return await replicateResult(upstream,signal);
   } catch (error) {
@@ -303,7 +303,7 @@ async function neuralTts(request,url,env={}) {
     if(typeof region!=='string' || !/^[a-z][a-z0-9]{1,27}$/.test(region))return problem('Укажи регион Azure Speech.',400);
     return outputAudio(await fetch('https://'+region+'.tts.speech.microsoft.com/cognitiveservices/v1',{
       method:'POST',headers:{'Ocp-Apim-Subscription-Key':key,'Content-Type':'application/ssml+xml','X-Microsoft-OutputFormat':'riff-24khz-16bit-mono-pcm','User-Agent':'Golosovaya Studio'},
-      body:speechMarkup(clean,voice,cleanPitch,rate),signal,redirect:'error'
+      body:speechMarkup(clean,voice,cleanPitch,rate),signal,redirect:'manual'
     }));
   } catch (error) {
     if(error instanceof SyntaxError || error instanceof RangeError)return problem('Некорректный запрос синтеза.',400);

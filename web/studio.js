@@ -20,7 +20,7 @@ import {initializeProjects} from './projects.js';
 import {setupTrackView} from './track-view.js';
 import {countEvent, campaignEntry} from './metrics.js';
 import {deleteTake, listTakes, saveTake,getLocalTake} from './history.js';
-import {canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
+import {updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
 const script = get('script');
@@ -106,7 +106,7 @@ function setBusy(value) {
   window.dispatchEvent(new CustomEvent('studio-busy'));
   document.body.classList.toggle('is-generating',value);
   get('generate').setAttribute('aria-busy',String(value));
-  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #phrase-preview-run, #phrase-preview-use, #split-phrases, #script-shorten, #shorten-apply, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-quick-test, #tiktok-hook, #clean-text, #paragraph-mode, #paragraph-casting select, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
+  for (const control of document.querySelectorAll('[data-auth], [data-template], .tag-row button, #script, #pronunciation, #example, #short-preset, #recipe-select, #tiktok-target, #auth-submit, #batch-run, #phrase-preview-run, #phrase-preview-use, #split-phrases, #script-shorten, #shorten-apply, #recipe-save, #account-open, #account-logout, #delete-account, #generate, #generation-quality, #allow-reserve, #fit-track, #reset-fit, #editor-master, #speed, #gap, #volume, #engine, #dialogue, #intensity, #tiktok-mode, #tiktok-quick-test, #tiktok-hook, #clean-text, #paragraph-mode, #paragraph-casting select, #prepare-expressive, #voice-a, #voice-b, #voice-quick, #edit-selected-clone, #compare-reference-text, #compare-reference-save, #track-gap, #new-project, #save-project, #save-project-result, .fragment button, .fragment select, #voices input, #open-clone')) {
     if(control.tagName==='TEXTAREA')control.readOnly=value;else control.disabled = value;
   }
 }
@@ -306,7 +306,7 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   if(cloud && target.custom){
     return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
-      try{if(hasText&&!target.publicId){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+      try{if(hasText&&!target.publicId&&currentCloud().provider!=='chatterbox'){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
         return await cloudParts(parts,{...options,cloudClone:true},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });
@@ -941,6 +941,7 @@ function renderVoices(preferred, onlyCasting = false) {
   quick.replaceChildren();
   voices.forEach(voice => appendOption(quick,voice));
   if (selected) quick.value = selected.id;
+  get('edit-selected-clone').hidden=!(selected?.custom&&selected.source&&!selected.publicId);
   root.replaceChildren();
   const visible = selected ? [selected,...voices.filter(voice => voice.id !== selected.id)].slice(0,5) : [];
   for (const voice of visible) {
@@ -1260,6 +1261,9 @@ function clearComparison() {
 function openComparison(voice) {
   if (busy) return;
   comparisonVoice = voice;
+  get('compare-reference-field').hidden=!voice.custom||Boolean(voice.publicId);
+  get('compare-reference-text').value=voice.referenceText||'';
+  get('compare-reference-status').textContent='';
   stopPreview();
   player.pause();
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
@@ -1271,9 +1275,21 @@ function openComparison(voice) {
   compareDialog.showModal();
 }
 
+async function saveComparisonReference(){
+ if(!comparisonVoice?.custom||comparisonVoice.publicId)return;
+ const value=get('compare-reference-text').value.trim();
+ if(value!==(comparisonVoice.referenceText||''))await updateVoiceTranscript(comparisonVoice,value);
+}
+get('compare-reference-save').addEventListener('click',async()=>{
+ const button=get('compare-reference-save');if(busy)return;button.disabled=true;
+ try{await saveComparisonReference();get('compare-reference-status').textContent='Текст образца сохранён.';}
+ catch(error){get('compare-reference-status').textContent=error.message;}
+ finally{button.disabled=false;}
+});
 get('compare-source').addEventListener('play',() => get('compare-audio').pause());
 get('compare-audio').addEventListener('play',() => get('compare-source').pause());
 get('compare-cancel').addEventListener('click',stopTask);
+get('edit-selected-clone').addEventListener('click',()=>{const voice=findVoice(get('voice-quick').value);if(voice?.source)openComparison(voice);});
 compareDialog.addEventListener('close',() => {
   comparisonRevision++;
   if (comparisonBusy) stopTask();
@@ -1294,6 +1310,7 @@ get('compare-generate').addEventListener('click',async event => {
   comparisonBusy = true;
   compareStatus('Готовим озвучку…');
   try {
+    await saveComparisonReference();
     const audio = await makeSpeech(text,comparisonVoice,{speed:1},message => {
       if (revision === comparisonRevision) compareStatus(message);
     });

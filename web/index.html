@@ -61,7 +61,7 @@
           <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
         </div>
-        <div class="generation-cost"><span id="token-estimate">≈ 0 токенов</span><span>Неудачные запросы не расходуют баланс</span></div><div class="generate-row">
+        <button type="button" class="text-button lavender" id="edit-selected-clone" hidden>Настроить выбранный клон</button><div class="generation-cost"><span id="token-estimate">≈ 0 токенов</span><span>Неудачные запросы не расходуют баланс</span></div><div class="generate-row">
         <div class="voice-choice" id="voice-choice">
           <label class="select-label">Голос<select id="voice-quick" aria-label="Голос озвучки"></select></label>
           <button type="button" class="text-button lavender" id="open-library-mobile">Все голоса</button>
@@ -263,7 +263,7 @@
         <button type="button" id="play-clean-sample" class="outline-button">Прослушать очищенный образец</button>
         <audio id="clone-preview-audio" aria-label="Очищенный образец" controls preload="metadata"></audio>
       </div>
-      <p id="clone-reference-advice" class="dialog-note">Для русского клона используй русскую речь одного человека без музыки и точную расшифровку. Исходный темп и чистый звук сохранятся; сходство зависит от нейромодели.</p><label class="switch"><input id="publish-new-clone" type="checkbox">После сохранения открыть публикацию в общий каталог</label><label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
+      <p id="clone-reference-advice" class="dialog-note">Для русского клона используй русскую речь одного человека без музыки; точная расшифровка нужна для Fish Audio / F5-TTS, для Chatterbox необязательна. Исходный темп и чистый звук сохранятся; сходство зависит от нейромодели.</p><label class="switch"><input id="publish-new-clone" type="checkbox">После сохранения открыть публикацию в общий каталог</label><label class="switch consent"><input type="checkbox" name="consent" value="yes" required> Это мой голос или у меня есть согласие его владельца</label>
       <p class="section-status" id="clone-status" role="status" hidden></p>
       <button type="button" id="prepare-clone" class="outline-button" hidden>Загрузить локальную модель заранее</button>
       <p class="dialog-note" id="clone-engine-note">Экспериментальный режим: скачивает около 592 МБ. На телефоне рекомендуем облачный HD-клон после подключения сервиса.</p>
@@ -295,7 +295,7 @@
   <dialog id="compare-dialog" aria-labelledby="compare-title">
     <div class="card-head panel-head"><h2 id="compare-title">Проверка клона</h2><button class="close-button" type="button" data-close aria-label="Закрыть">×</button></div>
     <label class="form-field">Тестовая фраза<input id="compare-text" type="text" maxlength="115" value="Когда поезд ушёл, на платформе стало тихо."></label>
-    <div class="compare-track"><span>Очищенный образец</span><audio id="compare-source" controls preload="metadata" aria-label="Исходный голос"></audio></div>
+    <button type="button" class="outline-button" id="compare-cloud-settings">Сервер клонирования</button><div id="compare-reference-field"><label class="form-field">Текст исходной записи<textarea id="compare-reference-text" maxlength="1800" rows="3" placeholder="Что говорится в образце — не тестовая фраза"></textarea></label><p class="field-note">Для Chatterbox необязательно. Fish Audio и F5-TTS используют точную расшифровку образца.</p><button type="button" class="outline-button" id="compare-reference-save">Сохранить текст образца</button><p id="compare-reference-status" role="status"></p></div><div class="compare-track"><span>Очищенный образец</span><audio id="compare-source" controls preload="metadata" aria-label="Исходный голос"></audio></div>
     <div class="compare-track" id="compare-result" hidden><span>Клон</span><audio id="compare-audio" controls preload="metadata" aria-label="Озвучка клоном"></audio></div>
     <p class="section-status" id="compare-status" role="status" hidden></p>
     <div class="dialog-actions"><button type="button" class="outline-button" id="compare-cancel" hidden>Остановить</button><button type="button" class="primary" id="compare-generate">Озвучить клоном</button></div>
