@@ -7,7 +7,7 @@ import {maxSeconds,referenceRate} from './voice-sample.js';
 
 const storageKey = 'golosovaya-cloud-v1';
 const selectedSpace=()=>({...publicSpaces.find(space=>space.id===settings().chatterbox?.preset)||publicSpaces[0],key:settings().chatterbox?.key||'',pool:Boolean(settings().chatterbox?.pool)});
-export const cloudNames = {hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
+export const cloudNames = {own:'Собственная модель · Qwen3-TTS',hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
 const get = id => document.getElementById(id);
 
 function settings() {
@@ -26,6 +26,7 @@ function spaceAddress(value) {
 
 export function currentCloud() {
   const saved = settings();
+  if(!saved.provider&&accountState().ownCloneReady)return {provider:'own'};
   if(!saved.provider&&accountState().hdReady&&accountState().user&&accountState().user.plan!=='free')return {provider:'hosted'};
   const provider = Object.hasOwn(cloudNames,saved.provider) ? saved.provider : 'chatterbox';
   return provider==='chatterbox' ? {...selectedSpace()} : {provider,...saved[provider]};
@@ -34,6 +35,10 @@ export function currentCloud() {
 export function configuredCloud(provider) {
   const config = provider==='chatterbox' ? {...selectedSpace()} : provider ? {provider,...settings()[provider]} : currentCloud();
   if (config.provider==='chatterbox'||config.provider==='hosted') return config;
+  if (config.provider==='own') {
+    if(!accountState().ownCloneReady)throw new Error('Собственная модель ещё не запущена на сервере студии.');
+    return config;
+  }
   if (config.provider==='gradio') {
     if (!config.url || !config.endpoint) throw new Error('Укажи адрес и метод Gradio в настройках облака.');
   } else if (!config.key) throw new Error('Добавь API-ключ в настройках облака.');
@@ -50,12 +55,13 @@ export function initializeCloudSettings(onSave) {
   const key = get('cloud-key');
   const status = get('cloud-status');
   function refresh(config) {
+    get('cloud-own-option').disabled=!accountState().ownCloneReady;
     key.value = config.key || '';
     get('cloud-allow-pool').checked=Boolean(config.pool);
     get('cloud-fish-settings').hidden=provider.value!=='fish';get('cloud-fish-model').value=fishModel(config.model);
     get('cloud-space-preset').value=config.id||settings().chatterbox?.preset||publicSpaces[0].id;
     get('cloud-input-mode').value=config.inputMode||'auto';
-    get('cloud-key-field').hidden=false;get('cloud-key-label').textContent=provider.value==='chatterbox'?'Токен Hugging Face (необязательно)':'API-ключ';
+    get('cloud-key-field').hidden=provider.value==='own';get('cloud-key-label').textContent=provider.value==='chatterbox'?'Токен Hugging Face (необязательно)':'API-ключ';
     get('cloud-chatterbox-settings').hidden=provider.value!=='chatterbox';
     get('cloud-url').value = config.url || '';
     get('cloud-endpoint').value = config.endpoint || 'basic_tts';
@@ -243,7 +249,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
   const reference=await compactReference(voice.source,signal);
   return async (text,report) => {
     signal.throwIfAborted();
-    report('Отправляем очищенный образец и сценарий в '+cloudNames[config.provider]+'…');
+    report('Отправляем образец и сценарий в '+cloudNames[config.provider]+'…');
     let response;
     if(config.provider==='chatterbox'){
       const form=new FormData();form.append('audio',reference,'reference.wav');form.append('referenceText',voice.referenceText||'');form.append('text',text);form.append('preset',config.id||'chatterbox-v3');if(config.pool)form.append('allowPool','yes');if(config.key)form.append('hfToken',config.key);
@@ -256,7 +262,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
       form.append('text',text);
       form.append('referenceText',voice.referenceText);
       if(config.version) form.append('version',config.version);if(config.provider==='fish')form.append('fishModel',fishModel(config.model));
-      response=config.provider==='hosted' ? await proxy('hosted-fish',config,form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()}) : config.provider==='fish' ? await proxy('fish',config,form,signal)
+      response=['hosted','own'].includes(config.provider) ? await proxy(config.provider==='own'?'own':'hosted-fish',config,form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()}) : config.provider==='fish' ? await proxy('fish',config,form,signal)
         : await replicateAudio(config,form,signal,report);
     }
     refreshAccount().catch(()=>{});
@@ -277,8 +283,9 @@ export function voiceAvailability(voice){
  if(!voice.cloud)return {label:'Локально · экспериментально',detail:'Работает на устройстве. Модель около 592 МБ; на телефоне возможна нехватка памяти.',ready:true};
  let provider=voice.custom?currentCloud().provider:voice.cloud.provider;
  if(provider==='hosted'&&(!accountState().hdReady||!accountState().user||accountState().user.plan==='free'))return {label:'Студийный HD',detail:'Нужен подключённый HD-движок и тариф Автор или Pro.',ready:false};
+ if(provider==='own'&&!accountState().ownCloneReady)return {label:'Собственная модель',detail:'Сервер модели ещё не подключён.',ready:false};
  if(provider==='edge-free')return {label:'Облако · Edge',detail:'Нужен интернет. Ключ не требуется; доступность внешнего сервиса не гарантируется.',ready:true};
- try{configuredCloud(provider);return {label:cloudNames[provider]||provider,detail:['gradio','chatterbox'].includes(provider)?'Образец отправляется выбранному Space. Есть очередь GPU; проверка API не гарантирует свободный GPU.':'Образец отправляется провайдеру. Применяется его тариф.',ready:provider!=='hosted'||accountState().hdReady};}
+ try{configuredCloud(provider);return {label:cloudNames[provider]||provider,detail:provider==='own'?'Русская модель на сервере студии. Нужна точная расшифровка записи; образец не передаётся внешним TTS-сервисам.':['gradio','chatterbox'].includes(provider)?'Образец отправляется выбранному Space. Есть очередь GPU; проверка API не гарантирует свободный GPU.':'Образец отправляется провайдеру. Применяется его тариф.',ready:provider!=='hosted'||accountState().hdReady};}
  catch(error){return {label:cloudNames[provider]||provider,detail:error.message,ready:false};}
 }
 export async function checkCloudAvailability(config=currentCloud(),signal){
@@ -292,6 +299,7 @@ export async function checkCloudAvailability(config=currentCloud(),signal){
    return {ready:true,message:'API доступен, параметры метода проверены. Свободный GPU и очередь станут известны только при синтезе.',checkedAt:Date.now()};
   }
   if(config.provider==='hosted'){if(!accountState().hdReady)throw new Error('HD-провайдер студии ещё не подключён.');return {ready:true,message:'HD-провайдер подключён. Доступность генерации проверяется при запросе.'};}
+  if(config.provider==='own'){configuredCloud('own');return {ready:true,message:'Собственный движок настроен. Готовность модели проверится при синтезе.'};}
   configuredCloud(config.provider);return {ready:true,message:'Обязательные настройки заполнены. Ключ и баланс провайдер проверит при синтезе; платный пробный запрос не отправлен.'};
  }catch(error){if(controller.signal.aborted)throw controller.signal.reason;throw error;}
  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}

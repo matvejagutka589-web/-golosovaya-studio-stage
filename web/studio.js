@@ -306,9 +306,10 @@ async function makeSpeech(text,voice,options,onProgress=indicate,reserves=new Se
   if(!parts.length)throw new Error('Вставь текст для озвучки.');
   const hasText=parts.some(part=>part.text);
   if(cloud && target.custom){
-    return processing(cloudLimitMs,'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
+    const own=currentCloud().provider==='own';
+    return processing(own?Math.min(600000,Math.max(180000,parts.length*120000)):cloudLimitMs,own?'Собственная модель не завершила синтез вовремя. Повтори короткий текст; неудачный фрагмент не списывает баланс.':'Облачный клон не ответил за 90 секунд. Очередь GPU может быть перегружена: выбери другой Space или свой API-ключ.',!comparisonBusy,async signal=>{
       workers.stop();
-      try{if(hasText&&!target.publicId&&currentCloud().provider!=='chatterbox'){onProgress('Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
+      try{if(hasText&&!target.publicId&&currentCloud().provider!=='chatterbox'){onProgress(own?'Подготавливаем собственную модель…':'Проверяем доступность облачного API…');await checkCloudAvailability(target.cloud?.provider==='hosted'?{provider:'hosted'}:currentCloud(),signal);}const synthesize=hasText?await openCloudVoice(target,signal,{generationBatch:options.generationBatch,jobId:options.jobId,ownerId:options.ownerId}):null;
         return await cloudParts(parts,{...options,cloudClone:true,nativeFish:!target.publicId&&['fish','hosted'].includes(target.cloud?.provider==='hosted'?'hosted':currentCloud().provider)},signal,synthesize,onProgress);
       }catch(error){if(signal.aborted)throw signal.reason;error.cloudFailure=true;throw error;}
     });

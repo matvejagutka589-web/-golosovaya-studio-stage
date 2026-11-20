@@ -15,6 +15,7 @@ import {cloudFiles} from './cloud-files.js';
 import {checkout,portal,webhook} from './commerce.js';
 import {json as productJson,throttle,ipKey} from './http.js';
 import {readAloud} from './edge-read-aloud.js';
+import {ownClone} from './own-clone.js';
 
 const isolatedAssets = {
   '/': ['/studio-shell.asset','text/html; charset=utf-8'],
@@ -353,6 +354,7 @@ const application={
       try {
         if(url.pathname.startsWith('/api/public-voices'))return await publicVoices(request,env,url,{proxyClone});
         if(url.pathname==='/api/clone/gradio')return await metered(request,env,async prepared=>{const form=await prepared.formData();return reliableGradio(form,env,request.signal);},{reference:true});
+        if(url.pathname==='/api/clone/own')return await metered(request,env,prepared=>ownClone(prepared,env),{reference:true});
         if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);
         if(['/api/health','/api/support','/api/admin/release','/api/admin/backup','/api/admin/backup-key'].includes(url.pathname)||url.pathname.startsWith('/api/admin/backup/'))return await releaseApi(request,env,url);
         if(url.pathname==='/api/csp-report')return await cspReport(request,env);
