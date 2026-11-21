@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1110">
+  <meta name="description" content="Голосовая Studio — создавай видео по сценарию: сценарий, озвучка, визуальный стиль и режиссёрская раскадровка в одном месте.">
+  <title>Голосовая Studio 0.9 — офлайн-предпросмотр</title>
+  
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
+:root{color-scheme:dark;--bg:#0b100f;--panel:#111715;--raised:#171e1b;--soft:#1c2520;--line:#29342d;--line2:#374139;--ink:#edf2e8;--muted:#99a79c;--secondary:#6e8076;--lime:#d6f48b;--lime2:#a0cb75;--lav:#c6b7f4;--shadow:0 24px 70px rgba(0,0,0,.24);font-family:Manrope,Inter,system-ui,sans-serif;font-synthesis:none;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px;background:var(--bg);color:var(--ink);font-size:14px}body::selection{background:#d6f48744}button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.54}textarea,input,select{color:var(--ink)}a{color:inherit;text-decoration:none}a:hover{text-decoration:none}h1,h2,h3,p{margin:0}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--lime);outline-offset:3px}.backdrop{position:absolute;inset:0 0 auto;min-height:1100px;pointer-events:none;overflow:hidden;z-index:-1}.orb{position:absolute;filter:blur(95px);opacity:.45;border-radius:100%}.orb-a{width:430px;height:330px;right:17%;top:-170px;background:#355c2e}.orb-b{width:450px;height:300px;left:-260px;top:210px;background:#362d4c;opacity:.35}.glow-grid{position:absolute;inset:0;background-image:linear-gradient(#ffffff05 1px,transparent 1px),linear-gradient(90deg,#ffffff04 1px,transparent 1px);background-size:64px 64px;mask-image:linear-gradient(#0005,transparent 66%)}.app-header{height:76px;border-bottom:1px solid #27322980;backdrop-filter:blur(20px);background:#0c120ee0}.header-inner,.page-shell{max-width:1510px;margin:auto;padding:0 52px}.header-inner{height:100%;display:flex;align-items:center;gap:55px}.wordmark{font-size:22px;font-weight:800;display:flex;align-items:center;gap:0;letter-spacing:-1.1px;white-space:nowrap}.mark{display:flex;align-items:center;justify-content:space-between;width:25px;height:25px;margin-right:11px;gap:2px}.mark i{display:block;background:var(--lime);width:3px;border-radius:10px;height:11px}.mark i:nth-child(2){height:19px}.mark i:nth-child(3){height:25px}.mark i:nth-child(4){height:14px}.dot{color:var(--lime)}.subbrand{font-size:10px;font-weight:700;letter-spacing:.15em;border:1px solid #657a5d;padding:4px 6px;margin-left:11px;border-radius:5px;color:#d6e3c9;text-transform:uppercase}.header-links{height:100%;display:flex;align-items:center;gap:34px;font-size:12px;font-weight:700;color:#86988b}.header-links a{height:100%;display:flex;align-items:center;border-bottom:2px solid transparent;transition:color .2s}.header-links a:hover,.header-links a.active{color:var(--ink)}.header-links a.active{border-color:var(--lime)}.header-state{margin-left:auto;white-space:nowrap;font-size:11px;color:#a8bca6;display:flex;align-items:center;gap:10px;background:#192219;border:1px solid #31402f;border-radius:30px;padding:9px 13px}.state-lamp{width:7px;height:7px;background:var(--lime);border-radius:50%;box-shadow:0 0 12px var(--lime)}.page-shell{padding-top:61px;padding-bottom:25px}.headline-row{display:flex;justify-content:space-between;align-items:center;gap:28px;margin-bottom:50px}.eyebrow{font-size:10px;color:#b1c9a6;font-weight:800;letter-spacing:.22em;margin-bottom:16px}.little-star{color:var(--lime);font-size:18px;vertical-align:-2px;margin-right:9px}.headline-row h1{font-size:clamp(38px,4.4vw,62px);line-height:1.1;letter-spacing:-.055em;max-width:800px;margin-bottom:18px;font-weight:800}.headline-row h1 em{font-style:normal;background:linear-gradient(105deg,#d4f796,#a3c9a0 70%,#c9b5f8);background-clip:text;color:transparent}.lead{font-size:13px;line-height:1.8;color:#a2afa4;max-width:590px}.headline-art{width:250px;display:flex;align-items:center;flex-direction:column;justify-content:center;flex-shrink:0;gap:11px}.art-frame{width:132px;height:146px;transform:rotate(8deg);background:linear-gradient(148deg,#29372e,#101b19 57%,#1b2a27);border:1px solid #536654;border-radius:13px;position:relative;overflow:hidden;box-shadow:16px 18px 70px #060d08,0 0 60px #374c2b55}.art-frame::before{content:'';position:absolute;inset:9px;border:1px solid #5d745446;border-radius:8px}.art-orb{position:absolute;width:110px;height:110px;border-radius:50%;top:22px;left:11px;filter:blur(2px);background:radial-gradient(circle at 40% 37%,#e4ffb9,#89ba89 25%,#335e54 58%,#142623 72%);box-shadow:0 0 50px #baf48c30}.art-lines{position:absolute;inset:20px;background:repeating-linear-gradient(0deg,transparent 0 17px,#ffffff1c 18px 19px);mask-image:linear-gradient(#000,transparent)}.art-frame>span{position:absolute;left:17px;top:17px;font-size:10px;font-weight:800;opacity:.7}.art-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#e3f8d638;color:#effbdc;backdrop-filter:blur(8px);width:39px;height:39px;display:grid;place-items:center;font-size:14px;padding-left:3px}.art-label{font-size:8px;letter-spacing:.22em;font-weight:800;color:#8a9c88}.workspace{display:grid;grid-template-columns:222px minmax(0,1fr) 250px;gap:26px;align-items:start}.sidebar{position:sticky;top:26px;padding-top:15px}.side-label{font-size:10px;color:#7d9584;font-weight:800;letter-spacing:.16em;margin:0 0 18px 15px}.step-nav{display:flex;flex-direction:column;gap:6px}.step{width:100%;text-align:left;display:flex;gap:12px;padding:14px 12px;background:transparent;color:#8b9b91;border:1px solid transparent;border-radius:12px;transition:background .18s,border .18s}.step:hover{background:#ffffff06}.step.selected{border-color:#52654a;background:linear-gradient(108deg,#233121bb,#19241e88);color:var(--ink)}.step.complete .step-number{color:var(--lime)}.step-number{font-size:11px;font-weight:800;color:#718575;margin-top:3px;font-variant-numeric:tabular-nums}.step>span:nth-child(2){display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}.step strong{font-weight:800;font-size:12px}.step small{font-size:10px;line-height:1.5;color:#7f9086}.step.selected small{color:#b2c7aa}.step-tick{display:none!important;font-size:11px!important;color:var(--lime)}.step.complete .step-tick{display:block!important}.side-separator{height:1px;background:#2b352f;margin:29px 8px}.project-mini{display:flex;align-items:center;gap:10px;background:#141c18;padding:13px 11px;border:1px solid #27332a;border-radius:13px}.project-avatar{display:grid;place-items:center;flex:0 0 38px;height:38px;background:linear-gradient(140deg,#344c30,#23362e);color:var(--lime);border:1px solid #435a3d;border-radius:10px;font-size:19px}.mini-content{display:flex;flex-direction:column;min-width:0;gap:5px;flex:1}.mini-content strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini-content small{font-size:9px;color:#8e9f91}.save-led{width:6px;height:6px;border-radius:50%;background:#92be76}.side-actions{display:flex;gap:6px;margin:10px 0 28px}.quiet-button{border:1px solid #2a372e;border-radius:8px;background:#121a15;color:#b0bcaf;font-size:10px;font-weight:700;padding:10px 9px;flex:1}.quiet-button:hover{background:#253329}.side-foot{color:#829188;font-size:10px;line-height:1.8;padding:13px;border:1px solid #28372b;border-radius:12px;background:#131e17}.side-foot span{color:var(--lime);margin-right:5px}.main-column{min-width:0}.notice{background:linear-gradient(100deg,#212c23,#222b25);border:1px solid #455640;border-radius:12px;color:#b8c9b7;display:flex;align-items:center;gap:10px;padding:12px 14px;margin-bottom:15px;font-size:11px;line-height:1.5}.notice-icon{font-size:20px;color:var(--lime)}.notice span:nth-child(2){flex:1}.notice button{border:0;background:transparent;color:#aabbac;font-size:22px;line-height:1;padding:0 4px}.stage{background:linear-gradient(165deg,#151d19,#101613);border:1px solid #2d3a31;border-radius:19px;padding:clamp(20px,2.5vw,35px);box-shadow:var(--shadow)}.section-heading{display:flex;justify-content:space-between;gap:15px;align-items:flex-start;margin-bottom:31px}.step-label{display:block;color:var(--lime2);font-size:10px;letter-spacing:.15em;font-weight:800;margin-bottom:13px}.section-heading h2{font-size:clamp(23px,2.3vw,32px);letter-spacing:-.04em;line-height:1.25;margin-bottom:12px;font-weight:800}.section-heading p{color:#98a69b;font-size:11px;line-height:1.8;max-width:490px}.pill{font-size:9px;font-weight:800;letter-spacing:.09em;white-space:nowrap;background:#243024;border:1px solid #344432;border-radius:30px;padding:9px 11px;color:#c8d9b5}.field{margin-bottom:19px}.field>label{font-weight:700;font-size:11px;margin-bottom:9px;display:block;color:#dce9d9}.required{color:var(--lime)}.field textarea,.field input,.input-wrap{width:100%;background:#0f1712;border:1px solid #344237;border-radius:10px;outline:none;transition:border-color .2s,box-shadow .2s}.field textarea,.field input{padding:14px 15px;line-height:1.7;font-size:12px;resize:vertical}.field textarea:focus,.field input:focus,.input-wrap:focus-within{border-color:#91ba6f;box-shadow:0 0 0 3px #a3db6430}.field textarea::placeholder,.field input::placeholder{color:#5d6c62}.field-note{font-size:10px;color:#819187;margin-top:9px;line-height:1.6}.two-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.input-wrap{height:45px;display:flex;align-items:center;position:relative}.input-wrap select{width:100%;height:100%;background:transparent;border:0;appearance:none;outline:none;padding:0 35px 0 14px;font-weight:600;font-size:11px;cursor:pointer}.input-wrap option{background:#152018;color:#eff4e7}.input-wrap>span{right:13px;position:absolute;pointer-events:none;color:#9cad98;font-size:15px}.concept-strip{display:flex;gap:14px;padding:17px;margin-top:12px;background:#222e2380;border:1px solid #39513b;border-radius:12px}.concept-symbol{font-size:23px;color:var(--lime);line-height:1}.concept-strip strong{font-size:12px}.concept-strip p{font-size:10px;line-height:1.9;color:#9dae9e;margin-top:6px}.action-row{margin-top:32px;border-top:1px solid #2b372e;padding-top:23px;display:flex;justify-content:space-between;align-items:center;gap:13px}.action-hint{font-size:10px;color:#78887d}.primary-btn{background:var(--lime);color:#182419;font-size:12px;font-weight:800;border:1px solid #d9f4a3;padding:14px 19px;border-radius:10px;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:21px;box-shadow:0 7px 19px #8fae4230;transition:transform .15s,background .2s;white-space:nowrap}.primary-btn:hover{transform:translateY(-1px);background:#e6ffac}.primary-btn>span{font-size:17px}.back-btn,.ghost-btn{border:1px solid #344238;background:#18211b;border-radius:9px;padding:12px 16px;color:#bccbbd;font-size:11px;font-weight:750}.back-btn:hover,.ghost-btn:hover{border-color:#61825c;background:#27332a}.right-rail{position:sticky;top:26px;border:1px solid #2b3b31;border-radius:17px;background:linear-gradient(#172019,#101713);padding:19px;box-shadow:var(--shadow)}.rail-top{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:9px;color:#b2c5a9;font-weight:800;letter-spacing:.13em;margin-bottom:19px}.rail-pulse{color:#9bbb84;font-size:8px;letter-spacing:0}.mock-video{width:155px;max-width:100%;aspect-ratio:9/14;overflow:hidden;margin:auto auto 23px;background:linear-gradient(160deg,#243d2f 10%,#1d3134 37%,#1b2230 67%,#0e171d 100%);border-radius:10px;border:1px solid #43644d;padding:7px;box-shadow:0 12px 36px #0008,0 0 44px #b4f58a12}.video-edge{height:100%;border-radius:7px;border:1px solid #d0f9c51c;position:relative;overflow:hidden}.video-edge::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#efffda19,transparent 38%,#00000066)}.preview-object{position:absolute;width:130px;height:140px;left:50%;top:42%;transform:translate(-50%,-50%);display:grid;place-items:center}.preview-ring{border:1px solid #d3ffd280;border-radius:50%;position:absolute;box-shadow:0 0 20px #c6fc8e25}.ring1{width:118px;height:118px}.ring2{width:87px;height:87px;transform:rotate(30deg);border-style:dashed}.preview-core{font-size:58px;text-shadow:0 0 27px #ddffab9e;color:#dbfeb0}.mock-video-label{position:absolute;bottom:28px;left:0;right:0;text-align:center;font-weight:800;font-size:7px;letter-spacing:.13em;z-index:2}.mock-video-lines{position:absolute;bottom:13px;left:33px;right:33px;display:flex;gap:3px;z-index:2}.mock-video-lines span{height:2px;background:#ddf7c780;flex:1}.mock-video-lines span:nth-child(2){background:#ddf7c7}.right-rail>h3{font-size:13px;line-height:1.55;letter-spacing:-.02em;margin:0 0 19px;word-break:break-word}.rail-spec{display:flex;justify-content:space-between;align-items:flex-start;gap:7px;border-bottom:1px solid #28372c;padding:12px 0;font-size:10px}.rail-spec span{color:#849687;min-width:57px}.rail-spec strong{font-size:9.5px;color:#d9e8d2;text-align:right;line-height:1.5;max-width:137px}.rail-separator{height:1px;background:#405844;margin:15px 0}.rail-caption{font-size:9px;color:#7c8e80;line-height:1.8}.script-top{display:flex;align-items:center;justify-content:space-between;gap:17px;margin-bottom:22px;padding:16px;background:#1d2820;border:1px solid #344435;border-radius:12px}.script-top>div:first-child{flex:1;min-width:0}.script-label{font-size:9px;letter-spacing:.12em;color:#9eaf9d;font-weight:800;display:block;margin-bottom:7px}.script-top input{width:100%;background:none;border:none;outline:none;font-weight:800;font-size:16px;letter-spacing:-.02em}.duration-badge{display:flex;flex-direction:column;gap:4px;white-space:nowrap;text-align:center;padding-left:15px;border-left:1px solid #415544}.duration-badge span{font-size:14px;font-weight:800;color:var(--lime)}.duration-badge small{font-size:8px;color:#829782}.script-body{min-height:260px}.counter-row{display:flex;gap:12px;justify-content:space-between;font-size:9px;color:#849688;margin-top:8px;line-height:1.5}.counter-row span:last-child{white-space:nowrap}.field.compact input{height:46px}.script-tools{display:flex;gap:10px;flex-wrap:wrap}.styles-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.visual-card{overflow:hidden;position:relative;border:1px solid #354237;border-radius:12px;padding:7px 7px 11px;background:#172019;text-align:left;color:var(--ink);transition:transform .2s,border-color .2s,background .2s}.visual-card:hover{transform:translateY(-2px);border-color:#708b6a}.visual-card.chosen{border-color:#d1f78d;background:#223126;box-shadow:0 0 0 1px #c5e9913b inset}.style-art{height:112px;display:block;position:relative;border-radius:7px;overflow:hidden}.art-sun{width:52px;height:52px;position:absolute;top:10px;left:50%;transform:translateX(-50%);border-radius:50%;filter:blur(1px)}.art-mountain{position:absolute;left:-10%;right:-10%;bottom:0;height:60px;clip-path:polygon(0 70%,17% 55%,28% 69%,43% 15%,55% 55%,71% 35%,82% 53%,100% 18%,100% 100%,0 100%)}.art-floor{position:absolute;inset:auto 0 0;height:27px;transform:skewY(-5deg)}.art-cinema{background:linear-gradient(180deg,#687367,#434d4c 55%,#192a2b)}.art-cinema .art-sun{background:#f4d59e;box-shadow:0 0 45px #f2d79e}.art-cinema .art-mountain{background:#263c3e}.art-cinema .art-floor{background:#111c1e}.art-real{background:linear-gradient(180deg,#6d9bb4,#7c9a89 70%,#405e4a)}.art-real .art-sun{width:35px;height:35px;background:#f8e5bf;box-shadow:0 0 20px #ffffff}.art-real .art-mountain{background:#47746b;clip-path:polygon(0 67%,32% 80%,42% 50%,66% 67%,82% 18%,100% 47%,100% 100%,0 100%)}.art-real .art-floor{background:#2b5543}.art-anime{background:linear-gradient(180deg,#8f78cb 4%,#f7a7ac 65%,#f8bc88)}.art-anime .art-sun{background:#ffecbb;box-shadow:0 0 20px #fee5b8}.art-anime .art-mountain{background:#574d91;clip-path:polygon(0 84%,25% 62%,38% 88%,57% 28%,66% 58%,83% 49%,100% 72%,100% 100%,0 100%)}.art-anime .art-floor{background:#353464}.art-pixel{background:#232942;image-rendering:pixelated}.pixel-moon{width:35px;height:35px;position:absolute;top:18px;right:25px;background:#e3d6a0;clip-path:polygon(20% 0,80% 0,80% 20%,100% 20%,100% 80%,80% 80%,80% 100%,20% 100%,20% 80%,0 80%,0 20%,20% 20%);box-shadow:0 0 0 11px #d7cda71c}.pixel-building{position:absolute;bottom:20px;left:12%;width:75%;height:63px;background:linear-gradient(90deg,transparent 15%,#2f4654 15% 42%,#4d506c 42% 68%,#2e3c53 68%);clip-path:polygon(0 50%,16% 50%,16% 19%,45% 19%,45% 0,71% 0,71% 30%,100% 30%,100% 100%,0 100%)}.pixel-building::after{content:'';position:absolute;inset:20px;background:repeating-linear-gradient(90deg,#e3b26c 0 6px,transparent 6px 17px)}.pixel-ground{position:absolute;bottom:0;height:22px;width:100%;background:#1e3f42}.art-3d{background:radial-gradient(circle at 53% 35%,#487761,#263e37 50%,#172528)}.ball{position:absolute;width:85px;height:85px;left:calc(50% - 43px);top:11px;border-radius:50%;background:radial-gradient(circle at 34% 23%,#ffffce,#c1d59a 18%,#8dab7b 46%,#446c64 77%,#223d40);box-shadow:0 0 22px #ceefa32d}.ball-shadow{position:absolute;background:#0007;border-radius:50%;width:80px;height:15px;left:calc(50% - 40px);bottom:8px;filter:blur(8px)}.art-archive{background:linear-gradient(30deg,#393c35,#9e9580);filter:sepia(.4)}.archive-disc{position:absolute;width:100px;height:100px;border-radius:50%;border:15px solid #5c5a4d;left:25%;top:2px;box-shadow:0 0 0 4px #c3b79b,0 0 0 8px #58564a inset}.archive-disc::after{content:'';position:absolute;inset:20px;background:#a7a18c;border:5px solid #666055;border-radius:50%}.archive-stripes{position:absolute;inset:0;background:repeating-linear-gradient(0deg,#ffffff09 0 3px,#00000011 3px 5px)}.visual-text{display:block;padding:11px 5px 0}.visual-text strong{display:block;font-size:11px;line-height:1.5;font-weight:800;margin-bottom:3px}.visual-text small{display:block;font-size:9px;line-height:1.55;color:#849586}.style-check{position:absolute;top:14px;right:14px;border-radius:50%;width:20px;height:20px;background:var(--lime);color:#17251c;display:none;align-items:center;justify-content:center;font-size:12px;font-weight:800}.chosen .style-check{display:flex}.style-promise{padding:15px;background:#19241c;border:1px solid #334b37;border-radius:10px;margin-top:21px;display:flex;gap:12px;align-items:start}.style-promise span{color:var(--lime);font-size:20px}.style-promise p{font-size:10px;line-height:1.85;color:#96ab9a}.style-promise strong{color:#d5e9d1}.concept-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.director-option{border:1px solid #3a483d;border-radius:12px;background:#172019;padding:17px 14px;text-align:left;color:var(--ink);min-height:174px;position:relative}.director-option.selected{background:#253626;border-color:#c3e99e}.director-option .director-index{font-size:9px;color:#a0c48f;font-weight:800;letter-spacing:.13em}.director-option .director-icon{font-size:25px;margin:17px 0 8px;display:block;color:#bde8a6}.director-option strong{display:block;font-size:12px;margin-bottom:5px}.director-option small{display:block;font-size:9px;color:#92a391;line-height:1.65}.director-option .check{position:absolute;right:12px;top:13px;background:var(--lime);color:#132416;border-radius:50%;width:18px;height:18px;font-size:11px;display:none;place-items:center}.director-option.selected .check{display:grid}.storyboard-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:29px;margin-bottom:17px}.storyboard-heading h3{font-size:18px;margin-bottom:6px}.storyboard-heading p{font-size:10px;line-height:1.7;color:#96a899;max-width:410px}.scene-list{display:flex;flex-direction:column;gap:9px}.scene-item{display:grid;grid-template-columns:74px minmax(0,1fr);gap:14px;border:1px solid #334237;background:#121c16;padding:12px;border-radius:11px}.scene-visual{border:1px solid #455547;border-radius:7px;background:linear-gradient(140deg,#405b4c,#1a3232 68%,#19232d);display:flex;flex-direction:column;justify-content:space-between;padding:8px;min-height:109px}.scene-visual b{color:#e0f1cb;font-size:10px}.scene-visual span{font-size:29px;align-self:center;color:#c9e4a7}.scene-visual small{font-size:8px;align-self:end;color:#e6efda}.scene-detail{min-width:0}.scene-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}.scene-heading strong{font-size:11px}.scene-heading span{color:#95ad94;font-size:9px;white-space:nowrap}.scene-detail p{font-size:10px;color:#b0c0b0;line-height:1.6;min-height:17px}.scene-detail label{display:block;margin-top:10px;margin-bottom:5px;font-size:8px;color:#829b83;font-weight:800;letter-spacing:.1em}.scene-detail textarea{width:100%;background:#101913;border:1px solid #344737;border-radius:6px;color:#d6e4d5;font-size:10px;line-height:1.65;padding:8px;resize:vertical;min-height:50px}.production-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.production-tile{min-height:133px;position:relative;border:1px solid #364739;background:#19251c;border-radius:12px;padding:17px;display:flex;flex-direction:column;gap:10px}.production-tile>span{font-size:9px;letter-spacing:.12em;font-weight:800;color:#99b398}.production-tile strong{font-size:12px;font-weight:800}.production-tile small{font-size:9px;line-height:1.6;color:#91a593;max-width:175px}.production-tile i{font-style:normal;position:absolute;right:15px;top:14px;color:var(--lime)}.music-box,.export-panel{border:1px solid #374737;background:#18221c;border-radius:13px;padding:19px;margin-top:18px}.music-head{display:flex;gap:12px;align-items:start}.music-icon{font-size:22px;color:var(--lav);background:#40384c;border-radius:10px;width:42px;height:42px;display:grid;place-items:center;flex-shrink:0}.music-head h3,.export-panel h3{font-size:15px;margin-bottom:8px}.music-head p,.export-panel p{color:#96a998;font-size:10px;line-height:1.8}.music-options{display:flex;gap:7px;flex-wrap:wrap;margin:21px 0 17px}.music-choice{color:#aebead;border:1px solid #435342;background:#1b2920;padding:10px;border-radius:8px;font-size:10px;font-weight:750}.music-choice.active{background:#3b3548;border-color:#a799c5;color:#eee4ff}.mini-label{font-size:9px;font-weight:800;letter-spacing:.1em;color:#9fb49f;display:block;margin-bottom:9px}.music-box textarea{width:100%;border:1px solid #374b3d;border-radius:9px;background:#101913;color:#dae8d9;font-size:10px;padding:12px;line-height:1.8;resize:vertical;min-height:86px}.exports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}.export-button{display:flex;flex-direction:column;align-items:start;gap:9px;border:1px solid #415245;background:#17211b;border-radius:10px;padding:14px 12px;color:var(--ink);min-height:119px;text-align:left}.export-button:hover{background:#28372c;border-color:#8aaf80}.export-button span{background:#344b35;color:var(--lime);padding:5px 7px;border-radius:5px;font-size:9px;font-weight:800}.export-button strong{font-size:10px}.export-button small{font-size:9px;color:#8fa18f}.future-render{border-top:1px solid #344938;padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.future-render>div{display:flex;flex-direction:column;gap:6px}.future-render strong{font-size:11px}.future-render small{font-size:9px;line-height:1.65;color:#889a8c}.future-render button{background:#394038;color:#c5d3c0;border:1px solid #505b50;border-radius:9px;font-size:10px;padding:12px;white-space:nowrap}.footer{display:flex;flex-wrap:wrap;gap:22px;align-items:center;justify-content:space-between;margin:40px 0 10px;color:#788b7e;font-size:10px}.footer a{color:#c3dcaf}.toast{position:fixed;bottom:27px;left:50%;transform:translateX(-50%);padding:12px 19px;background:#d9f4ae;color:#1b281c;border-radius:9px;box-shadow:0 10px 40px #0009;font-size:12px;font-weight:800;z-index:20;max-width:min(95vw,560px);text-align:center}.modal{border:1px solid #49614a;border-radius:17px;background:#19231b;color:var(--ink);width:min(90%,410px);padding:27px;box-shadow:0 30px 130px #000c}.modal::backdrop{background:#000b;backdrop-filter:blur(5px)}.modal-star{font-size:31px;color:var(--lime);margin-bottom:13px}.modal h3{font-size:21px;margin-bottom:10px}.modal p{font-size:11px;line-height:1.8;color:#9fb09f}.modal-actions{display:flex;justify-content:space-between;gap:9px;margin-top:24px}.modal-actions button{flex:1}
+@media(max-width:1260px){.workspace{grid-template-columns:203px minmax(0,1fr)}.right-rail{display:none}.page-shell,.header-inner{padding-left:35px;padding-right:35px}}
+@media(max-width:920px){.workspace{grid-template-columns:1fr;gap:18px}.sidebar{position:static;padding-top:0}.sidebar>.side-label,.side-separator,.project-mini,.side-actions,.side-foot{display:none}.step-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.step{padding:11px 4px;display:flex;flex-direction:column;text-align:center;align-items:center;border:1px solid #26372b}.step span:nth-child(2){gap:0}.step strong{font-size:9px}.step small,.step-tick{display:none!important}.step-number{font-size:9px}.header-inner{gap:22px}.headline-art{width:125px}.headline-row{margin-bottom:30px}}
+@media(max-width:640px){.app-header{height:65px}.header-inner,.page-shell{padding-left:16px;padding-right:16px}.header-inner{gap:13px}.wordmark{font-size:18px}.mark{width:21px;height:21px;margin-right:7px}.subbrand{font-size:7px;padding:3px;margin-left:6px}.header-links{gap:12px;font-size:9px}.header-state{display:none}.page-shell{padding-top:37px}.headline-row h1{font-size:40px}.eyebrow{font-size:9px}.lead{font-size:11px}.headline-art{display:none}.workspace{gap:14px}.step{padding:9px 2px;min-width:0;border-radius:8px}.step strong{font-size:9px}.stage{padding:18px;border-radius:13px}.section-heading{margin-bottom:23px}.section-heading h2{font-size:24px}.section-heading p{font-size:10px}.pill{font-size:8px;padding:7px}.two-cols{grid-template-columns:1fr;gap:0}.input-wrap{height:43px}.concept-strip{padding:13px}.action-row{margin-top:22px;padding-top:18px}.action-hint{display:none}.action-row .primary-btn{flex:1;white-space:normal;text-align:center}.primary-btn{font-size:11px;gap:11px;padding:12px}.styles-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.style-art{height:91px}.concept-grid{grid-template-columns:1fr}.director-option{min-height:90px;padding:12px 14px}.director-option .director-icon{display:inline;font-size:18px;margin-right:8px}.director-option .director-index{display:block;margin-bottom:8px}.director-option strong{display:inline}.director-option small{margin-top:6px}.production-grid{gap:8px}.production-tile{padding:13px;min-height:136px}.exports{grid-template-columns:1fr}.export-button{min-height:62px;display:grid;grid-template-columns:50px 1fr;grid-template-rows:auto auto;column-gap:9px;align-items:center;padding:11px}.export-button span{grid-row:span 2;text-align:center}.future-render{align-items:flex-start}.script-top{padding:12px}.step-label{font-size:9px}.scene-item{grid-template-columns:55px 1fr;gap:10px;padding:9px}.scene-visual{padding:6px;min-height:94px}.scene-heading{align-items:flex-start}.scene-heading span{font-size:8px}.footer{margin-top:27px;font-size:9px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Stage 0.2: honest AI status + hook / continuity editor */
+.ai-connection{margin:20px 0 8px;border:1px solid #3f5945;background:linear-gradient(125deg,#18291e,#171c23);padding:16px;border-radius:13px;display:flex;gap:12px;justify-content:space-between;align-items:center}
+.ai-connection-copy{display:flex;flex-direction:column;gap:8px;max-width:480px}.ai-connection p{font-size:11px;line-height:1.7;color:#9eb5a2}.ai-chip{display:inline-flex;width:max-content;max-width:100%;padding:7px 10px;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.02em;border:1px solid #52624e;color:#c6d1be}.ai-chip.ready{background:#28432e;border-color:#638f63;color:#caf3b6}.ai-chip.offline{background:#282f27;border-color:#535e4d;color:#c8d3c2}.ai-connection .quiet-button{white-space:nowrap;color:#d8f3ce;border:1px solid #66815c;padding:9px 12px;border-radius:8px}
+.hook-choices{display:flex;flex-wrap:wrap;gap:7px;margin:-3px 0 16px}.hook-option{font-size:11px;text-align:left;color:#b2d2ab;background:#1a2b1e;border:1px solid #435746;border-radius:8px;padding:10px;line-height:1.5;flex:1 1 180px}.hook-option.selected{color:#17251b;background:#daf3b0;border-color:#d1f3a3}.fact-check{padding:13px 15px;margin:12px 0;background:#19211d;border:1px solid #46534a;border-radius:10px;color:#b6c9b5;font-size:11px;line-height:1.7}.fact-check strong{display:block;color:#e4ebd9;margin-bottom:7px}.fact-check ul{margin:0;padding-left:18px}
+.world-wrap{padding:15px;background:#1b2923;border:1px solid #4b6855;border-radius:12px;margin:15px 0}.world-wrap label{display:block;font-size:10px;font-weight:800;letter-spacing:.05em;color:#bfe2b0;margin-bottom:10px}.world-wrap textarea{width:100%;min-height:110px;background:#101b16;color:#dcebd7;border:1px solid #46614c;border-radius:8px;padding:12px;resize:vertical;line-height:1.65;font-size:11px}.world-wrap p{margin-top:8px;font-size:10px;color:#a5baa6;line-height:1.7}.modal #ai-code-value{display:block;width:100%;padding:13px;border-radius:8px;border:1px solid #567057;background:#101a14;color:#edf6e8;margin-top:10px}
+button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:640px){.ai-connection{flex-direction:column;align-items:stretch}.ai-connection .quiet-button{align-self:start}.hook-option{flex-basis:100%}}
+
+/* Studio 0.9 cloud readiness indicator; only displayed when staging API is configured. */
+.staging-readiness{margin:0 0 18px;padding:12px 15px;border-radius:14px;border:1px solid rgba(125,180,151,.27);background:rgba(24,68,57,.16);color:#a6d9ba;font-size:13px;line-height:1.5}.staging-readiness strong{color:#d9f3e0}
+
+</style>
+  <style>
+/* Studio 0.3: image generation stage, isolated from voice editor */
+.frame-status{background:#1a2921;border:1px solid #426348;color:#b7d8a5;font-size:11px;line-height:1.6;padding:11px 14px;border-radius:10px;margin:0 0 16px}
+.frame-reference{display:grid;grid-template-columns:130px minmax(0,1fr);gap:20px;align-items:center;border:1px solid #3e5943;background:linear-gradient(140deg,#1d3024,#152019);border-radius:14px;padding:19px;margin-bottom:25px}
+.frame-reference-thumb{width:130px;height:130px;display:grid;place-items:center;background:radial-gradient(circle at 42% 40%,#617e63,#203a2c 55%,#17251e);border:1px solid #4a6250;border-radius:11px;overflow:hidden}
+.frame-reference-thumb img{height:100%;width:100%;object-fit:cover}.frame-reference-thumb img[hidden]{display:none}.frame-reference-thumb>div{font-size:45px;color:#d3e8a9}
+.frame-reference-copy{min-width:0}.frame-eyebrow{font-size:9px;letter-spacing:.12em;color:#bce6a2;font-weight:800}
+.frame-reference-copy h3{font-size:16px;line-height:1.45;margin:8px 0}.frame-reference-copy p{color:#99af9b;font-size:10px;line-height:1.8;margin-bottom:12px}
+.frame-reference-copy .primary-btn{font-size:10px;padding:10px 15px;margin:0 10px 8px 0;display:inline-flex}.frame-reference-copy .primary-btn:disabled,.frame-list-heading .primary-btn:disabled,.frame-actions button:disabled{opacity:.48;cursor:not-allowed}
+.frame-detail-text{font-size:10px;color:#a7b8a7}.frame-list-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:19px 0 12px}.frame-list-heading h3{font-size:17px;margin-bottom:4px}.frame-list-heading p{font-size:10px;line-height:1.6;color:#94a996}.frame-list-heading .primary-btn{font-size:10px;padding:11px 14px;white-space:nowrap}
+.frames-progress{font-size:10px;color:#b2cbad;margin-bottom:14px;min-height:18px}.frames-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.frame-card{min-width:0;background:#18251d;border:1px solid #344c39;border-radius:12px;padding:11px}.frame-thumb{position:relative;aspect-ratio:9/16;max-height:330px;overflow:hidden;border-radius:9px;border:1px solid #415447;background:linear-gradient(150deg,#2b4c3b,#192b2c 46%,#222d41);display:flex;align-items:center;justify-content:center}.frame-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.frame-thumb img[hidden]{display:none}.frame-placeholder{font-size:58px;font-weight:800;color:#d7eab726;letter-spacing:-.06em}.frame-broken::after{content:'Не удалось загрузить изображение';position:absolute;bottom:0;left:0;right:0;padding:9px;background:#151d1cc9;color:#efb4ae;font-size:10px}
+.frame-card-body{padding:10px 1px 2px}.frame-card-body h4{font-size:12px;margin:0 0 7px}.frame-card-body p{font-size:10px;line-height:1.65;color:#a6b6a4;margin-bottom:8px}.frame-card-state{color:#98a89b;font-size:9px;display:block;margin-bottom:12px}.frame-card-state.complete{color:#b8e2a4}.frame-card-state.stale{color:#e5b487}.frame-actions{display:flex;gap:8px;flex-wrap:wrap}.frame-actions button{background:#263e2b;color:#dbefc7;border:1px solid #4c664e;border-radius:7px;font-size:10px;font-weight:700;padding:9px 11px}.frame-actions button:hover:not(:disabled){background:#38523d;border-color:#a0ce93}.frame-empty-text{font-size:12px;color:#a3b5a8;padding:20px;background:#18241d;border-radius:10px}.frames-footnote{font-size:10px;color:#829c88;line-height:1.8;margin:18px 0 0}
+@media(max-width:640px){.frame-reference{grid-template-columns:1fr;gap:14px;padding:13px}.frame-reference-thumb{width:100%;height:170px}.frame-list-heading{align-items:flex-start;flex-direction:column}.frame-list-heading .primary-btn{width:100%;justify-content:center}.frames-grid{grid-template-columns:1fr 1fr;gap:8px}.frame-card{padding:7px}.frame-thumb{max-height:none}.frame-card-body h4{font-size:10px}.frame-card-body p{font-size:9px}.frame-actions{flex-direction:column}.frame-actions button{font-size:9px;padding:8px}.frame-reference-copy .primary-btn{width:100%;justify-content:center}.frame-placeholder{font-size:40px}}
+
+</style>
+  <style>
+/* Separate animation step, does not change original voice editor. */
+.motion-intro{border:1px solid rgba(174,213,170,.25);background:linear-gradient(140deg,rgba(127,182,144,.10),rgba(146,126,176,.09));padding:20px;border-radius:18px;margin:16px 0 22px}
+.motion-intro strong{font-size:15px;color:#e8f4e6}.motion-intro p{color:#b7c6bb;font-size:13px;line-height:1.6;margin:8px 0 0}.motion-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}.motion-toolbar h3{margin:0;font-size:19px}.motion-toolbar p{font-size:12px;color:#b0bfb5;margin:5px 0}.motion-toolbar-buttons{display:flex;flex-wrap:wrap;gap:8px}.motion-toolbar-buttons button{padding:10px 14px;border-radius:10px;cursor:pointer;background:#17241e;color:#d8edda;border:1px solid #33443b;font:inherit;font-size:12px}.motion-toolbar-buttons button:disabled{opacity:.5;cursor:not-allowed}.motion-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.motion-card{border:1px solid #324137;border-radius:16px;overflow:hidden;background:#101914;min-width:0}.motion-preview{min-height:220px;max-height:310px;background:radial-gradient(ellipse at 48% 34%,#385647 0%,#182920 42%,#0e1612 80%);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}.motion-scene-index{font-size:66px;font-weight:800;color:rgba(225,240,221,.10);position:absolute}.motion-preview video{z-index:2;max-height:310px;width:100%;object-fit:contain;background:#090f0c}.motion-body{padding:14px;display:flex;flex-direction:column;gap:9px}.motion-body h4{font-size:14px;color:#edf3e9;margin:0}.motion-body p{font-size:12px;line-height:1.5;color:#a9b9ab;margin:0;min-height:32px}.motion-state{color:#c6cbbc;font-size:11px}.motion-state.complete{color:#a4e6ae}.motion-state.waiting{color:#e3d4a5}.motion-state.stale{color:#e3bc90}.motion-body select,.motion-body textarea{max-width:100%;width:100%;background:#0d1712;color:#e6f1e7;border:1px solid #3a4d42;border-radius:9px;padding:10px;font:inherit;font-size:12px}.motion-body textarea{resize:vertical;min-height:64px}.motion-actions{display:flex;flex-wrap:wrap;gap:6px}.motion-actions button{background:#263a2e;color:#e1f1e2;border:1px solid #455e4c;border-radius:9px;padding:9px 11px;font:inherit;font-size:12px;cursor:pointer}.motion-actions button:hover{background:#33503a}.motion-actions button:disabled{opacity:.4;cursor:not-allowed}.motion-note{font-size:12px;color:#b2c5b4;line-height:1.55;padding:12px;border-radius:10px;background:rgba(94,142,111,.08);border:1px solid rgba(141,180,149,.18)}
+@media(max-width:850px){.motion-grid{grid-template-columns:1fr}.motion-preview{min-height:180px}.motion-toolbar{align-items:flex-start}}
+
+</style>
+  <style>
+/* Studio 0.5 soundtracks — visually isolated from the existing voice editor. */
+.music-connection{margin:14px 0 10px;padding:11px 12px;border:1px solid #45574c;border-radius:9px;color:#afc6b2;background:#15221b;font-size:11px;line-height:1.6}
+.music-connection.online{border-color:#59825d;background:#173423;color:#c5f3bd}
+.music-generation-toolbar{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 15px}
+.music-generation-toolbar .primary-btn{flex:1 1 170px;justify-content:center}
+.music-generation-toolbar .ghost-btn{font-size:11px;border:1px solid #567158;padding:10px 14px;border-radius:9px}
+.music-result{display:flex;flex-direction:column;gap:8px;padding:16px;background:linear-gradient(125deg,#18291f,#211f2b);border:1px solid #475c4a;border-radius:12px}
+.music-result strong{font-size:13px;color:#e1f2d9}
+.music-result small{color:#a7bea8;font-size:11px}
+.music-result p{font-size:11px;color:#e4b9ab;line-height:1.6;margin:0}
+.music-result p:empty{display:none}
+.music-result audio{width:100%;max-width:100%;margin:4px 0}
+.music-result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.music-result-actions button{padding:10px 13px;border:1px solid #698464;border-radius:9px;color:#e1f6d9;background:#294130;font-size:11px;font-weight:700}
+.music-result-actions button:disabled{opacity:.4}
+.music-manual-note{font-size:10px;line-height:1.7;margin:11px 0 0;color:#9cac9d}
+@media(max-width:640px){.music-generation-toolbar{flex-direction:column}.music-generation-toolbar .primary-btn,.music-generation-toolbar .ghost-btn{flex:0 0 auto;width:100%;min-height:44px}.music-result-actions button{flex:1}}
+
+</style>
+  <style>
+.render-box{border:1px solid rgba(175,195,205,.23);background:linear-gradient(140deg,rgba(37,64,62,.5),rgba(14,23,26,.88));border-radius:20px;padding:24px;margin-top:26px;display:grid;gap:19px}
+.render-heading{display:flex;align-items:center;gap:14px}.render-heading-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:rgba(168,243,184,.14);color:#b5efcd;font-size:22px;flex-shrink:0}
+.render-heading h3{font-size:23px;margin:0 0 5px}.render-heading p{margin:0;font-size:13px;line-height:1.55;color:var(--muted,#a3b8b5)}
+.render-connection{font-size:12px;color:#d4caaa;background:rgba(250,198,101,.07);border:1px solid rgba(250,198,101,.16);border-radius:10px;padding:11px 13px}.render-connection.online{color:#c3ebce;background:rgba(120,225,157,.08);border-color:rgba(120,225,157,.2)}
+.render-input-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.render-media-input{border:1px solid rgba(185,209,203,.2);border-radius:14px;padding:16px;background:rgba(0,0,0,.15);display:flex;flex-direction:column;gap:9px}
+.render-media-input strong{font-size:14px}.render-media-input small{color:#a0b5b0;line-height:1.5;font-size:12px}.render-media-input button{margin-top:auto;max-width:205px}
+.render-scenes-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}.render-scenes-heading h4{font-size:16px;margin:0}.render-scenes-heading small{font-size:11px;color:#9caca9}
+.render-scene-grid{max-height:300px;overflow:auto;display:grid;gap:8px;padding:2px}.render-scene-row{border:1px solid rgba(199,216,207,.14);border-radius:11px;background:rgba(0,0,0,.17);padding:11px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.render-scene-row strong{display:block;font-size:13px;margin-bottom:4px}.render-scene-row small{display:block;font-size:11px;line-height:1.4;color:#a6bdb3}.render-scene-row button{white-space:nowrap;font-size:11px;padding:9px 12px}
+.render-choices{display:grid;grid-template-columns:1fr 1fr;gap:15px}.render-choices label{font-size:12px;color:#afc7bc;display:flex;flex-direction:column;gap:7px}.render-choices select{padding:11px 13px;min-width:0;max-width:100%;background:#122120;color:#e9f4ec;border:1px solid #34453f;border-radius:10px;font:inherit}.render-switch{display:flex!important;flex-direction:row!important;gap:10px!important;align-items:center!important;padding-top:22px}.render-switch input{accent-color:#a7efbd;width:18px;height:18px}.render-volume{grid-column:1/-1}.render-volume input{width:100%;accent-color:#a9efba}.render-help{font-size:12px;line-height:1.6;color:#b5c5be;margin:0}
+.render-actions{display:flex;gap:10px;flex-wrap:wrap}.render-result{display:grid;gap:10px;padding:16px;border:1px solid rgba(167,222,175,.23);border-radius:14px;background:rgba(0,0,0,.12)}.render-result strong{font-size:14px}.render-result small{font-size:11px;color:#afc2bb}.render-player{width:100%;max-height:430px;aspect-ratio:9/16;object-fit:contain;background:#060808;border-radius:12px}.render-unavailable{color:#bdc8c2;font-size:12px;line-height:1.6;margin:0}
+@media(max-width:690px){.render-box{padding:16px;gap:15px}.render-input-grid,.render-choices{grid-template-columns:1fr}.render-volume{grid-column:auto}.render-switch{padding-top:0}.render-heading h3{font-size:19px}.render-scene-row{align-items:flex-start}.render-scene-row button{max-width:120px;white-space:normal}.render-actions button{flex:1 1 140px}}
+
+</style>
+  
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><div class="orb orb-a"></div><div class="orb orb-b"></div><div class="glow-grid"></div></div>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="wordmark" href="./video.html" aria-label="Голосовая Studio, главная"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Голосовая<span class="dot">.</span><span class="subbrand">studio</span></a>
+      <nav class="header-links" aria-label="Разделы сайта"><a href="./">Студия голоса</a><a class="active" href="./video.html" aria-current="page">AI-видео</a></nav>
+      <div class="header-state"><span class="state-lamp"></span><span>Отдельный прототип</span></div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <div class="headline-row">
+      <div>
+        <p class="eyebrow"><span class="little-star">✳</span> ТВОРЧЕСКАЯ СТУДИЯ / ВЕРСИЯ 0.9</p>
+        <h1>От идеи <em>до ролика.</em></h1>
+        <p class="lead">Один процесс для всего: сценарий, голос, кадры, анимация, музыка и финальный монтаж MP4.</p>
+      </div>
+      <div class="headline-art" aria-hidden="true">
+        <div class="art-frame"><div class="art-orb"></div><div class="art-lines"></div><span>9:16</span><div class="art-play">▶</div></div>
+        <div class="art-label">STORY → VOICE → MOTION</div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="side-label">ПРОИЗВОДСТВО</div>
+        <nav id="step-nav" class="step-nav" aria-label="Этапы создания видео">
+          <button type="button" data-go="brief" class="step selected"><span class="step-number">01</span><span><strong>Идея</strong><small>Тема, голос, длительность</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="script" class="step"><span class="step-number">02</span><span><strong>Сценарий</strong><small>Хук и текст озвучки</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="style" class="step"><span class="step-number">03</span><span><strong>Визуальный стиль</strong><small>Образ будущего ролика</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="director" class="step"><span class="step-number">04</span><span><strong>Режиссура</strong><small>Три раскадровки на выбор</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="frames" class="step"><span class="step-number">05</span><span><strong>Ключевые кадры</strong><small>Референс и изображения сцен</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="motion" class="step"><span class="step-number">06</span><span><strong>Анимация</strong><small>Оживление кадров, видео MP4</small></span><span class="step-tick">✓</span></button>
+          <button type="button" data-go="production" class="step"><span class="step-number">07</span><span><strong>Продакшен</strong><small>Музыка, сцены, экспорт</small></span><span class="step-tick">✓</span></button>
+        </nav>
+        <div class="side-separator"></div>
+        <div class="side-label">ВАШ ПРОЕКТ</div>
+        <div class="project-mini"><div class="project-avatar">✦</div><div class="mini-content"><strong id="mini-name">Новый проект</strong><small id="mini-meta">40 сек · TikTok 9:16</small></div><span class="save-led" title="Локальное сохранение"></span></div>
+        <div class="side-actions"><button type="button" id="new-project" class="quiet-button">＋ Новый</button><button type="button" id="copy-project" class="quiet-button">⇩ Копия</button></div>
+        <div class="side-foot"><span>●</span> Проект сохраняется только в этом браузере. Для резервной копии скачай JSON.</div>
+      </aside>
+
+      <section class="main-column">
+        <div id="banner" class="notice" role="status" aria-live="polite"><span class="notice-icon">✧</span><span id="banner-text">Отдельная версия 0.9: в закрытом облачном тесте можно собирать MP4 из своих кадров; при подключении AI-сервисов — из кадров и анимаций нейросети. Доступ и лимиты проверяй до платной генерации.</span><button type="button" id="close-banner" aria-label="Скрыть уведомление">×</button></div>
+        <div id="stage-brief" class="stage">
+          <div class="section-heading"><div><span class="step-label">ШАГ 01 / ИДЕЯ</span><h2>Какой ролик создаём?</h2><p>Начни с одной темы. Мы соберём понятный план производства.</p></div><span class="pill">01 — 07</span></div>
+          <div class="field"><label for="topic">Тема видео <span class="required">*</span></label><textarea id="topic" maxlength="750" rows="3" placeholder="Например: почему исчезали целые поезда на старых картах, история заброшенной станции…"></textarea><div class="field-note">Опиши идею своими словами. Исторические и научные факты позже нужно будет проверить.</div></div>
+          <div class="two-cols">
+            <div class="field"><label for="duration">Продолжительность</label><div class="input-wrap"><select id="duration"><option value="15">15 секунд</option><option value="20">20 секунд</option><option value="30">30 секунд</option><option value="40" selected>40 секунд</option><option value="45">45 секунд</option><option value="60">60 секунд</option><option value="90">90 секунд</option></select><span>⌄</span></div></div>
+            <div class="field"><label for="voice">Голос за кадром</label><div class="input-wrap"><select id="voice"><option value="Мой голос (клон)">Мой голос (клон)</option><option value="Кинематографичный рассказчик" selected>Кинематографичный рассказчик</option><option value="Спокойный диктор">Спокойный диктор</option><option value="Энергичный рассказчик">Энергичный рассказчик</option><option value="Женский голос">Женский голос</option></select><span>⌄</span></div></div>
+          </div>
+          <div class="two-cols">
+            <div class="field"><label for="genre">Тип ролика</label><div class="input-wrap"><select id="genre"><option value="story">История / тайна</option><option value="fact">Факты и объяснения</option><option value="horror">Мистика / хоррор</option><option value="educational">Обучающее видео</option><option value="motivation">Мотивация</option><option value="entertainment">Развлекательный</option></select><span>⌄</span></div></div>
+            <div class="field"><label for="pace">Темп подачи</label><div class="input-wrap"><select id="pace"><option value="dynamic">Динамичный</option><option value="cinematic" selected>Кинематографичный</option><option value="calm">Спокойный</option></select><span>⌄</span></div></div>
+          </div>
+          <div id="staging-readiness" class="staging-readiness" hidden role="status" aria-live="polite"></div>
+          <div class="ai-connection"><div class="ai-connection-copy"><span class="ai-chip offline" id="ai-status">Проверяем AI-соединение…</span><p>Настоящий ИИ работает через защищённый сервер. Пока сервер не подключён, доступен отдельный шаблон для ручной правки.</p></div><button type="button" id="ai-code-open" class="quiet-button" hidden>Код тестировщика</button></div>
+          <div class="concept-strip"><div class="concept-symbol">✳</div><div><strong>Умный сценарий</strong><p>Сначала получим текст. Затем подберём стиль и предложим три варианта режиссуры. Ничего не генерируем дорогостоящими видеомоделями без твоего выбора.</p></div></div>
+          <div class="action-row"><span class="action-hint" id="brief-hint">Все поля можно изменить позже</span><button type="button" class="ghost-btn" id="make-template">Шаблон без ИИ</button><button type="button" class="primary-btn" id="make-script">ИИ-сценарий <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-script" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 02 / СЦЕНАРИЙ</span><h2>Сначала — сильный текст.</h2><p>Отредактируй сценарий перед озвучкой и раскадровкой.</p></div><span class="pill" id="script-origin">ЧЕРНОВИК</span></div>
+          <div class="script-top"><div><span class="script-label">НАЗВАНИЕ РОЛИКА</span><input id="script-title" maxlength="120" type="text" aria-label="Название ролика" placeholder="Название ролика"></div><div class="duration-badge"><span id="word-estimate">~0 сек</span><small>оценка речи</small></div></div>
+          <div class="field"><label for="script-body">Текст для озвучки</label><textarea id="script-body" class="script-body" maxlength="5500" spellcheck="true" rows="12" placeholder="Сценарий появится здесь…"></textarea><div class="counter-row"><span id="script-quality">Текст можно редактировать без ограничений на форматирование.</span><span id="char-count">0 символов</span></div></div>
+          <div class="field compact"><label for="hook">Первые три секунды — хук</label><input id="hook" maxlength="300" placeholder="Сильная первая фраза"></div>
+          <div id="hook-choices" class="hook-choices" aria-label="Три варианта начала" hidden></div><div id="fact-check" class="fact-check"></div>
+          <div class="script-tools"><button type="button" class="ghost-btn" id="refresh-script">↻ Новый вариант</button><button type="button" class="ghost-btn" id="send-to-voice">↗ Открыть в озвучке</button></div>
+          <div class="action-row"><button type="button" class="back-btn" data-back="brief">← Назад</button><button type="button" class="primary-btn" id="to-style">Выбрать визуальный стиль <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-style" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 03 / ВИЗУАЛ</span><h2>У ролика должен быть характер.</h2><p>Выбери единый стиль для всех будущих сцен. При генерации мы будем передавать его вместе с референсами персонажей.</p></div><span class="pill">6 СТИЛЕЙ</span></div>
+          <div class="styles-grid" id="style-grid" role="group" aria-label="Визуальный стиль видео">
+            <button type="button" class="visual-card chosen" data-style="cinematic" aria-pressed="true"><span class="style-art art-cinema"><span class="art-sun"></span><span class="art-mountain"></span><span class="art-floor"></span></span><span class="visual-text"><strong>Кинематографичный</strong><small>Свет, драматургия, камера</small></span><span class="style-check">✓</span></button>
+            <button type="button" class="visual-card" data-style="realistic" aria-pressed="false"><span class="style-art art-real"><span class="art-sun"></span><span class="art-mountain"></span><span class="art-floor"></span></span><span class="visual-text"><strong>Реалистичный</strong><small>Документальная фактура</small></span><span class="style-check">✓</span></button>
+            <button type="button" class="visual-card" data-style="pixel" aria-pressed="false"><span class="style-art art-pixel"><span class="pixel-moon"></span><span class="pixel-building"></span><span class="pixel-ground"></span></span><span class="visual-text"><strong>Пиксельная анимация</strong><small>Ретро-пиксели, 16-bit</small></span><span class="style-check">✓</span></button>
+            <button type="button" class="visual-card" data-style="anime" aria-pressed="false"><span class="style-art art-anime"><span class="art-sun"></span><span class="art-mountain"></span><span class="art-floor"></span></span><span class="visual-text"><strong>Аниме</strong><small>Иллюстрация, выразительное движение</small></span><span class="style-check">✓</span></button>
+            <button type="button" class="visual-card" data-style="threeD" aria-pressed="false"><span class="style-art art-3d"><span class="ball"></span><span class="ball-shadow"></span></span><span class="visual-text"><strong>3D-анимация</strong><small>Объёмные миры, мягкий свет</small></span><span class="style-check">✓</span></button>
+            <button type="button" class="visual-card" data-style="archive" aria-pressed="false"><span class="style-art art-archive"><span class="archive-disc"></span><span class="archive-stripes"></span></span><span class="visual-text"><strong>Архивный фильм</strong><small>Плёнка, зерно, хроника</small></span><span class="style-check">✓</span></button>
+          </div>
+          <div class="style-promise"><span>✦</span><p><strong>Последовательный стиль</strong> — общий визуальный словарь, персонажи, цвета, формат 9:16. Это проектные инструкции; реальная генерация пока не включена.</p></div>
+          <div class="action-row"><button type="button" class="back-btn" data-back="script">← Назад</button><button type="button" class="primary-btn" id="to-director">Предложить 3 раскадровки <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-director" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 04 / РЕЖИССУРА</span><h2>Как расскажем эту историю?</h2><p>Три режиссёрские версии одного сценария. Выбери монтажный ритм, затем отредактируй кадры.</p></div><span class="pill" id="board-mode">ПЛАН СЦЕН</span></div>
+          <div id="concept-grid" class="concept-grid"></div>
+          <div class="storyboard-heading"><div><h3>Раскадровка</h3><p id="board-description">Выбери концепцию выше</p></div><span id="scene-count" class="pill">8 СЦЕН</span></div>
+          <div id="world-wrap" class="world-wrap" hidden><label for="visual-bible">ОБЩАЯ ВИЗУАЛЬНАЯ БИБЛИЯ · ПЕРСОНАЖИ / ЛОКАЦИЯ / СТИЛЬ</label><textarea id="visual-bible" rows="4" spellcheck="false" maxlength="1700"></textarea><p>Эта инструкция передаётся модели изображений вместе с референсом. Изменишь её — потребуется обновить эталон.</p></div><div id="scenes" class="scene-list"></div>
+          <div class="action-row"><button type="button" class="back-btn" data-back="style">← Назад</button><button type="button" class="primary-btn" id="to-frames">Перейти к ключевым кадрам <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-frames" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 05 / КЛЮЧЕВЫЕ КАДРЫ</span><h2>Одна история. Один визуальный мир.</h2><p>Сначала создаём эталон стиля и персонажей, затем используем его как визуальный референс для каждой сцены. Изображения можно переделывать по одному.</p></div><span class="pill" id="frame-count">0 / 0</span></div>
+          <div class="frame-status" id="frame-connection" role="status">Проверяем подключение генератора изображений…</div>
+          <div class="frame-reference">
+            <div class="frame-reference-thumb"><img id="frame-reference-image" alt="Референс стиля и персонажей" hidden><div id="frame-reference-empty" aria-hidden="true">✳</div></div>
+            <div class="frame-reference-copy"><span class="frame-eyebrow">01 / ОБЩИЙ ЭТАЛОН</span><h3>Закрепляем стиль и героев</h3><p>Эталон создаётся по визуальной библии выбранной раскадровки. Модель будет получать его вместе с каждым промптом. Идентичность лиц улучшается, но не гарантируется.</p><button type="button" id="generate-reference" class="primary-btn" disabled>✦ Создать эталон</button><span id="reference-state" class="frame-detail-text">Эталон ещё не готов</span></div>
+          </div>
+          <div class="frame-list-heading"><div><h3>Кадры сцен</h3><p>Формат 9:16 · сначала утверди изображения, прежде чем анимировать их.</p></div><button type="button" id="generate-all-frames" class="primary-btn" disabled>✦ Создать все кадры</button></div>
+          <div id="frames-progress" class="frames-progress" role="status" aria-live="polite">Изображения ещё не созданы</div>
+          <div id="frames-grid" class="frames-grid"></div>
+          <p class="frames-footnote">Изображения сохраняются в закрытом R2-хранилище отдельной тестовой версии. При экспорте JSON сохраняются ссылки-идентификаторы, но не сами медиафайлы. Для доступа снова понадобится код тестировщика.</p>
+          <div class="action-row"><button type="button" class="back-btn" data-back="director">← Назад к раскадровке</button><button type="button" class="primary-btn" id="to-motion">Перейти к анимации <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-motion" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 06 / АНИМАЦИЯ</span><h2>Оживляем каждый кадр.</h2><p>Выбирай движения камеры и действие. Система превращает готовые изображения в короткие видеосцены с помощью Wan 2.6.</p></div><span class="pill" id="motion-count">0 / 0</span></div>
+          <div class="motion-intro"><strong>🎬 Реальная генерация — только после подключения видеопровайдера</strong><p>Используем серверную очередь fal.ai. Один ролик = несколько 5-секундных клипов; итоговый монтаж с озвучкой появится на следующем этапе. Для каждой сцены доступно до трёх попыток в закрытом тесте.</p></div>
+          <div class="frame-status" id="motion-connection" role="status">Проверяем видеодвижок…</div>
+          <div class="motion-toolbar"><div><h3>Анимация сцен</h3><p>Сначала утверди ключевые кадры на шаге 05. Проверь действия и движение камеры до платной генерации.</p></div><div class="motion-toolbar-buttons"><button type="button" id="motion-refresh">↻ Обновить статусы</button><button type="button" id="motion-batch" disabled>✦ Оживить готовые кадры</button></div></div>
+          <div id="motion-notice" class="motion-note" role="status" aria-live="polite">Анимация пока не запущена.</div>
+          <div id="motion-grid" class="motion-grid"></div>
+          <p class="frames-footnote">Клипы хранятся в закрытом R2. Проект экспортирует данные о сценах, а не сами видеофайлы. Нужен тот же тестовый Worker и доступ к R2. Модель не гарантирует идеальную идентичность персонажей.</p>
+          <div class="action-row"><button type="button" class="back-btn" data-back="frames">← К ключевым кадрам</button><button type="button" class="primary-btn" id="motion-to-production">Перейти к продакшену <span>↗</span></button></div>
+        </div>
+
+        <div id="stage-production" class="stage" hidden>
+          <div class="section-heading"><div><span class="step-label">ШАГ 07 / ПРОДАКШЕН</span><h2>Соберём готовый ролик.</h2><p>Создай музыку, добавь озвучку и смонтируй видеосцены с субтитрами в вертикальный MP4.</p></div><span class="pill">ПОДГОТОВКА</span></div>
+          <div class="production-grid"><div class="production-tile"><span>01 / СЦЕНАРИЙ</span><strong id="production-script">Подготовлен</strong><small>Редактируемый текст</small><i>✓</i></div><div class="production-tile"><span>02 / ГОЛОС</span><strong id="production-voice">Рассказчик</strong><small>Передача в модуль озвучки</small><i>↗</i></div><div class="production-tile"><span>03 / ВИДЕО</span><strong id="production-scenes">8 кадров</strong><small>Можно загрузить свои фото и MP4 прямо в монтаж</small><i>◌</i></div><div class="production-tile"><span>04 / МОНТАЖ</span><strong>FFmpeg-экспорт</strong><small>Доступен после подключения FFmpeg-сервера</small><i>◌</i></div></div>
+          <div class="music-box"><div class="music-head"><div class="music-icon">♫</div><div><h3>Музыка под настроение</h3><p>Выбери настроение, отредактируй музыкальный промпт и создай оригинальную инструментальную композицию под сценарий.</p></div></div><div id="music-options" class="music-options" role="group" aria-label="Музыкальная концепция"><button type="button" data-music="tension" class="music-choice active" aria-pressed="true">◈ Напряжение</button><button type="button" data-music="epic" class="music-choice" aria-pressed="false">✦ Эпик</button><button type="button" data-music="ambient" class="music-choice" aria-pressed="false">◌ Атмосфера</button><button type="button" data-music="lofi" class="music-choice" aria-pressed="false">♫ Lo-fi</button></div><label for="music-prompt" class="mini-label">ПРОМПТ ДЛЯ МУЗЫКАЛЬНОЙ МОДЕЛИ</label><textarea id="music-prompt" rows="4" maxlength="1500" spellcheck="false"></textarea>
+            <div class="music-connection" id="music-connection" role="status">Проверяем музыкальную модель…</div>
+            <div class="music-generation-toolbar">
+              <button type="button" class="primary-btn" id="music-generate" disabled>✦ Сгенерировать музыку</button>
+              <button type="button" class="ghost-btn" id="music-refresh">↻ Проверить статус</button>
+            </div>
+            <div class="music-result" role="status" aria-live="polite">
+              <strong id="music-generation-state">Музыка ещё не создавалась</strong>
+              <small id="music-generation-meta">Три попытки на проект в закрытом тесте</small>
+              <p id="music-error"></p>
+              <audio id="music-player" controls preload="none" hidden aria-label="Созданный саундтрек"></audio>
+              <div class="music-result-actions"><button type="button" id="music-listen" disabled>▶ Слушать</button><button type="button" id="music-download" disabled>⇩ Скачать WAV</button></div>
+            </div>
+            <p id="music-manual-note" class="music-manual-note">ИИ-генерация музыки требует подключения FAL_KEY и R2. Для обычного FFmpeg-монтажа можно загрузить собственную музыку ниже.</p>
+          </div>
+
+          <div class="render-box" id="render-box">
+            <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 / 30 fps / H.264 с музыкой и субтитрами.</p></div></div>
+            <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
+            <div class="render-input-grid">
+              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Загрузить голос</button></div>
+              <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Загрузить музыку</button></div>
+            </div>
+            <div class="render-scenes-heading"><h4>Сцены для монтажа</h4><small>ИИ-анимация, ключевые кадры или свои MP4/фото</small></div>
+            <div id="render-scenes" class="render-scene-grid"></div>
+            <div class="render-choices">
+              <label>Музыкальная дорожка<select id="render-music-source"><option value="none">Без музыки</option><option value="generated">Музыка ACE-Step</option><option value="uploaded">Загруженная музыка</option></select></label>
+              <label class="render-switch"><input type="checkbox" id="render-subtitles" checked><span>Добавить субтитры</span></label>
+              <label class="render-volume">Громкость музыки · <span id="render-volume-value">16%</span><input type="range" id="render-music-volume" min="0" max="40" value="16"></label>
+            </div>
+            <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Тайминги субтитров рассчитаны по тексту приблизительно — для точной пословной синхронизации позже подключим распознавание речи.</p>
+            <div class="render-actions"><button type="button" id="render-submit" class="primary-btn" disabled>✦ Собрать видео MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
+            <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
+            <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
+          </div>
+          <div class="export-panel"><h3>Скачать материалы проекта</h3><p>Здесь уже работают экспорт сценария, полный пакет промптов и резервная копия проекта.</p><div class="exports"><button type="button" class="export-button" id="export-text"><span>TXT</span><strong>Сценарий + сцены</strong><small>Текст и промпты</small></button><button type="button" class="export-button" id="export-json"><span>JSON</span><strong>Проект целиком</strong><small>Резервная копия</small></button><button type="button" class="export-button" id="transfer-voice"><span>↗</span><strong>В озвучку</strong><small>Открыть редактор голоса</small></button></div></div>
+          <div class="action-row"><button type="button" class="back-btn" data-back="director">← Назад к сценам</button><button type="button" class="primary-btn" id="restart-flow">＋ Новый ролик <span>↗</span></button></div>
+        </div>
+      </section>
+      <aside class="right-rail"><div class="rail-top"><span>LIVE BRIEF</span><span class="rail-pulse">● Сохранено локально</span></div><div class="mock-video"><div class="video-edge"><div class="preview-object"><div class="preview-ring ring1"></div><div class="preview-ring ring2"></div><div class="preview-core">✳</div></div><div class="mock-video-label">GOLOSOVAYA STUDIO</div><div class="mock-video-lines"><span></span><span></span><span></span></div></div></div><h3 id="rail-topic">Ваш будущий ролик</h3><div class="rail-spec"><span>Формат</span><strong>9:16 · вертикальный</strong></div><div class="rail-spec"><span>Длительность</span><strong id="rail-duration">40 секунд</strong></div><div class="rail-spec"><span>Голос</span><strong id="rail-voice">Кинематографичный рассказчик</strong></div><div class="rail-spec"><span>Визуал</span><strong id="rail-style">Кинематографичный</strong></div><div class="rail-spec"><span>Сцен</span><strong id="rail-scenes">8</strong></div><div class="rail-separator"></div><p class="rail-caption">Это декоративное превью проекта. Настоящие ключевые кадры находятся на шаге 05.</p></aside>
+    </div>
+    <footer class="footer"><span>© Голосовая Studio · экспериментальная ветка</span><span>Тестовая Studio развивается отдельно от действующей «Голосовой»</span><a href="./">К студии голоса ↗</a></footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="ai-code-dialog" class="modal"><div class="modal-star">✳</div><h3>Код закрытого ИИ-теста</h3><p>Это код доступа для тестировщиков, не API-ключ провайдера. Ключ модели остаётся на сервере. Код действует только в этой вкладке и не создаёт аккаунт.</p><label class="mini-label" for="ai-code-value">КОД ДОСТУПА</label><input id="ai-code-value" type="password" autocomplete="off" maxlength="150" placeholder="Введи код тестирования"><div class="modal-actions"><button type="button" id="ai-code-close" class="back-btn">Отмена</button><button type="button" id="ai-code-save" class="primary-btn">Продолжить ↗</button></div></dialog>
+  <dialog id="reset-modal" class="modal"><form method="dialog"><div class="modal-star">✳</div><h3>Создать новый проект?</h3><p>Текущий проект сохранён в браузере. Чтобы сохранить отдельную резервную копию, скачай JSON на последнем шаге.</p><div class="modal-actions"><button value="cancel" class="back-btn">Отмена</button><button value="confirm" class="primary-btn">Создать новый ↗</button></div></form></dialog>
+<script>
+(()=>{
+// Isolated keyframe planning and preview UI; no video or music generator is implemented here.
+// Real generation is enabled only when separate Worker has Workers AI, private R2 and closed-alpha code.
+const $=id=>document.getElementById(id);
+const storageCode='golosovaya-video-access-code';
+const maxBatch=10;
+const imageURLs=new Map();
+const hash=text=>{let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);};
+const refSign=(m,c)=>hash([m.topic,m.style,c.world].join('|'));
+const sceneSign=(m,c,scene)=>hash([m.topic,m.style,c.world,c.reference?.key,scene.prompt].join('|'));
+function obtainCode(){return sessionStorage.getItem(storageCode)||'';}
+async function jsonRequest(payload){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+  try{
+    const r=await fetch('/api/video/image-generate',{method:'POST',headers:{'Content-Type':'application/json','X-Video-Access':obtainCode()},body:JSON.stringify(payload),signal:controller.signal,cache:'no-store'});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error(data.error||'Ошибка генератора изображений');
+    if(data.source!=='ai'||typeof data.key!=='string'||!data.key.startsWith('gstudio/v03/'))throw Error('Сервер вернул неожиданный результат');
+    return data;
+  }catch(e){if(e.name==='AbortError')throw Error('Время генерации истекло. Проверь подключение к модели.');throw e;}
+  finally{clearTimeout(timer);}
+}
+async function blobForKey(key){
+  const r=await fetch('/api/video/image?key='+encodeURIComponent(key),{headers:{'X-Video-Access':obtainCode()},cache:'no-store'});
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'Не удалось получить изображение');}
+  const data=await r.blob();if(!['image/jpeg','image/png'].includes(data.type))throw Error('Неверный формат кадра');return data;
+}
+async function objectUrl(key){
+  if(!imageURLs.has(key))imageURLs.set(key,blobForKey(key).then(data=>URL.createObjectURL(data)).catch(error=>{imageURLs.delete(key);throw error;}));
+  return imageURLs.get(key);
+}
+function attachImage(img,key){
+  objectUrl(key).then(url=>{if(img.isConnected){img.src=url;img.hidden=false;img.onload=()=>{img.classList.add('frame-loaded');};}}).catch(()=>{if(img.isConnected){img.hidden=true;img.parentElement?.classList.add('frame-broken');}});
+}
+async function saveImage(key,name){
+  const blob=await blobForKey(key),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name+(blob.type==='image/png'?'.png':'.jpg');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function createFrameStudio({getModel,persist,flash,status,askCode}){
+  let generating=false;
+  const selected=()=>{const m=getModel();return {m,c:m.concepts[m.director]};};
+  const enabled=()=>Boolean(status().images);
+  const ready=({m,c})=>Boolean(c?.reference?.key&&c.reference.signature===refSign(m,c));
+  async function generateReference(){
+    if(generating||!enabled())return;
+    if(!obtainCode()){askCode();return;}
+    const {m,c}=selected();if(!c)return flash('Сначала выбери раскадровку');
+    generating=true;render();$('frames-progress').textContent='ИИ рисует эталон персонажей и стиля…';
+    try{
+      const response=await jsonRequest({kind:'reference',projectId:m.id,conceptIndex:m.director,topic:m.topic,style:m.style,world:c.world});
+      if(getModel().id!==m.id)return;
+      c.reference={key:response.key,signature:refSign(m,c),createdAt:Date.now()};
+      persist();flash('Эталон создан. Теперь можно генерировать кадры сцен.');
+    }catch(error){flash(error.message);$('frames-progress').textContent=error.message;}
+    finally{generating=false;render();}
+  }
+  async function generateOne(index,{batch=false}={}){
+    const {m,c}=selected();if(!c?.scenes?.[index])return false;
+    if(!ready({m,c})){flash('Сначала создай актуальный эталон для этого стиля.');return false;}
+    if(!obtainCode()){askCode();return false;}
+    const sc=c.scenes[index];
+    try{
+      const response=await jsonRequest({kind:'scene',projectId:m.id,conceptIndex:m.director,sceneIndex:index,topic:m.topic,style:m.style,world:c.world,prompt:sc.prompt,referenceKey:c.reference.key});
+      if(getModel().id!==m.id)return false;
+      sc.frame={key:response.key,signature:sceneSign(m,c,sc),refKey:c.reference.key,createdAt:Date.now()};
+      persist();if(!batch)flash('Кадр '+(index+1)+' создан и сохранён');return true;
+    }catch(error){flash('Кадр '+(index+1)+': '+error.message);$('frames-progress').textContent='Ошибка кадра '+(index+1)+': '+error.message;return false;}
+  }
+  async function generateIndividual(index){
+    if(generating||!enabled())return;
+    generating=true;render();$('frames-progress').textContent='Создаём кадр '+(index+1)+'…';
+    try{await generateOne(index);}finally{generating=false;render();}
+  }
+  async function generateBatch(){
+    if(generating||!enabled())return;
+    const {m,c}=selected();if(!ready({m,c}))return flash('Сначала создай эталон стиля.');
+    const pending=c.scenes.map((sc,i)=>({sc,i})).filter(({sc})=>!sc.frame||sc.frame.signature!==sceneSign(m,c,sc)).slice(0,maxBatch);
+    if(!pending.length){flash('Все кадры уже готовы. Для изменения открой конкретную сцену.');return;}
+    if(!obtainCode()){askCode();return;}
+    if(!confirm(`Сгенерировать ${pending.length} кадров? Это расходует вычислительный лимит и может стоить денег на твоём Cloudflare. Продолжить?`))return;
+    generating=true;render();let ok=0;
+    for(const {i} of pending){
+      $('frames-progress').textContent=`Генерация ${ok+1} из ${pending.length}. Сейчас сцена ${i+1}. Уже готово: ${ok}.`;
+      if(await generateOne(i,{batch:true}))ok++;
+      else break; // Don't repeatedly charge through failing requests.
+      render();
+    }
+    generating=false;render();$('frames-progress').textContent=`Серия завершена: новых кадров ${ok} из ${pending.length}.`;
+    if(ok===pending.length)flash('Готово: все выбранные кадры сохранены в R2');
+  }
+  async function downloadOne(index){
+    const {m,c}=selected();const sc=c?.scenes?.[index];if(!sc?.frame?.key)return;
+    if(!obtainCode()){askCode();return;}
+    try{await saveImage(sc.frame.key,'studio-'+m.id.slice(0,8)+'-scene-'+(index+1));}catch(e){flash(e.message);}
+  }
+  function render(){
+    const {m,c}=selected(),connected=enabled();
+    $('frame-connection').textContent=connected?'ИИ-изображения доступны · защищённый тест · FLUX.2 Klein':status().checked?'Генератор изображений пока не подключён. Для генерации нужны Workers AI + R2 + код доступа.':'Проверяем подключение генератора изображений…';
+    const valid=ready({m,c});
+    $('generate-reference').disabled=generating||!connected||!c;
+    $('generate-reference').textContent=generating?'Генерация выполняется…':c?.reference?.key?'↻ Обновить эталон':'✦ Создать эталон';
+    $('generate-all-frames').disabled=generating||!connected||!c||!valid;
+    $('frame-reference-image').hidden=true;$('frame-reference-image').removeAttribute('src');
+    $('frame-reference-empty').hidden=false;
+    if(c?.reference?.key){
+      $('frame-reference-empty').hidden=true;
+      attachImage($('frame-reference-image'),c.reference.key);
+    }
+    $('reference-state').textContent=!c?'Сначала создай раскадровку':!c.reference?.key?'Эталон не создан':valid?'Эталон актуален для этой концепции':'Настройки изменились: эталон нужно пересоздать';
+    const root=$('frames-grid');root.replaceChildren();
+    const scenes=c?.scenes||[];
+    const finished=scenes.filter(sc=>valid&&sc.frame?.signature===sceneSign(m,c,sc)).length;
+    $('frame-count').textContent=finished+' / '+scenes.length;
+    if(!generating)$('frames-progress').textContent=finished===scenes.length&&scenes.length?'Все кадры готовы. Их можно скачать по одному.':`Готово кадров: ${finished} из ${scenes.length}.`;
+    if(!c){const p=document.createElement('p');p.className='frame-empty-text';p.textContent='Сначала создай сценарий и выбери одну из трёх раскадровок.';root.append(p);return;}
+    scenes.forEach((sc,i)=>{
+      const card=document.createElement('article');card.className='frame-card';
+      const thumb=document.createElement('div');thumb.className='frame-thumb';
+      const icon=document.createElement('span');icon.className='frame-placeholder';icon.textContent=String(i+1).padStart(2,'0');thumb.append(icon);
+      const has=Boolean(sc.frame?.key),current=Boolean(valid&&has&&sc.frame.signature===sceneSign(m,c,sc));
+      if(has){const img=document.createElement('img');img.alt='Сцена '+(i+1)+': '+sc.shot;img.loading='lazy';img.hidden=true;thumb.append(img);attachImage(img,sc.frame.key);}
+      const body=document.createElement('div');body.className='frame-card-body';
+      const title=document.createElement('h4');title.textContent='Сцена '+(i+1)+' · '+sc.seconds+' сек';
+      const detail=document.createElement('p');detail.textContent=sc.shot;
+      const state=document.createElement('span');state.className='frame-card-state'+(current?' complete':has?' stale':'');state.textContent=current?'✓ Кадр готов':has?'Кадр устарел · обнови':'Ещё не создан';
+      const actions=document.createElement('div');actions.className='frame-actions';
+      const button=document.createElement('button');button.type='button';button.textContent=has?'↻ Переделать':'✦ Создать';button.disabled=generating||!connected||!valid;button.addEventListener('click',()=>generateIndividual(i));actions.append(button);
+      if(has){const get=document.createElement('button');get.type='button';get.textContent='⇩ Скачать';get.disabled=!connected;get.addEventListener('click',()=>downloadOne(i));actions.append(get);}
+      body.append(title,detail,state,actions);card.append(thumb,body);root.append(card);
+    });
+  }
+  function init(){
+    $('generate-reference').addEventListener('click',generateReference);
+    $('generate-all-frames').addEventListener('click',generateBatch);
+    window.addEventListener('pagehide',()=>{for(const val of imageURLs.values())val.then(url=>URL.revokeObjectURL(url)).catch(()=>{});imageURLs.clear();});
+  }
+  return {init,render};
+}
+
+window.__createFrameStudio=createFrameStudio;
+})();
+</script>
+<script>
+(()=>{
+// Independent image-to-video step. Integrates with the server adapter; no fal key in browser.
+const $=id=>document.getElementById(id);
+const code=()=>sessionStorage.getItem('golosovaya-video-access-code')||'';
+const fingerprint=(s)=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0).toString(16);};
+const cameras={slow_push:'Slow cinematic push-in, subtle parallax in foreground and background',orbit:'Controlled gentle 15-degree orbit around the subject, physically grounded parallax',pan:'Slow sideways cinematic dolly movement revealing part of the environment',handheld:'Stabilized documentary handheld movement with delicate natural sway',tilt:'Slow vertical camera tilt and depth, no sudden cuts',static:'Locked tripod, subject movement and believable environment animation'};
+const movement=(scene)=>[scene.prompt,cameras[scene.camera||'slow_push'],scene.motionText||'','5-second coherent cinematic motion. Keep the original main character, wardrobe, faces, objects and lighting consistent. Vertical 9:16 composition. One continuous shot with realistic motion, no cuts. No text, titles, subtitles, logos or watermarks.'].filter(Boolean).join('. ').slice(0,1350);
+const clipSignature=(frameKey,prompt)=>fingerprint(frameKey+'|'+prompt);
+const refSign=(m,c)=>fingerprint([m.topic,m.style,c.world].join('|'));
+const sceneSign=(m,c,sc)=>fingerprint([m.topic,m.style,c.world,c.reference?.key,sc.prompt].join('|'));
+async function call(url,options={}){const response=await fetch(url,{cache:'no-store',...options,headers:{...(options.headers||{}),'X-Video-Access':code()}});
+ const type=response.headers.get('content-type')||'';
+ const data=type.includes('application/json')?await response.json():null;
+ if(!response.ok)throw Error(data?.error||'Сервер анимации пока недоступен');return data;
+}
+function createMotionStudio({getModel,persist,flash,status,askCode}){
+ let busy=false,pollTimer=null,renderId=0;const loaded=new Map();
+ const sel=()=>{const m=getModel();return {m,c:m.concepts[m.director]};};
+ const args=(m,i)=>({projectId:m.id,conceptIndex:m.director,sceneIndex:i});
+ const path=(m,i)=>'/api/video/motion/status?'+new URLSearchParams(args(m,i));
+ const videoPath=(m,i)=>'/api/video/motion/file?'+new URLSearchParams(args(m,i));
+ const current=(m,c,sc)=>Boolean(sc?.frame?.key&&c?.reference?.key&&sc.frame.refKey===c.reference.key&&c.reference.signature===refSign(m,c)&&sc.frame.signature===sceneSign(m,c,sc)&&sc.motion?.frameKey===sc.frame.key&&sc.motion.signature===clipSignature(sc.frame.key,movement(sc)));
+ const frameReady=(m,c,sc)=>Boolean(sc?.frame?.key&&c?.reference?.key&&c.reference.signature===refSign(m,c)&&sc.frame.signature===sceneSign(m,c,sc)&&sc.frame.refKey===c.reference.key);
+ const isEnabled=()=>Boolean(status().video);
+ function controlsDisabled(){return busy||!isEnabled();}
+ async function clipAction(i){
+  const {m,c}=sel(),sc=c?.scenes?.[i];if(!sc)return;
+  if(!frameReady(m,c,sc)){flash('Сначала создай актуальный кадр для этой сцены на шаге 05');return;}
+  if(!isEnabled()){flash('Сначала подключи видеомодель');return;}
+  if(!code()){askCode();return;}
+  if(sc.motion&&['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion.status))return flash('Эта сцена уже в очереди');
+  if((sc.motion?.attempts||0)>=3)return flash('Лимит трёх генераций этой сцены исчерпан');
+  if(!confirm('Запустить 5-секундную анимацию сцены '+(i+1)+'? Провайдер fal.ai может списать деньги за этот запрос.'))return;
+  busy=true;render();
+  try{await submit(m,c,sc,i);flash('Сцена '+(i+1)+' поставлена в очередь');}
+  catch(e){flash(e.message);}finally{busy=false;render();schedulePoll();}
+ }
+ async function submit(m,c,sc,i){const prompt=movement(sc),r=await call('/api/video/motion/submit',{method:'POST',headers:{'Content-Type':'application/json','Origin':location.origin},body:JSON.stringify({...args(m,i),frameKey:sc.frame.key,prompt})});
+  if(getModel().id!==m.id)return;
+  sc.motion={status:r.status,attempts:r.attempts,frameKey:sc.frame.key,signature:clipSignature(sc.frame.key,prompt),updatedAt:Date.now()};persist();return r;
+ }
+ async function submitBatch(){const {m,c}=sel();if(busy||!isEnabled()||!c)return;
+  if(!code())return askCode();
+  const todo=c.scenes.map((sc,i)=>({sc,i})).filter(({sc})=>frameReady(m,c,sc)&&!['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion?.status)&&!(sc.motion?.status==='COMPLETED'&&current(m,c,sc))&&(sc.motion?.attempts||0)<3).slice(0,4);
+  if(!todo.length)return flash('Нет готовых ключевых кадров для новой анимации.');
+  if(!confirm('Запустить '+todo.length+' платных генераций по 5 секунд? В тесте за раз запускается максимум 4 сцены.'))return;
+  busy=true;render();let ok=0;
+  for(const {sc,i} of todo){try{await submit(m,c,sc,i);ok++;}catch(e){flash('Сцена '+(i+1)+': '+e.message);break;}}
+  busy=false;render();flash('Отправлено в очередь: '+ok+' из '+todo.length);schedulePoll();
+ }
+ async function refreshStatuses(){const {m,c}=sel();if(!c||!isEnabled()||!code())return;
+  for(let i=0;i<c.scenes.length;i++){
+   const sc=c.scenes[i];if(!sc.motion)continue;
+   try{const r=await call(path(m,i));if(getModel().id!==m.id)return;
+    // If the scene changed, the resulting clip is retained but marked stale.
+    sc.motion={...sc.motion,status:r.status,attempts:r.attempts||sc.motion.attempts,updatedAt:Date.now(),error:r.error||null,queuePosition:r.queuePosition};persist();
+   }catch(e){$('motion-notice').textContent='Не удалось обновить статус: '+e.message;break;}
+  }
+  render();schedulePoll();
+ }
+ function schedulePoll(){clearTimeout(pollTimer);if(document.hidden||!isEnabled()||!code()||getModel().step!=='motion')return;
+  const {c}=sel();if(c?.scenes?.some(sc=>['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion?.status)))pollTimer=setTimeout(refreshStatuses,12000);
+ }
+ async function preview(i,button){const {m,c}=sel(),sc=c?.scenes?.[i];if(sc?.motion?.status!=='COMPLETED')return;
+  if(!code())return askCode();button.disabled=true;button.textContent='Загружаем видео…';
+  try{const key=m.id+':'+m.director+':'+i+':'+(sc.motion.attempts||0);let obj=loaded.get(key);
+   if(!obj){const response=await fetch(videoPath(m,i),{headers:{'X-Video-Access':code()},cache:'no-store'});if(!response.ok)throw Error('Не удалось загрузить MP4');const blob=await response.blob();if(blob.type!=='video/mp4')throw Error('Получен неверный формат');obj=URL.createObjectURL(blob);loaded.set(key,obj);}
+   const wrapper=button.closest('.motion-card'),player=wrapper.querySelector('video');player.src=obj;player.hidden=false;player.load();player.play().catch(()=>{});button.textContent='▶ Повторить';
+  }catch(e){flash(e.message);button.textContent='▶ Смотреть';}finally{button.disabled=false;}}
+ async function download(i,b){const {m,c}=sel(),sc=c?.scenes?.[i];if(sc?.motion?.status!=='COMPLETED')return;if(!code())return askCode();b.disabled=true;
+  try{const r=await fetch(videoPath(m,i),{headers:{'X-Video-Access':code()},cache:'no-store'});if(!r.ok)throw Error('Видео ещё не готово');const blob=await r.blob();if(blob.type!=='video/mp4')throw Error('Неверный формат');const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=`golosovaya-scene-${String(i+1).padStart(2,'0')}.mp4`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);}
+  catch(e){flash(e.message);}finally{b.disabled=false;}
+ }
+ function render(){const {m,c}=sel(),root=$('motion-grid');root.replaceChildren();const available=isEnabled();const list=c?.scenes||[];let ready=0,pending=0;
+  $('motion-connection').textContent=available?'Видео подключено · Wan 2.6 · закрытый тест · 720p':status().checked?'Анимация пока не подключена. Нужны FAL_KEY, R2 и отдельный Worker.':'Проверяем подключение видеогенератора…';
+  list.forEach((sc,i)=>{
+   const live=current(m,c,sc),isDone=sc.motion?.status==='COMPLETED',done=live&&isDone,waiting=['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion?.status);if(done)ready++;if(waiting)pending++;
+   const card=document.createElement('article');card.className='motion-card';
+   const vis=document.createElement('div');vis.className='motion-preview';const num=document.createElement('span');num.className='motion-scene-index';num.textContent=String(i+1).padStart(2,'0');vis.append(num);
+   const player=document.createElement('video');player.controls=true;player.playsInline=true;player.preload='none';player.hidden=true;player.setAttribute('aria-label','Анимация сцены '+(i+1));vis.append(player);
+   const body=document.createElement('div');body.className='motion-body';const label=document.createElement('h4');label.textContent='Сцена '+(i+1)+' · 5 секунд';const caption=document.createElement('p');caption.textContent=sc.shot||'Кадр из раскадровки';
+   const state=document.createElement('span');state.className='motion-state'+(done?' complete':waiting?' waiting':isDone?' stale':'');state.textContent=done?'✓ Анимация готова':waiting?sc.motion.status==='IN_QUEUE'?'В очереди'+(Number.isInteger(sc.motion.queuePosition)?' · позиция '+sc.motion.queuePosition:''):'⏳ Модель создаёт видео':isDone?'Видео устарело после изменений':sc.motion?.status==='FAILED'?'Ошибка предыдущей генерации':frameReady(m,c,sc)?'Кадр готов к анимации':'Сначала нужен ключевой кадр';
+   const camera=document.createElement('select');camera.setAttribute('aria-label','Движение камеры, сцена '+(i+1));for(const [value,txt] of Object.entries({slow_push:'Медленное приближение',orbit:'Облёт персонажа',pan:'Плавная панорама',handheld:'Документальная камера',tilt:'Вертикальный проход',static:'Неподвижная камера'})){const option=document.createElement('option');option.value=value;option.textContent=txt;camera.append(option);}camera.value=sc.camera||'slow_push';camera.addEventListener('change',()=>{sc.camera=camera.value;persist();render();});
+   const text=document.createElement('textarea');text.rows=2;text.maxLength=250;text.placeholder='Дополнительное движение: герой поворачивает голову, ветер колышет одежду…';text.value=sc.motionText||'';text.setAttribute('aria-label','Действие в сцене '+(i+1));text.addEventListener('change',()=>{sc.motionText=text.value.slice(0,250);persist();render();});
+   const actions=document.createElement('div');actions.className='motion-actions';const start=document.createElement('button');start.type='button';start.textContent=isDone?'↻ Перегенерировать':'✦ Оживить кадр';start.disabled=controlsDisabled()||waiting||!frameReady(m,c,sc)||(sc.motion?.attempts||0)>=3;start.addEventListener('click',()=>clipAction(i));actions.append(start);
+   if(isDone){const watch=document.createElement('button');watch.type='button';watch.textContent='▶ Смотреть';watch.addEventListener('click',()=>preview(i,watch));const down=document.createElement('button');down.type='button';down.textContent='⇩ MP4';down.addEventListener('click',()=>download(i,down));actions.append(watch,down);}
+   body.append(label,caption,state,camera,text,actions);card.append(vis,body);root.append(card);
+  });
+  $('motion-count').textContent=ready+' / '+list.length;
+  $('motion-notice').textContent=available?`Готово видеосцен: ${ready}/${list.length}. В очереди: ${pending}. Готовые файлы сохраняются в приватном R2.`:'Серверные видеоклипы станут доступны после подключения fal.ai. Здесь сейчас только интерфейс, без имитации готового MP4.';
+  $('motion-batch').disabled=controlsDisabled()||!list.some(sc=>frameReady(m,c,sc));
+ }
+ function init(){ $('motion-batch').addEventListener('click',submitBatch);$('motion-refresh').addEventListener('click',()=>{refreshStatuses();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedulePoll();else clearTimeout(pollTimer);});window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);for(const url of loaded.values())URL.revokeObjectURL(url);loaded.clear();}); }
+ return {init,render,refreshStatuses,schedulePoll};
+}
+
+window.__createMotionStudio=createMotionStudio;
+})();
+</script>
+<script>
+(()=>{
+// Separate Studio 0.5 module. No audio leaves the private server except protected WAV downloads.
+const el=id=>document.getElementById(id);
+const accessCode=()=>sessionStorage.getItem('golosovaya-video-access-code')||'';
+const activeJobs=new Set(['SUBMITTING','IN_QUEUE','IN_PROGRESS','SAVING']);
+async function musicRequest(path,options={}){
+ const r=await fetch(path,{cache:'no-store',...options,headers:{...(options.headers||{}),'X-Video-Access':accessCode()}});
+ const type=r.headers.get('content-type')||'';
+ if(!r.ok){let message='Сервер музыки временно недоступен';if(type.includes('json')){const data=await r.json().catch(()=>null);message=data?.error||message;}throw new Error(message);}
+ return r;
+}
+function createMusicStudio({getModel,persist,flash,status,askCode}){
+ let currentJob=null,busy=false,pollTimer=null,mediaURL=null,mediaKey='';
+ const ready=()=>!!status().music;
+ const filePath=()=>'/api/video/music/file?'+new URLSearchParams({projectId:getModel().id});
+ const statusPath=()=>'/api/video/music/status?'+new URLSearchParams({projectId:getModel().id});
+ const stop=()=>{clearTimeout(pollTimer);pollTimer=null;};
+ const clearMedia=()=>{if(mediaURL){URL.revokeObjectURL(mediaURL);mediaURL=null;}mediaKey='';el('music-player').removeAttribute('src');el('music-player').hidden=true;};
+ const outdated=()=>currentJob?.status==='COMPLETED'&&(currentJob.prompt!==el('music-prompt').value.trim()||currentJob.duration!==getModel().duration);
+ function render(){
+  const info=el('music-connection'),state=el('music-generation-state'),btn=el('music-generate'),download=el('music-download'),listen=el('music-listen'),refresh=el('music-refresh');
+  if(!info||!state)return;
+  info.textContent=ready()?'● ACE-Step подключён · музыка в приватном R2':status().checked?'Генератор музыки отключён · подключи FAL_KEY, R2 и VIDEO_MUSIC_ENABLED.':'Проверяем подключение музыкального сервиса…';
+  info.classList.toggle('online',ready());
+  const job=currentJob;
+  const waiting=activeJobs.has(job?.status);
+  const statuses={EMPTY:'Музыка ещё не генерировалась',SUBMITTING:'Отправляем заказ в очередь…',IN_QUEUE:'Музыка ожидает генерацию',IN_PROGRESS:'Нейросеть сочиняет трек…',SAVING:'Сохраняем WAV в R2…',COMPLETED:outdated()?'Трек готов, но промпт или длительность изменились — он устарел':'✓ Оригинальная музыка готова',FAILED:'Не удалось завершить генерацию',NEEDS_REVIEW:'Неясный результат отправки: требуется проверка заданий в fal.ai'};
+  state.textContent=statuses[job?.status||'EMPTY']||'Музыка ещё не создавалась';
+  if(job?.queuePosition!==null&&job?.queuePosition!==undefined&&job.status==='IN_QUEUE')state.textContent+=' · позиция '+job.queuePosition;
+  if(job?.error)el('music-error').textContent=job.error;else el('music-error').textContent='';
+  el('music-generation-meta').textContent=job?.attempts?`Генераций: ${job.attempts}/3 · трек ${job.duration||'?'} сек`:'Три попытки на проект в закрытом тесте';
+  btn.textContent=job?.status==='COMPLETED'?'↻ Создать новый вариант':'✦ Сгенерировать музыку';
+  btn.disabled=busy||!ready()||waiting||job?.status==='NEEDS_REVIEW'||(job?.attempts||0)>=3;
+  refresh.disabled=busy||!ready();
+  const complete=job?.status==='COMPLETED';download.disabled=!complete||busy;listen.disabled=!complete||busy;
+  if(!complete){clearMedia();}else if(mediaKey&&mediaKey!==getModel().id+':'+job.attempts){clearMedia();}
+  el('music-manual-note').hidden=ready();
+ }
+ function schedule(){stop();if(!ready()||!accessCode()||document.hidden||getModel().step!=='production'||!activeJobs.has(currentJob?.status))return;pollTimer=setTimeout(()=>refresh(),8000);}
+ async function refresh(){if(!ready()||!accessCode()){render();return;}const id=getModel().id;
+  try{const response=await musicRequest(statusPath());const data=await response.json();if(getModel().id!==id)return;currentJob=data;getModel().musicJob={status:data.status,attempts:data.attempts,promptHash:data.promptHash||null,duration:data.duration,ready:data.ready};persist();render();schedule();}
+  catch(e){flash('Музыка: '+e.message);render();stop();}
+ }
+ async function submit(){if(busy)return;if(!ready())return flash('Подключи музыкальную модель к отдельному тестовому Worker');if(!accessCode())return askCode();
+  const model=getModel(),prompt=el('music-prompt').value.trim();if(prompt.length<25||prompt.length>1500)return flash('Для музыки нужен промпт от 25 до 1500 символов');
+  if(currentJob&&activeJobs.has(currentJob.status))return flash('Музыка уже создаётся. Обнови статус позже.');
+  if(!confirm(`Создать новый инструментальный трек на ${model.duration} секунд? Провайдер fal.ai может списать деньги. Попытка ${(currentJob?.attempts||0)+1} из 3.`))return;
+  busy=true;render();const projectId=model.id;
+  try{const response=await musicRequest('/api/video/music/submit',{method:'POST',headers:{'Content-Type':'application/json','Origin':location.origin},body:JSON.stringify({projectId,prompt,duration:model.duration})});const data=await response.json();if(getModel().id!==projectId)return;clearMedia();currentJob=data;getModel().musicJob={status:data.status,attempts:data.attempts,promptHash:data.promptHash,duration:data.duration,ready:data.ready};persist();flash('Музыка поставлена в очередь');}
+  catch(e){flash('Музыка: '+e.message);await refresh();}
+  finally{busy=false;render();schedule();}
+ }
+ async function getAudio({download=false}={}){if(!accessCode())return askCode();if(currentJob?.status!=='COMPLETED')return flash('Музыкальный трек ещё не готов');
+  const jobKey=getModel().id+':'+currentJob.attempts;let blob;
+  try{
+   if(!mediaURL||mediaKey!==jobKey){const response=await musicRequest(filePath());blob=await response.blob();if(blob.size<44||blob.type!=='audio/wav')throw new Error('Музыкальный файл повреждён или отсутствует');clearMedia();mediaURL=URL.createObjectURL(blob);mediaKey=jobKey;}
+   if(download){const a=document.createElement('a');a.href=mediaURL;a.download='golosovaya-music-'+getModel().id+'.wav';document.body.append(a);a.click();a.remove();}
+   else{const player=el('music-player');player.src=mediaURL;player.hidden=false;player.load();player.play().catch(()=>{});}
+  }catch(e){flash('Не удалось загрузить музыку: '+e.message);}
+ }
+ function init(){el('music-generate').addEventListener('click',submit);el('music-refresh').addEventListener('click',refresh);el('music-listen').addEventListener('click',()=>getAudio());el('music-download').addEventListener('click',()=>getAudio({download:true}));document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else schedule();});window.addEventListener('pagehide',()=>{stop();clearMedia();});render();}
+ function reset(){stop();currentJob=null;clearMedia();render();}
+ return {init,render,refresh,reset};
+}
+
+window.__createMusicStudio=createMusicStudio;
+})();
+</script>
+<script>
+(()=>{
+// Independent Studio 0.6 render UI. Heavy MP4 work happens on the private FFmpeg server.
+const find = id => document.getElementById(id);
+const getAccess = () => sessionStorage.getItem('golosovaya-video-access-code')||'';
+const activeRenderStates=new Set(['SUBMITTING','QUEUED','PROCESSING','UPLOADING','NEEDS_REVIEW']);
+async function callRender(path,{method='GET',body,contentType}={}){
+ const headers={'X-Video-Access':getAccess()};if(contentType)headers['Content-Type']=contentType;
+ const response=await fetch(path,{method,headers,body,cache:'no-store'});
+ if(!response.ok){const info=await response.json().catch(()=>null);throw new Error(info?.error||`Монтажный сервер: ошибка ${response.status}`);}
+ return response;
+}
+function createRenderStudio({getModel,persist,flash,status,askCode}){
+ let assets={voice:false,music:false,clips:[],clipFormats:{}},job=null,busy=false,pollTimer=null,previewURL=null,previewKey='';
+ const enabled=()=>Boolean(status().render);
+ const storage=()=>Boolean(status().renderAssets);
+ const id=()=>getModel().id;
+ const path=(kind)=>'/api/video/render/'+kind+'?'+new URLSearchParams({projectId:id()});
+ const plan=()=>getModel().concepts[getModel().director]?.scenes||[];
+ function showStatus(){
+  const info=find('render-connection');if(!info)return;
+  info.textContent=enabled()?(status().remoteStaging?'● Облачный тестовый сервер FFmpeg подключён · экспорт MP4 доступен':status().localRender?'● Локальный FFmpeg работает · тестовый MP4 можно собрать без облака':'● FFmpeg-сервер подключён · экспорт MP4 доступен'):storage()?'R2 подключён · файлы можно загрузить, но FFmpeg-сервер пока выключен':'Тестовый монтаж ещё не подключён. Нужны отдельный Worker, R2 и FFmpeg-сервис.';
+  info.classList.toggle('online',enabled());
+  const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Выгрузи WAV/MP3 из «Голосовой» и добавь сюда.';
+  find('render-music-state').textContent=assets.music?'✓ Своя музыка загружена на сервер':'Своя музыка не загружена (необязательно)';
+  const cloudMusic=find('render-music-source')?.querySelector('[value="generated"]');if(cloudMusic)cloudMusic.disabled=Boolean(status().localRender)&&!status().music;
+  find('render-voice-upload').disabled=!storage()||busy;
+  find('render-music-upload').disabled=!storage()||busy;
+  const scenes=find('render-scenes');scenes.replaceChildren();
+  for(const [i,scene] of plan().entries()){
+   const element=document.createElement('div');element.className='render-scene-row';
+   const selected=assets.clips.includes(getModel().director+'-'+i),generated=scene.motion?.status==='COMPLETED'&&scene.motion?.frameKey===scene.frame?.key;
+   const left=document.createElement('div');const title=document.createElement('strong');title.textContent=`Сцена ${String(i+1).padStart(2,'0')}`;
+   const label=document.createElement('small');label.textContent=selected?(assets.clipFormats?.[getModel().director+'-'+i]==='mp4'?'✓ Свой MP4 загружен':'✓ Фото загружено · плавное движение камеры'):generated?'✓ ИИ-анимация создана — будет использована':scene.frame?.key?'✓ ИИ-кадр готов · плавное движение камеры':'Нужен MP4, JPG, PNG или созданный ИИ-кадр';
+   left.append(title,label);
+   const btn=document.createElement('button');btn.type='button';btn.className='ghost-btn';btn.textContent=selected?'Заменить файл':'↑ MP4 / фото';btn.disabled=!storage()||busy;
+   btn.addEventListener('click',()=>upload('clip',i));element.append(left,btn);scenes.append(element);
+  }
+  const state=find('render-state'),download=find('render-download'),watch=find('render-watch');
+  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',UPLOADING:'Готовое видео загружается в R2',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
+  state.textContent=(states[job?.status]||states.EMPTY)+(job?.detail?' · '+job.detail:'');
+  find('render-attempts').textContent=job?.attempts?`Попытки монтажа: ${job.attempts} / 3`:'До 3 монтажей в закрытом тесте';
+  find('render-submit').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
+  find('render-refresh').disabled=!storage()||busy;
+  download.disabled=job?.status!=='COMPLETED'||busy;watch.disabled=download.disabled;
+  find('render-unavailable').hidden=enabled();
+  if(previewURL&&previewKey!==id()+':'+job?.attempts){URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';find('render-player').hidden=true;find('render-player').removeAttribute('src');}
+ }
+ function setBusy(next){busy=next;showStatus();}
+ function filePicker(accept){return new Promise(resolve=>{
+  const input=document.createElement('input');input.type='file';input.accept=accept;input.hidden=true;document.body.append(input);
+  input.addEventListener('change',()=>{const chosen=input.files?.[0]||null;input.remove();resolve(chosen);},{once:true});
+  input.addEventListener('cancel',()=>{input.remove();resolve(null);},{once:true});
+  input.click();
+ });}
+ async function upload(kind,index){
+  if(busy||!storage())return;if(!getAccess())return askCode();
+  const file=await filePicker(kind==='clip'?'.mp4,.jpg,.jpeg,.png,video/mp4,image/jpeg,image/png':'.wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4');
+  if(!file)return;
+  const photo=kind==='clip'&&/\.(png|jpe?g)$/i.test(file.name);
+  const max=photo?12:kind==='clip'?(status().remoteStaging?24:42):(status().remoteStaging?18:30);
+  if(file.size<80||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
+  if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name))return flash('Выбери MP4, JPG или PNG');
+  setBusy(true);
+  const project=id(),qs=new URLSearchParams({projectId:project,kind});
+  if(kind==='clip'){qs.set('index',String(index));qs.set('conceptIndex',String(getModel().director));}
+  try{
+   const reply=await callRender('/api/video/render/upload?'+qs,{method:'POST',body:file,contentType:kind==='clip'?(photo?(file.name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'):'video/mp4'):file.type||'application/octet-stream'});
+   await reply.json();if(id()!==project)return;
+   flash('Файл загружен в защищённое хранилище проекта: '+file.name);
+   await refresh();
+  }catch(e){flash('Не удалось загрузить файл: '+e.message);}
+  finally{setBusy(false);}
+ }
+ async function refresh(){
+  if(!storage()||!getAccess()){showStatus();return;}
+  const project=id();
+  try{
+   const [a,b]=await Promise.all([callRender(path('assets')),callRender(path('status'))]);
+   const [aData,bData]=await Promise.all([a.json(),b.json()]);if(id()!==project)return;
+   assets=aData;job=bData;getModel().renderJob={status:job.status,attempts:job.attempts,updatedAt:job.updatedAt||null};persist();showStatus();schedule();
+  }catch(e){showStatus();flash('Проверка монтажа: '+e.message);}
+ }
+ function schedule(){clearTimeout(pollTimer);pollTimer=null;if(!storage()||document.hidden||getModel().step!=='production'||!activeRenderStates.has(job?.status)||job?.status==='NEEDS_REVIEW')return;pollTimer=setTimeout(()=>refresh(),6500);}
+ async function submit(){
+  if(busy||!enabled())return;if(!getAccess())return askCode();const m=getModel();const scenes=plan();
+  if(!assets.voice)return flash('Сначала загрузи готовую озвучку');
+  if(!scenes.length)return flash('Сначала создай раскадровку');
+  const missing=scenes.findIndex((s,i)=>!assets.clips.includes(m.director+'-'+i)&&!(s.motion?.status==='COMPLETED'&&s.motion?.frameKey===s.frame?.key)&&!s.frame?.key);
+  if(missing>=0)return flash('Сцена '+(missing+1)+' пока не готова. Создай кадр, анимацию или загрузи MP4/фото.');
+  const musicMode=find('render-music-source').value;
+  if(musicMode==='uploaded'&&!assets.music)return flash('Для этого режима сначала загрузи свой музыкальный файл');
+  if(musicMode==='generated'&&m.musicJob?.status!=='COMPLETED')return flash('Сначала сгенерируй музыку и дождись готовности');
+  if(!confirm('Собрать ролик в MP4? Монтаж использует ресурсы отдельного сервера. Это '+((job?.attempts||0)+1)+'-я попытка из 3.'))return;
+  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?'simple':'off',musicMode,musicVolume:Number(find('render-music-volume').value)/100,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
+  m.renderOptions={subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume};persist();
+  setBusy(true);
+  try{
+   const r=await callRender('/api/video/render/submit',{method:'POST',contentType:'application/json',body:JSON.stringify(options)});
+   job=await r.json();showStatus();flash('Сборка MP4 поставлена в очередь');
+  }catch(e){flash('Монтаж не запущен: '+e.message);}
+  finally{setBusy(false);await refresh();schedule();}
+ }
+ async function mp4(download){if(!getAccess())return askCode();if(job?.status!=='COMPLETED')return flash('Сборка видео ещё не завершена');
+  try{
+   const project=id(),key=project+':'+job.attempts;
+   if(!previewURL||previewKey!==key){const response=await callRender(path('file'));const file=await response.blob();if(file.size<3000||file.type!=='video/mp4')throw Error('Сервер вернул повреждённый MP4');if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(file);previewKey=key;}
+   if(download){const a=document.createElement('a');a.href=previewURL;a.download='golosovaya-'+project+'.mp4';document.body.append(a);a.click();a.remove();}
+   else {const player=find('render-player');player.src=previewURL;player.hidden=false;player.load();player.play().catch(()=>{});}
+  }catch(e){flash('Не получилось открыть видео: '+e.message);}
+ }
+ function init(){
+  find('render-voice-upload').addEventListener('click',()=>upload('voice'));
+  find('render-music-upload').addEventListener('click',()=>upload('music'));
+  find('render-refresh').addEventListener('click',refresh);
+  find('render-submit').addEventListener('click',submit);
+  find('render-watch').addEventListener('click',()=>mp4(false));
+  find('render-download').addEventListener('click',()=>mp4(true));
+  find('render-music-volume').addEventListener('input',()=>{find('render-volume-value').textContent=find('render-music-volume').value+'%';});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
+  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);if(previewURL)URL.revokeObjectURL(previewURL);});
+  showStatus();
+ }
+ function reset(){clearTimeout(pollTimer);assets={voice:false,music:false,clips:[],clipFormats:{}};job=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
+ function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=opt.subtitles!=='off';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
+ return {init,showStatus,refresh,reset,hydrateOptions};
+}
+
+window.__createRenderStudio=createRenderStudio;
+})();
+</script>
+<script>
+const createFrameStudio=window.__createFrameStudio;
+const createMotionStudio=window.__createMotionStudio;
+const createMusicStudio=window.__createMusicStudio;
+const createRenderStudio=window.__createRenderStudio;
+const $ = id => document.getElementById(id);
+const stages = ['brief','script','style','director','frames','motion','production'];
+const storageKey = 'golosovaya-video-studio-alpha-v1';
+const transferKey = 'golosovaya-video-transfer-v1';
+const makeId=()=>globalThis.crypto?.randomUUID?.()||('video-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
+const defaults = () => ({
+  version:1,id:makeId(),title:'',topic:'',duration:40,voice:'Кинематографичный рассказчик',genre:'story',pace:'cinematic',
+  script:'',hook:'',hooks:[],factCheckNotes:[],scriptOrigin:'',style:'cinematic',director:0,concepts:[],music:'tension',musicPrompt:'',musicPromptSource:'auto',musicJob:null,
+  step:'brief',updated:Date.now()
+});
+const styleNames = {cinematic:'Кинематографичный',realistic:'Реалистичный',pixel:'Пиксельная анимация',anime:'Аниме',threeD:'3D-анимация',archive:'Архивный фильм'};
+const styleGuides = {
+  cinematic:'cinematic film still, dramatic lighting, practical textures, atmospheric haze, deep contrast, cohesive muted color palette, fluid deliberate camera movement, 9:16 vertical',
+  realistic:'photorealistic documentary, natural skin and materials, realistic daylight, consistent lenses and color grading, handheld controlled camera, 9:16 vertical',
+  pixel:'meticulous 16-bit pixel art animation, stable pixel grid, retro color palette, crisp sprite detail, parallax layers, 9:16 vertical',
+  anime:'premium hand-drawn 2D anime animation, stable linework, atmospheric background painting, expressive lighting, consistent character design, 9:16 vertical',
+  threeD:'stylized high quality 3D animation, consistent materials and character models, cinematic global illumination, smooth camera animation, 9:16 vertical',
+  archive:'archival documentary look, consistent monochrome or faded film palette, fine organic film grain, period-appropriate physical details, 9:16 vertical'
+};
+const strategies=[
+  {name:'Детектив',label:'ИНТРИГА',description:'Показываем загадку, постепенно раскрываем детали и заканчиваем сильным выводом.',symbol:'◇',shots:['Extreme close-up of an important clue','Slow push-in toward the main location','Tracking shot following a person','Reveal a second previously unnoticed detail','Atmospheric wide shot showing the setting','Dynamic transition to a meaningful object','Tense visual contrast between two facts','Final cinematic reveal']},
+  {name:'Кинореконструкция',label:'АТМОСФЕРА',description:'Цельная история с персонажами, крупными планами и кинематографичными переходами.',symbol:'◈',shots:['Establishing aerial/wide shot','Medium character shot with natural motion','Over-the-shoulder perspective','Low-angle cinematic detail','Slow motion atmospheric environmental shot','Focused reaction close-up','Wide revealing scene with camera crane','Quiet closing composition']},
+  {name:'Быстрый монтаж',label:'УДЕРЖАНИЕ',description:'Короткие динамичные сцены, неожиданные ракурсы и плотная визуальная информация.',symbol:'↗',shots:['Impactful first-frame visual hook','Fast perspective change','Dramatic object close-up','Rapid tracking motion','Strong silhouette with hard contrast','Whip-pan reveal','High-angle detail transition','Final punchy composition']}
+];
+const musicPresets={
+ tension:'Original instrumental suspense underscore for a short mystery documentary. Dark pulses, restrained strings, deep warm bass, subtle cinematic percussion, gradually rising intensity. No vocals, no copyrighted melodies. Keep the 1–4 kHz range uncluttered for voiceover. Seamless final fade.',
+ epic:'Original cinematic instrumental score for a short dramatic story. Organic strings, low brass swells, deep percussion, emotional climax, controlled dynamics. No vocals, no recognizable existing composition. Leave spectral space for a Russian narration.',
+ ambient:'Original atmospheric instrumental soundtrack, delicate pads, textured piano, restrained synth pulses, light analog ambience and gentle low end. No vocals, no recognizable melody. Designed to sit quietly underneath narration.',
+ lofi:'Original mellow lo-fi instrumental with soft keys, restrained rhythm, subtle tape texture, warm bass and unobtrusive mood. No vocals or copyrighted samples. Voiceover-friendly mix, clean fade-out.'
+};
+const allowedSteps = new Set(stages);
+let model = load();
+let status = {ai:false,images:false,video:false,music:false,render:false,renderAssets:false,localRender:false,checked:false};
+let busy = false;
+let frameStudio;
+let motionStudio;
+let musicStudio;
+let renderStudio;
+let flashTimer;
+function clamp(n,min,max){return Math.max(min,Math.min(max,n));}
+function safeStr(v,max=500){return String(v??'').slice(0,max);}
+function load(){try{const o=JSON.parse(localStorage.getItem(storageKey));if(o && o.version===1 && typeof o==='object' && Array.isArray(o.concepts))return {...defaults(),...o,id:safeStr(o.id,72),topic:safeStr(o.topic,750),script:safeStr(o.script,5500),step:allowedSteps.has(o.step)?o.step:'brief',director:clamp(Number(o.director)||0,0,2)};}catch{}return defaults();}
+function persist(){model.updated=Date.now();try{localStorage.setItem(storageKey,JSON.stringify(model));$('rail-pulse')?.setAttribute('title','Сохранено в этом браузере');}catch{flash('Место в браузере закончилось — скачай резервную копию JSON');}}
+function flash(msg){const el=$('toast');el.textContent=msg;el.hidden=false;clearTimeout(flashTimer);flashTimer=setTimeout(()=>el.hidden=true,4000);}
+function readBrief(){const prev=[model.topic,model.duration,model.genre,model.pace].join('|');model.topic=$('topic').value.trim();model.duration=Number($('duration').value)||40;model.voice=$('voice').value;model.genre=$('genre').value;model.pace=$('pace').value;if(prev!==[model.topic,model.duration,model.genre,model.pace].join('|')){model.concepts=[];if(model.scriptOrigin.startsWith('ИИ'))$('brief-hint').textContent='Исходные параметры изменены — проверь текущий сценарий или создай новый.';}updateSummary();persist();}
+function listenInput(){const changed=model.script!==$('script-body').value||model.hook!==$('hook').value;model.title=$('script-title').value.trim();model.script=$('script-body').value;model.hook=$('hook').value;if(changed){model.concepts=[];model.factCheckNotes=[];}syncScriptStats();updateSummary();persist();}
+function switchStage(to){if(!allowedSteps.has(to))return;model.step=to;stages.forEach(s=>{$('stage-'+s).hidden=s!==to;const b=document.querySelector(`[data-go="${s}"]`);b?.classList.toggle('selected',s===to);b?.classList.toggle('complete',stages.indexOf(s)<stages.indexOf(to));b?.setAttribute('aria-current',s===to?'step':'false');});persist();window.scrollTo({top:Math.max(0,document.querySelector('.workspace').getBoundingClientRect().top+window.scrollY-25),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+function updateSummary(){const name=model.title||model.topic||'Новый проект';$('mini-name').textContent=name;$('mini-meta').textContent=`${model.duration} сек · TikTok 9:16`;$('rail-topic').textContent=name;$('rail-duration').textContent=model.duration+' секунд';$('rail-voice').textContent=model.voice;$('rail-style').textContent=styleNames[model.style]||styleNames.cinematic;$('rail-scenes').textContent=String(model.concepts[model.director]?.scenes?.length||Math.ceil(model.duration/5));}
+function syncScriptStats(){const count=model.script.trim().length;const words=(model.script.trim().match(/[^\s]+/g)||[]).length;const seconds=Math.round(words/2.45);$('char-count').textContent=`${count} символов`;$('word-estimate').textContent=`~${seconds} сек`;$('script-quality').textContent=seconds>model.duration*1.28?'Текст длиннее выбранного хронометража — проверь длительность.':seconds<model.duration*.58?'Текст может оказаться слишком коротким для выбранной длительности.':'Оценка времени примерная, итог зависит от темпа голоса.';}
+function assignScript(data,origin='Черновик'){model.script=safeStr(data.script,5500).replace(/\s+/g,' ').trim();model.hook=safeStr(data.hook,300).trim();model.hooks=(Array.isArray(data.hooks)?data.hooks:[]).filter(x=>typeof x==='string').slice(0,3);model.factCheckNotes=(Array.isArray(data.factCheckNotes)?data.factCheckNotes:[]).filter(x=>typeof x==='string').slice(0,6);model.title=safeStr(data.title,120);model.scriptOrigin=origin;model.concepts=[];model.director=0;$('script-title').value=model.title;$('hook').value=model.hook;$('script-body').value=model.script;$('script-origin').textContent=origin;renderHooks();renderFactChecks();syncScriptStats();updateSummary();persist();switchStage('script');}
+function renderHooks(){const wrap=$('hook-choices');wrap.replaceChildren();if(model.hooks.length<2){wrap.hidden=true;return;}wrap.hidden=false;model.hooks.forEach((h,i)=>{const b=document.createElement('button');b.type='button';b.className='hook-option'+(model.hook===h?' selected':'');b.textContent=`${i+1}. ${h}`;b.setAttribute('aria-pressed',String(model.hook===h));b.addEventListener('click',()=>{const old=model.hook;const newHook=h;const current=$('script-body').value.trim();$('hook').value=h;model.hook=h;if(current.startsWith(old))$('script-body').value=newHook+current.slice(old.length);else flash('Хук выбран. Проверь, что он совпадает с началом сценария.');listenInput();renderHooks();});wrap.append(b);});}
+function renderFactChecks(){const root=$('fact-check');root.replaceChildren();const notes=model.factCheckNotes;if(!notes?.length){root.hidden=false;root.textContent='ИИ не проверяет источники автоматически. Перед публикацией проверь все фактические утверждения.';return;}root.hidden=false;const strong=document.createElement('strong');strong.textContent='Что нужно проверить перед публикацией:';root.append(strong);const ul=document.createElement('ul');notes.forEach(note=>{const li=document.createElement('li');li.textContent=note;ul.append(li);});root.append(ul);}
+const short = (s,max=90)=>s.length<=max?s:s.slice(0,max-1).replace(/\s+\S*$/,'')+'…';
+function localDraft(){const topic=model.topic.replace(/\s+/g,' ').trim();const t=topic.replace(/[.!?…]+$/,'');const hooks={story:`Что скрывается за историей «${short(t,82)}»?`,fact:`Кажется, об этом всё известно. Но тема «${short(t,73)}» сложнее, чем кажется.`,horror:`Представь: ${short(t,85)}. Что произойдёт дальше?`,educational:`За несколько секунд разберёмся в теме: ${short(t,78)}.`,motivation:`Можно взглянуть на это иначе: ${short(t,84)}.`,entertainment:`А что, если ${short(t,82).toLowerCase()}?`};let hook=hooks[model.genre]||hooks.story;const parts=[hook,'Начнём с самого неожиданного момента — с детали, которая сразу меняет восприятие всей истории.','Теперь важно понять контекст. Кто оказался в центре событий, что могло повлиять на развитие ситуации и почему эта тема привлекает внимание?','Следующий эпизод должен показать ключевую перемену: одну улику, поворот или объяснение, которое зритель не ожидал увидеть.','В финале стоит сопоставить известные сведения, отделить факты от предположений и оставить зрителю ясный вывод.','Как бы ты объяснил эту историю?'];const desired=Math.max(36,Math.round(model.duration*2.35));let text=parts.join(' ');while(text.split(/\s+/).length>desired+11 && parts.length>3){parts.splice(parts.length-2,1);text=parts.join(' ');}return {title:short(t,95),hook,script:text};}
+async function apiCall(path,payload){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),65000);try{const headers={'Content-Type':'application/json'};const code=sessionStorage.getItem('golosovaya-video-access-code');if(code)headers['X-Video-Access']=code;const r=await fetch(path,{method:'POST',headers,body:JSON.stringify(payload),signal:controller.signal});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Сервис генерации недоступен');return data;}catch(e){if(e.name==='AbortError')throw new Error('Время ожидания истекло. Попробуй снова.');throw e;}finally{clearTimeout(timer);}}
+function makeTemplate(){readBrief();if(model.topic.length<6){flash('Введи тему хотя бы из шести символов');return;}assignScript(localDraft(),'Шаблон · без ИИ');flash('Это шаблон для ручной доработки, а не готовый ИИ-сценарий.');}
+async function createScript(force=false){if(busy)return;readBrief();if(model.topic.length<6){flash('Напиши тему хотя бы из шести символов');$('topic').focus();return;}if(!status.ai){flash('ИИ-сервис ещё не подключён. Можно создать только шаблон.');return;}if(!sessionStorage.getItem('golosovaya-video-access-code')){showCodeDialog();return;}busy=true;const b=force?$('refresh-script'):$('make-script');const original=b.textContent;b.disabled=true;b.textContent='ИИ пишет сценарий…';try{const data=await apiCall('/api/video/script',{topic:model.topic,duration:model.duration,genre:model.genre,pace:model.pace});if(data.source!=='ai')throw new Error('Ответ ИИ не подтверждён');assignScript(data,'ИИ · Qwen/LLM');flash('ИИ-сценарий готов. Проверь факты перед публикацией.');}catch(e){flash('Сценарий не создан: '+e.message);}finally{busy=false;b.disabled=false;b.textContent=original;}}
+function beatSplit(script,count){const stripped=script.replace(/\s+/g,' ').trim();const tokens=stripped.split(' ').filter(Boolean);const beats=[];const length=tokens.length;for(let i=0;i<count;i++){let a=Math.floor(i*length/count),b=Math.floor((i+1)*length/count);beats.push(tokens.slice(a,b).join(' '));}return beats;}
+function buildConcepts(){const n=clamp(Math.ceil(model.duration/5),3,18);const beats=beatSplit(model.script,n);return strategies.map((concept,index)=>({id:index,name:concept.name,label:concept.label,description:concept.description,world:'Visual continuity guide: '+(styleGuides[model.style]||styleGuides.cinematic)+'. Same character identities, clothing, locations and lighting throughout all scenes.',symbol:concept.symbol,scenes:beats.map((narration,i)=>{const seconds=Math.min(5,model.duration-i*5);const shot=concept.shots[i%concept.shots.length];return {id:i+1,seconds,shot,narration,prompt:makeScenePrompt({shot,narration,index,i})};})}));}
+function makeScenePrompt({shot,narration,index=0,i=0}){const topic=safeStr(model.topic,240);const visual=styleGuides[model.style]||styleGuides.cinematic;return `Scene ${i+1}. ${shot}. Subject and narrative context: ${topic}. Relevant voiceover segment: ${safeStr(narration,380)}. ${visual}. Maintain the same characters, location design, wardrobe, materials and palette across every scene. Natural movement and clear composition. Avoid text overlays, watermarks, logos and inconsistent faces. Do not show identifiable real people unless legally authorized.`;}
+function renderConcepts(){const root=$('concept-grid');root.replaceChildren();model.concepts.forEach((c,i)=>{const b=document.createElement('button');b.className='director-option'+(model.director===i?' selected':'');b.type='button';b.setAttribute('aria-pressed',String(model.director===i));b.innerHTML='<span class="director-index"></span><span class="director-icon" aria-hidden="true"></span><strong></strong><small></small><span class="check">✓</span>';b.querySelector('.director-index').textContent=strategies[i].label;b.querySelector('.director-icon').textContent=strategies[i].symbol;b.querySelector('strong').textContent=strategies[i].name;b.querySelector('small').textContent=c.description;b.addEventListener('click',()=>{model.director=i;persist();renderConcepts();renderScenes();frameStudio?.render();updateSummary();});root.append(b);});}
+function sceneVisual(index){const emojis=['◉','✥','◈','◇','✦','◎','▣','✳'];return emojis[index%emojis.length];}
+function renderScenes(){const c=model.concepts[model.director];if(!c){$('scenes').replaceChildren();$('world-wrap').hidden=true;frameStudio?.render();return;}$('board-description').textContent=c.description;$('visual-bible').value=c.world||'';$('world-wrap').hidden=!c.world;$('scene-count').textContent=`${c.scenes.length} СЦЕН`;$('scenes').replaceChildren();c.scenes.forEach((scene,i)=>{const div=document.createElement('article');div.className='scene-item';const vis=document.createElement('div');vis.className='scene-visual';vis.innerHTML=`<b>${String(i+1).padStart(2,'0')}</b><span aria-hidden="true">${sceneVisual(i)}</span><small>${scene.seconds} сек</small>`;const body=document.createElement('div');body.className='scene-detail';const header=document.createElement('div');header.className='scene-heading';const title=document.createElement('strong');title.textContent=scene.shot;const time=document.createElement('span');time.textContent=`${String(i*5).padStart(2,'0')}:00 – ${String(i*5+scene.seconds).padStart(2,'0')}:00`;header.append(title,time);const narration=document.createElement('p');narration.textContent=scene.narration||'Визуальная пауза';const label=document.createElement('label');label.textContent='ПРОМПТ СЦЕНЫ';label.htmlFor=`prompt-${i}`;const area=document.createElement('textarea');area.id=`prompt-${i}`;area.value=scene.prompt;area.rows=3;area.maxLength=3000;area.addEventListener('input',()=>{scene.prompt=area.value;persist();frameStudio?.render();});body.append(header,narration,label,area);div.append(vis,body);$('scenes').append(div);});}
+async function createBoards(){if(busy)return;listenInput();if(model.script.trim().length<40){flash('Напиши сценарий минимум из 40 символов');switchStage('script');return;}if(status.ai&&!sessionStorage.getItem('golosovaya-video-access-code')){showCodeDialog();return;}busy=true;const b=$('to-director');b.disabled=true;const original=b.textContent;b.textContent='ИИ проектирует сцены…';try{let concepts,mode;if(status.ai){const resp=await apiCall('/api/video/storyboards',{topic:model.topic,script:model.script,style:model.style,duration:model.duration});if(resp.source!=='ai'||resp.concepts?.length!==3)throw new Error('ИИ вернул неполный ответ');const beats=beatSplit(model.script,clamp(Math.ceil(model.duration/5),3,18));concepts=resp.concepts.map((c,i)=>({id:i,name:strategies[i].name,label:strategies[i].label,description:safeStr(c.description,260),world:safeStr(c.world,1700),symbol:strategies[i].symbol,scenes:beats.map((narration,j)=>({id:j+1,seconds:Math.min(5,model.duration-j*5),shot:safeStr(c.scenes[j].shot,130),narration,prompt:safeStr(c.scenes[j].prompt,1900)}))}));mode='ИИ-РАСКАДРОВКА';}else{concepts=buildConcepts();mode='ШАБЛОН · БЕЗ ИИ';flash('Созданы шаблоны сцен. ИИ-режиссёр пока не подключён.');}
+model.concepts=concepts;model.director=0;$('board-mode').textContent=mode;renderConcepts();renderScenes();frameStudio?.render();updateSummary();persist();switchStage('director');}catch(e){flash('Раскадровка не создана: '+e.message);}finally{busy=false;b.disabled=false;b.textContent=original;}}
+function musicPrompt(){const base=musicPresets[model.music]||musicPresets.tension;const story=(model.title||model.topic||'short film').slice(0,160).replace(/[\r\n]/g,' ');const genre={story:'mystery storytelling',fact:'engaging documentary',horror:'psychological suspense',educational:'curious educational',motivation:'uplifting narrative',entertainment:'playful dynamic storytelling'}[model.genre]||'storytelling';const pace={dynamic:'fast-paced evolving rhythm',cinematic:'cinematic build and reveal',calm:'subtle patient atmosphere'}[model.pace]||'cinematic pacing';return `${base} Soundtrack for a ${genre} short video about: ${story}. Mood and pacing: ${pace}. Exact target length: ${model.duration} seconds. Instrumental only. No singing, no spoken language, no copyrighted melodies, no recognizable sampled songs. Gentle ending suitable for fade-out. Keep narration clear.`;}
+function updateMusic({reset=false}={}){if(reset||model.musicPromptSource!=='manual'||!model.musicPrompt){model.musicPrompt=musicPrompt();model.musicPromptSource='auto';}$('music-prompt').value=model.musicPrompt;document.querySelectorAll('[data-music]').forEach(el=>{el.classList.toggle('active',el.dataset.music===model.music);el.setAttribute('aria-pressed',String(el.dataset.music===model.music));});persist();}
+function download(filename,contents,mime){const blob=new Blob([contents],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function projectFile(){return 'golosovaya-studio-'+String(model.id).slice(0,8);}
+function exportJson(){listenInput();model.musicPrompt=$('music-prompt').value;persist();download(projectFile()+'.json',JSON.stringify({...model,exportedAt:new Date().toISOString()},null,2),'application/json');flash('Резервная копия проекта скачана');}
+function exportTxt(){listenInput();model.musicPrompt=$('music-prompt').value;const concept=model.concepts[model.director];const content=[`ГОЛОСОВАЯ STUDIO / ПЛАН ПРОИЗВОДСТВА`,`Тема: ${model.topic}`,`Название: ${model.title}`,`Хронометраж: ${model.duration} секунд`,`Голос: ${model.voice}`,`Визуальный стиль: ${styleNames[model.style]}`,`Режиссёрский вариант: ${concept?.name||'Не выбран'}`,'','ХУК',model.hook,'','СЦЕНАРИЙ',model.script,'','СЦЕНЫ',...(concept?.scenes||[]).flatMap((s,i)=>[`\nСцена ${i+1} (${s.seconds} с): ${s.shot}`,`Озвучка: ${s.narration}`,`Промпт: ${s.prompt}`]),'','МУЗЫКА',model.musicPrompt].join('\n');download(projectFile()+'-production.txt',content,'text/plain;charset=utf-8');flash('Сценарий и промпты скачаны');}
+function sendToVoice(){listenInput();if(!model.script.trim()){flash('Сначала создай сценарий');return;}if(location.protocol==='file:'){download(projectFile()+'-voice.txt',model.script,'text/plain;charset=utf-8');flash('Сценарий скачан — открой его в редакторе голоса на сайте');return;}try{localStorage.setItem(transferKey,JSON.stringify({text:model.script,at:Date.now(),projectId:model.id}));window.location.href='./?fromVideoStudio=1';}catch{flash('Не удалось передать текст. Скопируй сценарий вручную.');}}
+function newProject(){model=defaults();$('topic').value='';$('duration').value=40;$('voice').value=model.voice;$('genre').value=model.genre;$('pace').value=model.pace;$('script-body').value='';$('script-title').value='';$('hook').value='';renderHooks();renderFactChecks();renderStyle();renderConcepts();renderScenes();frameStudio?.render();motionStudio?.render();musicStudio?.reset();renderStudio?.reset();updateMusic({reset:true});syncScriptStats();updateSummary();persist();switchStage('brief');flash('Новый проект создан');}
+function renderStyle(){document.querySelectorAll('[data-style]').forEach(b=>{b.classList.toggle('chosen',b.dataset.style===model.style);b.setAttribute('aria-pressed',String(b.dataset.style===model.style));});}
+function loadUI(){ $('topic').value=model.topic;$('duration').value=String(model.duration);$('voice').value=model.voice;$('genre').value=model.genre;$('pace').value=model.pace;$('script-title').value=model.title;$('script-body').value=model.script;$('hook').value=model.hook;$('script-origin').textContent=model.scriptOrigin||'ЧЕРНОВИК';$('board-mode').textContent='ПЛАН СЦЕН';renderHooks();renderFactChecks();renderStyle();renderConcepts();renderScenes();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.hydrateOptions();renderStudio?.showStatus();updateMusic();syncScriptStats();updateSummary();switchStage(model.step);}
+function attachListeners(){for(const id of ['topic','duration','voice','genre','pace'])$(id).addEventListener('input',readBrief);for(const id of ['script-title','script-body','hook'])$(id).addEventListener('input',listenInput);$('make-script').addEventListener('click',()=>createScript());$('make-template').addEventListener('click',makeTemplate);$('ai-code-open').addEventListener('click',showCodeDialog);$('ai-code-save').addEventListener('click',saveCode);$('ai-code-close').addEventListener('click',()=>{$('ai-code-dialog').close();});$('refresh-script').addEventListener('click',()=>createScript(true));$('send-to-voice').addEventListener('click',sendToVoice);$('transfer-voice').addEventListener('click',sendToVoice);$('to-style').addEventListener('click',()=>{listenInput();if(model.script.trim().length<40){flash('Напиши сценарий минимум из 40 символов');return;}switchStage('style');});document.querySelectorAll('[data-style]').forEach(b=>b.addEventListener('click',()=>{model.style=b.dataset.style;model.concepts=[];renderStyle();updateSummary();persist();}));$('to-director').addEventListener('click',createBoards);$('to-motion').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}motionStudio?.render();switchStage('motion');motionStudio?.refreshStatuses();});$('to-frames').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}frameStudio?.render();switchStage('frames');});$('motion-to-production').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}$('production-script').textContent=model.title||'Подготовлен';$('production-voice').textContent=model.voice;$('production-scenes').textContent=(model.concepts[model.director]?.scenes?.length||0)+' сцен';updateMusic();switchStage('production');musicStudio?.render();musicStudio?.refresh();renderStudio?.showStatus();renderStudio?.refresh();});document.querySelectorAll('[data-music]').forEach(b=>b.addEventListener('click',()=>{model.music=b.dataset.music;updateMusic({reset:true});musicStudio?.render();}));$('visual-bible').addEventListener('input',()=>{const c=model.concepts[model.director];if(c){c.world=$('visual-bible').value;persist();frameStudio?.render();}});$('music-prompt').addEventListener('input',()=>{model.musicPrompt=$('music-prompt').value;model.musicPromptSource='manual';persist();musicStudio?.render();});$('export-json').addEventListener('click',exportJson);$('export-text').addEventListener('click',exportTxt);$('copy-project').addEventListener('click',exportJson);$('restart-flow').addEventListener('click',()=>{$('reset-modal').showModal();});$('new-project').addEventListener('click',()=>{$('reset-modal').showModal();});$('reset-modal').addEventListener('close',()=>{if($('reset-modal').returnValue==='confirm')newProject();});$('close-banner').addEventListener('click',()=>{$('banner').hidden=true;});document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>switchStage(b.dataset.back)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const to=b.dataset.go;if(to==='director'&&!model.concepts.length){flash('Сначала выбери стиль и создай раскадровки');return;}if(['frames','motion','production'].includes(to)&&!model.concepts.length){flash('Сначала создай раскадровки');return;}if(!['brief','script'].includes(to)&&model.script.trim().length<40){flash('Сначала создай сценарий');return;}if(to==='frames')frameStudio?.render();if(to==='motion')motionStudio?.render();switchStage(to);if(to==='motion')motionStudio?.refreshStatuses();if(to==='production'){updateMusic();musicStudio?.refresh();renderStudio?.showStatus();renderStudio?.refresh();}}));}
+function showCodeDialog(){if(!status.ai&&!status.images&&!status.video&&!status.music&&!status.renderAssets){flash('Сначала подключи AI binding на сервере');return;}$('ai-code-value').value='';$('ai-code-dialog').showModal();$('ai-code-value').focus();}
+function saveCode(){const code=$('ai-code-value').value.trim();if(code.length<10){flash('Код доступа слишком короткий');return;}sessionStorage.setItem('golosovaya-video-access-code',code);$('ai-code-dialog').close();flash('Код сохранён только на время этой сессии.');updateAiLabel();frameStudio?.render();musicStudio?.refresh();renderStudio?.refresh();}
+function updateAiLabel(){const lbl=$('ai-status');if(status.ai){lbl.textContent='ИИ подключён · '+(sessionStorage.getItem('golosovaya-video-access-code')?'Код введён':'нужен код');lbl.className='ai-chip ready';$('make-script').textContent='✦ Сгенерировать ИИ-сценарий ↗';$('to-director').textContent='✦ Сгенерировать 3 ИИ-раскадровки ↗';}else{lbl.textContent=status.checked?'ИИ пока отключён · только шаблоны':'Проверяем AI-соединение…';lbl.className='ai-chip offline';$('make-script').textContent='✦ ИИ-сценарий (подключи модель)';$('to-director').textContent='Подготовить 3 шаблона раскадровки ↗';} $('make-script').disabled=!status.ai;$('refresh-script').disabled=!status.ai;$('ai-code-open').hidden=!(status.ai||status.images||status.video||status.music||status.renderAssets);}
+async function detectCapabilities(){updateAiLabel();try{const controller=new AbortController();const id=setTimeout(()=>controller.abort(),4500);let r;try{r=await fetch('/api/video/capabilities',{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(id);}if(r.ok){const info=await r.json();status.ai=Boolean(info.ai);status.images=Boolean(info.images);status.video=Boolean(info.video);status.music=Boolean(info.music);status.render=Boolean(info.render);status.renderAssets=Boolean(info.renderAssets);status.localRender=Boolean(info.localRender);if(status.ai||status.images||status.video||status.music||status.renderAssets)$('banner-text').textContent=status.localRender?'Studio 0.8: локальный FFmpeg подключён. Для теста загрузи свои фото/MP4 и озвучку. Облачные нейросети ещё не подключены.':'Studio 0.8: ИИ-сценарист, изображения, анимация, музыка и монтаж FFmpeg — отдельные тестовые модули.';frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}catch{}finally{status.checked=true;updateAiLabel();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}
+// JSON import works in the prototype without sending data to a server.
+function cleanFrameRecord(value,projectId,conceptIndex,kind){
+  const key=typeof value?.key==='string'?value.key:'';
+  const regex=new RegExp('^gstudio/v03/'+projectId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/'+conceptIndex+'/'+kind+'/[a-f0-9-]{36}\\.(?:png|jpg)$');
+  return regex.test(key)?{key,signature:safeStr(value.signature,32),createdAt:Number(value.createdAt)||Date.now(),refKey:safeStr(value.refKey,260)}:null;
+}
+function initImport(){const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.id='import-project-file';document.body.append(file);const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent='↑ Импорт';b.addEventListener('click',()=>file.click());document.querySelector('.side-actions').append(b);file.addEventListener('change',async()=>{const f=file.files?.[0];if(!f)return;try{if(f.size>300000)throw new Error('Файл слишком большой');const obj=JSON.parse(await f.text());if(obj.version!==1||typeof obj.topic!=='string'||typeof obj.script!=='string'||!Array.isArray(obj.concepts)||obj.concepts.length>3||obj.concepts.some(c=>!c||typeof c!=='object'||!Array.isArray(c.scenes)||c.scenes.length>18||c.scenes.some(sc=>!sc||typeof sc!=='object'||typeof sc.prompt!=='string'||typeof sc.shot!=='string')))throw new Error('Неподдерживаемый формат файла');const valid=defaults();const savedId=/^[a-zA-Z0-9-]{10,80}$/.test(String(obj.id||''))?String(obj.id):makeId();model={...valid,...obj,id:savedId,topic:safeStr(obj.topic,750),script:safeStr(obj.script,5500),title:safeStr(obj.title,120),hook:safeStr(obj.hook,300),step:allowedSteps.has(obj.step)?obj.step:'brief'};model.concepts=JSON.parse(JSON.stringify(obj.concepts)).slice(0,3).map((c,i)=>({...c,reference:cleanFrameRecord(c.reference,savedId,i,'ref'),description:safeStr(c.description,260),world:safeStr(c.world,1700),name:strategies[i].name,label:strategies[i].label,symbol:strategies[i].symbol,scenes:c.scenes.map((sc,j)=>({...sc,id:j+1,shot:safeStr(sc.shot,130),prompt:safeStr(sc.prompt,1900),narration:safeStr(sc.narration,800),seconds:clamp(Number(sc.seconds)||5,1,5),frame:cleanFrameRecord(sc.frame,savedId,i,`scene-${j}`),camera:['slow_push','orbit','pan','handheld','tilt','static'].includes(sc.camera)?sc.camera:'slow_push',motionText:safeStr(sc.motionText,250),motion:sc.motion&&typeof sc.motion==='object'&&['COMPLETED','IN_QUEUE','IN_PROGRESS','SAVING','FAILED'].includes(sc.motion.status)?{status:sc.motion.status,attempts:clamp(Number(sc.motion.attempts)||0,0,3),frameKey:safeStr(sc.motion.frameKey,280),signature:safeStr(sc.motion.signature,16)}:null}))}));musicStudio?.reset();renderStudio?.reset();model.musicJob=null;model.hooks=Array.isArray(obj.hooks)?obj.hooks.slice(0,3).filter(x=>typeof x==='string'):[];model.factCheckNotes=Array.isArray(obj.factCheckNotes)?obj.factCheckNotes.slice(0,6).filter(x=>typeof x==='string'):[];loadUI();persist();flash('Проект восстановлен из JSON');}catch(e){flash('Не удалось импортировать проект: '+e.message);}finally{file.value='';}});}
+async function probeStudio09(){
+ const node=document.getElementById('staging-readiness');if(!node)return;
+ try{
+  const cap=await fetch('/api/video/capabilities',{cache:'no-store'}).then(r=>r.ok?r.json():null);
+  if(!cap?.remoteStaging)return;
+  node.hidden=false;
+  const active=cap.ai||cap.images||cap.video||cap.music;
+  const names=[cap.ai?'сценарист':null,cap.images?'кадры':null,cap.video?'анимация':null,cap.music?'музыка':null].filter(Boolean);
+  node.replaceChildren();
+  const title=document.createElement('strong');title.textContent='Studio 0.9 · удалённый стенд';
+  node.append(title,document.createTextNode(' · FFmpeg доступен. '+(active?'ИИ-модули: '+names.join(', ')+'.':'ИИ пока не подключён; используй свои видео, фото и озвучку.')));
+ }catch{}
+}
+probeStudio09();
+loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();detectCapabilities();
+
+</script>
+</body>
+</html>
