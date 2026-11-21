@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import {DB,BUCKET} from '../scripts/local-store.mjs';
 import {verifyCryptoSignature} from '../worker/crypto-commerce.js';
+import {billingReady,cryptoReady} from '../worker/plans.js';
 
 const suffix=crypto.randomUUID(),origin='https://test.golosovaya.example',secret='test-ipn-secret';
 const sign=async value=>{const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-512'},false,['sign']);return Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(JSON.stringify(value)))).toString('hex');};
@@ -22,6 +23,8 @@ assert.equal(response.status,403);
 assert.equal((await (await worker.fetch(new Request(origin+'/api/account/me',{headers:{cookie}}),env)).json()).user.plan,'free');
 await DB.prepare('UPDATE accounts SET verified=1 WHERE id=?').bind(user.id).run();
 const ready={...env,NOWPAYMENTS_API_KEY:'test-api',NOWPAYMENTS_IPN_SECRET:secret,MERCHANT_NAME:'Test',SUPPORT_EMAIL:'test@example.test',MERCHANT_COUNTRY:'DE',SALES_ENABLED:'true',RESEND_API_KEY:'test',MAIL_FROM:'test@example.test',COMMERCIAL_TTS_APPROVED:'true',DEVICE_QA_APPROVED:'true',PAYMENTS_QA_APPROVED:'true',VOICE_QA_APPROVED:'true',LEGAL_REVIEW_APPROVED:'true'};
+assert.equal(cryptoReady({...ready,MERCHANT_COUNTRY:'BY'}),false);
+assert.equal(billingReady({...ready,MERCHANT_COUNTRY:'BY',STRIPE_SECRET_KEY:'test',STRIPE_WEBHOOK_SECRET:'test',AZURE_SPEECH_KEY:'test',AZURE_SPEECH_REGION:'test',STRIPE_PRICE_CREATOR:'x',STRIPE_PRICE_PRO:'x',STRIPE_PRICE_TOPUP:'x'}),false);
 const originalFetch=globalThis.fetch;
 let invoiceOrder;
 globalThis.fetch=async(url,options)=>{
