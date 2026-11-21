@@ -9,6 +9,8 @@ on:
       - 'captions.mjs'
       - 'qa.mjs'
       - 'images.mjs'
+      - 'video-provider.mjs'
+      - 'scripts/video-provider.test.mjs'
       - 'writer.mjs'
       - 'live-provider-qa.mjs'
       - 'scripts/writer.test.mjs'
@@ -37,6 +39,7 @@ jobs:
           node --check asr.mjs
           node --check captions.mjs
           node --check writer.mjs
+          node --check video-provider.mjs
           node --check live-provider-qa.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
@@ -49,6 +52,8 @@ jobs:
         run: node --test scripts/writer.test.mjs
       - name: Test image model adapter with fake provider (no charged requests)
         run: node --test scripts/images.test.mjs
+      - name: Test video generation adapter and remote MP4 safeguards (offline, no charges)
+        run: node --test scripts/video-provider.test.mjs
       - name: Build full production Docker image
         run: docker build --progress=plain -t studio-qa .
       - name: Boot server with isolated synthetic test materials
@@ -63,6 +68,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18777/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/motion/status?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
       - name: Verify Russian ASR and both rendering modes
         run: |
           passed=false
