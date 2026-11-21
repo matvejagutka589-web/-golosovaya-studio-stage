@@ -107,6 +107,35 @@ async function subtitles(file,script,duration) {
   }).join('\n');
   await writeFile(file,srt);return true;
 }
+
+function srtSeconds(code){
+ const p=code.replace('.',',').split(/[:,]/).map(Number);
+ if(p.length!==4||p.some(v=>!Number.isFinite(v)))throw Error('Некорректное время SRT');
+ return p[0]*3600+p[1]*60+p[2]+p[3]/1000;
+}
+function cleanSrt(raw,limit=70){
+ const input=String(raw).replace(/^\uFEFF/,'').replace(/\r/g,'').trim();
+ if(!input||input.length>300000)throw Error('Пустой или слишком большой SRT');
+ const blocks=input.split(/\n\s*\n/);
+ if(blocks.length>300)throw Error('Слишком много строк субтитров (максимум 300)');
+ let previous=0;
+ const cues=[];
+ for(const block of blocks){
+  const lines=block.split('\n').map(x=>x.trim());
+  const timeIndex=lines.findIndex(x=>x.includes('-->'));
+  if(timeIndex<0)throw Error('SRT содержит блок без времени');
+  const t=lines[timeIndex].match(/^(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})/);
+  if(!t)throw Error('Неправильная строка времени в SRT');
+  const start=srtSeconds(t[1]),end=srtSeconds(t[2]);
+  if(start<previous-0.03||end<=start||end>limit+0.35)throw Error('Неверная последовательность таймингов SRT');
+  if(start>=limit)continue;
+  const caption=lines.slice(timeIndex+1).join(' ').replace(/<[^>]*>/g,'').replace(/\{[^}]*\}/g,'').replace(/[\u0000-\u001f\u007f]/g,' ').trim();
+  if(!caption||caption.length>180)throw Error('Пустая или слишком длинная строка SRT');
+  cues.push({start,end:Math.min(end,limit),caption});previous=end;
+ }
+ if(!cues.length)throw Error('В SRT нет субтитров');
+ return cues.map((x,i)=>(i+1)+'\n'+timecode(x.start)+' --> '+timecode(x.end)+'\n'+x.caption+'\n').join('\n');
+}
 function clipDurations(count,total,raw) {
   const weights=Array.isArray(raw)&&raw.length===count
     ?raw.map(Number):Array(count).fill(1);
@@ -141,7 +170,11 @@ async function render(proj,opts) {
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
     // Video ends with the voice, without the old 0.3 s of empty picture.
     const duration=rawTime;
-    const sceneTimes=clipDurations(count,duration,opts.sceneWeights);
+    const transitionType=['fade','smoothleft'].includes(opts.transitionType)?opts.transitionType:'cut';
+    const hasTransition=transitionType!=='cut'&&count>1;
+    const transitionSeconds=hasTransition?Math.min(.28,Math.max(.08,duration/count*.15)):0;
+    const sceneTimes=clipDurations(count,duration+transitionSeconds*(count-1),opts.sceneWeights);
+    if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
     const camera=['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
     const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
@@ -158,17 +191,36 @@ async function render(proj,opts) {
       const clip=clips[i],len=sceneTimes[i],end=len.toFixed(5);
       if(clip.format==='mp4'){
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
-        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else if(camera==='none'){
-        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else{
         const frames=Math.ceil(len*30)+4;
-        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+chooseCamera(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+chooseCamera(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }
     }
-    filters+=clips.map((_,i)=>'[v'+i+']').join('')+'concat=n='+clips.length+':v=1:a=0[vmerged];';
+    if(!hasTransition){
+      filters+=clips.map((_,i)=>'[v'+i+']').join('')+'concat=n='+clips.length+':v=1:a=0[vmerged];';
+    }else{
+      let previous='v0',elapsed=sceneTimes[0];
+      for(let i=1;i<count;i++){
+        const target=i===count-1?'vmerged':'transition'+i;
+        filters+='['+previous+'][v'+i+']xfade=transition='+transitionType+':duration='+transitionSeconds.toFixed(3)+':offset='+(elapsed-transitionSeconds).toFixed(4)+'['+target+'];';
+        previous=target;
+        elapsed+=sceneTimes[i]-transitionSeconds;
+      }
+    }
     const subtitleFile=path.join(temp,proj.id+'-'+job.attempts+'.srt');
-    const hasCaptions=captionMode!=='off'&&await subtitles(subtitleFile,opts.script,duration);
+    let hasCaptions=false;
+    if(captionMode!=='off'){
+      if(opts.subtitleSource==='uploaded'){
+        if(!proj.files.subtitle)throw Error('Сначала загрузи SRT');
+        await writeFile(subtitleFile,cleanSrt(await readFile(proj.files.subtitle,'utf8'),duration));
+        hasCaptions=true;
+      }else{
+        hasCaptions=await subtitles(subtitleFile,opts.script,duration);
+      }
+    }
     if(hasCaptions){
       const filepath=subtitleFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
       const align=captionMode==='top'?8:2;
@@ -190,7 +242,7 @@ async function render(proj,opts) {
     await exec('ffmpeg',args,240000);
     const st=await stat(output);
     if(st.size<3000)throw new Error('Empty render');
-    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов';
+    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов'+(hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'');
   }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,240);}
   finally{running=false;job.updatedAt=new Date().toISOString();}
 }
@@ -212,14 +264,23 @@ const server=http.createServer(async (req,res)=>{
     if(bodyRoute!=='submit'&&!matchId(projectId))return fail(res,400,'Invalid project ID');
     if(bodyRoute==='upload'&&req.method==='POST'){
       const kind=url.searchParams.get('kind');
-      if(!['clip','voice','music'].includes(kind))return fail(res,400,'Invalid asset type');
+      if(!['clip','voice','music','subtitle'].includes(kind))return fail(res,400,'Invalid asset type');
       const type=String(req.headers['content-type']||'');
-      const max=kind==='clip'?24*1024*1024:40*1024*1024;
+      const max=kind==='clip'?24*1024*1024:kind==='subtitle'?512*1024:40*1024*1024;
       if(Number(req.headers['content-length']||0)>max)return fail(res,413,'File too large');
       const data=await limitBody(req,max);
-      if(data.length<80)return fail(res,400,'Empty file');
-      const ext=extFor(kind,type,data);
-      if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
+      if(data.length<(kind==='subtitle'?15:80))return fail(res,400,'Empty file');
+      let ext,bytes=data;
+      if(kind==='subtitle'){
+        try{
+          const decoded=new TextDecoder('utf-8',{fatal:true}).decode(data);
+          bytes=Buffer.from(cleanSrt(decoded));
+          ext='srt';
+        }catch(e){return fail(res,415,'SRT: '+e.message);}
+      }else{
+        ext=extFor(kind,type,data);
+        if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
+      }
       const proj=store(projectId);
       if(['PROCESSING','QUEUED'].includes(proj.job.status))return fail(res,409,'Rendering in progress');
       let key=kind;
@@ -229,14 +290,14 @@ const server=http.createServer(async (req,res)=>{
         key=concept+'-'+index;
       }
       const target=path.join(temp,projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
-      await writeFile(target,data);
+      await writeFile(target,bytes);
       if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
       else proj.files[kind]=target;
       return json(res,200,{ok:true,kind,index:key});
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,clips:Object.keys(p.clips),clipFormats:p.formats});
+      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,subtitle:!!p.files.subtitle,clips:Object.keys(p.clips),clipFormats:p.formats});
     }
     if(bodyRoute==='status'&&req.method==='GET')return json(res,200,store(projectId).job);
     if(bodyRoute==='submit'&&req.method==='POST'){
@@ -249,6 +310,7 @@ const server=http.createServer(async (req,res)=>{
       const count=Number(opts.sceneCount);
       if(!Number.isInteger(count)||count<1||count>10)return fail(res,400,'Invalid scene count');
       if(opts.musicMode==='generated')return fail(res,400,'AI music not connected yet');
+      if(opts.subtitleSource==='uploaded'&&opts.subtitles!=='off'&&!p.files.subtitle)return fail(res,400,'Загрузи SRT перед монтажом');
       if(!p.files.voice)return fail(res,400,'Upload voice first');
       for(let i=0;i<count;i++)if(!p.clips[opts.conceptIndex+'-'+i])return fail(res,400,'Upload scene '+(i+1));
       p.job={status:'QUEUED',attempts:p.job.attempts+1,updatedAt:new Date().toISOString()};
