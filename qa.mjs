@@ -93,7 +93,7 @@ export async function runStudioBootQA({port,secret}){
   check(cap.render===true,'FFmpeg disabled');
   check(cap.asr===true,'Whisper model not installed');
   result.checks.push('capabilities:FFmpeg+Whisper');
-  await post('transcribe',{language:'ru',wordsPerCard:4});
+  await post('transcribe',{language:'ru',wordsPerCard:4,alignmentMode:'script',scriptText:expectedRussian});
   const job=await awaitState('transcribe-status',180000);
   check(job.lineCount>=1&&job.wordCount>=2,'Whisper returned too little text');
   const srtResponse=await fetch(base+'/api/video/render/subtitle-file?projectId='+projectId,{headers});
@@ -103,10 +103,13 @@ export async function runStudioBootQA({port,secret}){
   const lines=srt.split('\n').filter(t=>t.trim()&&!t.includes('-->')&&!/^\d+$/.test(t.trim()));
   result.transcript=lines.join(' ').replace(/\s+/g,' ').trim().slice(0,150);
   result.wordErrorRate=Number(wordErrorRate(expectedRussian,result.transcript).toFixed(3));
+  result.rawWordErrorRate=Number(wordErrorRate(expectedRussian,job.rawTranscript||'').toFixed(3));
+  check(result.wordErrorRate===0,'Script-aligned captions do not preserve exact narration words');
+  check(job.captionSource==='script','Server did not apply script alignment');
   check(/[А-Яа-яЁё]/.test(result.transcript),'Whisper did not recognize Cyrillic Russian speech');
   result.asr='PASS';
-  result.checks.push('whisper:RU->SRT:'+job.wordCount+'words');
-  console.log(prefix,'RU transcription result:',result.transcript,'WER='+result.wordErrorRate);
+  result.checks.push('whisper:RU->SRT:'+job.wordCount+'words:exact-script');
+  console.log(prefix,'RU subtitles:',result.transcript,'scriptWER='+result.wordErrorRate,'modelWER='+result.rawWordErrorRate);
   const options={projectId,conceptIndex:0,sceneCount:2,musicMode:'none',subtitles:'simple',subtitleSource:'uploaded',cameraMode:'none',sceneWeights:[1,1],script:'Тест работы Голосовой',musicVolume:0};
   for(const layoutMode of ['cinematic','document']){
    await post('submit',{...options,layoutMode,transitionType:'fade'});
