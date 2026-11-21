@@ -364,7 +364,7 @@ const server=http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured()});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:videoConfigured()?VIDEO_MODEL:null,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
