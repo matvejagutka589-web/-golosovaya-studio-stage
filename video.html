@@ -658,7 +658,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   const photo=kind==='clip'&&/\.(png|jpe?g)$/i.test(file.name);
   const max=kind==='subtitle'?.5:photo?12:kind==='clip'?(status().remoteStaging?24:42):40;
   if(kind==='subtitle'&&!/\.(srt)$/i.test(file.name))return flash('Выбери файл субтитров .srt');
-  if(file.size<80||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
+  if(file.size<(kind==='subtitle'?15:80)||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
   if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name))return flash('Выбери MP4, JPG или PNG');
   setBusy(true);
   const project=id(),qs=new URLSearchParams({projectId:project,kind});
