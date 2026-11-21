@@ -226,7 +226,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
           </div>
 
           <div class="render-box" id="render-box">
-            <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 / 30 fps / H.264 с музыкой и субтитрами.</p></div></div>
+            <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 · 30 FPS · H.264 / AAC с музыкой и субтитрами.</p></div></div>
             <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
             <div class="render-input-grid">
               <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button></div>
@@ -236,10 +236,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div id="render-scenes" class="render-scene-grid"></div>
             <div class="render-choices">
               <label>Музыкальная дорожка<select id="render-music-source"><option value="none">Без музыки</option><option value="generated">Музыка ACE-Step</option><option value="uploaded">Загруженная музыка</option></select></label>
-              <label class="render-switch"><input type="checkbox" id="render-subtitles" checked><span>Добавить субтитры</span></label>
+              <label class="render-switch"><input type="checkbox" id="render-subtitles"><span>Добавить субтитры (по желанию)</span></label><label>Положение субтитров<select id="render-caption-position"><option value="simple">Снизу, с тёмной подложкой</option><option value="top">Сверху, с тёмной подложкой</option></select></label><label>Движение камеры на фото<select id="render-camera-mode"><option value="push">Плавное приближение</option><option value="pan">Плавная панорама</option><option value="none">Без движения</option></select></label>
               <label class="render-volume">Громкость музыки · <span id="render-volume-value">16%</span><input type="range" id="render-music-volume" min="0" max="40" value="16"></label>
             </div>
-            <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Тайминги субтитров рассчитаны по тексту приблизительно — для точной пословной синхронизации позже подключим распознавание речи.</p>
+            <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры по желанию: до 4 слов на карточку, с тёмной подложкой. Их тайминги пока приблизительные, не пословные. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
             <div class="render-actions"><button type="button" id="render-submit" class="primary-btn" disabled>✦ Собрать видео MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
             <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
@@ -498,6 +498,12 @@ function createMotionStudio({getModel,persist,flash,status,askCode}){
 window.__createMotionStudio=createMotionStudio;
 })();
 </script>
+<style>
+.render-scene-timing{display:flex;gap:4px;flex-direction:column;align-items:center;justify-content:center;margin-left:auto;margin-right:7px}
+.render-scene-timing small{font-size:11px;color:#a5b7a7;white-space:nowrap}
+.render-scene-timing input{width:67px;border:1px solid rgba(188,215,194,.24);border-radius:8px;padding:8px;background:#0b1710;color:#eaf8e7;font-size:14px;text-align:center}
+@media(max-width:430px){.render-scene-timing{margin-right:3px}.render-scene-timing input{width:58px;padding:6px}.render-scene-timing small{font-size:10px}}
+</style>
 <script>
 (()=>{
 // Separate Studio 0.5 module. No audio leaves the private server except protected WAV downloads.
@@ -602,8 +608,20 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    const left=document.createElement('div');const title=document.createElement('strong');title.textContent=`Сцена ${String(i+1).padStart(2,'0')}`;
    const label=document.createElement('small');label.textContent=selected?(assets.clipFormats?.[getModel().director+'-'+i]==='mp4'?'✓ Свой MP4 загружен':'✓ Фото загружено · плавное движение камеры'):generated?'✓ ИИ-анимация создана — будет использована':scene.frame?.key?'✓ ИИ-кадр готов · плавное движение камеры':'Нужен MP4, JPG, PNG или созданный ИИ-кадр';
    left.append(title,label);
+   const weights=getModel().renderOptions?.sceneWeights||[];
+   const timing=document.createElement('label');timing.className='render-scene-timing';
+   const tl=document.createElement('small');tl.textContent='Длительность ×';timing.append(tl);
+   const ratio=document.createElement('input');ratio.type='number';ratio.min='0.5';ratio.max='4';ratio.step='0.25';
+   ratio.value=String(weights[i]??1);ratio.setAttribute('aria-label','Длительность сцены '+(i+1));
+   ratio.addEventListener('change',()=>{
+     const v=Number(ratio.value);
+     if(!Number.isFinite(v)||v<0.5||v>4){ratio.value=String((getModel().renderOptions?.sceneWeights||[])[i]??1);return flash('Значение от 0.5 до 4');}
+     getModel().renderOptions??={};getModel().renderOptions.sceneWeights??=[];
+     getModel().renderOptions.sceneWeights[i]=v;persist();
+   });
+   timing.append(ratio);
    const btn=document.createElement('button');btn.type='button';btn.className='ghost-btn';btn.textContent=selected?'Заменить файл':'↑ MP4 / фото';btn.disabled=!storage()||busy;
-   btn.addEventListener('click',()=>upload('clip',i));element.append(left,btn);scenes.append(element);
+   btn.addEventListener('click',()=>upload('clip',i));element.append(left,timing,btn);scenes.append(element);
   }
   const state=find('render-state'),download=find('render-download'),watch=find('render-watch');
   const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',UPLOADING:'Готовое видео загружается в R2',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
@@ -661,8 +679,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   if(musicMode==='uploaded'&&!assets.music)return flash('Для этого режима сначала загрузи свой музыкальный файл');
   if(musicMode==='generated'&&m.musicJob?.status!=='COMPLETED')return flash('Сначала сгенерируй музыку и дождись готовности');
   if(!confirm('Собрать ролик в MP4? Монтаж использует ресурсы отдельного сервера. Это '+((job?.attempts||0)+1)+'-я попытка из 3.'))return;
-  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?'simple':'off',musicMode,musicVolume:Number(find('render-music-volume').value)/100,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
-  m.renderOptions={subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume};persist();
+  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?find('render-caption-position').value:'off',cameraMode:find('render-camera-mode').value,sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),musicMode,musicVolume:Number(find('render-music-volume').value)/100,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
+  m.renderOptions={...m.renderOptions,subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume,cameraMode:options.cameraMode,sceneWeights:options.sceneWeights};persist();
   setBusy(true);
   try{
    const r=await callRender('/api/video/render/submit',{method:'POST',contentType:'application/json',body:JSON.stringify(options)});
@@ -691,7 +709,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   showStatus();
  }
  function reset(){clearTimeout(pollTimer);assets={voice:false,music:false,clips:[],clipFormats:{}};job=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
- function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=opt.subtitles!=='off';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
+ function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions};
 }
 
