@@ -1,7 +1,7 @@
 // Subtitle cards use explicit ASS PlayRes 720x1280, avoiding huge scaled SRT captions.
 // Keep a maximum of two short lines; long imported SRT cues split with estimated timing.
 export function srtToAss(input,{position='bottom',fontSize=38}={}){
-  if(position!=='top'&&position!=='bottom')throw Error('Invalid caption position');
+  if(!['top','bottom','document'].includes(position))throw Error('Invalid caption position');
   const size=Math.max(30,Math.min(42,Number(fontSize)||38));
   const source=String(input||'').replace(/^\uFEFF/,'').replace(/\r/g,'').trim();
   if(!source||source.length>200000)throw Error('Empty or oversized SRT');
@@ -42,7 +42,7 @@ export function srtToAss(input,{position='bottom',fontSize=38}={}){
     }
   }
   if(!cues.length)throw Error('No subtitle cues');
-  const align=position==='top'?8:2,margin=position==='top'?155:225;
+  const align=position==='top'?8:2,margin=position==='top'?155:position==='document'?165:225;
   const bg='&H920A1118';
   const header=[
     '[Script Info]','Title: Golosovaya Studio compact captions','ScriptType: v4.00+',
