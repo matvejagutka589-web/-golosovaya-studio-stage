@@ -191,12 +191,14 @@ async function render(proj,opts) {
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
     // Video ends with the voice, without the old 0.3 s of empty picture.
     const duration=rawTime;
-    const transitionType=['fade','smoothleft'].includes(opts.transitionType)?opts.transitionType:'cut';
+    const documentMode=opts.layoutMode==='document';
+    // Text-heavy screenshots use a dedicated caption panel and hard cuts to avoid ghosted labels.
+    const transitionType=documentMode?'cut':['fade','smoothleft'].includes(opts.transitionType)?opts.transitionType:'cut';
     const hasTransition=transitionType!=='cut'&&count>1;
     const transitionSeconds=hasTransition?Math.min(.28,Math.max(.08,duration/count*.15)):0;
     const sceneTimes=clipDurations(count,duration+transitionSeconds*(count-1),opts.sceneWeights);
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
-    const camera=['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
+    const camera=documentMode?'none':['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
     const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
     for(let i=0;i<clips.length;i++){
@@ -210,7 +212,13 @@ async function render(proj,opts) {
     let filters='';
     for(let i=0;i<clips.length;i++){
       const clip=clips[i],len=sceneTimes[i],end=len.toFixed(5);
-      if(clip.format==='mp4'){
+      if(documentMode){
+        // Preserve the entire screen/document without cropping. The bottom 340px is
+        // a dedicated opaque caption area (not part of the uploaded screenshot).
+        const panel='scale=720:940:force_original_aspect_ratio=decrease,pad=720:940:(ow-iw)/2:(oh-ih)/2:color=0x151919,pad=720:1280:0:0:color=0x101318,setsar=1,';
+        const hold=clip.format==='mp4'?'tpad=stop_mode=clone:stop_duration=65,':'';
+        filters+='['+i+':v]fps=30,'+panel+hold+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
+      }else if(clip.format==='mp4'){
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
         filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else if(camera==='none'){
@@ -247,7 +255,7 @@ async function render(proj,opts) {
       // scale the font unpredictably on Android-sized video, hiding the content.
       const assFile=path.join(temp,proj.id+'-'+job.attempts+'.ass');
       const originalSrt=await readFile(subtitleFile,'utf8');
-      await writeFile(assFile,srtToAss(originalSrt,{position:captionMode==='top'?'top':'bottom',fontSize:38}),'utf8');
+      await writeFile(assFile,srtToAss(originalSrt,{position:documentMode?'document':captionMode==='top'?'top':'bottom',fontSize:38}),'utf8');
       const filepath=assFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
       filters+='[vmerged]ass='+filepath+'[vfinal];';
     }else filters+='[vmerged]null[vfinal];';
@@ -264,7 +272,7 @@ async function render(proj,opts) {
     await exec('ffmpeg',args,240000);
     const st=await stat(output);
     if(st.size<3000)throw new Error('Empty render');
-    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов'+(hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'');
+    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'');
   }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,240);}
   finally{running=false;job.updatedAt=new Date().toISOString();}
 }
