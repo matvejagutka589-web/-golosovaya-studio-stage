@@ -38,13 +38,33 @@ function store(id) {
   return obj;
 }
 function extFor(kind,type,b) {
-  const str=type.split(';')[0].trim().toLowerCase();
-  if(kind==='clip' && str==='image/jpeg' && b[0]===255 && b[1]===216) return 'jpg';
-  if(kind==='clip' && str==='image/png' && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return 'png';
-  if(kind==='clip' && str==='video/mp4' && b.subarray(4,8).toString()==='ftyp') return 'mp4';
-  if(kind!=='clip' && ['audio/wav','audio/x-wav'].includes(str) && b.subarray(0,4).toString()==='RIFF') return 'wav';
-  if(kind!=='clip' && ['audio/mp3','audio/mpeg'].includes(str) && (b.subarray(0,3).toString()==='ID3'||b[0]===255)) return 'mp3';
-  if(kind!=='clip' && ['audio/mp4','audio/x-m4a','audio/m4a'].includes(str) && b.subarray(4,8).toString()==='ftyp') return 'm4a';
+  // Android's document picker often sends application/octet-stream or an empty MIME type.
+  // Identify only supported signatures; never trust the filename or user-supplied MIME alone.
+  const prefix = b.subarray(0,16);
+  const str=String(type||'').split(';')[0].trim().toLowerCase();
+  const riff=b.subarray(0,4).toString('ascii')==='RIFF';
+  const ftyp=b.subarray(4,8).toString('ascii')==='ftyp';
+  const ogg=b.subarray(0,4).toString('ascii')==='OggS';
+  const flac=b.subarray(0,4).toString('ascii')==='fLaC';
+  const webm=b.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));
+  const mp3=b.subarray(0,3).toString('ascii')==='ID3' ||
+    (b[0]===0xff && (b[1]&0xe0)===0xe0 && (b[1]&0x18)!==0x08 && (b[1]&0x06)!==0);
+  const aac=b[0]===0xff && (b[1]===0xf1 || b[1]===0xf9);
+  const amr=b.subarray(0,6).toString('ascii')==='#!AMR\n';
+  if(kind==='clip') {
+    if(b[0]===0xff && b[1]===0xd8 && b[2]===0xff) return 'jpg';
+    if(prefix.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return 'png';
+    if(ftyp && ['video/mp4','application/octet-stream',''].includes(str)) return 'mp4';
+    return null;
+  }
+  if(riff && b.subarray(8,12).toString('ascii')==='WAVE') return 'wav';
+  if(mp3)return 'mp3';
+  if(ftyp)return 'm4a';
+  if(ogg)return 'ogg';
+  if(flac)return 'flac';
+  if(aac)return 'aac';
+  if(webm)return 'webm';
+  if(amr)return 'amr';
   return null;
 }
 function exec(cmd,args,timeout=180000) {
@@ -144,12 +164,12 @@ const server=http.createServer(async (req,res)=>{
       const kind=url.searchParams.get('kind');
       if(!['clip','voice','music'].includes(kind))return fail(res,400,'Invalid asset type');
       const type=String(req.headers['content-type']||'');
-      const max=kind==='clip'?24*1024*1024:18*1024*1024;
+      const max=kind==='clip'?24*1024*1024:40*1024*1024;
       if(Number(req.headers['content-length']||0)>max)return fail(res,413,'File too large');
       const data=await limitBody(req,max);
       if(data.length<80)return fail(res,400,'Empty file');
       const ext=extFor(kind,type,data);
-      if(!ext)return fail(res,415,'File format or signature not allowed');
+      if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       const proj=store(projectId);
       if(['PROCESSING','QUEUED'].includes(proj.job.status))return fail(res,409,'Rendering in progress');
       let key=kind;
