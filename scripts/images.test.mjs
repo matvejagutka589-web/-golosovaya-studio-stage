@@ -13,6 +13,7 @@ const mockEnv={
  CLOUDFLARE_API_TOKEN:'test-token-is-not-a-real-cloudflare-token-1234567890'
 };
 const fakeImage=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','color=c=0x273f57:s=64x96:r=1','-frames:v','1','-f','image2pipe','-vcodec','mjpeg','pipe:1'],{encoding:null,maxBuffer:2000000});
+assert.equal(IMAGE_WIDTH*16,IMAGE_HEIGHT*9,'FLUX frames must be EXACTLY 9:16, not approximately vertical');
 assert.equal(fakeImage.status,0,'FFmpeg must be available for image smoke');
 assert.ok(fakeImage.stdout.length>200);
 const fakeResp=(image,okay=true)=>({ok:okay,status:okay?200:403,headers:{get:()=>null},text:async()=>JSON.stringify(
