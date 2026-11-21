@@ -1,0 +1,69 @@
+name: Studio E2E — Whisper + FFmpeg
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server.mjs'
+      - 'asr.mjs'
+      - 'captions.mjs'
+      - 'qa.mjs'
+      - 'Dockerfile'
+      - '.github/workflows/studio-e2e.yml'
+permissions:
+  contents: read
+concurrency:
+  group: studio-e2e-main
+  cancel-in-progress: true
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify modules
+        run: |
+          node --version
+          node --check server.mjs
+          node --check qa.mjs
+          node --check asr.mjs
+          node --check captions.mjs
+      - name: Build full production Docker image
+        run: docker build --progress=plain -t studio-qa .
+      - name: Boot server with isolated synthetic test materials
+        run: |
+          docker run -d --name studio-e2e --cpus="2" -p 18777:10000 \
+            -e PORT=10000 \
+            -e STUDIO_RUN_BOOT_QA=1 \
+            -e STUDIO_STAGING_ACCESS_CODE="QA_TEST_ONLY_NOT_VALID_FOR_PRODUCTION_123456" \
+            studio-qa
+          for n in {1..30}; do
+            if curl -fsS http://127.0.0.1:18777/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18777/health
+      - name: Verify Russian ASR and both rendering modes
+        run: |
+          passed=false
+          for n in {1..300}; do
+            if ! docker inspect -f '{{.State.Running}}' studio-e2e | grep -qx true; then
+              echo "Container crashed"; break
+            fi
+            if docker logs studio-e2e 2>&1 | grep -F '[studio-qa] FINAL' > /tmp/studio-qa-final; then
+              cat /tmp/studio-qa-final
+              if grep -F '"success":true' /tmp/studio-qa-final; then passed=true; fi
+              break
+            fi
+            sleep 1
+          done
+          if [ "$passed" != true ]; then
+            echo "Studio end-to-end failed"
+            docker logs studio-e2e 2>&1 | tail -120
+            exit 1
+          fi
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs studio-e2e 2>&1 | tail -130 || true
+      - name: Stop
+        if: always()
+        run: docker rm -f studio-e2e 2>/dev/null || true
