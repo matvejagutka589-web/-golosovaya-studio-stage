@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {gradioSynthesis} from '../worker/gradio-tts.js';
 import {makeWav} from '../web/wav.js';
-import {publicSpaces} from '../web/gradio-client.js';
+import {publicSpaces,readGradioEvents} from '../web/gradio-client.js';
 import {clearStale} from '../worker/usage.js';
 import {DatabaseSync} from 'node:sqlite';
 
@@ -39,6 +39,10 @@ try{
   await assert.rejects(gradioSynthesis(withoutTranscript,{signal:AbortSignal.timeout(5000),preset:space.id}),/точный русский текст/);
 }finally{globalThis.fetch=original;}
 console.log('PASS Qwen3-TTS: exact live Space endpoint, Russian transcript, 0.6B conditioned clone, WAV and missing-transcript guard.');
+
+const emptyError=new Response('event: error\ndata: null\n\n',{headers:{'Content-Type':'text/event-stream'}});
+await assert.rejects(readGradioEvents(emptyError),error=>error.emptyProviderError&&error.retryable&&/ZeroGPU/.test(error.message));
+console.log('PASS Qwen3-TTS: a silent upstream failure is identified as a provider failure.');
 
 const db=new DatabaseSync(':memory:');
 db.exec('CREATE TABLE token_buckets(user_id TEXT,period TEXT,used INTEGER);CREATE TABLE generation_usage(id TEXT,user_id TEXT,period TEXT,tokens INTEGER,state TEXT,provider TEXT,created INTEGER)');

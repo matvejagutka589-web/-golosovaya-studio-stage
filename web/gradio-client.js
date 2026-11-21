@@ -7,7 +7,7 @@ export const publicSpaces=[
 ];
 export function cloudError(message,{retryable=false,status}={}){return Object.assign(new Error(message),{cloudFailure:true,retryable,status});}
 export function gradioError(value){
- if(value===null||value==='')return Object.assign(cloudError('Space вернул пустую ошибку без объяснения. Попробуй другой сервер или свой API-ключ.',{retryable:true}),{newJob:true});
+ if(value===null||value==='')return Object.assign(cloudError('Публичный сервер Qwen прервал вычисление без объяснения. Это сбой ZeroGPU, а не ошибка твоего образца.',{retryable:true}),{newJob:true,emptyProviderError:true});
  const raw=typeof value==='string'?value:JSON.stringify(value?.error||value?.message||value||'Сервер не указал причину.');
  const reason=raw.replace(/[\u0000-\u001f]/g,' ').slice(0,500);
  if(/quota|zerogpu|gpu.*(?:duration|limit|exceed|alloc)|exceed.*gpu|daily.*limit/i.test(reason))return cloudError('Лимит ZeroGPU на бесплатном сервере исчерпан. Попробуй позже или подключи свой API-ключ Fish Audio / Replicate. Ответ сервера: '+reason);
