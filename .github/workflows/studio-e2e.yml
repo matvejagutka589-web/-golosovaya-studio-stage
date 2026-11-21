@@ -9,6 +9,8 @@ on:
       - 'captions.mjs'
       - 'qa.mjs'
       - 'images.mjs'
+      - 'writer.mjs'
+      - 'scripts/writer.test.mjs'
       - 'scripts/images.test.mjs'
       - 'Dockerfile'
       - '.github/workflows/studio-e2e.yml'
@@ -33,6 +35,7 @@ jobs:
           node --check qa.mjs
           node --check asr.mjs
           node --check captions.mjs
+          node --check writer.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -40,6 +43,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           ffmpeg -version | head -1
+      - name: Test protected AI scenario and director adapter (offline, no charges)
+        run: node --test scripts/writer.test.mjs
       - name: Test image model adapter with fake provider (no charged requests)
         run: node --test scripts/images.test.mjs
       - name: Build full production Docker image
