@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
 import { srtToAss } from './captions.mjs';
+import { runStudioBootQA } from './qa.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -390,4 +391,12 @@ const server=http.createServer(async (req,res)=>{
     return fail(res,404,'Unknown render action');
   }catch(e){if(!res.headersSent)fail(res,500,String(e.message).slice(0,200));}
 });
-server.listen(port,'0.0.0.0',()=>console.log('Studio staging listening on port '+port));
+server.listen(port,'0.0.0.0',()=>{
+  console.log('Studio staging listening on port '+port);
+  if(process.env.STUDIO_RUN_BOOT_QA==='1'){
+    console.log('[studio-qa] scheduled automated end-to-end smoke test');
+    setTimeout(()=>runStudioBootQA({port,secret}).catch(error=>{
+      console.error('[studio-qa] unexpected error:',String(error).slice(0,500));
+    }),1000).unref();
+  }
+});
