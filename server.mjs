@@ -25,7 +25,7 @@ let imageBusy = false;
 let motionBusy = false;
 const motionQueue=[];
 let motionDay={date:'',used:0};
-const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||6));
+const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
 let writerBusy = false;
 let writerDay = {date:'',used:0};
 const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
@@ -487,7 +487,7 @@ const server=http.createServer(async (req,res)=>{
         if(prompt.length<12||prompt.length>1200)return fail(res,400,'Описание движения должно содержать 12–1200 символов');
         const previous=project.motionJobs[p.key]||{status:'EMPTY',attempts:0};
         if(['IN_QUEUE','IN_PROGRESS','SAVING'].includes(previous.status))return fail(res,409,'Эта сцена уже создаётся');
-        if(previous.attempts>=3||project.motionTotal>=8)return fail(res,429,'Лимит генераций сцены или проекта исчерпан');
+        if(previous.attempts>=3||project.motionTotal>=12)return fail(res,429,'Лимит генераций сцены или проекта исчерпан');
         const today=new Date().toISOString().slice(0,10);
         if(motionDay.date!==today)motionDay={date:today,used:0};
         if(motionDay.used>=maxMotionDaily)return fail(res,429,'Дневной лимит платных анимаций исчерпан');
