@@ -786,12 +786,12 @@ async function generateTrack(resume = false) {
   config.ownerId=accountState().user?.id||'guest';
   config.jobId=config.ownerId==='guest'?undefined:config.generationBatch;
   const storedDraft=editorDraft();
-  if(config.jobId&&!resume){try{await api('/api/jobs/'+config.jobId,{method:'POST',body:JSON.stringify({config:storedDraft,total:pieces.length,title:config.script.slice(0,80)})});}catch(error){generationError(error,config);return;}}
+  setBusy(true);
+  if(config.jobId&&!resume){try{await api('/api/jobs/'+config.jobId,{method:'POST',body:JSON.stringify({config:storedDraft,total:pieces.length,title:config.script.slice(0,80)})});}catch(error){generationError(error,config);setBusy(false);return;}}
   try{localStorage.setItem(pendingKey(),JSON.stringify({id:config.jobId,checkpointId,generationBatch:config.generationBatch,draft:storedDraft,key}));}catch{}
   const reserves=new Set(parts.filter(part=>part.fallback).map(part=>part.voice.id));
   interrupted = undefined;
   get('retry-generation').hidden = true;
-  setBusy(true);
   countEvent('start');
   player.pause();
   stopPreview();
