@@ -20,6 +20,32 @@ let running = false;
 let asrBusy = false;
 let imageBusy = false;
 let imageDay={date:'',used:0};
+let imageApiStatus='not_checked';
+// Check the owner token through a read-only Cloudflare endpoint.
+// This verifies authorization without running or billing an image model.
+async function verifyWorkersAiAccess(){
+  if(!imagesConfigured()){imageApiStatus='not_configured';return;}
+  imageApiStatus='checking';
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const resp=await fetch('https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/ai/models/search',{
+      method:'GET',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN},signal:controller.signal
+    });
+    const data=await resp.json().catch(()=>null);
+    if(resp.ok && data?.success!==false){
+      imageApiStatus='verified';
+      console.log('[studio-images] Cloudflare Workers AI token VERIFIED by read-only model search (no inference)');
+    }else{
+      imageApiStatus=resp.status===401||resp.status===403?'unauthorized':'provider_error';
+      console.error('[studio-images] Cloudflare credential check failed: HTTP '+resp.status+' (no token logged)');
+    }
+  }catch(e){
+    imageApiStatus='network_error';
+    console.error('[studio-images] Cloudflare credential check network error: '+(e?.name==='AbortError'?'timeout':String(e?.code||e?.name||'request failed')));
+  }finally{clearTimeout(timer);}
+}
+
 const maxImagesDaily=Math.max(1,Math.min(80,Number(process.env.STUDIO_IMAGE_DAILY_LIMIT)||20));
 const matchId = x => typeof x === 'string' && /^[\w-]{10,80}$/.test(x);
 function authed(req) {
@@ -288,8 +314,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable(),images:imagesConfigured()});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:imagesConfigured(),video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
@@ -476,6 +502,7 @@ const server=http.createServer(async (req,res)=>{
 });
 server.listen(port,'0.0.0.0',()=>{
   console.log('Studio staging listening on port '+port);
+  verifyWorkersAiAccess().catch(()=>{});
   if(process.env.STUDIO_RUN_BOOT_QA==='1'){
     console.log('[studio-qa] scheduled automated end-to-end smoke test');
     setTimeout(()=>runStudioBootQA({port,secret}).catch(error=>{
