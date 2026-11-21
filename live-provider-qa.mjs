@@ -7,10 +7,11 @@ import os from 'node:os';
 import {generateScript,generateStoryboards,writerConfigured} from './writer.mjs';
 import {callImageProvider,makeVisualPrompt,imagesConfigured,IMAGE_WIDTH,IMAGE_HEIGHT} from './images.mjs';
 function safeError(e){
- return String(e?.message||e).replace(/Bearer\\s+\\S+/gi,'[redacted]').replace(/[a-f0-9]{32,}/gi,'[redacted-id]').slice(0,220);
+ return String(e?.message||e).replace(/Bearer\s+\S+/gi,'[redacted]').replace(/[a-f0-9]{32,}/gi,'[redacted-id]').slice(0,220);
 }
 export async function runLiveProviderQA(){
  const startedAt=new Date().toISOString();
+ const scriptOnly=process.env.STUDIO_LIVE_QA_MODE==='script';
  const report={startedAt,script:'SKIPPED',storyboard:'SKIPPED',reference:'SKIPPED',scene:'SKIPPED'};
  const topic='Загадочная находка в заброшенной лаборатории';
  const say=(step,status)=>{report[step]=status;console.log('[studio-live-qa] '+step+' '+status)};
@@ -20,13 +21,15 @@ export async function runLiveProviderQA(){
    if(result.source!=='ai'||result.script.length<90)throw Error('Unusable script response');
    say('script','PASS');
   }catch(e){say('script','FAIL '+safeError(e));}
+  if(!scriptOnly){
   try{
    const result=await generateStoryboards({topic,script:'Герой заходит в заброшенную лабораторию и замечает, что старые приборы неожиданно включены. За дверью слышатся шаги. Он зовёт коллегу, и они вместе находят давно забытый архив. Оказывается, у этой истории есть простое объяснение.',duration:20,style:'cinematic'});
    if(result.source!=='ai'||result.concepts?.length!==3||result.concepts?.[0]?.scenes?.length!==4)throw Error('Unusable storyboard response');
    say('storyboard','PASS');
   }catch(e){say('storyboard','FAIL '+safeError(e));}
+  }
  }else{say('script','SKIPPED not configured');say('storyboard','SKIPPED not configured');}
- if(imagesConfigured()){
+ if(!scriptOnly&&imagesConfigured()){
   let temporary=null;
   try{
    const ref=await callImageProvider({
