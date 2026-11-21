@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1110">
   <meta name="description" content="Голосовая Studio — создавай видео по сценарию: сценарий, озвучка, визуальный стиль и режиссёрская раскадровка в одном месте.">
-  <title>Голосовая Studio 0.9 — офлайн-предпросмотр</title>
+  <title>Голосовая Studio 1.1 — монтаж FFmpeg</title>
   
   <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
@@ -131,7 +131,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </aside>
 
       <section class="main-column">
-        <div id="banner" class="notice" role="status" aria-live="polite"><span class="notice-icon">✧</span><span id="banner-text">Отдельная версия 0.9: в закрытом облачном тесте можно собирать MP4 из своих кадров; при подключении AI-сервисов — из кадров и анимаций нейросети. Доступ и лимиты проверяй до платной генерации.</span><button type="button" id="close-banner" aria-label="Скрыть уведомление">×</button></div>
+        <div id="banner" class="notice" role="status" aria-live="polite"><span class="notice-icon">✧</span><span id="banner-text">Studio 1.1: FFmpeg собирает MP4 из загруженных сцен и озвучки; теперь доступны плавные переходы и точные субтитры из SRT. ИИ-генераторы пока не подключены. Доступ и лимиты проверяй до платной генерации.</span><button type="button" id="close-banner" aria-label="Скрыть уведомление">×</button></div>
         <div id="stage-brief" class="stage">
           <div class="section-heading"><div><span class="step-label">ШАГ 01 / ИДЕЯ</span><h2>Какой ролик создаём?</h2><p>Начни с одной темы. Мы соберём понятный план производства.</p></div><span class="pill">01 — 07</span></div>
           <div class="field"><label for="topic">Тема видео <span class="required">*</span></label><textarea id="topic" maxlength="750" rows="3" placeholder="Например: почему исчезали целые поезда на старых картах, история заброшенной станции…"></textarea><div class="field-note">Опиши идею своими словами. Исторические и научные факты позже нужно будет проверить.</div></div>
