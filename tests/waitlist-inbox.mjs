@@ -14,6 +14,9 @@ try{
  r=await worker.fetch(request('/api/waitlist','POST',{plan:'creator',currency:'BYN',campaign},{cookie}),env);assert.equal(r.status,200);assert.match((await r.json()).message,/сохранена/);
  r=await worker.fetch(request('/api/waitlist','POST',{plan:'creator',currency:'BYN',campaign},{cookie}),env);assert.match((await r.json()).message,/уже/);
  r=await worker.fetch(request('/api/admin/waitlist','GET',undefined,{cookie}),admin);assert.equal(r.status,200);let data=await r.json();assert.equal(data.rows.filter(row=>row.email===email).length,1);assert.equal(data.rows.find(row=>row.email===email).campaign,campaign);
+ r=await worker.fetch(request('/api/events','POST',{event:'visit',id:crypto.randomUUID(),campaign,visitor:'visitor-'+id}),env);assert.equal(r.status,200);
+ r=await worker.fetch(request('/api/admin?days=7','GET',undefined,{cookie}),admin);assert.equal(r.status,200);let metrics=await r.json();assert.equal(metrics.overview.leads>=1,true);assert.equal(metrics.funnel.find(row=>row.campaign===campaign)?.lead,1);assert.equal(metrics.funnel.find(row=>row.campaign===campaign)?.visit,1);
+ r=await worker.fetch(request('/api/admin?days=365','GET',undefined,{cookie}),admin);assert.equal(r.status,400);
  r=await worker.fetch(request('/api/admin/waitlist/status','POST',{email,plan:'creator',status:'contacted'},{cookie}),admin);assert.equal(r.status,200);
  r=await worker.fetch(request('/api/admin/waitlist','GET',undefined,{cookie}),admin);data=await r.json();assert.equal(data.rows.find(row=>row.email===email).status,'contacted');
  r=await worker.fetch(request('/api/admin/waitlist.csv','GET',undefined,{cookie}),admin);assert.equal(r.status,200);assert.match(await r.text(),/tt_launch_1/);
