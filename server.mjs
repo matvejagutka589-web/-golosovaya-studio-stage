@@ -94,11 +94,36 @@ function timecode(s){
   return [String(h).padStart(2,'0'),String(m).padStart(2,'0'),String(sec).padStart(2,'0')].join(':')+','+String(ms%1000).padStart(3,'0');
 }
 async function subtitles(file,script,duration) {
-  const words=safeCaption(script).split(' ').filter(Boolean);
+  // Caption timing is proportional to word count, NOT forced alignment. A user can turn captions off.
+  const words=safeCaption(script).replace(/<[^>]*>/g,'').split(/\s+/).filter(Boolean);
   if(words.length<2)return false;
-  const chunks=[];for(let i=0;i<words.length;i+=6)chunks.push(words.slice(i,i+6).join(' '));
-  const srt=chunks.map((txt,i)=>String(i+1)+'\n'+timecode(i*duration/chunks.length)+' --> '+timecode((i+1)*duration/chunks.length)+'\n'+txt+'\n').join('\n');
+  const chunks=[];for(let i=0;i<words.length;i+=4)chunks.push(words.slice(i,i+4).join(' '));
+  const weights=chunks.map(c=>Math.max(1,c.length));
+  const total=weights.reduce((a,b)=>a+b,0);
+  let time=0;
+  const srt=chunks.map((txt,i)=>{
+    const start=time;time+=(duration*weights[i]/total);
+    return (i+1)+'\n'+timecode(start)+' --> '+timecode(Math.min(duration,time))+'\n'+txt+'\n';
+  }).join('\n');
   await writeFile(file,srt);return true;
+}
+function clipDurations(count,total,raw) {
+  const weights=Array.isArray(raw)&&raw.length===count
+    ?raw.map(Number):Array(count).fill(1);
+  if(weights.some(x=>!Number.isFinite(x)||x<0.5||x>4))throw Error('Недопустимые пропорции длительности сцен');
+  const all=weights.reduce((a,b)=>a+b,0);
+  return weights.map(x=>total*x/all);
+}
+function chooseCamera(mode,i,frames) {
+  if(mode==='none')return '';
+  const N=Math.max(2,frames-1);
+  if(mode==='pan'){
+    const direction=i%2===0?'(iw-iw/zoom)*on/'+N:'(iw-iw/zoom)*(1-on/'+N+')';
+    return "zoompan=z='1.09':x='"+direction+"':y='(ih-ih/zoom)/2':d=1:s=720x1280:fps=30,";
+  }
+  // Subtle documentary push-in. Different scenes alternate in/out.
+  const zoom=i%2===0?"min(zoom+0.0009,1.13)":"max(1.13-on*0.0009,1.0)";
+  return "zoompan=z='"+zoom+"':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=720x1280:fps=30,";
 }
 async function render(proj,opts) {
   if(running)throw new Error('Renderer busy, retry later');
@@ -114,34 +139,59 @@ async function render(proj,opts) {
     if(!proj.files.voice)throw new Error('Voice file missing');
     const rawTime=await secondsOf(proj.files.voice);
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
-    const duration=Math.min(65,rawTime+0.3),part=duration/count;
+    // Video ends with the voice, without the old 0.3 s of empty picture.
+    const duration=rawTime;
+    const sceneTimes=clipDurations(count,duration,opts.sceneWeights);
+    const camera=['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
+    const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
     const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
-    for(const c of clips){if(c.format!=='mp4')args.push('-loop','1','-framerate','24','-t',String(part));args.push('-i',c.path);}
-    const voiceIndex=clips.length; args.push('-i',proj.files.voice);
+    for(let i=0;i<clips.length;i++){
+      const c=clips[i];
+      if(c.format!=='mp4')args.push('-loop','1','-framerate','30','-t',String(sceneTimes[i]+0.15));
+      args.push('-i',c.path);
+    }
+    const voiceIndex=clips.length;args.push('-i',proj.files.voice);
     const usingMusic=opts.musicMode==='uploaded'&&!!proj.files.music;
     const musicIndex=clips.length+1;if(usingMusic)args.push('-stream_loop','-1','-i',proj.files.music);
     let filters='';
     for(let i=0;i<clips.length;i++){
-      filters+='['+i+':v]fps=24,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+part.toFixed(3)+',setpts=PTS-STARTPTS[v'+i+'];';
+      const clip=clips[i],len=sceneTimes[i],end=len.toFixed(5);
+      if(clip.format==='mp4'){
+        // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
+        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+      }else if(camera==='none'){
+        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+      }else{
+        const frames=Math.ceil(len*30)+4;
+        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+chooseCamera(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS[v'+i+'];';
+      }
     }
     filters+=clips.map((_,i)=>'[v'+i+']').join('')+'concat=n='+clips.length+':v=1:a=0[vmerged];';
     const subtitleFile=path.join(temp,proj.id+'-'+job.attempts+'.srt');
-    const hasCaptions=opts.subtitles==='simple' && await subtitles(subtitleFile,opts.script,duration);
+    const hasCaptions=captionMode!=='off'&&await subtitles(subtitleFile,opts.script,duration);
     if(hasCaptions){
       const filepath=subtitleFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
-      filters+='[vmerged]subtitles='+filepath+':force_style=FontName=DejaVu Sans\\,FontSize=21\\,PrimaryColour=&H00FFFFFF\\,Outline=2\\,Alignment=2[vfinal];';
-    } else filters+='[vmerged]null[vfinal];';
+      const align=captionMode==='top'?8:2;
+      const margin=captionMode==='top'?140:155;
+      // Semi-opaque dark caption plate, 4 words per card, offset from TikTok UI.
+      const style='FontName=DejaVu Sans\,FontSize=25\,Bold=1\,PrimaryColour=&H00FFFFFF\,BackColour=&H78000000\,BorderStyle=3\,Outline=1\,Shadow=0\,Alignment='+align+'\,MarginV='+margin+'\,MarginL=56\,MarginR=56';
+      filters+='[vmerged]subtitles='+filepath+':force_style='+style+'[vfinal];';
+    }else filters+='[vmerged]null[vfinal];';
+    const audible=Math.max(.06,duration-.15).toFixed(3);
+    filters+='['+voiceIndex+':a]aresample=48000,atrim=duration='+duration.toFixed(3)+',asetpts=PTS-STARTPTS[voice];';
     if(usingMusic){
-      const volume=Math.min(.5,Math.max(0,Number(opts.musicVolume)||.14));
-      filters+='['+voiceIndex+':a]aresample=48000[voice];['+musicIndex+':a]aresample=48000,volume='+volume+'[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=0[aout]';
-    } else filters+='['+voiceIndex+':a]aresample=48000[aout]';
+      const vol=Number(opts.musicVolume);
+      const volume=Math.min(.35,Math.max(0,Number.isFinite(vol)?vol:.12));
+      filters+='['+musicIndex+':a]aresample=48000,volume='+volume+',atrim=duration='+duration.toFixed(3)+',afade=t=out:st='+audible+':d=0.14[music];';
+      filters+='[voice][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]';
+    }else filters+='[voice]anull[aout]';
     const output=path.join(temp,proj.id+'-'+job.attempts+'.mp4');
-    args.push('-filter_complex',filters,'-map','[vfinal]','-map','[aout]','-c:v','libx264','-preset','ultrafast','-crf','30','-threads','1','-pix_fmt','yuv420p','-r','24','-c:a','aac','-b:a','128k','-t',duration.toFixed(3),'-movflags','+faststart',output);
-    await exec('ffmpeg',args,200000);
+    args.push('-filter_complex',filters,'-map','[vfinal]','-map','[aout]','-c:v','libx264','-preset','veryfast','-crf','24','-threads','2','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-t',duration.toFixed(3),'-movflags','+faststart',output);
+    await exec('ffmpeg',args,240000);
     const st=await stat(output);
     if(st.size<3000)throw new Error('Empty render');
-    proj.output=output;job.status='COMPLETED';job.detail='720×1280 MP4 готов';
-  }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,200);}
+    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов';
+  }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,240);}
   finally{running=false;job.updatedAt=new Date().toISOString();}
 }
 const html=await readFile(new URL('./video.html',import.meta.url));
