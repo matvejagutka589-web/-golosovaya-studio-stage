@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
+import { asrAvailable, transcribeVoice } from './asr.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -13,6 +14,7 @@ const temp = path.join(os.tmpdir(), 'golosovaya-stage-' + randomBytes(5).toStrin
 await mkdir(temp, { recursive:true });
 const projects = new Map();
 let running = false;
+let asrBusy = false;
 const matchId = x => typeof x === 'string' && /^[\w-]{10,80}$/.test(x);
 function authed(req) {
   const value = String(req.headers['x-video-access'] || '');
@@ -34,7 +36,7 @@ function limitBody(req, max) {
 }
 function store(id) {
   let obj=projects.get(id);
-  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0}};projects.set(id,obj);}
+  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0}};projects.set(id,obj);}
   return obj;
 }
 function extFor(kind,type,b) {
@@ -154,8 +156,26 @@ function chooseCamera(mode,i,frames) {
   const zoom=i%2===0?"min(zoom+0.0009,1.13)":"max(1.13-on*0.0009,1.0)";
   return "zoompan=z='"+zoom+"':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=720x1280:fps=30,";
 }
+async function runVoiceRecognition(project,settings){
+  asrBusy=true;
+  const job=project.asrJob;
+  job.status='PROCESSING';job.detail='Whisper распознаёт речь';job.updatedAt=new Date().toISOString();
+  try{
+    const duration=await secondsOf(project.files.voice);
+    if(!Number.isFinite(duration)||duration<1||duration>65)throw Error('Для распознавания нужна озвучка продолжительностью 1–65 секунд');
+    const base=path.join(temp,project.id+'-whisper-'+job.attempts);
+    const result=await transcribeVoice({file:project.files.voice,basePath:base,duration,language:settings.language||'ru',wordsPerCard:settings.wordsPerCard||4});
+    project.files.subtitle=result.file;
+    project.subtitleOrigin='whisper';
+    project.asrJob={status:'COMPLETED',attempts:job.attempts,wordCount:result.wordCount,lineCount:result.lineCount,detail:'SRT готов · приблизительные временные метки слов',updatedAt:new Date().toISOString()};
+  }catch(error){
+    job.status='FAILED';job.detail=String(error.message).slice(0,260);job.updatedAt=new Date().toISOString();
+  }finally{
+    asrBusy=false;
+  }
+}
 async function render(proj,opts) {
-  if(running)throw new Error('Renderer busy, retry later');
+  if(running||asrBusy)throw new Error('Renderer busy, retry later');
   running=true;
   const job=proj.job;
   job.status='PROCESSING';job.updatedAt=new Date().toISOString();
@@ -252,8 +272,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:false,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:false,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
@@ -282,7 +302,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(['PROCESSING','QUEUED'].includes(proj.job.status))return fail(res,409,'Rendering in progress');
+      if(['PROCESSING','QUEUED'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -292,20 +312,52 @@ const server=http.createServer(async (req,res)=>{
       const target=path.join(temp,projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
       await writeFile(target,bytes);
       if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
-      else proj.files[kind]=target;
+      else {
+        proj.files[kind]=target;
+        if(kind==='voice'){
+          delete proj.files.subtitle;
+          proj.subtitleOrigin=null;
+          proj.asrJob={status:'EMPTY',attempts:0};
+        }else if(kind==='subtitle')proj.subtitleOrigin='manual';
+      }
       return json(res,200,{ok:true,kind,index:key});
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,subtitle:!!p.files.subtitle,clips:Object.keys(p.clips),clipFormats:p.formats});
+      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats});
     }
     if(bodyRoute==='status'&&req.method==='GET')return json(res,200,store(projectId).job);
+    if(bodyRoute==='transcribe-status'&&req.method==='GET'){
+      const p=store(projectId);
+      return json(res,200,{...p.asrJob,available:asrAvailable()});
+    }
+    if(bodyRoute==='transcribe'&&req.method==='POST'){
+      if(!asrAvailable())return fail(res,503,'Локальная модель Whisper не установлена на этом сервере');
+      const p=store(projectId);
+      if(!p.files.voice)return fail(res,400,'Сначала загрузи озвучку');
+      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
+      if(p.asrJob.attempts>=2)return fail(res,429,'Лимит: два распознавания на проект');
+      const body=JSON.parse((await limitBody(req,1024)).toString('utf8')||'{}');
+      const language=['ru','en','auto'].includes(body.language)?body.language:'ru';
+      const wordsPerCard=Math.max(1,Math.min(5,Number(body.wordsPerCard)||4));
+      p.asrJob={status:'QUEUED',attempts:p.asrJob.attempts+1,detail:'Распознавание ожидает запуска',updatedAt:new Date().toISOString()};
+      setImmediate(()=>runVoiceRecognition(p,{language,wordsPerCard}));
+      return json(res,202,p.asrJob);
+    }
+    if(bodyRoute==='subtitle-file'&&req.method==='GET'){
+      const p=store(projectId);
+      if(!p.files.subtitle)return fail(res,404,'SRT ещё не создан');
+      const data=await readFile(p.files.subtitle);
+      res.writeHead(200,{'Content-Type':'application/x-subrip; charset=utf-8','Content-Length':data.length,'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="golosovaya-captions.srt"'});
+      res.end(data);
+      return;
+    }
     if(bodyRoute==='submit'&&req.method==='POST'){
       const data=await limitBody(req,24000);
       const opts=JSON.parse(data.toString('utf8'));
       if(!matchId(opts.projectId))return fail(res,400,'Invalid project ID');
       const p=store(opts.projectId);
-      if(running||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Renderer busy');
+      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Renderer busy');
       if(p.job.attempts>=3)return fail(res,429,'Limit: three renders per project');
       const count=Number(opts.sceneCount);
       if(!Number.isInteger(count)||count<1||count>10)return fail(res,400,'Invalid scene count');
