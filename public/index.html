@@ -454,7 +454,7 @@ function createMotionStudio({getModel,persist,flash,status,askCode}){
   if(!code()){askCode();return;}
   if(sc.motion&&['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion.status))return flash('Эта сцена уже в очереди');
   if((sc.motion?.attempts||0)>=3)return flash('Лимит трёх генераций этой сцены исчерпан');
-  if(!confirm('Оживить сцену '+(i+1)+' на 5 секунд через Vidu Q3 Turbo? Примерная стоимость 
+  if(!confirm('Оживить сцену '+(i+1)+' на 5 секунд через Vidu Q3 Turbo? Примерная стоимость $'+estimatedCost().toFixed(2)+'. Деньги могут быть списаны Cloudflare за генерацию, даже если результат не понравится. Продолжить?'))return;
   busy=true;render();
   try{await submit(m,c,sc,i);flash('Сцена '+(i+1)+' поставлена в очередь');}
   catch(e){flash(e.message);}finally{busy=false;render();schedulePoll();}
@@ -467,7 +467,7 @@ function createMotionStudio({getModel,persist,flash,status,askCode}){
   if(!code())return askCode();
   const todo=c.scenes.map((sc,i)=>({sc,i})).filter(({sc})=>frameReady(m,c,sc)&&!['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion?.status)&&!(sc.motion?.status==='COMPLETED'&&current(m,c,sc))&&(sc.motion?.attempts||0)<3).slice(0,4);
   if(!todo.length)return flash('Нет готовых ключевых кадров для новой анимации.');
-  if(!confirm('Запустить '+todo.length+' платных генераций по 5 секунд? Примерная сумма 
+  if(!confirm('Запустить '+todo.length+' платных генераций по 5 секунд? Примерная сумма $'+(todo.length*estimatedCost()).toFixed(2)+' через Cloudflare. Деньги могут списываться за каждый запрос. Продолжить?'))return;
   busy=true;render();let ok=0;
   for(const {sc,i} of todo){try{await submit(m,c,sc,i);ok++;}catch(e){flash('Сцена '+(i+1)+': '+e.message);break;}}
   busy=false;render();flash('Отправлено в очередь: '+ok+' из '+todo.length);schedulePoll();
@@ -496,7 +496,7 @@ function createMotionStudio({getModel,persist,flash,status,askCode}){
   catch(e){flash(e.message);}finally{b.disabled=false;}
  }
  function render(){const {m,c}=sel(),root=$('motion-grid');root.replaceChildren();const available=isEnabled();const list=c?.scenes||[];let ready=0,pending=0;
-  $('motion-connection').textContent=available?'Видео подключено · Vidu Q3 Turbo · 5 сек · 720p · ~:status().checked?'Анимация выключена. Нужна включённая модель Cloudflare Vidu и доступные платные кредиты.':'Проверяем подключение видеогенератора…';
+  $('motion-connection').textContent=available?'Видео подключено · Vidu Q3 Turbo · 5 сек · 720p · ~$'+estimatedCost().toFixed(2)+'/сцена':status().checked?'Анимация выключена. Нужна модель Cloudflare Vidu и доступные платные кредиты.':'Проверяем подключение видеогенератора…';
   list.forEach((sc,i)=>{
    const live=current(m,c,sc),isDone=sc.motion?.status==='COMPLETED',done=live&&isDone,waiting=['IN_QUEUE','IN_PROGRESS','SAVING'].includes(sc.motion?.status);if(done)ready++;if(waiting)pending++;
    const card=document.createElement('article');card.className='motion-card';
