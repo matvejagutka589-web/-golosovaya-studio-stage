@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import {imagesConfigured,makeVisualPrompt,callImageProvider,IMAGE_WIDTH,IMAGE_HEIGHT} from './images.mjs';
 
 const prefix='[studio-qa]';
 function cmd(binary,args,timeout=60000){
@@ -86,6 +87,38 @@ export async function runStudioBootQA({port,secret}){
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
   for(const [i,file] of sample.pictures.entries())await upload('clip',file,i);
   await upload('voice',sample.audio);
+  // The image model adapter is exercised with a local fake response.
+  // This verifies multipart 9:16, a reference image and JPEG validation,
+  // without contacting Cloudflare or charging the owner.
+  const mockEnv={
+    STUDIO_IMAGE_GENERATION_ENABLED:'1',
+    CLOUDFLARE_ACCOUNT_ID:'0123456789abcdef0123456789abcdef',
+    CLOUDFLARE_API_TOKEN:'QA_TEST_TOKEN_NOT_VALID_EXTERNAL_PROVIDER_123456'
+  };
+  check(imagesConfigured(mockEnv),'Image adapter mock config rejected');
+  const imageBytes=await readFile(sample.pictures[0]);
+  let calls=0,referenceCalls=0;
+  const mockedCloudflare=async(_url,init)=>{
+    check(init.method==='POST'&&init.body instanceof FormData,'Not a multipart image request');
+    check(init.body.get('width')===String(IMAGE_WIDTH)&&init.body.get('height')===String(IMAGE_HEIGHT),'Not 9:16 images');
+    calls++;
+    if(init.body.get('input_image_0')){
+      referenceCalls++;
+      const image=init.body.get('input_image_0');
+      check(image instanceof Blob && image.type==='image/png','Reference input is not binary PNG');
+      check(image.size>100,'Reference PNG unexpectedly empty');
+    }
+    return {ok:true,status:200,headers:{get:()=>null},text:async()=>JSON.stringify({success:true,result:{image:imageBytes.toString('base64')}})};
+  };
+  const topic='Загадка заброшенной станции',world='детектив в коричневом пальто, тёмный железнодорожный тоннель';
+  const refPrompt=makeVisualPrompt({kind:'reference',topic,world,style:'cinematic'});
+  const refImage=await callImageProvider({prompt:refPrompt,seed:42,env:mockEnv,fetcher:mockedCloudflare});
+  check(refImage.format.extension==='jpg','Reference generation image not JPEG');
+  const scenePrompt=makeVisualPrompt({kind:'scene',topic,world,style:'cinematic',prompt:'detective examines an old train'});
+  const sceneImage=await callImageProvider({prompt:scenePrompt,seed:43,referenceFile:sample.pictures[0],env:mockEnv,fetcher:mockedCloudflare});
+  check(sceneImage.format.extension==='jpg'&&calls===2&&referenceCalls===1,'Scene image did not use reference');
+  result.checks.push('flux2:9:16+image-reference:MOCK-NO-COST');
+  console.log(prefix,'FLUX.2 adapter verified with fake provider (no remote request)');
   const assets=await get('assets');
   check(assets.voice===true&&assets.clips.length===2,'Asset upload broken');
   result.checks.push('upload:JPG+WAV');
