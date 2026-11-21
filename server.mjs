@@ -174,7 +174,7 @@ async function render(proj,opts) {
       const align=captionMode==='top'?8:2;
       const margin=captionMode==='top'?140:155;
       // Semi-opaque dark caption plate, 4 words per card, offset from TikTok UI.
-      const style='FontName=DejaVu Sans\,FontSize=25\,Bold=1\,PrimaryColour=&H00FFFFFF\,BackColour=&H78000000\,BorderStyle=3\,Outline=1\,Shadow=0\,Alignment='+align+'\,MarginV='+margin+'\,MarginL=56\,MarginR=56';
+      const style='FontName=DejaVu Sans\\,FontSize=25\\,Bold=1\\,PrimaryColour=&H00FFFFFF\\,BackColour=&H78000000\\,BorderStyle=3\\,Outline=1\\,Shadow=0\\,Alignment='+align+'\\,MarginV='+margin+'\\,MarginL=56\\,MarginR=56';
       filters+='[vmerged]subtitles='+filepath+':force_style='+style+'[vfinal];';
     }else filters+='[vmerged]null[vfinal];';
     const audible=Math.max(.06,duration-.15).toFixed(3);
