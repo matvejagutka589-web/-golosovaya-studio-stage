@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {gradioSynthesis,reliableGradio} from '../worker/gradio-tts.js';
 import {makeWav} from '../web/wav.js';
-import {publicSpaces,readGradioEvents} from '../web/gradio-client.js';
+import {publicSpaces,readGradioEvents,qwenConditioning} from '../web/gradio-client.js';
 import {clearStale} from '../worker/usage.js';
 import {cloneOutputProblem} from '../worker/clone-output.js';
 import {DatabaseSync} from 'node:sqlite';
@@ -25,7 +25,7 @@ globalThis.fetch=async (target,options={})=>{
   ]}}});
   if(options.method==='POST'){
     const {data}=JSON.parse(options.body);
-    assert.deepEqual(data,[{path:'/tmp/reference.wav',orig_name:'reference.wav',meta:{_type:'gradio.FileData'}},'Привет, это моя запись.','Это проверка клона.','Russian',false,'0.6B']);
+    assert.deepEqual(data,[{path:'/tmp/reference.wav',orig_name:'reference.wav',meta:{_type:'gradio.FileData'}},'Привет, это моя запись.','Это проверка клона.','Russian',false,'1.7B']);
     submitted=true;return Response.json({event_id:'qwen-test'});
   }
   if(url.endsWith('/qwen-test'))return new Response('event: complete\ndata: [{"path":"/tmp/speech.wav"},"Voice clone generation completed successfully!"]\n\n');
@@ -39,7 +39,7 @@ try{
   const withoutTranscript=new FormData();withoutTranscript.append('audio',audio,'reference.wav');withoutTranscript.append('text','Проверка');
   await assert.rejects(gradioSynthesis(withoutTranscript,{signal:AbortSignal.timeout(5000),preset:space.id}),/точный русский текст/);
 }finally{globalThis.fetch=original;}
-console.log('PASS Qwen3-TTS: exact live Space endpoint, Russian transcript, 0.6B conditioned clone, WAV and missing-transcript guard.');
+console.log('PASS Qwen3-TTS: exact Space endpoint, Russian transcript, 1.7B conditioned clone, WAV and missing-transcript guard.');
 
 const emptyError=new Response('event: error\ndata: null\n\n',{headers:{'Content-Type':'text/event-stream'}});
 await assert.rejects(readGradioEvents(emptyError),error=>error.emptyProviderError&&error.retryable&&/ZeroGPU/.test(error.message));
@@ -81,6 +81,9 @@ try{
  assert.equal(attempts.filter(host=>host===new URL(space.url).hostname&&host.includes('qwen')).length,4,'silent failure moves to backup without retrying the same job');
 }finally{globalThis.fetch=original;}
 console.log('PASS Qwen failover: primary silent failure uses the same model on the second Space.');
+assert.equal(qwenConditioning('Вечером я вышел на пустую улицу. За окнами горел тёплый свет, а с площади доносилась тихая музыка. Я немного постоял у двери и решил пройтись до старого моста.',6).xvectorOnly,true);
+assert.equal(qwenConditioning('Вечером я вышел на пустую улицу.',6).xvectorOnly,false);
+console.log('PASS Qwen conditioning: implausible transcript pacing disables phoneme alignment.');
 
 const phrase='Все думали, что история закончилась, но на записи осталось то, чего никто не заметил.';
 const good=Int16Array.from({length:24000*12},(_,i)=>Math.round(4000*Math.sin(i/18)));

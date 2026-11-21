@@ -7,6 +7,11 @@ export const publicSpaces=[
  {id:'qwen-community',name:'Qwen3-TTS · запасной сервер',provider:'qwen',url:'https://litagin-qwen3-tts.hf.space',endpoint:'generate_voice_clone'}
 ];
 export function cloudError(message,{retryable=false,status}={}){return Object.assign(new Error(message),{cloudFailure:true,retryable,status});}
+export function qwenConditioning(referenceText,duration){
+ const words=(String(referenceText).match(/[\p{L}\p{N}]+/gu)||[]).length;
+ const pace=words/Math.max(1,duration);
+ return {xvectorOnly:words>=6&&(pace>4.2||pace<.65),words,pace};
+}
 export function gradioError(value){
  if(value===null||value==='')return Object.assign(cloudError('Публичный сервер Qwen прервал вычисление без объяснения. Это сбой ZeroGPU, а не ошибка твоего образца.',{retryable:true}),{newJob:true,emptyProviderError:true});
  const raw=typeof value==='string'?value:JSON.stringify(value?.error||value?.message||value||'Сервер не указал причину.');
@@ -15,7 +20,7 @@ export function gradioError(value){
  if(/queue.*(?:full|busy)|overload|too many|capacity|concurren/i.test(reason))return cloudError('Очередь бесплатного сервера переполнена. Попробуй через минуту или подключи свой API-ключ Fish Audio / Replicate. Ответ сервера: '+reason);
  return cloudError('Gradio: '+reason);
 }
-export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],manual=false,similarity=false}){
+export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],manual=false,similarity=false,xvectorOnly=false,modelSize='0.6B'}){
  if(manual)return [file,referenceText,text,...extra];
  if(!Array.isArray(parameters))throw cloudError('Сервер не публикует схему выбранного метода. Укажи правильный метод из View API или ручной порядок аргументов.');
  return parameters.map(parameter=>{const name=parameter.parameter_name?.toLowerCase();
@@ -23,8 +28,8 @@ export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],m
   if(['audio_prompt_path_input','audio_prompt_path','ref_audio','ref_audio_input','ref_audio_orig','reference_audio','prompt_wav'].includes(name))return file;
   if(['language_id','language_id_input','language'].includes(name)){const choices=parameter.type?.enum;const language=choices?.includes('Russian')?'Russian':'ru';if(choices&&!choices.includes(language))throw cloudError('Этот Space не поддерживает русский язык. Выбери другой сервер.');return language;}
   if(['ref_text','ref_text_input','reference_text','reference_text_input'].includes(name))return referenceText||'';
-  if(name==='use_xvector_only')return false;
-  if(name==='model_size')return '0.6B';
+  if(name==='use_xvector_only')return xvectorOnly;
+  if(name==='model_size')return modelSize;
   if(name==='remove_silence')return false;
   if(similarity&&['exaggeration_input','exaggeration'].includes(name))return .5;
   if(similarity&&['temperature_input','temperature'].includes(name))return .65;
