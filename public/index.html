@@ -238,9 +238,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div class="render-input-grid">
               <div class="render-media-input"><strong>🎙 Создать субтитры из озвучки</strong>
                 <small id="render-asr-state">Проверяем доступность Whisper на сервере…</small>
-                <small>Локальная модель Whisper.cpp распознаёт русскую или английскую речь. Временные метки слов экспериментальные; текст стоит проверить.</small>
+                <small>Локальный Whisper.cpp определяет моменты речи. Для озвучки по сценарию можно использовать его точный текст; для чужого аудио — распознанный Whisper. Тайминги всегда ориентировочные.</small>
                 <label style="font-size:12px">Язык речи<select id="render-asr-language"><option value="ru">Русский</option><option value="auto">Определить автоматически</option><option value="en">English</option></select></label>
                 <label style="font-size:12px">Слов на экране<select id="render-asr-words"><option value="3">3 слова</option><option value="4" selected>4 слова</option><option value="5">5 слов</option></select></label>
+                <label style="font-size:12px">Откуда брать слова субтитров<select id="render-asr-word-source"><option value="script" selected>Из сценария · без ошибок распознавания</option><option value="whisper">Из распознанной речи · для другого аудио</option></select></label>
+                <small>Если озвучка соответствует сценарию, первый вариант сохраняет точные слова. Временные метки всё ещё приблизительные.</small>
                 <button type="button" class="ghost-btn" id="render-asr-start" disabled>✦ Распознать голос и создать SRT</button>
                 <button type="button" class="ghost-btn" id="render-asr-download" disabled>⇩ Скачать и проверить SRT</button>
               </div>
@@ -623,7 +625,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   const stateAsr=find('render-asr-state');
   const runningAsr=['QUEUED','PROCESSING'].includes(asrJob?.status);
   stateAsr.textContent=!asrEnabled()?'Whisper пока не установлен на этом сервере':asrJob?.status==='COMPLETED'
-    ?'✓ Готово: '+(asrJob.wordCount||0)+' слов, '+(asrJob.lineCount||0)+' карточек — проверь текст и тайминги'
+    ?'✓ Готово: '+(asrJob.wordCount||0)+' слов, '+(asrJob.lineCount||0)+' карточек · '+(asrJob.captionSource==='script'?'слова из сценария':'слова из Whisper')+' — тайминги нужно проверить'
     :asrJob?.status==='FAILED'?'Ошибка распознавания: '+(asrJob.detail||'нет результата')
     :runningAsr?'Whisper обрабатывает голос…': 'Готов к распознаванию после загрузки озвучки';
   find('render-asr-start').disabled=!asrEnabled()||busy||!assets.voice||runningAsr||(asrJob?.attempts||0)>=2;
@@ -721,7 +723,9 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   try{
     const result=await callRender(path('transcribe'),{method:'POST',contentType:'application/json',body:JSON.stringify({
       language:find('render-asr-language').value,
-      wordsPerCard:Number(find('render-asr-words').value)
+      wordsPerCard:Number(find('render-asr-words').value),
+      alignmentMode:find('render-asr-word-source').value==='script'&&getModel().script.trim().length>=12?'script':'whisper',
+      scriptText:find('render-asr-word-source').value==='script'?getModel().script.trim().slice(0,5500):''
     })});
     asrJob=await result.json();
     flash('Whisper начал распознавание речи');
