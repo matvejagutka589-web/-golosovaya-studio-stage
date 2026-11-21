@@ -22,7 +22,8 @@ export async function completeWriting({system,user,maxTokens=3200,env=process.en
  try{
   const uri='https://api.cloudflare.com/client/v4/accounts/'+env.CLOUDFLARE_ACCOUNT_ID+'/ai/v1/chat/completions';
   const response=await fetcher(uri,{method:'POST',headers:{Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({
-   model:WRITER_MODEL,temperature:0.65,max_completion_tokens:Math.min(5600,Math.max(500,maxTokens)),stream:false,
+   model:WRITER_MODEL,temperature:0.5,max_completion_tokens:Math.min(5600,Math.max(500,maxTokens)),stream:false,
+   chat_template_kwargs:{enable_thinking:false},response_format:{type:'json_object'},
    messages:[{role:'system',content:system},{role:'user',content:user}]
   }),signal:controller.signal});
   const text=await response.text();
