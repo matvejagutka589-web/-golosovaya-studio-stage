@@ -18,7 +18,8 @@ export async function growth(request,env,url){
  if(url.pathname==='/api/waitlist'){
   await throttle(env,'waitlist:'+await ipKey(request),10,3600);const user=await account(request,env);const input=await data(request,1024);const email=user?.email||String(input.email||'').trim().toLowerCase();
   if(!['creator','pro'].includes(input.plan)||! /^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,30}$/.test(email)||(!user&&input.consent!==true))fail('Выбери тариф, укажи почту и согласие на уведомление.');
-  await env.DB.prepare('INSERT OR IGNORE INTO studio_waitlist (email,plan,user_id,currency,created) VALUES (?,?,?,?,?)').bind(email,input.plan,user?.id||null,['USD','RUB','BYN'].includes(input.currency)?input.currency:'USD',Date.now()).run();return json({message:'Заявка сохранена. Сообщим об открытии тарифа на эту почту. Оплата не списана.'});
+  const campaign=String(input.campaign||'direct').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80)||'direct';
+  const saved=await env.DB.prepare('INSERT OR IGNORE INTO studio_waitlist (email,plan,user_id,currency,created,campaign) VALUES (?,?,?,?,?,?)').bind(email,input.plan,user?.id||null,['USD','RUB','BYN'].includes(input.currency)?input.currency:'USD',Date.now(),campaign).run();return json({message:saved.meta?.changes?'Заявка сохранена. Сообщим об открытии тарифа на эту почту. Оплата не списана.':'Ты уже в списке ожидания этого тарифа. Повторная заявка не нужна.'});
  }
  if(url.pathname==='/api/promo'){
   const user=await requireAccount(request,env);await throttle(env,'promo:'+user.id,10,3600);const {code}=await data(request,256);const normalized=typeof code==='string'?code.trim().toUpperCase():'';let codes={};try{codes=JSON.parse(env.PROMO_CODES||'{}');}catch{}

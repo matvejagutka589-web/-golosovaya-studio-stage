@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
-    "test": "node tests/product.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs"
+    "test": "node tests/product.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs && node tests/waitlist-inbox.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1"

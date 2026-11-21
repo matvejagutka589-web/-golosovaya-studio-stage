@@ -25,6 +25,26 @@ export async function releaseApi(request,env,url){
  if(url.pathname==='/api/health'){if(request.method!=='GET')fail('Используй GET.',405);return json({status:'beta',checks:releaseChecks(env),supportEmail:env.SUPPORT_EMAIL||null,merchant:{name:env.MERCHANT_NAME||null,country:env.MERCHANT_COUNTRY||null},message:'Ранний доступ. Платные продажи откроются после подключения и проверки сервисов.'});}
  if(url.pathname==='/api/support'){if(request.method!=='POST')fail('Используй POST.',405);sameOrigin(request);await throttle(env,'support:'+await ipKey(request),5,3600);const user=await account(request,env),input=await data(request,5000),email=user?.email||String(input.email||'').trim().toLowerCase(),message=String(input.message||'').trim();if(!/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,30}$/.test(email)||message.length<10||message.length>3000||(!user&&input.consent!==true))fail('Укажи почту, сообщение от 10 до 3 000 символов и согласие на обработку обращения.');const id=crypto.randomUUID();await env.DB.prepare('INSERT INTO support_requests (id,user_id,email,message,category,created) VALUES (?,?,?,?,?,?)').bind(id,user?.id||null,email,message,input.category==='device-test'?'device-test':'support',Date.now()).run();return json({id,message:'Обращение сохранено. Сохрани номер: '+id+'.'});}
  const user=await requireAccount(request,env);if(!env.ADMIN_USER_ID||user.id!==env.ADMIN_USER_ID)fail('Нет доступа.',403);
+ if(url.pathname==='/api/admin/waitlist'&&request.method==='GET'){
+  const offset=Number(url.searchParams.get('offset')||0);if(!Number.isSafeInteger(offset)||offset<0||offset>10000)fail('Некорректная страница.',400);
+  const counts=await env.DB.prepare("SELECT plan,status,COUNT(*) AS total FROM studio_waitlist GROUP BY plan,status").all();
+  const {results}=await env.DB.prepare('SELECT email,plan,currency,created,campaign,status,contacted_at FROM studio_waitlist ORDER BY created DESC LIMIT 101 OFFSET ?').bind(offset).all();
+  return json({counts:counts.results,rows:results.slice(0,100),nextOffset:results.length>100?offset+100:null});
+ }
+ if(url.pathname==='/api/admin/waitlist/status'&&request.method==='POST'){
+  sameOrigin(request);await throttle(env,'waitlist-admin:'+user.id,120,3600);
+  const {email,plan,status}=await data(request,512);
+  if(!/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,30}$/.test(email||'')||!['creator','pro'].includes(plan)||!['new','contacted'].includes(status))fail('Некорректная заявка.',400);
+  const result=await env.DB.prepare('UPDATE studio_waitlist SET status=?,contacted_at=? WHERE email=? AND plan=?').bind(status,status==='contacted'?Date.now():null,email,plan).run();
+  if(!result.meta?.changes)fail('Заявка не найдена.',404);return json({ok:true});
+ }
+ if(url.pathname==='/api/admin/waitlist.csv'&&request.method==='GET'){
+  const {results}=await env.DB.prepare('SELECT email,plan,currency,created,campaign,status,contacted_at FROM studio_waitlist ORDER BY created DESC LIMIT 5001').all();
+  if(results.length>5000)fail('Заявок больше 5 000: выгрузи данные через резервную копию.',413);
+  const cell=value=>{const safe=String(value??'');return '"'+(/^[=+\-@\t\r]/.test(safe)?"'":'')+safe.replaceAll('"','""')+'"';};
+  const lines=['email,plan,currency,created,campaign,status,contacted_at',...results.map(row=>[row.email,row.plan,row.currency,new Date(row.created).toISOString(),row.campaign,row.status,row.contacted_at?new Date(row.contacted_at).toISOString():''].map(cell).join(','))];
+  return new Response('\ufeff'+lines.join('\r\n'),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="golosovaya-waitlist.csv"','Cache-Control':'no-store'}});
+ }
  if(url.pathname==='/api/admin/release'&&request.method==='GET'){const backups=await env.DB.prepare('SELECT id,state,error,created,cursor,planned FROM backup_runs ORDER BY created DESC LIMIT 8').all(),alerts=await env.DB.prepare('SELECT * FROM operational_alerts ORDER BY created DESC LIMIT 20').all(),support=await env.DB.prepare('SELECT id,email,message,category,state,created FROM support_requests ORDER BY created DESC LIMIT 40').all();return json({checks:releaseChecks(env),backups:backups.results,alerts:alerts.results,support:support.results});}
  if(url.pathname==='/api/admin/backup-key'&&request.method==='POST'){sameOrigin(request);await throttle(env,'backup-key:'+user.id,3,3600);if(!env.BACKUP_KEY)fail('Ключ не настроен.',503);return json({key:env.BACKUP_KEY});}
  if(url.pathname==='/api/admin/backup'&&request.method==='POST'){sameOrigin(request);await throttle(env,'backup:'+user.id,12,3600);if(!env.BACKUP_KEY)fail('Ключ шифрования резервных копий не настроен.',503);await runBackup(env,{force:true});return json({message:'Обработана очередная часть снимка. Проверь состояние и при необходимости продолжи.'});}

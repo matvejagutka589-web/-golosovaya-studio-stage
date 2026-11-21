@@ -11,7 +11,7 @@ assert.equal(await verifyCryptoSignature(payload,await sign({invoice_id:456,orde
 assert.equal(await verifyCryptoSignature({...payload,price_amount:0.01},await sign({invoice_id:456,order_id:'a',payment_id:123,payment_status:'finished',price_amount:5.9,price_currency:'usd'}),secret),false);
 
 const env={DB,BUCKET,ASSETS:{fetch:()=>new Response('asset')}};
-const req=(path,body,headers={})=>new Request(origin+path,{method:'POST',headers:{origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+const req=(path,body,headers={})=>new Request(origin+path,{method:'POST',headers:{origin,'cf-connecting-ip':'203.0.113.'+(Number.parseInt(suffix.slice(0,2),16)%250+1),'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
 let response=await worker.fetch(req('/api/account/register',{email:suffix+'@example.test',password:'Strong-Password-'+suffix,name:'Тест криптооплаты',consent:true}),env);
 assert.equal(response.status,200);
 const cookie=response.headers.get('set-cookie').split(';')[0];

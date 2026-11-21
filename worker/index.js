@@ -358,7 +358,7 @@ const application={
         if(url.pathname==='/api/clone/gradio')return await metered(request,env,async prepared=>{const form=await prepared.formData();return reliableGradio(form,env,request.signal);},{reference:true});
         if(url.pathname==='/api/clone/own')return await metered(request,env,prepared=>ownClone(prepared,env),{reference:true});
         if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);
-        if(['/api/health','/api/support','/api/admin/release','/api/admin/backup','/api/admin/backup-key'].includes(url.pathname)||url.pathname.startsWith('/api/admin/backup/'))return await releaseApi(request,env,url);
+        if(['/api/health','/api/support','/api/admin/release','/api/admin/backup','/api/admin/backup-key','/api/admin/waitlist','/api/admin/waitlist/status','/api/admin/waitlist.csv'].includes(url.pathname)||url.pathname.startsWith('/api/admin/backup/'))return await releaseApi(request,env,url);
         if(url.pathname==='/api/csp-report')return await cspReport(request,env);
         if(url.pathname==='/api/align')return await align(request,env);
         if(url.pathname==='/api/events')return await recordProduct(request,env);
