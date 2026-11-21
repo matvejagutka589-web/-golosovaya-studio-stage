@@ -15,6 +15,6 @@ export function referenceChannelForSegments(segments){
 export function referenceChannel(channels){const channel=referenceChannelForSegments([channels]);return {wave:channels[channel],channel};}
 export function cloneDefaults(config){
  const clones=config.voices?.length&&config.voices.every(v=>v?.custom&&v.cloud);
- return clones?{...config,studioMaster:'none',atmosphere:'none',volume:0,speed:1,allowReserve:false}:config;
+ return clones?{...config,studioMaster:['none','clean'].includes(config.studioMaster)?config.studioMaster:'clean',atmosphere:'none',volume:0,speed:1,allowReserve:false}:config;
 }
 export function cleanClonePcm(wave){return Int16Array.from(wave,x=>Math.round(Math.max(-1,Math.min(1,Number.isFinite(x)?x:0))*32767));}

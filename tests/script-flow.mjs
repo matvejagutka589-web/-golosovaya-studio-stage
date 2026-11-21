@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {singleVoiceScript} from '../web/script-flow.js';
+import {fragmentGap} from '../web/montage.js';
+const voice={id:'clone'};
+const result=singleVoiceScript('Первая фраза.\n\nВторая фраза.\n[пауза] Третья фраза.',voice);
+assert.equal(result.length,1);
+assert.equal(result[0].text,'Первая фраза. Вторая фраза. [пауза] Третья фраза.');
+assert.equal(result[0].voice,voice);
+assert.equal(fragmentGap({gap:350},result[0],result[0]),0);
+assert.throws(()=>singleVoiceScript('[A] Первая фраза.\n[B] Вторая.',voice),/Два голоса/);
+console.log('PASS single-voice script: pasted paragraphs form one take; explicit dialogue stays separate.');

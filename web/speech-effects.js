@@ -139,6 +139,14 @@ export async function masterAudio(audio,preset,tone='balanced') {
   for (let index=0;index<samples.length;index++) input[index] = samples[index]/32768;
 
   let node = source;
+  if(preset==='clean'){
+    // A restrained clarity curve for cloned audio; no reverb, gate or compressor.
+    // This cannot recreate bandwidth that the synthesis model never generated.
+    node=filter(context,node,'highpass',65);
+    node=filter(context,node,'peaking',280,-1.2);
+    node=filter(context,node,'peaking',3200,1.3);
+    node=filter(context,node,'highshelf',7200,.7);
+  }
   if(preset==='studio'){
     const settings={
       cinema:{bass:4,presence:2,air:1.5,threshold:-23,ratio:3.2},
