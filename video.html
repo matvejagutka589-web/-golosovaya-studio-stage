@@ -229,8 +229,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 / 30 fps / H.264 с музыкой и субтитрами.</p></div></div>
             <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
             <div class="render-input-grid">
-              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Загрузить голос</button></div>
-              <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Загрузить музыку</button></div>
+              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button></div>
+              <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><small>MP3 · WAV · M4A · OGG · OPUS · FLAC · AAC · WEBM, до 40 МБ</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Выбрать музыку</button></div>
             </div>
             <div class="render-scenes-heading"><h4>Сцены для монтажа</h4><small>ИИ-анимация, ключевые кадры или свои MP4/фото</small></div>
             <div id="render-scenes" class="render-scene-grid"></div>
@@ -590,7 +590,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   const info=find('render-connection');if(!info)return;
   info.textContent=enabled()?(status().remoteStaging?'● Облачный тестовый сервер FFmpeg подключён · экспорт MP4 доступен':status().localRender?'● Локальный FFmpeg работает · тестовый MP4 можно собрать без облака':'● FFmpeg-сервер подключён · экспорт MP4 доступен'):storage()?'R2 подключён · файлы можно загрузить, но FFmpeg-сервер пока выключен':'Тестовый монтаж ещё не подключён. Нужны отдельный Worker, R2 и FFmpeg-сервис.';
   info.classList.toggle('online',enabled());
-  const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Выгрузи WAV/MP3 из «Голосовой» и добавь сюда.';
+  const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Можно выбрать аудио через «Все файлы» (MP3, WAV, M4A, OGG, OPUS, FLAC, AAC и др.).';
   find('render-music-state').textContent=assets.music?'✓ Своя музыка загружена на сервер':'Своя музыка не загружена (необязательно)';
   const cloudMusic=find('render-music-source')?.querySelector('[value="generated"]');if(cloudMusic)cloudMusic.disabled=Boolean(status().localRender)&&!status().music;
   find('render-voice-upload').disabled=!storage()||busy;
@@ -617,17 +617,17 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  }
  function setBusy(next){busy=next;showStatus();}
  function filePicker(accept){return new Promise(resolve=>{
-  const input=document.createElement('input');input.type='file';input.accept=accept;input.hidden=true;document.body.append(input);
+  const input=document.createElement('input');input.type='file';if(accept)input.accept=accept;input.hidden=true;document.body.append(input);
   input.addEventListener('change',()=>{const chosen=input.files?.[0]||null;input.remove();resolve(chosen);},{once:true});
   input.addEventListener('cancel',()=>{input.remove();resolve(null);},{once:true});
   input.click();
  });}
  async function upload(kind,index){
   if(busy||!storage())return;if(!getAccess())return askCode();
-  const file=await filePicker(kind==='clip'?'.mp4,.jpg,.jpeg,.png,video/mp4,image/jpeg,image/png':'.wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4');
+  const file=await filePicker(kind==='clip'?'.mp4,.jpg,.jpeg,.png,video/mp4,image/jpeg,image/png':'');
   if(!file)return;
   const photo=kind==='clip'&&/\.(png|jpe?g)$/i.test(file.name);
-  const max=photo?12:kind==='clip'?(status().remoteStaging?24:42):(status().remoteStaging?18:30);
+  const max=photo?12:kind==='clip'?(status().remoteStaging?24:42):40;
   if(file.size<80||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
   if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name))return flash('Выбери MP4, JPG или PNG');
   setBusy(true);
