@@ -166,10 +166,10 @@ async function runVoiceRecognition(project,settings){
     const duration=await secondsOf(project.files.voice);
     if(!Number.isFinite(duration)||duration<1||duration>65)throw Error('Для распознавания нужна озвучка продолжительностью 1–65 секунд');
     const base=path.join(temp,project.id+'-whisper-'+job.attempts);
-    const result=await transcribeVoice({file:project.files.voice,basePath:base,duration,language:settings.language||'ru',wordsPerCard:settings.wordsPerCard||4});
+    const result=await transcribeVoice({file:project.files.voice,basePath:base,duration,language:settings.language||'ru',wordsPerCard:settings.wordsPerCard||4,alignmentMode:settings.alignmentMode||'whisper',scriptText:settings.scriptText||''});
     project.files.subtitle=result.file;
     project.subtitleOrigin='whisper';
-    project.asrJob={status:'COMPLETED',attempts:job.attempts,wordCount:result.wordCount,lineCount:result.lineCount,detail:'SRT готов · приблизительные временные метки слов',updatedAt:new Date().toISOString()};
+    project.asrJob={status:'COMPLETED',attempts:job.attempts,wordCount:result.wordCount,lineCount:result.lineCount,captionSource:result.captionSource,rawTranscript:result.rawTranscript,detail:result.captionSource==='script'?'Слова из сценария · Whisper рассчитал приблизительные таймкоды':'Текст распознан Whisper · проверь слова и тайминги',updatedAt:new Date().toISOString()};
   }catch(error){
     job.status='FAILED';job.detail=String(error.message).slice(0,260);job.updatedAt=new Date().toISOString();
   }finally{
@@ -349,11 +349,13 @@ const server=http.createServer(async (req,res)=>{
       if(!p.files.voice)return fail(res,400,'Сначала загрузи озвучку');
       if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
       if(p.asrJob.attempts>=2)return fail(res,429,'Лимит: два распознавания на проект');
-      const body=JSON.parse((await limitBody(req,1024)).toString('utf8')||'{}');
+      const body=JSON.parse((await limitBody(req,12000)).toString('utf8')||'{}');
       const language=['ru','en','auto'].includes(body.language)?body.language:'ru';
       const wordsPerCard=Math.max(1,Math.min(5,Number(body.wordsPerCard)||4));
+      const alignmentMode=body.alignmentMode==='script'?'script':'whisper';
+      const scriptText=alignmentMode==='script'?String(body.scriptText||'').slice(0,5500):'';
       p.asrJob={status:'QUEUED',attempts:p.asrJob.attempts+1,detail:'Распознавание ожидает запуска',updatedAt:new Date().toISOString()};
-      setImmediate(()=>runVoiceRecognition(p,{language,wordsPerCard}));
+      setImmediate(()=>runVoiceRecognition(p,{language,wordsPerCard,alignmentMode,scriptText}));
       return json(res,202,p.asrJob);
     }
     if(bodyRoute==='subtitle-file'&&req.method==='GET'){
