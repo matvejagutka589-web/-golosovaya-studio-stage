@@ -10,6 +10,9 @@ on:
       - 'qa.mjs'
       - 'Dockerfile'
       - '.github/workflows/studio-e2e.yml'
+      - 'scripts/ui-smoke.mjs'
+      - 'video.html'
+      - 'public/index.html'
 permissions:
   contents: read
 concurrency:
@@ -28,6 +31,8 @@ jobs:
           node --check qa.mjs
           node --check asr.mjs
           node --check captions.mjs
+      - name: Verify browser initialization and all click handlers
+        run: node scripts/ui-smoke.mjs
       - name: Build full production Docker image
         run: docker build --progress=plain -t studio-qa .
       - name: Boot server with isolated synthetic test materials
