@@ -9,6 +9,7 @@ import { asrAvailable, transcribeVoice } from './asr.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
 import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
+import {writerConfigured, generateScript, generateStoryboards} from './writer.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -19,6 +20,9 @@ const projects = new Map();
 let running = false;
 let asrBusy = false;
 let imageBusy = false;
+let writerBusy = false;
+let writerDay = {date:'',used:0};
+const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
 let imageDay={date:'',used:0};
 let imageApiStatus='not_checked';
 // Check the owner token through a read-only Cloudflare endpoint.
@@ -314,8 +318,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
@@ -395,6 +399,28 @@ const server=http.createServer(async (req,res)=>{
         console.error('[studio-images]',msg);
         return fail(res,502,msg);
       }finally{imageBusy=false}
+    }
+
+    if(req.method==='POST'&&(pathname==='/api/video/script'||pathname==='/api/video/storyboards')){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      if(!writerConfigured())return fail(res,503,'ИИ-сценарист пока не включён на сервере');
+      if(writerBusy||imageBusy||asrBusy||running)return fail(res,409,'Другой ИИ-запрос уже выполняется');
+      const date=new Date().toISOString().slice(0,10);
+      if(writerDay.date!==date)writerDay={date,used:0};
+      if(writerDay.used>=maxWritingDaily)return fail(res,429,'Дневной лимит генерации текста исчерпан');
+      let body;
+      try{body=JSON.parse((await limitBody(req,16000)).toString('utf8'));}
+      catch{return fail(res,400,'Некорректный запрос ИИ')}
+      if(!body||typeof body!=='object'||Array.isArray(body))return fail(res,400,'Некорректный запрос ИИ');
+      writerBusy=true;writerDay.used++;
+      try{
+        const result=pathname==='/api/video/script'?await generateScript(body):await generateStoryboards(body);
+        return json(res,200,result);
+      }catch(error){
+        const message=String(error?.message||error).replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,230);
+        console.error('[studio-writer] '+message);
+        return fail(res,502,message);
+      }finally{writerBusy=false;}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available. AI providers are not connected.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
