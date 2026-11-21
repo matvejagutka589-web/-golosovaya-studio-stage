@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY server.mjs asr.mjs video.html ./
+COPY server.mjs asr.mjs captions.mjs video.html ./
 COPY --from=whisper-build /src/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper-build /opt/studio-asr/ggml-tiny.bin /opt/studio-asr/ggml-tiny.bin
 ENV NODE_ENV=production
