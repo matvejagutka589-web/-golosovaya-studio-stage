@@ -25,7 +25,7 @@ globalThis.fetch=async (target,options={})=>{
   ]}}});
   if(options.method==='POST'){
     const {data}=JSON.parse(options.body);
-    assert.deepEqual(data,[{path:'/tmp/reference.wav',orig_name:'reference.wav',meta:{_type:'gradio.FileData'}},'Привет, это моя запись.','Это проверка клона.','Russian',false,'1.7B']);
+    assert.deepEqual(data,[{path:'/tmp/reference.wav',orig_name:'reference.wav',meta:{_type:'gradio.FileData'}},'Привет, это моя запись.','Это проверка клона.','Russian',false,'0.6B']);
     submitted=true;return Response.json({event_id:'qwen-test'});
   }
   if(url.endsWith('/qwen-test'))return new Response('event: complete\ndata: [{"path":"/tmp/speech.wav"},"Voice clone generation completed successfully!"]\n\n');
@@ -39,7 +39,7 @@ try{
   const withoutTranscript=new FormData();withoutTranscript.append('audio',audio,'reference.wav');withoutTranscript.append('text','Проверка');
   await assert.rejects(gradioSynthesis(withoutTranscript,{signal:AbortSignal.timeout(5000),preset:space.id}),/точный русский текст/);
 }finally{globalThis.fetch=original;}
-console.log('PASS Qwen3-TTS: exact Space endpoint, Russian transcript, 1.7B conditioned clone, WAV and missing-transcript guard.');
+console.log('PASS Qwen3-TTS: exact Space endpoint, Russian transcript, 0.6B conditioned clone, WAV and missing-transcript guard.');
 
 const emptyError=new Response('event: error\ndata: null\n\n',{headers:{'Content-Type':'text/event-stream'}});
 await assert.rejects(readGradioEvents(emptyError),error=>error.emptyProviderError&&error.retryable&&/ZeroGPU/.test(error.message));

@@ -15,7 +15,7 @@ export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v
  stage='schema';
  const info=await upstream(space.url+'/gradio_api/info',{headers,signal});const schema=JSON.parse(new TextDecoder().decode(await body(info,limits.info))).named_endpoints?.['/'+space.endpoint]?.parameters;
  const file={path:paths[0],orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
- const inputs=buildGradioInputs(schema,{file,referenceText,text,similarity:true,xvectorOnly:conditioning.xvectorOnly,modelSize:space.provider==='qwen'?'1.7B':'0.6B'});
+ const inputs=buildGradioInputs(schema,{file,referenceText,text,similarity:true,xvectorOnly:conditioning.xvectorOnly,modelSize:'0.6B'});
  stage='submit';
  const start=await upstream(space.url+'/gradio_api/call/'+space.endpoint,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({data:inputs}),signal});const id=(await start.json()).event_id;if(typeof id!=='string'||! /^[\w-]{1,100}$/.test(id))throw new Error('Сервер не создал задание клонирования.');
  stage='inference';
