@@ -1,0 +1,125 @@
+// Studio staging boot QA. No customer assets are used.
+// When STUDIO_RUN_BOOT_QA=1, verify upload -> Whisper -> SRT -> 2 FFmpeg styles.
+// Uses loopback API and randomly generated IDs. Logs only synthetic test content.
+import { mkdtemp, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+
+const prefix='[studio-qa]';
+function cmd(binary,args,timeout=60000){
+ return new Promise((resolve,reject)=>{
+  const p=spawn(binary,args,{stdio:['ignore','pipe','pipe']});
+  const out=[];let err='';let complete=false;
+  const timer=setTimeout(()=>{if(!complete)p.kill('SIGKILL');},timeout);
+  p.stdout.on('data',b=>out.push(b));p.stderr.on('data',b=>err=(err+b.toString()).slice(-2500));
+  p.on('error',e=>{if(!complete){complete=true;clearTimeout(timer);reject(e)}});
+  p.on('close',c=>{if(complete)return;complete=true;clearTimeout(timer);c===0?resolve(Buffer.concat(out).toString()):reject(Error(binary+' failed: '+(err||c).slice(-900)))});
+ });
+}
+async function mediaProbe(file){
+ const text=await cmd('ffprobe',['-v','error','-show_entries','stream=codec_type,codec_name,width,height,avg_frame_rate:format=duration,size','-of','json',file],15000);
+ return JSON.parse(text);
+}
+const within=(actual,expected,tolerance)=>Math.abs(actual-expected)<=tolerance;
+function check(condition,msg){if(!condition)throw Error(msg)}
+const parseJson=async res=>{
+ let body=await res.text();
+ try{body=JSON.parse(body)}catch{throw Error('Non-JSON HTTP response '+res.status)}
+ if(!res.ok)throw Error('HTTP '+res.status+': '+(body.error||JSON.stringify(body).slice(0,200)));
+ return body;
+};
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function generateSample(dir){
+ const pictures=[];
+ for(const [i,colour] of ['0x193b53','0x65412a'].entries()){
+  const filename=path.join(dir,'frame'+i+'.jpg');
+  await cmd('ffmpeg',['-y','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c='+colour+':s=360x640:r=30','-frames:v','1','-update','1',filename],15000);
+  pictures.push(filename);
+ }
+ const audio=path.join(dir,'narration.wav');
+ await cmd('espeak-ng',['-v','ru','-s','130','-w',audio,'Это проверка работы видеостудии. Сейчас система создаёт субтитры. А затем собирает готовый ролик.'],20000);
+ const info=await mediaProbe(audio);
+ const length=Number(info.format?.duration);
+ check(Number.isFinite(length)&&length>3&&length<30,'Russian speech synthesis failed');
+ return {pictures,audio,length};
+}
+export async function runStudioBootQA({port,secret}){
+ const startTime=Date.now(),dir=await mkdtemp(path.join(os.tmpdir(),'golosovaya-qa-'));
+ const projectId='qa-'+Date.now().toString(36)+'-'+randomBytes(6).toString('hex');
+ const base='http://127.0.0.1:'+port;
+ const headers={'X-Video-Access':secret};
+ const get=(route)=>fetch(base+'/api/video/render/'+route+'?projectId='+projectId,{headers,cache:'no-store'}).then(parseJson);
+ const post=(route,json)=>fetch(base+'/api/video/render/'+route+'?projectId='+projectId,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(json)}).then(parseJson);
+ const upload=async(kind,file,index)=>{
+  const q=new URLSearchParams({projectId,kind});
+  if(kind==='clip'){q.set('index',String(index));q.set('conceptIndex','0')}
+  return fetch(base+'/api/video/render/upload?'+q,{method:'POST',headers:{...headers,'Content-Type':kind==='clip'?'image/jpeg':'audio/wav'},body:await readFile(file)}).then(parseJson);
+ };
+ async function awaitState(route,limit=175000){
+  const start=Date.now();let last={};
+  while(Date.now()-start<limit){
+   last=await get(route);
+   if(last.status==='COMPLETED')return last;
+   if(last.status==='FAILED')throw Error(route+' failed: '+last.detail);
+   await sleep(900);
+  }
+  throw Error(route+' exceeded '+limit+'ms, status '+JSON.stringify(last).slice(0,150));
+ }
+ let result={success:false,asr:'PENDING',cinema:'PENDING',documents:'PENDING',durationMs:0,transcript:'',checks:[]};
+ try{
+  const sample=await generateSample(dir);
+  console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  for(const [i,file] of sample.pictures.entries())await upload('clip',file,i);
+  await upload('voice',sample.audio);
+  const assets=await get('assets');
+  check(assets.voice===true&&assets.clips.length===2,'Asset upload broken');
+  result.checks.push('upload:JPG+WAV');
+  const cap=await parseJson(await fetch(base+'/api/video/capabilities'));
+  check(cap.render===true,'FFmpeg disabled');
+  check(cap.asr===true,'Whisper model not installed');
+  result.checks.push('capabilities:FFmpeg+Whisper');
+  await post('transcribe',{language:'ru',wordsPerCard:4});
+  const job=await awaitState('transcribe-status',180000);
+  check(job.lineCount>=1&&job.wordCount>=2,'Whisper returned too little text');
+  const srtResponse=await fetch(base+'/api/video/render/subtitle-file?projectId='+projectId,{headers});
+  check(srtResponse.ok,'Cannot download generated SRT');
+  const srt=await srtResponse.text();
+  check(srt.includes(' --> ')&&srt.length>40,'SRT is blank');
+  const lines=srt.split('\n').filter(t=>t.trim()&&!t.includes('-->')&&!/^\d+$/.test(t.trim()));
+  result.transcript=lines.join(' ').replace(/\s+/g,' ').trim().slice(0,150);
+  check(/[А-Яа-яЁё]/.test(result.transcript),'Whisper did not recognize Cyrillic Russian speech');
+  result.asr='PASS';
+  result.checks.push('whisper:RU->SRT:'+job.wordCount+'words');
+  console.log(prefix,'RU transcription result:',result.transcript);
+  const options={projectId,conceptIndex:0,sceneCount:2,musicMode:'none',subtitles:'simple',subtitleSource:'uploaded',cameraMode:'none',sceneWeights:[1,1],script:'Тест работы Голосовой',musicVolume:0};
+  for(const layoutMode of ['cinematic','document']){
+   await post('submit',{...options,layoutMode,transitionType:'fade'});
+   await awaitState('status',170000);
+   const mp4Response=await fetch(base+'/api/video/render/file?projectId='+projectId,{headers});
+   check(mp4Response.ok,'Output file download failed');
+   const bytes=Buffer.from(await mp4Response.arrayBuffer());
+   check(bytes.length>4500,'MP4 file unexpectedly small');
+   const videoFile=path.join(dir,layoutMode+'.mp4');await writeFile(videoFile,bytes);
+   const info=await mediaProbe(videoFile);
+   const visual=info.streams.find(x=>x.codec_type==='video'),audible=info.streams.find(x=>x.codec_type==='audio');
+   check(visual&&visual.codec_name==='h264'&&visual.width===720&&visual.height===1280,'MP4 video encoding invalid');
+   check(visual.avg_frame_rate==='30/1','FPS is not 30');
+   check(audible&&audible.codec_name==='aac','MP4 audio encoding invalid');
+   check(within(Number(info.format.duration),sample.length,.15),'MP4 duration differs from narration');
+   result[layoutMode==='cinematic'?'cinema':'documents']='PASS';
+   result.checks.push(layoutMode+':MP4+captions:'+Math.round(bytes.length/1024)+'KiB');
+   console.log(prefix,layoutMode,'MP4 verified',Math.round(bytes.length/1024)+'KiB');
+  }
+  result.success=true;
+ }catch(error){
+  result.error=String(error.stack||error).slice(0,1500);
+  console.error(prefix,'FAILED:',result.error);
+ }finally{
+  result.durationMs=Date.now()-startTime;
+  console.log(prefix,'FINAL',JSON.stringify(result));
+  try{await rm(dir,{recursive:true,force:true})}catch{}
+ }
+ return result;
+}
