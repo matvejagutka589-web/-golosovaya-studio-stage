@@ -3,6 +3,7 @@ import {gradioSynthesis,reliableGradio} from '../worker/gradio-tts.js';
 import {makeWav} from '../web/wav.js';
 import {publicSpaces,readGradioEvents} from '../web/gradio-client.js';
 import {clearStale} from '../worker/usage.js';
+import {cloneOutputProblem} from '../worker/clone-output.js';
 import {DatabaseSync} from 'node:sqlite';
 
 const space=publicSpaces.find(item=>item.id==='qwen-official');
@@ -80,3 +81,10 @@ try{
  assert.equal(attempts.filter(host=>host===new URL(space.url).hostname&&host.includes('qwen')).length,4,'silent failure moves to backup without retrying the same job');
 }finally{globalThis.fetch=original;}
 console.log('PASS Qwen failover: primary silent failure uses the same model on the second Space.');
+
+const phrase='Все думали, что история закончилась, но на записи осталось то, чего никто не заметил.';
+const good=Int16Array.from({length:24000*12},(_,i)=>Math.round(4000*Math.sin(i/18)));
+const broken=good.slice();broken.fill(0,24000*7,24000*11);
+assert.equal(cloneOutputProblem(new Uint8Array(await makeWav({rate:24000,samples:good}).arrayBuffer()),phrase),null);
+assert.match(cloneOutputProblem(new Uint8Array(await makeWav({rate:24000,samples:broken}).arrayBuffer()),phrase),/пустой участок/);
+console.log('PASS Qwen audio gate: long model silence is rejected before a user is charged.');

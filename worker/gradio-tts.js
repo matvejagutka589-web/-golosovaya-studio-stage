@@ -1,6 +1,7 @@
 import {publicSpaces,buildGradioInputs,readGradioEvents,gradioFileResult} from '../web/gradio-client.js';
 import {body,fail,json,hash} from './http.js';
 import {checkReference} from './voice-reference.js';
+import {cloneOutputProblem} from './clone-output.js';
 const limits={info:512*1024,audio:16*1024*1024};
 async function upstream(url,options){let reply;try{reply=await fetch(url,{...options,redirect:'manual'});}catch(error){if(options.signal.aborted)throw options.signal.reason;console.error(JSON.stringify({service:'clone-gradio',stage:new URL(url).pathname.split('/').slice(1,3).join('/'),error:error.name,reason:String(error.message).replace(/https?:\/\/\S+/g,'[upstream]').slice(0,180)}));throw Object.assign(new Error('Сеть облачного сервера прервала запрос.'),{retryable:true});}if(reply.status>=300&&reply.status<400)throw Object.assign(new Error('Сервер изменил адрес API. Выбери другой сервер в настройках клона.'),{retryable:false});if(!reply.ok){let reason='HTTP '+reply.status;try{const raw=await body(reply,65536),value=JSON.parse(new TextDecoder().decode(raw));reason=value.error||value.detail||reason;}catch{}throw Object.assign(new Error(String(reason).slice(0,300)),{retryable:[502,503,504].includes(reply.status),status:reply.status});}return reply;}
 export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v3'}={}){
@@ -21,6 +22,8 @@ export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v
  const target=new URL(fileResult.url||space.url+'/gradio_api/file='+encodeURI(fileResult.path),space.url);if(target.origin!==new URL(space.url).origin)throw new Error('Сервер вернул неизвестный адрес аудио.');
  stage='download';
  const audioReply=await upstream(target,{headers,signal});const output=await body(audioReply,limits.audio);if(!/^(audio\/|application\/octet-stream)/i.test(audioReply.headers.get('content-type')||''))throw new Error('Сервер не вернул аудиофайл.');if(output.length<44)throw Object.assign(new Error('Сервер вернул пустое аудио.'),{retryable:true});
+ const outputProblem=space.provider==='qwen'?cloneOutputProblem(output,text):null;
+ if(outputProblem)throw Object.assign(new Error(outputProblem),{retryable:true,emptyProviderError:true,silentOutput:true});
  const wav=output.length>44&&new TextDecoder().decode(output.subarray(0,4))==='RIFF'&&new TextDecoder().decode(output.subarray(8,12))==='WAVE';
  const contentType=wav?'audio/wav':audioReply.headers.get('content-type');if(!contentType?.startsWith('audio/'))throw new Error('Сервис вернул неподдерживаемый формат аудио.');
  return new Response(output,{headers:{'Content-Type':contentType,'Cache-Control':'no-store','X-Clone-Provider':space.id,'X-Clone-Language':'ru'}});
@@ -48,6 +51,6 @@ export async function reliableGradio(form,env,requestSignal){
  const empty=Boolean(last?.emptyProviderError)||/без аудио|пустое аудио/i.test(last?.message||'');
  const stage=last?.stage||'unknown';
  const publicFailure=empty&&selectedSpace.provider==='qwen';
- const message=publicFailure?'Публичный Qwen прервал синтез без аудио (этап: '+({upload:'загрузка образца',schema:'проверка API',submit:'создание задания',inference:'вычисление ZeroGPU',download:'получение аудио'}[stage]||'сервер')+'). Образец сохранён, токены не списаны. Это ограничение бесплатного сервера; повтори позже.':'Сервер завершил задание без аудио. Образец сохранён, токены не списаны. Попробуй другой сервер клонирования.';
+ const message=last?.silentOutput?'Нейромодель вернула длинную тишину вместо части речи. Этот результат отклонён, токены не списаны. Проверь точный текст и качество образца.':publicFailure?'Публичный Qwen прервал синтез без аудио (этап: '+({upload:'загрузка образца',schema:'проверка API',submit:'создание задания',inference:'вычисление ZeroGPU',download:'получение аудио'}[stage]||'сервер')+'). Образец сохранён, токены не списаны. Повтори позже.':'Сервер завершил задание без аудио. Образец сохранён, токены не списаны. Попробуй другой сервер клонирования.';
  return json({error:empty?message:(last?.message||'Сервер клонирования временно недоступен.'),code:empty?'CLONE_JOB_FAILED':'CLONE_PROVIDER_UNAVAILABLE',retryAfter:60},503,{'Retry-After':'60'});
 }
