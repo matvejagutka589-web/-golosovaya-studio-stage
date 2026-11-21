@@ -11,6 +11,7 @@ import { runStudioBootQA } from './qa.mjs';
 import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
 import {writerConfigured, generateScript, generateStoryboards} from './writer.mjs';
 import {runLiveProviderQA} from './live-provider-qa.mjs';
+import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -21,6 +22,10 @@ const projects = new Map();
 let running = false;
 let asrBusy = false;
 let imageBusy = false;
+let motionBusy = false;
+const motionQueue=[];
+let motionDay={date:'',used:0};
+const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||6));
 let writerBusy = false;
 let writerDay = {date:'',used:0};
 const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
@@ -73,8 +78,46 @@ function limitBody(req, max) {
 }
 function store(id) {
   let obj=projects.get(id);
-  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0},images:new Map(),imageAttempts:{},imageTotal:0};projects.set(id,obj);}
+  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0},images:new Map(),imageAttempts:{},imageTotal:0,motionJobs:{},motionTotal:0};projects.set(id,obj);}
   return obj;
+}
+async function processMotionQueue(){
+ if(motionBusy)return;
+ motionBusy=true;
+ while(motionQueue.length){
+  const {project,job,scene,concept,index,prompt,frameKey}=motionQueue.shift();
+  job.status='IN_PROGRESS';job.updatedAt=new Date().toISOString();
+  try{
+   const result=await callVideoProvider({referenceFile:scene.path,prompt});
+   job.status='SAVING';job.updatedAt=new Date().toISOString();
+   const bytes=await downloadVideo(result.url);
+   const file=path.join(temp,project.id+'-motion-'+concept+'-'+index+'-'+job.attempts+'.mp4');
+   await writeFile(file,bytes);
+   const duration=await secondsOf(file);
+   if(!Number.isFinite(duration)||duration<2||duration>18)throw Error('Неверная длительность MP4 от видеомодели');
+   // A changed keyframe must never inherit the video made from its predecessor.
+   if(project.images.get(frameKey)!==scene)throw Error('Исходный кадр изменился во время генерации');
+   const key=concept+'-'+index;
+   project.clips[key]={path:file,format:'mp4',source:'ai-motion',frameKey};
+   project.formats[key]='mp4';
+   job.path=file;job.status='COMPLETED';job.duration=duration;
+   job.model=result.model;job.estimatedCostUsd=result.estimatedCostUsd;
+   job.updatedAt=new Date().toISOString();
+   console.log('[studio-motion] MP4 complete for scene '+(index+1)+' (no media or secrets logged)');
+  }catch(error){
+   job.status='FAILED';
+   job.error=String(error?.message||error).replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,220);
+   job.updatedAt=new Date().toISOString();
+   console.error('[studio-motion] scene '+(index+1)+' failed: '+job.error);
+  }
+ }
+ motionBusy=false;
+}
+function motionParams(raw){
+ const projectId=raw?.projectId,concept=Number(raw?.conceptIndex),index=Number(raw?.sceneIndex);
+ if(!matchId(projectId)||!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>9)
+  return null;
+ return {projectId,concept,index,key:concept+'-'+index};
 }
 function extFor(kind,type,b) {
   // Android's document picker often sends application/octet-stream or an empty MIME type.
@@ -319,8 +362,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured()});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:videoConfigured()?VIDEO_MODEL:null,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
@@ -340,7 +383,7 @@ const server=http.createServer(async (req,res)=>{
     if(pathname==='/api/video/image-generate'&&req.method==='POST'){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       if(!imagesConfigured())return fail(res,503,'Генерация кадров пока выключена: нужен серверный доступ Cloudflare Workers AI');
-      if(imageBusy||asrBusy||running)return fail(res,409,'Другой монтаж или генерация уже выполняется');
+      if(imageBusy||asrBusy||running||motionBusy||motionQueue.length)return fail(res,409,'Другой монтаж или генерация уже выполняется');
       const raw=await limitBody(req,16000);
       let body;
       try{body=JSON.parse(raw.toString('utf8'))}catch{return fail(res,400,'Некорректный запрос генерации')}
@@ -383,7 +426,7 @@ const server=http.createServer(async (req,res)=>{
           for(const [oldKey,oldItem] of p.images){
             if(oldItem.concept!==concept)continue;
             p.images.delete(oldKey);
-            if(oldItem.kind==='scene'&&p.clips[concept+'-'+oldItem.index]?.source==='generated'){
+            if(oldItem.kind==='scene'&&['generated','ai-motion'].includes(p.clips[concept+'-'+oldItem.index]?.source)){
               delete p.clips[concept+'-'+oldItem.index];
               delete p.formats[concept+'-'+oldItem.index];
             }
@@ -422,6 +465,55 @@ const server=http.createServer(async (req,res)=>{
         console.error('[studio-writer] '+message);
         return fail(res,502,message);
       }finally{writerBusy=false;}
+    }
+
+    if(pathname.startsWith('/api/video/motion/')){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const action=pathname.slice('/api/video/motion/'.length);
+      if(action==='submit'&&req.method==='POST'){
+        if(!videoConfigured())return fail(res,503,'Видеомодель не включена на сервере');
+        if(imageBusy||running||asrBusy||writerBusy)return fail(res,409,'Другая обработка выполняется');
+        let body;
+        try{body=JSON.parse((await limitBody(req,10000)).toString('utf8'));}catch{return fail(res,400,'Некорректный запрос анимации')}
+        const p=motionParams(body);
+        if(!p)return fail(res,400,'Неверный проект или номер сцены');
+        if(body.acknowledgeBilling!==true)return fail(res,400,'Требуется подтверждение платной генерации');
+        if(body.estimatedCostUsd!==VIDEO_ESTIMATED_COST_USD)return fail(res,400,'Изменилась стоимость генерации. Обнови страницу');
+        if(motionQueue.length>=4)return fail(res,409,'Очередь анимации заполнена');
+        const project=store(p.projectId),scene=project.images.get(body.frameKey);
+        if(!scene||scene.kind!=='scene'||scene.concept!==p.concept||scene.index!==p.index)
+         return fail(res,400,'Кадр отсутствует или уже устарел');
+        const prompt=String(body.prompt||'').replace(/\s+/g,' ').trim();
+        if(prompt.length<12||prompt.length>1200)return fail(res,400,'Описание движения должно содержать 12–1200 символов');
+        const previous=project.motionJobs[p.key]||{status:'EMPTY',attempts:0};
+        if(['IN_QUEUE','IN_PROGRESS','SAVING'].includes(previous.status))return fail(res,409,'Эта сцена уже создаётся');
+        if(previous.attempts>=3||project.motionTotal>=8)return fail(res,429,'Лимит генераций сцены или проекта исчерпан');
+        const today=new Date().toISOString().slice(0,10);
+        if(motionDay.date!==today)motionDay={date:today,used:0};
+        if(motionDay.used>=maxMotionDaily)return fail(res,429,'Дневной лимит платных анимаций исчерпан');
+        // Reserve quota before any paid network request, including failed ones.
+        motionDay.used++;project.motionTotal++;
+        const job={status:'IN_QUEUE',attempts:previous.attempts+1,frameKey:body.frameKey,updatedAt:new Date().toISOString(),estimatedCostUsd:VIDEO_ESTIMATED_COST_USD};
+        project.motionJobs[p.key]=job;
+        motionQueue.push({project,job,scene,concept:p.concept,index:p.index,prompt,frameKey:body.frameKey});
+        setImmediate(()=>processMotionQueue().catch(error=>console.error('[studio-motion] queue error '+String(error?.message||error).slice(0,160))));
+        return json(res,202,{status:job.status,attempts:job.attempts,estimatedCostUsd:job.estimatedCostUsd,model:VIDEO_MODEL});
+      }
+      const p=motionParams(Object.fromEntries(url.searchParams));
+      if(!p)return fail(res,400,'Некорректный идентификатор анимации');
+      const project=store(p.projectId),job=project.motionJobs[p.key];
+      if(action==='status'&&req.method==='GET')return json(res,200,job?{
+       status:job.status,attempts:job.attempts,updatedAt:job.updatedAt,
+       error:job.error||null,model:job.model||VIDEO_MODEL,estimatedCostUsd:job.estimatedCostUsd
+      }:{status:'EMPTY',attempts:0});
+      if(action==='file'&&req.method==='GET'){
+       if(job?.status!=='COMPLETED'||!job.path)return fail(res,404,'Анимация ещё не готова');
+       const st=await stat(job.path).catch(()=>null);
+       if(!st||st.size<1000||st.size>34*1024*1024)return fail(res,404,'Видеоклип недоступен');
+       res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':st.size,'Cache-Control':'private,no-store','Content-Disposition':'attachment; filename="golosovaya-motion.mp4"','X-Content-Type-Options':'nosniff'});
+       createReadStream(job.path).pipe(res);return;
+      }
+      return fail(res,404,'Неизвестный метод анимации');
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available. AI providers are not connected.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
