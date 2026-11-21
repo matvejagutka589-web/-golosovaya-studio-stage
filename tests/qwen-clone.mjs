@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {gradioSynthesis} from '../worker/gradio-tts.js';
+import {gradioSynthesis,reliableGradio} from '../worker/gradio-tts.js';
 import {makeWav} from '../web/wav.js';
 import {publicSpaces,readGradioEvents} from '../web/gradio-client.js';
 import {clearStale} from '../worker/usage.js';
@@ -50,10 +50,33 @@ db.prepare('INSERT INTO token_buckets VALUES (?,?,?)').run('test','free:2026-11'
 const old=Date.now()-130000;
 db.prepare('INSERT INTO generation_usage VALUES (?,?,?,?,?,?,?)').run('qwen','test','free:2026-11',50,'pending','qwen',old);
 db.prepare('INSERT INTO generation_usage VALUES (?,?,?,?,?,?,?)').run('edge','test','free:2026-11',100,'pending','edge',old);
-class Statement{constructor(sql,values=[]){this.sql=sql;this.values=values;}bind(...values){return new Statement(this.sql,values);}async all(){return {results:db.prepare(this.sql).all(...this.values)};}run(){return db.prepare(this.sql).run(...this.values);}}
+class Statement{constructor(sql,values=[]){this.sql=sql;this.values=values;}bind(...values){return new Statement(this.sql,values);}async first(){return db.prepare(this.sql).get(...this.values)||null;}async all(){return {results:db.prepare(this.sql).all(...this.values)};}run(){return db.prepare(this.sql).run(...this.values);}}
 const env={DB:{prepare:sql=>new Statement(sql),async batch(statements){for(const item of statements)item.run();}}};
 await clearStale(env,'test');
 assert.equal(db.prepare("SELECT state FROM generation_usage WHERE id='qwen'").get().state,'failed');
 assert.equal(db.prepare("SELECT state FROM generation_usage WHERE id='edge'").get().state,'pending');
 assert.equal(db.prepare('SELECT used FROM token_buckets').get().used,100);
 console.log('PASS Qwen timeout cleanup: canceled 90-second clone releases quota after two minutes; other longer jobs remain active.');
+
+db.exec('CREATE TABLE clone_provider_health(provider TEXT PRIMARY KEY,failures INTEGER,error TEXT,updated INTEGER)');
+const backup=publicSpaces.find(item=>item.id==='qwen-community');
+assert.equal(backup.url,'https://litagin-qwen3-tts.hf.space');
+assert.equal(backup.endpoint,space.endpoint);
+form.append('preset','qwen-official');form.append('allowPool','yes');
+const attempts=[];
+globalThis.fetch=async (target,options={})=>{
+ const url=new URL(target);attempts.push(url.hostname);
+ assert.ok([new URL(space.url).hostname,new URL(backup.url).hostname].includes(url.hostname));
+ if(url.pathname.endsWith('/upload'))return Response.json(['/tmp/reference.wav']);
+ if(url.pathname.endsWith('/info'))return Response.json({named_endpoints:{'/generate_voice_clone':{parameters:['ref_audio','ref_text','target_text','language','use_xvector_only','model_size'].map(parameter_name=>({parameter_name,type:parameter_name==='language'?{enum:['Auto','Russian']}:undefined}))}}});
+ if(options.method==='POST')return Response.json({event_id:'qwen-backup-test'});
+ if(url.pathname.endsWith('/qwen-backup-test'))return new Response(url.hostname===new URL(space.url).hostname?'event: error\ndata: null\n\n':'event: complete\ndata: [{"path":"/tmp/speech.wav"},"Voice clone generation completed successfully!"]\n\n');
+ if(url.pathname.includes('/file='))return new Response(audio,{headers:{'Content-Type':'audio/wav'}});
+ throw new Error('Unexpected Qwen request: '+url);
+};
+try{
+ const result=await reliableGradio(form,env);
+ assert.equal(result.status,200);assert.equal(result.headers.get('X-Clone-Provider'),'qwen-community');
+ assert.equal(attempts.filter(host=>host===new URL(space.url).hostname&&host.includes('qwen')).length,4,'silent failure moves to backup without retrying the same job');
+}finally{globalThis.fetch=original;}
+console.log('PASS Qwen failover: primary silent failure uses the same model on the second Space.');

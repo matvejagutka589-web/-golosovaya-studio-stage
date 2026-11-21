@@ -3,7 +3,8 @@ export const sseLimit=512*1024;
 export const publicSpaces=[
  {id:'chatterbox-v3',name:'Chatterbox Multilingual V3',provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts-v3.hf.space',endpoint:'generate_tts_audio'},
  {id:'chatterbox-multilingual',name:'Chatterbox Multilingual',provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts.hf.space',endpoint:'generate_tts_audio'},
- {id:'qwen-official',name:'Qwen3-TTS · русский клон',provider:'qwen',url:'https://qwen-qwen3-tts.hf.space',endpoint:'generate_voice_clone'}
+ {id:'qwen-official',name:'Qwen3-TTS · основной сервер',provider:'qwen',url:'https://qwen-qwen3-tts.hf.space',endpoint:'generate_voice_clone'},
+ {id:'qwen-community',name:'Qwen3-TTS · запасной сервер',provider:'qwen',url:'https://litagin-qwen3-tts.hf.space',endpoint:'generate_voice_clone'}
 ];
 export function cloudError(message,{retryable=false,status}={}){return Object.assign(new Error(message),{cloudFailure:true,retryable,status});}
 export function gradioError(value){

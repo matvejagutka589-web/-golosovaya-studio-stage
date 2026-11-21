@@ -8,7 +8,7 @@ import {openZonosVoice,zonosAvailable,zonosDownload} from './zonos3-browser.js';
 
 const storageKey = 'golosovaya-cloud-v1';
 const selectedSpace=()=>({...publicSpaces.find(space=>space.id===settings().chatterbox?.preset)||publicSpaces[0],key:settings().chatterbox?.key||'',pool:Boolean(settings().chatterbox?.pool)});
-const qwenSpace=()=>({...publicSpaces.find(space=>space.id==='qwen-official'),key:settings().qwen?.key||'',pool:false});
+const qwenSpace=()=>({...publicSpaces.find(space=>space.id==='qwen-official'),key:settings().qwen?.key||'',pool:true});
 export const cloudNames = {zonos3:'На устройстве · ZONOS3-Mini',own:'Собственная модель · Qwen3-TTS',qwen:'Qwen3-TTS · бесплатный ZeroGPU',hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
 const get = id => document.getElementById(id);
 
