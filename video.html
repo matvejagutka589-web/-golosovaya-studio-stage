@@ -234,12 +234,21 @@ button:disabled{opacity:.5;cursor:not-allowed}
             </div>
             <div class="render-scenes-heading"><h4>Сцены для монтажа</h4><small>ИИ-анимация, ключевые кадры или свои MP4/фото</small></div>
             <div id="render-scenes" class="render-scene-grid"></div>
+            <div class="render-input-grid">
+              <div class="render-media-input"><strong>⏱ Субтитры с точными таймкодами · SRT</strong>
+                <small id="render-subtitle-state">SRT ещё не загружен</small>
+                <small>Если нужен точный момент появления текста, загрузи готовый SRT. Автоматическая разметка по сценарию пока приблизительная.</small>
+                <button type="button" class="ghost-btn" id="render-subtitle-upload" disabled>↑ Загрузить SRT</button>
+              </div>
+            </div>
             <div class="render-choices">
               <label>Музыкальная дорожка<select id="render-music-source"><option value="none">Без музыки</option><option value="generated">Музыка ACE-Step</option><option value="uploaded">Загруженная музыка</option></select></label>
-              <label class="render-switch"><input type="checkbox" id="render-subtitles"><span>Добавить субтитры (по желанию)</span></label><label>Положение субтитров<select id="render-caption-position"><option value="simple">Снизу, с тёмной подложкой</option><option value="top">Сверху, с тёмной подложкой</option></select></label><label>Движение камеры на фото<select id="render-camera-mode"><option value="push">Плавное приближение</option><option value="pan">Плавная панорама</option><option value="none">Без движения</option></select></label>
+              <label class="render-switch"><input type="checkbox" id="render-subtitles"><span>Добавить субтитры (по желанию)</span></label><label>Источник субтитров<select id="render-subtitle-source"><option value="auto">По тексту сценария — приблизительно</option><option value="uploaded">Загруженный SRT — точные таймкоды</option></select></label>
+              <label>Переходы между сценами<select id="render-transition-type"><option value="cut">Прямые склейки</option><option value="fade" selected>Мягкое растворение</option><option value="smoothleft">Плавный сдвиг</option></select></label>
+              <label>Положение субтитров<select id="render-caption-position"><option value="simple">Снизу, с тёмной подложкой</option><option value="top">Сверху, с тёмной подложкой</option></select></label><label>Движение камеры на фото<select id="render-camera-mode"><option value="push">Плавное приближение</option><option value="pan">Плавная панорама</option><option value="none">Без движения</option></select></label>
               <label class="render-volume">Громкость музыки · <span id="render-volume-value">16%</span><input type="range" id="render-music-volume" min="0" max="40" value="16"></label>
             </div>
-            <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры по желанию: до 4 слов на карточку, с тёмной подложкой. Их тайминги пока приблизительные, не пословные. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
+            <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
             <div class="render-actions"><button type="button" id="render-submit" class="primary-btn" disabled>✦ Собрать видео MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
             <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
@@ -586,7 +595,7 @@ async function callRender(path,{method='GET',body,contentType}={}){
  return response;
 }
 function createRenderStudio({getModel,persist,flash,status,askCode}){
- let assets={voice:false,music:false,clips:[],clipFormats:{}},job=null,busy=false,pollTimer=null,previewURL=null,previewKey='';
+ let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,busy=false,pollTimer=null,previewURL=null,previewKey='';
  const enabled=()=>Boolean(status().render);
  const storage=()=>Boolean(status().renderAssets);
  const id=()=>getModel().id;
@@ -598,9 +607,11 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   info.classList.toggle('online',enabled());
   const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Можно выбрать аудио через «Все файлы» (MP3, WAV, M4A, OGG, OPUS, FLAC, AAC и др.).';
   find('render-music-state').textContent=assets.music?'✓ Своя музыка загружена на сервер':'Своя музыка не загружена (необязательно)';
+  find('render-subtitle-state').textContent=assets.subtitle?'✓ SRT с таймкодами загружен':'SRT ещё не загружен';
   const cloudMusic=find('render-music-source')?.querySelector('[value="generated"]');if(cloudMusic)cloudMusic.disabled=Boolean(status().localRender)&&!status().music;
   find('render-voice-upload').disabled=!storage()||busy;
   find('render-music-upload').disabled=!storage()||busy;
+  find('render-subtitle-upload').disabled=!storage()||busy;
   const scenes=find('render-scenes');scenes.replaceChildren();
   for(const [i,scene] of plan().entries()){
    const element=document.createElement('div');element.className='render-scene-row';
@@ -645,14 +656,15 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   const file=await filePicker(kind==='clip'?'.mp4,.jpg,.jpeg,.png,video/mp4,image/jpeg,image/png':'');
   if(!file)return;
   const photo=kind==='clip'&&/\.(png|jpe?g)$/i.test(file.name);
-  const max=photo?12:kind==='clip'?(status().remoteStaging?24:42):40;
+  const max=kind==='subtitle'?.5:photo?12:kind==='clip'?(status().remoteStaging?24:42):40;
+  if(kind==='subtitle'&&!/\.(srt)$/i.test(file.name))return flash('Выбери файл субтитров .srt');
   if(file.size<80||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
   if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name))return flash('Выбери MP4, JPG или PNG');
   setBusy(true);
   const project=id(),qs=new URLSearchParams({projectId:project,kind});
   if(kind==='clip'){qs.set('index',String(index));qs.set('conceptIndex',String(getModel().director));}
   try{
-   const reply=await callRender('/api/video/render/upload?'+qs,{method:'POST',body:file,contentType:kind==='clip'?(photo?(file.name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'):'video/mp4'):file.type||'application/octet-stream'});
+   const reply=await callRender('/api/video/render/upload?'+qs,{method:'POST',body:file,contentType:kind==='subtitle'?'text/plain':kind==='clip'?(photo?(file.name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'):'video/mp4'):file.type||'application/octet-stream'});
    await reply.json();if(id()!==project)return;
    flash('Файл загружен в защищённое хранилище проекта: '+file.name);
    await refresh();
@@ -678,9 +690,10 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   const musicMode=find('render-music-source').value;
   if(musicMode==='uploaded'&&!assets.music)return flash('Для этого режима сначала загрузи свой музыкальный файл');
   if(musicMode==='generated'&&m.musicJob?.status!=='COMPLETED')return flash('Сначала сгенерируй музыку и дождись готовности');
+  if(find('render-subtitles').checked&&find('render-subtitle-source').value==='uploaded'&&!assets.subtitle)return flash('Сначала загрузи готовый файл SRT с таймкодами');
   if(!confirm('Собрать ролик в MP4? Монтаж использует ресурсы отдельного сервера. Это '+((job?.attempts||0)+1)+'-я попытка из 3.'))return;
-  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?find('render-caption-position').value:'off',cameraMode:find('render-camera-mode').value,sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),musicMode,musicVolume:Number(find('render-music-volume').value)/100,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
-  m.renderOptions={...m.renderOptions,subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume,cameraMode:options.cameraMode,sceneWeights:options.sceneWeights};persist();
+  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?find('render-caption-position').value:'off',subtitleSource:find('render-subtitle-source').value,transitionType:find('render-transition-type').value,cameraMode:find('render-camera-mode').value,sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),musicMode,musicVolume:Number(find('render-music-volume').value)/100,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
+  m.renderOptions={...m.renderOptions,subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume,cameraMode:options.cameraMode,sceneWeights:options.sceneWeights,transitionType:options.transitionType,subtitleSource:options.subtitleSource};persist();
   setBusy(true);
   try{
    const r=await callRender('/api/video/render/submit',{method:'POST',contentType:'application/json',body:JSON.stringify(options)});
@@ -698,6 +711,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  }
  function init(){
   find('render-voice-upload').addEventListener('click',()=>upload('voice'));
+  find('render-subtitle-upload').addEventListener('click',()=>upload('subtitle'));
   find('render-music-upload').addEventListener('click',()=>upload('music'));
   find('render-refresh').addEventListener('click',refresh);
   find('render-submit').addEventListener('click',submit);
@@ -708,8 +722,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);if(previewURL)URL.revokeObjectURL(previewURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);assets={voice:false,music:false,clips:[],clipFormats:{}};job=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
- function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
+ function reset(){clearTimeout(pollTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
+ function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions};
 }
 
