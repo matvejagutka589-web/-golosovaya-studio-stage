@@ -16,7 +16,7 @@ for ix in 0 1; do
   curl -fsS -X POST -H "X-Video-Access: $code" -H 'Content-Type: image/jpeg' --data-binary "@$inp" "http://127.0.0.1:$port/api/video/render/upload?projectId=$id&kind=clip&conceptIndex=0&index=$ix"
 done
 curl -fsS -X POST -H "X-Video-Access: $code" -H 'Content-Type: audio/wav' --data-binary "@$work/voice.wav" "http://127.0.0.1:$port/api/video/render/upload?projectId=$id&kind=voice"
-body=$(printf '{"projectId":"%s","sceneCount":2,"conceptIndex":0,"musicMode":"none","subtitles":"off","script":"Test voice script","musicVolume":0.12,"quality":"720p"}' "$id")
+body=$(printf '{"projectId":"%s","sceneCount":2,"conceptIndex":0,"musicMode":"none","subtitles":"simple","cameraMode":"push","sceneWeights":[0.75,1.25],"script":"Four small subtitles test one two three four five six seven eight","musicVolume":0.12,"quality":"720p"}' "$id")
 curl -fsS -X POST -H "X-Video-Access: $code" -H 'Content-Type: application/json' -d "$body" "http://127.0.0.1:$port/api/video/render/submit"
 result=''
 for i in {1..100}; do
@@ -30,4 +30,6 @@ curl -fsS -H "X-Video-Access: $code" "http://127.0.0.1:$port/api/video/render/fi
 ffprobe -v error -show_entries stream=codec_name,width,height -of compact "$work/final.mp4"
 ffprobe -v error -select_streams v:0 -show_entries stream=width,height,codec_name -of csv=p=0 "$work/final.mp4" | grep -Eq '720,1280,h264|h264,720,1280'
 ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$work/final.mp4" | grep -q '^aac$'
+ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of default=noprint_wrappers=1:nokey=1 "$work/final.mp4" | grep -q '^30/1
+
 echo 'REAL FFMPEG RENDER PASS'
