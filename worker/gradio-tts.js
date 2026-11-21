@@ -1,4 +1,4 @@
-import {publicSpaces,buildGradioInputs,readGradioEvents,gradioFileResult,qwenConditioning} from '../web/gradio-client.js';
+import {publicSpaces,buildGradioInputs,readGradioEvents,gradioFileResult} from '../web/gradio-client.js';
 import {body,fail,json,hash} from './http.js';
 import {checkReference} from './voice-reference.js';
 import {cloneOutputProblem} from './clone-output.js';
@@ -6,8 +6,7 @@ const limits={info:512*1024,audio:16*1024*1024};
 async function upstream(url,options){let reply;try{reply=await fetch(url,{...options,redirect:'manual'});}catch(error){if(options.signal.aborted)throw options.signal.reason;console.error(JSON.stringify({service:'clone-gradio',stage:new URL(url).pathname.split('/').slice(1,3).join('/'),error:error.name,reason:String(error.message).replace(/https?:\/\/\S+/g,'[upstream]').slice(0,180)}));throw Object.assign(new Error('Сеть облачного сервера прервала запрос.'),{retryable:true});}if(reply.status>=300&&reply.status<400)throw Object.assign(new Error('Сервер изменил адрес API. Выбери другой сервер в настройках клона.'),{retryable:false});if(!reply.ok){let reason='HTTP '+reply.status;try{const raw=await body(reply,65536),value=JSON.parse(new TextDecoder().decode(raw));reason=value.error||value.detail||reason;}catch{}throw Object.assign(new Error(String(reason).slice(0,300)),{retryable:[502,503,504].includes(reply.status),status:reply.status});}return reply;}
 export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v3'}={}){
  const space=publicSpaces.find(item=>item.id===preset);if(!space)fail('Неизвестный сервер клонирования.');
- const text=form.get('text'),referenceText=form.get('referenceText')||'',audio=form.get('audio');if(typeof text!=='string'||!text.trim()||text.length>500||!(audio instanceof Blob))fail('Проверь текст и WAV-образец.');if(space.provider==='qwen'&&(typeof referenceText!=='string'||!referenceText.trim()||!/[а-яё]/i.test(referenceText)))fail('Для Qwen добавь точный русский текст исходной записи.');const bytes=new Uint8Array(await audio.arrayBuffer()),duration=checkReference(bytes);
- const conditioning=space.provider==='qwen'?qwenConditioning(referenceText,duration):{xvectorOnly:false};
+ const text=form.get('text'),referenceText=form.get('referenceText')||'',audio=form.get('audio');if(typeof text!=='string'||!text.trim()||text.length>500||!(audio instanceof Blob))fail('Проверь текст и WAV-образец.');if(space.provider==='qwen'&&(typeof referenceText!=='string'||!referenceText.trim()||!/[а-яё]/i.test(referenceText)))fail('Для Qwen добавь точный русский текст исходной записи.');const bytes=new Uint8Array(await audio.arrayBuffer());checkReference(bytes);
  let stage='upload';
  try{
  const headers=token?{Authorization:'Bearer '+token}:{},upload=new FormData();upload.append('files',new Blob([bytes],{type:'audio/wav'}),'reference.wav');
@@ -15,7 +14,7 @@ export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v
  stage='schema';
  const info=await upstream(space.url+'/gradio_api/info',{headers,signal});const schema=JSON.parse(new TextDecoder().decode(await body(info,limits.info))).named_endpoints?.['/'+space.endpoint]?.parameters;
  const file={path:paths[0],orig_name:'reference.wav',meta:{_type:'gradio.FileData'}};
- const inputs=buildGradioInputs(schema,{file,referenceText,text,similarity:true,xvectorOnly:conditioning.xvectorOnly,modelSize:'0.6B'});
+ const inputs=buildGradioInputs(schema,{file,referenceText,text,similarity:true,modelSize:'0.6B'});
  stage='submit';
  const start=await upstream(space.url+'/gradio_api/call/'+space.endpoint,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({data:inputs}),signal});const id=(await start.json()).event_id;if(typeof id!=='string'||! /^[\w-]{1,100}$/.test(id))throw new Error('Сервер не создал задание клонирования.');
  stage='inference';
@@ -27,7 +26,7 @@ export async function gradioSynthesis(form,{signal,token='',preset='chatterbox-v
  if(outputProblem)throw Object.assign(new Error(outputProblem),{retryable:true,emptyProviderError:true,silentOutput:true});
  const wav=output.length>44&&new TextDecoder().decode(output.subarray(0,4))==='RIFF'&&new TextDecoder().decode(output.subarray(8,12))==='WAVE';
  const contentType=wav?'audio/wav':audioReply.headers.get('content-type');if(!contentType?.startsWith('audio/'))throw new Error('Сервис вернул неподдерживаемый формат аудио.');
- return new Response(output,{headers:{'Content-Type':contentType,'Cache-Control':'no-store','X-Clone-Provider':space.id,'X-Clone-Language':'ru','X-Clone-Conditioning':conditioning.xvectorOnly?'speaker-only':'transcript'}});
+ return new Response(output,{headers:{'Content-Type':contentType,'Cache-Control':'no-store','X-Clone-Provider':space.id,'X-Clone-Language':'ru','X-Clone-Conditioning':'transcript'}});
  }catch(error){
   if(!signal?.aborted){
    error.stage=stage;
