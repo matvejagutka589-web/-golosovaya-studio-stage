@@ -10,6 +10,7 @@ on:
       - 'qa.mjs'
       - 'images.mjs'
       - 'video-provider.mjs'
+      - 'video-live-qa.mjs'
       - 'scripts/video-provider.test.mjs'
       - 'writer.mjs'
       - 'live-provider-qa.mjs'
@@ -40,6 +41,7 @@ jobs:
           node --check captions.mjs
           node --check writer.mjs
           node --check video-provider.mjs
+          node --check video-live-qa.mjs
           node --check live-provider-qa.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
