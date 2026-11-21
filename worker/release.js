@@ -1,11 +1,11 @@
 import {account,requireAccount} from './accounts.js';
 import {json,fail,data,sameOrigin,throttle,ipKey} from './http.js';
-import {billingReady} from './plans.js';
+import {billingReady,bepaidReady} from './plans.js';
 import {runBackup,backupExport} from './backup.js';
 export function releaseChecks(env){return [
  ['tts','Официальный TTS',Boolean(env.AZURE_SPEECH_KEY&&env.AZURE_SPEECH_REGION)],
  ['mail','Письма и восстановление',Boolean(env.RESEND_API_KEY&&env.MAIL_FROM)],
- ['billing','Приём оплаты',billingReady(env)],
+ ['billing','Приём оплаты',billingReady(env)||bepaidReady(env)],
  ['seller','Данные продавца',Boolean(env.MERCHANT_NAME&&env.MERCHANT_COUNTRY&&env.SUPPORT_EMAIL)],
  ['protection','Защита регистрации',Boolean(env.TURNSTILE_SITE_KEY&&env.TURNSTILE_SECRET_KEY)],
  ['admin','Доступ владельца',Boolean(env.ADMIN_USER_ID)],
