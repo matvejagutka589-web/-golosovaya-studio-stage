@@ -215,7 +215,8 @@ async function render(proj,opts) {
       if(documentMode){
         // Preserve the entire screen/document without cropping. The bottom 340px is
         // a dedicated opaque caption area (not part of the uploaded screenshot).
-        const panel='scale=720:940:force_original_aspect_ratio=decrease,pad=720:940:(ow-iw)/2:(oh-ih)/2:color=0x151919,pad=720:1280:0:0:color=0x101318,setsar=1,';
+        const frameHeight=captionMode==='off'?1280:940;
+        const panel='scale=720:'+frameHeight+':force_original_aspect_ratio=decrease,pad=720:'+frameHeight+':(ow-iw)/2:(oh-ih)/2:color=0x151919,'+(frameHeight<1280?'pad=720:1280:0:0:color=0x101318,':'')+'setsar=1,';
         const hold=clip.format==='mp4'?'tpad=stop_mode=clone:stop_duration=65,':'';
         filters+='['+i+':v]fps=30,'+panel+hold+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else if(clip.format==='mp4'){
