@@ -8,6 +8,7 @@ import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
+import { imagesConfigured, makeVisualPrompt, callImageProvider } from './images.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -17,6 +18,9 @@ await mkdir(temp, { recursive:true });
 const projects = new Map();
 let running = false;
 let asrBusy = false;
+let imageBusy = false;
+let imageDay={date:'',used:0};
+const maxImagesDaily=Math.max(1,Math.min(80,Number(process.env.STUDIO_IMAGE_DAILY_LIMIT)||20));
 const matchId = x => typeof x === 'string' && /^[\w-]{10,80}$/.test(x);
 function authed(req) {
   const value = String(req.headers['x-video-access'] || '');
@@ -38,7 +42,7 @@ function limitBody(req, max) {
 }
 function store(id) {
   let obj=projects.get(id);
-  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0}};projects.set(id,obj);}
+  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0},images:new Map(),imageAttempts:{},imageTotal:0};projects.set(id,obj);}
   return obj;
 }
 function extFor(kind,type,b) {
@@ -284,10 +288,87 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable()});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:false,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true,asr:asrAvailable(),images:imagesConfigured()});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:imagesConfigured(),video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
+    }
+    if(pathname==='/api/video/image'&&req.method==='GET'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const key=url.searchParams.get('key')||'';
+      const m=key.match(/^gstudio\/v03\/([\w-]{10,80})\/(?:reference|scene)-[\w-]{5,80}$/);
+      if(!m)return fail(res,400,'Некорректный ключ кадра');
+      const p=projects.get(m[1]);
+      const item=p?.images.get(key);
+      if(!item)return fail(res,404,'Кадр не найден. Временные изображения могут исчезнуть после перезапуска сервера');
+      const st=await stat(item.path).catch(()=>null);
+      if(!st||st.size>15*1024*1024)return fail(res,404,'Файл кадра недоступен');
+      res.writeHead(200,{'Content-Type':item.mime,'Content-Length':st.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+      createReadStream(item.path).pipe(res);return;
+    }
+    if(pathname==='/api/video/image-generate'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      if(!imagesConfigured())return fail(res,503,'Генерация кадров пока выключена: нужен серверный доступ Cloudflare Workers AI');
+      if(imageBusy||asrBusy||running)return fail(res,409,'Другой монтаж или генерация уже выполняется');
+      const raw=await limitBody(req,16000);
+      let body;
+      try{body=JSON.parse(raw.toString('utf8'))}catch{return fail(res,400,'Некорректный запрос генерации')}
+      if(!matchId(body.projectId))return fail(res,400,'Некорректный проект');
+      const kind=body.kind;
+      if(!['reference','scene'].includes(kind))return fail(res,400,'Неизвестный тип кадра');
+      const concept=Number(body.conceptIndex);
+      const index=Number(body.sceneIndex);
+      if(!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Некорректная раскадровка');
+      if(kind==='scene'&&(!Number.isInteger(index)||index<0||index>=10))return fail(res,400,'Некорректный номер сцены');
+      const p=store(body.projectId);
+      const attemptKey=kind==='reference'?'reference-'+concept:'scene-'+concept+'-'+index;
+      const prior=p.imageAttempts[attemptKey]||0;
+      if(prior>=(kind==='reference'?2:3))return fail(res,429,'Достигнут лимит перегенераций этого кадра');
+      if(p.imageTotal>=18)return fail(res,429,'Лимит 18 изображений на тестовый проект исчерпан');
+      const day=new Date().toISOString().slice(0,10);
+      if(imageDay.date!==day)imageDay={date:day,used:0};
+      if(imageDay.used>=maxImagesDaily)return fail(res,429,'Лимит изображений на сегодня исчерпан');
+      let referenceFile=null;
+      if(kind==='scene'){
+        const ref=p.images.get(body.referenceKey);
+        if(!ref||ref.kind!=='reference'||ref.concept!==concept)return fail(res,400,'Эталон не найден на сервере: создай актуальный эталон');
+        referenceFile=ref.path;
+      }
+      let prompt;
+      try{prompt=makeVisualPrompt(body)}catch(error){return fail(res,400,String(error.message))}
+      imageBusy=true;
+      // Reserve the attempt before calling a metered external provider.
+      p.imageAttempts[attemptKey]=prior+1;
+      p.imageTotal++;
+      imageDay.used++;
+      try{
+        const seed=(Math.abs([...body.projectId].reduce((h,c)=>Math.imul(h,31)+c.charCodeAt(0)|0,17))
+          +concept*1009+(kind==='scene'?index*4099:0)+prior*70001)%2147483646+1;
+        const generated=await callImageProvider({prompt,seed,referenceFile});
+        const key='gstudio/v03/'+body.projectId+'/'+(kind==='reference'?'reference':'scene')+'-'+concept+'-'+(kind==='scene'?index+'-':'')+randomBytes(8).toString('hex');
+        const target=path.join(temp,body.projectId+'-image-'+randomBytes(9).toString('hex')+'.'+generated.format.extension);
+        await writeFile(target,generated.bytes);
+        if(kind==='reference'){
+          for(const [oldKey,oldItem] of p.images){
+            if(oldItem.concept!==concept)continue;
+            p.images.delete(oldKey);
+            if(oldItem.kind==='scene'&&p.clips[concept+'-'+oldItem.index]?.source==='generated'){
+              delete p.clips[concept+'-'+oldItem.index];
+              delete p.formats[concept+'-'+oldItem.index];
+            }
+          }
+        }else{
+          const clipKey=concept+'-'+index;
+          p.clips[clipKey]={path:target,format:generated.format.extension,source:'generated'};
+          p.formats[clipKey]=generated.format.extension;
+        }
+        p.images.set(key,{path:target,mime:generated.format.mime,concept,kind,index:kind==='scene'?index:null});
+        return json(res,200,{source:'ai',key,model:generated.model,width:768,height:1344,attempt:prior+1,ephemeral:true});
+      }catch(error){
+        const msg=String(error.message||error).replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,220);
+        console.error('[studio-images]',msg);
+        return fail(res,502,msg);
+      }finally{imageBusy=false}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available. AI providers are not connected.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
