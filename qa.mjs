@@ -23,6 +23,19 @@ async function mediaProbe(file){
  return JSON.parse(text);
 }
 const within=(actual,expected,tolerance)=>Math.abs(actual-expected)<=tolerance;
+const expectedRussian='Это проверка работы видеостудии. Сейчас система создаёт субтитры. А затем собирает готовый ролик.';
+function normalizedWords(s){return (String(s).toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)||[]);}
+function wordErrorRate(ref,hyp){
+ const a=normalizedWords(ref),b=normalizedWords(hyp);
+ let prev=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){
+  const curr=[i];
+  for(let j=1;j<=b.length;j++)curr[j]=Math.min(prev[j]+1,curr[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+  prev=curr;
+ }
+ return a.length?prev[b.length]/a.length:1;
+}
+
 function check(condition,msg){if(!condition)throw Error(msg)}
 const parseJson=async res=>{
  let body=await res.text();
@@ -89,10 +102,11 @@ export async function runStudioBootQA({port,secret}){
   check(srt.includes(' --> ')&&srt.length>40,'SRT is blank');
   const lines=srt.split('\n').filter(t=>t.trim()&&!t.includes('-->')&&!/^\d+$/.test(t.trim()));
   result.transcript=lines.join(' ').replace(/\s+/g,' ').trim().slice(0,150);
+  result.wordErrorRate=Number(wordErrorRate(expectedRussian,result.transcript).toFixed(3));
   check(/[А-Яа-яЁё]/.test(result.transcript),'Whisper did not recognize Cyrillic Russian speech');
   result.asr='PASS';
   result.checks.push('whisper:RU->SRT:'+job.wordCount+'words');
-  console.log(prefix,'RU transcription result:',result.transcript);
+  console.log(prefix,'RU transcription result:',result.transcript,'WER='+result.wordErrorRate);
   const options={projectId,conceptIndex:0,sceneCount:2,musicMode:'none',subtitles:'simple',subtitleSource:'uploaded',cameraMode:'none',sceneWeights:[1,1],script:'Тест работы Голосовой',musicVolume:0};
   for(const layoutMode of ['cinematic','document']){
    await post('submit',{...options,layoutMode,transitionType:'fade'});
