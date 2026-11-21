@@ -335,7 +335,7 @@ const server=http.createServer(async (req,res)=>{
       if(!asrAvailable())return fail(res,503,'Локальная модель Whisper не установлена на этом сервере');
       const p=store(projectId);
       if(!p.files.voice)return fail(res,400,'Сначала загрузи озвучку');
-      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
+      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
       if(p.asrJob.attempts>=2)return fail(res,429,'Лимит: два распознавания на проект');
       const body=JSON.parse((await limitBody(req,1024)).toString('utf8')||'{}');
       const language=['ru','en','auto'].includes(body.language)?body.language:'ru';
