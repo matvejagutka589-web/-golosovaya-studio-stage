@@ -1,0 +1,198 @@
+import http from 'node:http';
+import { readFile, writeFile, mkdir, stat, rm } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { timingSafeEqual, randomBytes } from 'node:crypto';
+
+const port = Number(process.env.PORT || 10000);
+const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
+if (secret.length < 24) { console.error('STUDIO_STAGING_ACCESS_CODE must contain at least 24 characters'); process.exit(1); }
+const temp = path.join(os.tmpdir(), 'golosovaya-stage-' + randomBytes(5).toString('hex'));
+await mkdir(temp, { recursive:true });
+const projects = new Map();
+let running = false;
+const matchId = x => typeof x === 'string' && /^[\w-]{10,80}$/.test(x);
+function authed(req) {
+  const value = String(req.headers['x-video-access'] || '');
+  const a = Buffer.from(value), b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a,b);
+}
+function json(res, code, obj) {
+  res.writeHead(code, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  res.end(JSON.stringify(obj));
+}
+function fail(res, code, message) { json(res,code,{error:message}); }
+function limitBody(req, max) {
+  return new Promise((resolve,reject)=>{
+    const chunks=[]; let size=0; let done=false;
+    req.on('data',chunk=>{size+=chunk.length; if(size>max){if(!done){done=true;reject(new Error('File too large'));req.destroy();}}else chunks.push(chunk);});
+    req.on('end',()=>{if(!done){done=true;resolve(Buffer.concat(chunks));}});
+    req.on('error',e=>{if(!done){done=true;reject(e);}});
+  });
+}
+function store(id) {
+  let obj=projects.get(id);
+  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0}};projects.set(id,obj);}
+  return obj;
+}
+function extFor(kind,type,b) {
+  const str=type.split(';')[0].trim().toLowerCase();
+  if(kind==='clip' && str==='image/jpeg' && b[0]===255 && b[1]===216) return 'jpg';
+  if(kind==='clip' && str==='image/png' && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return 'png';
+  if(kind==='clip' && str==='video/mp4' && b.subarray(4,8).toString()==='ftyp') return 'mp4';
+  if(kind!=='clip' && ['audio/wav','audio/x-wav'].includes(str) && b.subarray(0,4).toString()==='RIFF') return 'wav';
+  if(kind!=='clip' && ['audio/mp3','audio/mpeg'].includes(str) && (b.subarray(0,3).toString()==='ID3'||b[0]===255)) return 'mp3';
+  if(kind!=='clip' && ['audio/mp4','audio/x-m4a','audio/m4a'].includes(str) && b.subarray(4,8).toString()==='ftyp') return 'm4a';
+  return null;
+}
+function exec(cmd,args,timeout=180000) {
+  return new Promise((resolve,reject)=>{
+    const p=spawn(cmd,args,{stdio:['ignore','ignore','pipe']});
+    let stderr='',closed=false;
+    const timer=setTimeout(()=>{p.kill('SIGKILL');},timeout);
+    p.stderr.on('data',x=>{stderr=(stderr+x.toString()).slice(-3000);});
+    p.on('error',e=>{if(!closed){closed=true;clearTimeout(timer);reject(e);}});
+    p.on('close',c=>{if(!closed){closed=true;clearTimeout(timer);c===0?resolve(stderr):reject(new Error(stderr||'Exit '+c));}});
+  });
+}
+async function secondsOf(file) {
+  return new Promise((resolve,reject)=>{
+    let out='',err='';
+    const p=spawn('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',file]);
+    p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);
+    p.on('close',code=>code===0?resolve(Number(out.trim())):reject(new Error(err||'Invalid audio')));
+    p.on('error',reject);
+  });
+}
+function safeCaption(text) {
+  return String(text||'').replace(/\s+/g,' ').trim().slice(0,2600);
+}
+function timecode(s){
+  const ms=Math.round(s*1000),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,sec=Math.floor(ms/1000)%60;
+  return [String(h).padStart(2,'0'),String(m).padStart(2,'0'),String(sec).padStart(2,'0')].join(':')+','+String(ms%1000).padStart(3,'0');
+}
+async function subtitles(file,script,duration) {
+  const words=safeCaption(script).split(' ').filter(Boolean);
+  if(words.length<2)return false;
+  const chunks=[];for(let i=0;i<words.length;i+=6)chunks.push(words.slice(i,i+6).join(' '));
+  const srt=chunks.map((txt,i)=>String(i+1)+'\n'+timecode(i*duration/chunks.length)+' --> '+timecode((i+1)*duration/chunks.length)+'\n'+txt+'\n').join('\n');
+  await writeFile(file,srt);return true;
+}
+async function render(proj,opts) {
+  if(running)throw new Error('Renderer busy, retry later');
+  running=true;
+  const job=proj.job;
+  job.status='PROCESSING';job.updatedAt=new Date().toISOString();
+  try {
+    const count=Math.min(10,Math.max(1,Number(opts.sceneCount)||1));
+    const concept=Number(opts.conceptIndex);
+    if(!Number.isInteger(concept)||concept<0||concept>2)throw new Error('Invalid storyboard');
+    const clips=[];
+    for(let i=0;i<count;i++){const item=proj.clips[concept+'-'+i];if(!item)throw new Error('Missing scene '+(i+1));clips.push(item);}
+    if(!proj.files.voice)throw new Error('Voice file missing');
+    const rawTime=await secondsOf(proj.files.voice);
+    if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
+    const duration=Math.min(65,rawTime+0.3),part=duration/count;
+    const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
+    for(const c of clips){if(c.format!=='mp4')args.push('-loop','1','-framerate','24','-t',String(part));args.push('-i',c.path);}
+    const voiceIndex=clips.length; args.push('-i',proj.files.voice);
+    const usingMusic=opts.musicMode==='uploaded'&&!!proj.files.music;
+    const musicIndex=clips.length+1;if(usingMusic)args.push('-stream_loop','-1','-i',proj.files.music);
+    let filters='';
+    for(let i=0;i<clips.length;i++){
+      filters+='['+i+':v]fps=24,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+part.toFixed(3)+',setpts=PTS-STARTPTS[v'+i+'];';
+    }
+    filters+=clips.map((_,i)=>'[v'+i+']').join('')+'concat=n='+clips.length+':v=1:a=0[vmerged];';
+    const subtitleFile=path.join(temp,proj.id+'-'+job.attempts+'.srt');
+    const hasCaptions=opts.subtitles==='simple' && await subtitles(subtitleFile,opts.script,duration);
+    if(hasCaptions){
+      const filepath=subtitleFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
+      filters+='[vmerged]subtitles='+filepath+':force_style=FontName=DejaVu Sans\\,FontSize=21\\,PrimaryColour=&H00FFFFFF\\,Outline=2\\,Alignment=2[vfinal];';
+    } else filters+='[vmerged]null[vfinal];';
+    if(usingMusic){
+      const volume=Math.min(.5,Math.max(0,Number(opts.musicVolume)||.14));
+      filters+='['+voiceIndex+':a]aresample=48000[voice];['+musicIndex+':a]aresample=48000,volume='+volume+'[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=0[aout]';
+    } else filters+='['+voiceIndex+':a]aresample=48000[aout]';
+    const output=path.join(temp,proj.id+'-'+job.attempts+'.mp4');
+    args.push('-filter_complex',filters,'-map','[vfinal]','-map','[aout]','-c:v','libx264','-preset','ultrafast','-crf','30','-threads','1','-pix_fmt','yuv420p','-r','24','-c:a','aac','-b:a','128k','-t',duration.toFixed(3),'-movflags','+faststart',output);
+    await exec('ffmpeg',args,200000);
+    const st=await stat(output);
+    if(st.size<3000)throw new Error('Empty render');
+    proj.output=output;job.status='COMPLETED';job.detail='720×1280 MP4 готов';
+  }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,200);}
+  finally{running=false;job.updatedAt=new Date().toISOString();}
+}
+const html=await readFile(new URL('./video.html',import.meta.url));
+const home=Buffer.from('<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/video.html"><a href="/video.html">Открыть Голосовая Studio</a></html>');
+const server=http.createServer(async (req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost');
+    const pathname=url.pathname;
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:false,render:true});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:false,images:false,video:false,music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false});
+    if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
+    }
+    if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available. AI providers are not connected.');
+    if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
+    const projectId=url.searchParams.get('projectId');
+    const bodyRoute=pathname.slice('/api/video/render/'.length);
+    if(bodyRoute!=='submit'&&!matchId(projectId))return fail(res,400,'Invalid project ID');
+    if(bodyRoute==='upload'&&req.method==='POST'){
+      const kind=url.searchParams.get('kind');
+      if(!['clip','voice','music'].includes(kind))return fail(res,400,'Invalid asset type');
+      const type=String(req.headers['content-type']||'');
+      const max=kind==='clip'?24*1024*1024:18*1024*1024;
+      if(Number(req.headers['content-length']||0)>max)return fail(res,413,'File too large');
+      const data=await limitBody(req,max);
+      if(data.length<80)return fail(res,400,'Empty file');
+      const ext=extFor(kind,type,data);
+      if(!ext)return fail(res,415,'File format or signature not allowed');
+      const proj=store(projectId);
+      if(['PROCESSING','QUEUED'].includes(proj.job.status))return fail(res,409,'Rendering in progress');
+      let key=kind;
+      if(kind==='clip'){
+        const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
+        if(!Number.isInteger(index)||index<0||index>11||!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Invalid scene index');
+        key=concept+'-'+index;
+      }
+      const target=path.join(temp,projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
+      await writeFile(target,data);
+      if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
+      else proj.files[kind]=target;
+      return json(res,200,{ok:true,kind,index:key});
+    }
+    if(bodyRoute==='assets'&&req.method==='GET'){
+      const p=store(projectId);
+      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,clips:Object.keys(p.clips),clipFormats:p.formats});
+    }
+    if(bodyRoute==='status'&&req.method==='GET')return json(res,200,store(projectId).job);
+    if(bodyRoute==='submit'&&req.method==='POST'){
+      const data=await limitBody(req,24000);
+      const opts=JSON.parse(data.toString('utf8'));
+      if(!matchId(opts.projectId))return fail(res,400,'Invalid project ID');
+      const p=store(opts.projectId);
+      if(running||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Renderer busy');
+      if(p.job.attempts>=3)return fail(res,429,'Limit: three renders per project');
+      const count=Number(opts.sceneCount);
+      if(!Number.isInteger(count)||count<1||count>10)return fail(res,400,'Invalid scene count');
+      if(opts.musicMode==='generated')return fail(res,400,'AI music not connected yet');
+      if(!p.files.voice)return fail(res,400,'Upload voice first');
+      for(let i=0;i<count;i++)if(!p.clips[opts.conceptIndex+'-'+i])return fail(res,400,'Upload scene '+(i+1));
+      p.job={status:'QUEUED',attempts:p.job.attempts+1,updatedAt:new Date().toISOString()};
+      setImmediate(()=>render(p,opts));
+      return json(res,200,p.job);
+    }
+    if(bodyRoute==='file'&&req.method==='GET'){
+      const p=store(projectId);
+      if(p.job.status!=='COMPLETED'||!p.output)return fail(res,404,'Video not ready');
+      const st=await stat(p.output);
+      res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':st.size,'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="golosovaya-studio.mp4"'});
+      createReadStream(p.output).pipe(res);return;
+    }
+    return fail(res,404,'Unknown render action');
+  }catch(e){if(!res.headersSent)fail(res,500,String(e.message).slice(0,200));}
+});
+server.listen(port,'0.0.0.0',()=>console.log('Studio staging listening on port '+port));
