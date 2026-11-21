@@ -8,6 +8,8 @@ on:
       - 'asr.mjs'
       - 'captions.mjs'
       - 'qa.mjs'
+      - 'images.mjs'
+      - 'scripts/images.test.mjs'
       - 'Dockerfile'
       - '.github/workflows/studio-e2e.yml'
       - 'scripts/ui-smoke.mjs'
@@ -33,6 +35,8 @@ jobs:
           node --check captions.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
+      - name: Test image model adapter with fake provider (no charged requests)
+        run: node --test scripts/images.test.mjs
       - name: Build full production Docker image
         run: docker build --progress=plain -t studio-qa .
       - name: Boot server with isolated synthetic test materials
