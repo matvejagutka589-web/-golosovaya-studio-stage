@@ -10,6 +10,7 @@ import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
 import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
 import {writerConfigured, generateScript, generateStoryboards} from './writer.mjs';
+import {runLiveProviderQA} from './live-provider-qa.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -529,6 +530,11 @@ const server=http.createServer(async (req,res)=>{
 server.listen(port,'0.0.0.0',()=>{
   console.log('Studio staging listening on port '+port);
   verifyWorkersAiAccess().catch(()=>{});
+  if(process.env.STUDIO_RUN_LIVE_PROVIDER_QA==='1'){
+    console.log('[studio-live-qa] One-time provider smoke requested (up to 2 text + 2 image requests)');
+    setTimeout(()=>runLiveProviderQA().catch(e=>console.error('[studio-live-qa] unexpected failure '+String(e?.message||e).slice(0,130))),1800).unref();
+  }
+
   if(process.env.STUDIO_RUN_BOOT_QA==='1'){
     console.log('[studio-qa] scheduled automated end-to-end smoke test');
     setTimeout(()=>runStudioBootQA({port,secret}).catch(error=>{
