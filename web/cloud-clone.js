@@ -305,7 +305,7 @@ export async function checkCloudAvailability(config=currentCloud(),signal){
    if(config.provider==='gradio')config={...config,url:spaceAddress(config.url)};
    schemaCache.delete(config.url+'#'+config.endpoint);const parameters=await gradioSchema(config,controller.signal);
    if(config.inputMode!=='manual')buildGradioInputs(parameters,{text:'Проверка',referenceText:'Проверка',file:{path:'reference.wav',meta:{_type:'gradio.FileData'}}});
-   return {ready:true,message:'API доступен, параметры метода проверены. Свободный GPU и очередь станут известны только при синтезе.',checkedAt:Date.now()};
+   return {ready:true,message:'Сервер доступен, параметры клонирования проверены. Свободный GPU и очередь станут известны при озвучке.',checkedAt:Date.now()};
   }
   if(config.provider==='hosted'){if(!accountState().hdReady)throw new Error('HD-провайдер студии ещё не подключён.');return {ready:true,message:'HD-провайдер подключён. Доступность генерации проверяется при запросе.'};}
   if(config.provider==='own'){configuredCloud('own');return {ready:true,message:'Собственный движок настроен. Готовность модели проверится при синтезе.'};}
