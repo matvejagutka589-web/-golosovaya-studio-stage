@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY server.mjs asr.mjs captions.mjs images.mjs writer.mjs video-provider.mjs live-provider-qa.mjs qa.mjs video.html ./
+COPY server.mjs asr.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs video.html ./
 COPY --from=whisper-build /src/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper-build /opt/studio-asr/ggml-base-q5_1.bin /opt/studio-asr/ggml-base-q5_1.bin
 ENV NODE_ENV=production
