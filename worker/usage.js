@@ -4,7 +4,7 @@ import {account,requireAccount} from './accounts.js';
 import {currentPlan,periodFor} from './plans.js';
 import {json,fail,hash,random,ipKey,changed,body,sameOrigin,data} from './http.js';
 export async function refund(env,id){await env.DB.batch([env.DB.prepare("UPDATE token_buckets SET used=MAX(0,used-(SELECT tokens FROM generation_usage WHERE id=?)) WHERE (user_id,period) IN (SELECT user_id,period FROM generation_usage WHERE id=? AND state='pending')").bind(id,id),env.DB.prepare("UPDATE generation_usage SET state='failed' WHERE id=? AND state='pending'").bind(id)]);}
-export async function clearStale(env,owner){const stale=await env.DB.prepare("SELECT id FROM generation_usage WHERE user_id=? AND state='pending' AND created<? LIMIT 12").bind(owner,Date.now()-240000).all();for(const row of stale.results)await refund(env,row.id);}
+export async function clearStale(env,owner){const now=Date.now();const stale=await env.DB.prepare("SELECT id FROM generation_usage WHERE user_id=? AND state='pending' AND (created<? OR (provider='qwen' AND created<?)) LIMIT 12").bind(owner,now-240000,now-120000).all();for(const row of stale.results)await refund(env,row.id);}
 export async function metered(request,env,run,{hd=false,reference=false}={}){
  reference=reference||hd;
  sameOrigin(request);if(!env.DB)fail('Учёт генераций временно недоступен.',503);
@@ -31,7 +31,8 @@ export async function metered(request,env,run,{hd=false,reference=false}={}){
  env.DB.prepare('UPDATE token_buckets SET used=used+? WHERE user_id=? AND period=? AND EXISTS (SELECT 1 FROM generation_usage WHERE id=?)').bind(tokens,owner,period,id)
  ]);
  if(!changed(batch[0])){const active=await env.DB.prepare("SELECT COUNT(*) AS count FROM generation_usage WHERE user_id=? AND state='pending'").bind(owner).first();if(active.count>=2)fail('Дождись завершения текущей озвучки.',429);const global=await env.DB.prepare("SELECT COALESCE(SUM(estimated_cost),0) AS cost,COALESCE(SUM(tokens),0) AS tokens FROM generation_usage WHERE created>=? ").bind(startOfDay).first();if(global.cost+projected>usdLimit||global.tokens+tokens>charLimit){await operationalAlert(env,'daily-budget','Достигнут суточный лимит оценки расходов или токенов студии.');fail('Достигнут суточный лимит студии. Попробуй позже; баланс не списан.',503);}const total=await env.DB.prepare("SELECT COUNT(*) AS count FROM generation_usage WHERE state='pending'").first();if(total.count>=concurrent)fail('Студия загружена. Попробуй через минуту; баланс не списан.',429);fail(user?'Токены закончились. Выбери тариф или дождись обновления баланса.':'Пробные 600 токенов на сегодня закончились. Создай аккаунт и получи 5 000 токенов в месяц.',402);}
- await env.DB.prepare('UPDATE generation_usage SET job_id=?,segment_id=?,provider=? WHERE id=?').bind(jobId,segmentId,hd?'fish':(env.AZURE_SPEECH_KEY?'azure':'edge'),id).run();
+ const provider=hd?'fish':referenceForm?.get('preset')==='qwen-official'?'qwen':referenceForm?.get('preset')?'chatterbox':reference?'clone':(env.AZURE_SPEECH_KEY?'azure':'edge');
+ await env.DB.prepare('UPDATE generation_usage SET job_id=?,segment_id=?,provider=? WHERE id=?').bind(jobId,segmentId,provider,id).run();
  if(jobId)await env.DB.prepare("INSERT INTO job_segments (user_id,job_id,id,state,generation_id) VALUES (?,?,?,'running',?) ON CONFLICT(user_id,job_id,id) DO UPDATE SET state='running',generation_id=excluded.generation_id").bind(owner,jobId,segmentId,id).run();
  const started=Date.now();
  try{

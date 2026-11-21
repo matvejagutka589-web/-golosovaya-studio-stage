@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {gradioSynthesis} from '../worker/gradio-tts.js';
 import {makeWav} from '../web/wav.js';
 import {publicSpaces} from '../web/gradio-client.js';
+import {clearStale} from '../worker/usage.js';
+import {DatabaseSync} from 'node:sqlite';
 
 const space=publicSpaces.find(item=>item.id==='qwen-official');
 assert.equal(space.url,'https://qwen-qwen3-tts.hf.space');
@@ -37,3 +39,17 @@ try{
   await assert.rejects(gradioSynthesis(withoutTranscript,{signal:AbortSignal.timeout(5000),preset:space.id}),/точный русский текст/);
 }finally{globalThis.fetch=original;}
 console.log('PASS Qwen3-TTS: exact live Space endpoint, Russian transcript, 0.6B conditioned clone, WAV and missing-transcript guard.');
+
+const db=new DatabaseSync(':memory:');
+db.exec('CREATE TABLE token_buckets(user_id TEXT,period TEXT,used INTEGER);CREATE TABLE generation_usage(id TEXT,user_id TEXT,period TEXT,tokens INTEGER,state TEXT,provider TEXT,created INTEGER)');
+db.prepare('INSERT INTO token_buckets VALUES (?,?,?)').run('test','free:2026-11',150);
+const old=Date.now()-130000;
+db.prepare('INSERT INTO generation_usage VALUES (?,?,?,?,?,?,?)').run('qwen','test','free:2026-11',50,'pending','qwen',old);
+db.prepare('INSERT INTO generation_usage VALUES (?,?,?,?,?,?,?)').run('edge','test','free:2026-11',100,'pending','edge',old);
+class Statement{constructor(sql,values=[]){this.sql=sql;this.values=values;}bind(...values){return new Statement(this.sql,values);}async all(){return {results:db.prepare(this.sql).all(...this.values)};}run(){return db.prepare(this.sql).run(...this.values);}}
+const env={DB:{prepare:sql=>new Statement(sql),async batch(statements){for(const item of statements)item.run();}}};
+await clearStale(env,'test');
+assert.equal(db.prepare("SELECT state FROM generation_usage WHERE id='qwen'").get().state,'failed');
+assert.equal(db.prepare("SELECT state FROM generation_usage WHERE id='edge'").get().state,'pending');
+assert.equal(db.prepare('SELECT used FROM token_buckets').get().used,100);
+console.log('PASS Qwen timeout cleanup: canceled 90-second clone releases quota after two minutes; other longer jobs remain active.');
