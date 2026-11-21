@@ -23,6 +23,8 @@ test('script endpoint uses protected Gemma chat completions and validates output
    assert.equal(init.method,'POST');
    const body=JSON.parse(init.body);
    assert.equal(body.model,WRITER_MODEL);
+   assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});
+   assert.deepEqual(body.response_format,{type:'json_object'});
    assert.ok(body.messages[0].content.includes('JSON'));
    assert.ok(body.messages[1].content.includes('40 seconds'));
    return fakeCompletion(data);
