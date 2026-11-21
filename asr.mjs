@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 
-const MODEL=process.env.STUDIO_ASR_MODEL||'/opt/studio-asr/ggml-tiny.bin';
+const MODEL=process.env.STUDIO_ASR_MODEL||'/opt/studio-asr/ggml-base-q5_1.bin';
 const BINARY=process.env.STUDIO_ASR_BIN||'/usr/local/bin/whisper-cli';
 const MAX_SECONDS=66;
 export function asrAvailable(){return existsSync(MODEL)&&existsSync(BINARY);}
@@ -91,5 +91,5 @@ export async function transcribeVoice({file,basePath,duration,language='ru',word
  const raw=await readFile(out+'.srt','utf8');
  const result=buildTimedSrt(raw,duration,wordsPerCard);
  await writeFile(output,result.srt,'utf8');
- return {...result,file:output,model:'whisper.cpp tiny multilingual',wordTimestamps:'estimated'};
+ return {...result,file:output,model:'whisper.cpp base multilingual q5_1',wordTimestamps:'estimated'};
 }
