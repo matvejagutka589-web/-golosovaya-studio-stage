@@ -6,6 +6,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
+import { srtToAss } from './captions.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -242,12 +243,13 @@ async function render(proj,opts) {
       }
     }
     if(hasCaptions){
-      const filepath=subtitleFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
-      const align=captionMode==='top'?8:2;
-      const margin=captionMode==='top'?140:155;
-      // Semi-opaque dark caption plate, 4 words per card, offset from TikTok UI.
-      const style='FontName=DejaVu Sans\\,FontSize=25\\,Bold=1\\,PrimaryColour=&H00FFFFFF\\,BackColour=&H78000000\\,BorderStyle=3\\,Outline=1\\,Shadow=0\\,Alignment='+align+'\\,MarginV='+margin+'\\,MarginL=56\\,MarginR=56';
-      filters+='[vmerged]subtitles='+filepath+':force_style='+style+'[vfinal];';
+      // ASS explicitly specifies PlayRes 720x1280. SRT force_style alone used to
+      // scale the font unpredictably on Android-sized video, hiding the content.
+      const assFile=path.join(temp,proj.id+'-'+job.attempts+'.ass');
+      const originalSrt=await readFile(subtitleFile,'utf8');
+      await writeFile(assFile,srtToAss(originalSrt,{position:captionMode==='top'?'top':'bottom',fontSize:38}),'utf8');
+      const filepath=assFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
+      filters+='[vmerged]ass='+filepath+'[vfinal];';
     }else filters+='[vmerged]null[vfinal];';
     const audible=Math.max(.06,duration-.15).toFixed(3);
     filters+='['+voiceIndex+':a]aresample=48000,atrim=duration='+duration.toFixed(3)+',asetpts=PTS-STARTPTS[voice];';
