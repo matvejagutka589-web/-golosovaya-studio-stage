@@ -1,0 +1,48 @@
+// Dependency-free browser startup smoke test for Studio's inline modules.
+// Catches runtime failures that syntax-only checks miss (e.g. undefined startAsr).
+import { readFile } from 'node:fs/promises';
+
+async function checkPage(file){
+ const html=await readFile(file,'utf8');
+ const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(Boolean);
+ const nodes=new Map();
+ function element(id=''){
+  const listeners=new Set();
+  return {id,value:'',textContent:'',hidden:false,disabled:false,style:{},dataset:{},files:[],options:[],listeners,children:[],
+   classList:{add(){},remove(){},toggle(){},contains(){return false}},
+   getBoundingClientRect(){return {top:0,width:390,height:700}},
+   getAttribute(){return null},querySelectorAll(){return []},querySelector(){return element()},
+   setAttribute(){},removeAttribute(){},replaceChildren(){},append(){},appendChild(){},
+   remove(){},click(){},focus(){},addEventListener(type){listeners.add(type)},showModal(){},close(){},load(){},play(){return Promise.resolve()}
+  };
+ }
+ const document={
+  getElementById(id){if(!nodes.has(id))nodes.set(id,element(id));return nodes.get(id)},
+  createElement(tag){return element(tag)},querySelector(){return element()},querySelectorAll(){return []},createTextNode(t){return {textContent:t}},
+  body:element('body'),hidden:false,addEventListener(){}
+ };
+ const window={scrollY:0,scrollTo(){},addEventListener(){}};
+ const storage={getItem(){return null},setItem(){},removeItem(){}};
+ const fetch=async()=>({ok:true,status:200,json:async()=>({ai:false,images:false,video:false,music:false,render:true,renderAssets:true,asr:true,remoteStaging:true}),text:async()=>''});
+ const props=['window','document','localStorage','sessionStorage','fetch','matchMedia','setTimeout','clearTimeout','URL','URLSearchParams','Blob','navigator','requestAnimationFrame','confirm','alert','AbortController'];
+ const values=[window,document,storage,storage,fetch,()=>({matches:false}),()=>1,()=>{},class FakeURL{static createObjectURL(){return 'blob:fake'}static revokeObjectURL(){}},URLSearchParams,Blob,{},()=>{},()=>true,()=>{},AbortController];
+ for(const [index,source] of scripts.entries()){
+  try{new Function(...props,source)(...values)}catch(e){throw Error(file+' script '+index+' startup failed: '+e.stack)}
+ }
+ for(let i=0;i<20;i++)await Promise.resolve();
+ const get=id=>document.getElementById(id);
+ for(const key of ['render-voice-upload','render-submit','render-asr-start','render-asr-download']){
+  if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
+ }
+ const renderText=get('render-connection').textContent;
+ if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
+ if(!get('render-asr-state').textContent.includes('Whisper')&&!get('render-asr-state').textContent.includes('распознаванию')){
+  throw Error(file+' Whisper UI not initialized');
+ }
+ return {file,modules:scripts.length,renderText};
+}
+for(const path of ['video.html','public/index.html']){
+ const test=await checkPage(path);
+ console.log('[UI QA]',JSON.stringify(test));
+}
+console.log('[UI QA] SUCCESS: Startup, render and ASR controls wired');
