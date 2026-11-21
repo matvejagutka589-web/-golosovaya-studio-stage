@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1110">
   <meta name="description" content="Голосовая Studio — создавай видео по сценарию: сценарий, озвучка, визуальный стиль и режиссёрская раскадровка в одном месте.">
-  <title>Голосовая Studio 1.3 — кинематографичный монтаж FFmpeg</title>
+  <title>Голосовая Studio 1.4 — кадры FLUX.2 + монтаж FFmpeg</title>
   
   <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
@@ -187,12 +187,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
           <div class="frame-status" id="frame-connection" role="status">Проверяем подключение генератора изображений…</div>
           <div class="frame-reference">
             <div class="frame-reference-thumb"><img id="frame-reference-image" alt="Референс стиля и персонажей" hidden><div id="frame-reference-empty" aria-hidden="true">✳</div></div>
-            <div class="frame-reference-copy"><span class="frame-eyebrow">01 / ОБЩИЙ ЭТАЛОН</span><h3>Закрепляем стиль и героев</h3><p>Эталон создаётся по визуальной библии выбранной раскадровки. Модель будет получать его вместе с каждым промптом. Идентичность лиц улучшается, но не гарантируется.</p><button type="button" id="generate-reference" class="primary-btn" disabled>✦ Создать эталон</button><span id="reference-state" class="frame-detail-text">Эталон ещё не готов</span></div>
+            <div class="frame-reference-copy"><span class="frame-eyebrow">01 / ОБЩИЙ ЭТАЛОН</span><h3>Закрепляем стиль и героев</h3><p>Эталон создаётся по визуальной библии выбранной раскадровки. Модель получает уменьшенный эталон вместе с промптом для каждого кадра. Идентичность лиц улучшается, но не гарантируется.</p><button type="button" id="generate-reference" class="primary-btn" disabled>✦ Создать эталон</button><span id="reference-state" class="frame-detail-text">Эталон ещё не готов</span></div>
           </div>
           <div class="frame-list-heading"><div><h3>Кадры сцен</h3><p>Формат 9:16 · сначала утверди изображения, прежде чем анимировать их.</p></div><button type="button" id="generate-all-frames" class="primary-btn" disabled>✦ Создать все кадры</button></div>
           <div id="frames-progress" class="frames-progress" role="status" aria-live="polite">Изображения ещё не созданы</div>
           <div id="frames-grid" class="frames-grid"></div>
-          <p class="frames-footnote">Изображения сохраняются в закрытом R2-хранилище отдельной тестовой версии. При экспорте JSON сохраняются ссылки-идентификаторы, но не сами медиафайлы. Для доступа снова понадобится код тестировщика.</p>
+          <p class="frames-footnote">Кадры сохраняются во временном защищённом хранилище тестового Railway-сервера и автоматически подключаются к FFmpeg. После перезапуска сервера они могут исчезнуть — скачай важные кадры. ИИ-генерация запускается только после подключения Cloudflare Workers AI.</p>
           <div class="action-row"><button type="button" class="back-btn" data-back="director">← Назад к раскадровке</button><button type="button" class="primary-btn" id="to-motion">Перейти к анимации <span>↗</span></button></div>
         </div>
 
@@ -366,7 +366,7 @@ function createFrameStudio({getModel,persist,flash,status,askCode}){
       render();
     }
     generating=false;render();$('frames-progress').textContent=`Серия завершена: новых кадров ${ok} из ${pending.length}.`;
-    if(ok===pending.length)flash('Готово: все выбранные кадры сохранены в R2');
+    if(ok===pending.length)flash('Готово: кадры созданы и доступны для FFmpeg-монтажа');
   }
   async function downloadOne(index){
     const {m,c}=selected();const sc=c?.scenes?.[index];if(!sc?.frame?.key)return;
@@ -375,7 +375,7 @@ function createFrameStudio({getModel,persist,flash,status,askCode}){
   }
   function render(){
     const {m,c}=selected(),connected=enabled();
-    $('frame-connection').textContent=connected?'ИИ-изображения доступны · защищённый тест · FLUX.2 Klein':status().checked?'Генератор изображений пока не подключён. Для генерации нужны Workers AI + R2 + код доступа.':'Проверяем подключение генератора изображений…';
+    $('frame-connection').textContent=connected?'● FLUX.2 Klein 4B подключён · вертикальные кадры 9:16 · эталон передаётся модели':status().checked?'FLUX.2 пока отключён: нужен серверный доступ Cloudflare Workers AI. Используй свои фотографии в Продакшене.':'Проверяем подключение генератора изображений…';
     const valid=ready({m,c});
     $('generate-reference').disabled=generating||!connected||!c;
     $('generate-reference').textContent=generating?'Генерация выполняется…':c?.reference?.key?'↻ Обновить эталон':'✦ Создать эталон';
