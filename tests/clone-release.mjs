@@ -8,6 +8,7 @@ const normalized=normalizeReference(clean.wave,rate);let peak=0;for(const x of n
 const file={path:'/reference.wav'},parameters=names=>names.map(parameter_name=>({parameter_name,parameter_has_default:true,parameter_default:.5}));
 assert.deepEqual(buildGradioInputs(parameters(['text_input','audio_prompt_path_input','language_id_input','exaggeration_input']),{file,text:'Привет'}),['Привет',file,'ru',.5]);
 assert.deepEqual(buildGradioInputs(parameters(['text_input','language_id','audio_prompt_path_input']),{file,text:'Привет'}),['Привет','ru',file]);
+assert.deepEqual(buildGradioInputs(parameters(['ref_audio','ref_text','target_text','language','use_xvector_only','model_size']).map(p=>p.parameter_name==='language'?{...p,type:{enum:['Auto','Russian','English']}}:p),{file,referenceText:'Привет',text:'Мир'}),[file,'Привет','Мир','Russian',false,'0.6B']);
 assert.throws(()=>buildGradioInputs([{parameter_name:'new_required'}],{}),/неизвестный параметр/);
 const enc=new TextEncoder();const response=parts=>new Response(new ReadableStream({start(c){for(const part of parts)c.enqueue(enc.encode(part));c.close();}}));
 assert.deepEqual(await readGradioEvents(response(['event: heart','beat\ndata: null\n\nevent: complete\ndata: [{"path":"/tmp/a.wav"}]\n\n'])),[{path:'/tmp/a.wav'}]);

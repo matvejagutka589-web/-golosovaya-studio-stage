@@ -2,7 +2,8 @@ export const cloudLimitMs=90_000;
 export const sseLimit=512*1024;
 export const publicSpaces=[
  {id:'chatterbox-v3',name:'Chatterbox Multilingual V3',provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts-v3.hf.space',endpoint:'generate_tts_audio'},
- {id:'chatterbox-multilingual',name:'Chatterbox Multilingual',provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts.hf.space',endpoint:'generate_tts_audio'}
+ {id:'chatterbox-multilingual',name:'Chatterbox Multilingual',provider:'chatterbox',url:'https://resembleai-chatterbox-multilingual-tts.hf.space',endpoint:'generate_tts_audio'},
+ {id:'qwen-official',name:'Qwen3-TTS · русский клон',provider:'qwen',url:'https://qwen-qwen3-tts.hf.space',endpoint:'generate_voice_clone'}
 ];
 export function cloudError(message,{retryable=false,status}={}){return Object.assign(new Error(message),{cloudFailure:true,retryable,status});}
 export function gradioError(value){
@@ -19,8 +20,10 @@ export function buildGradioInputs(parameters,{file,referenceText,text,extra=[],m
  return parameters.map(parameter=>{const name=parameter.parameter_name?.toLowerCase();
   if(['text','text_input','gen_text','gen_text_input','target_text'].includes(name))return text;
   if(['audio_prompt_path_input','audio_prompt_path','ref_audio','ref_audio_input','ref_audio_orig','reference_audio','prompt_wav'].includes(name))return file;
-  if(['language_id','language_id_input','language'].includes(name)){if(parameter.type?.enum&&!parameter.type.enum.includes('ru'))throw cloudError('Этот Space не поддерживает русский язык. Выбери другой сервер.');return 'ru';}
+  if(['language_id','language_id_input','language'].includes(name)){const choices=parameter.type?.enum;const language=choices?.includes('Russian')?'Russian':'ru';if(choices&&!choices.includes(language))throw cloudError('Этот Space не поддерживает русский язык. Выбери другой сервер.');return language;}
   if(['ref_text','ref_text_input','reference_text','reference_text_input'].includes(name))return referenceText||'';
+  if(name==='use_xvector_only')return false;
+  if(name==='model_size')return '0.6B';
   if(name==='remove_silence')return false;
   if(similarity&&['exaggeration_input','exaggeration'].includes(name))return .5;
   if(similarity&&['temperature_input','temperature'].includes(name))return .65;

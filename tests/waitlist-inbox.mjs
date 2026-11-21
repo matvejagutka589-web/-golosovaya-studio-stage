@@ -10,7 +10,7 @@ const admin={...env,ADMIN_USER_ID:user.id};
 try{
  r=await worker.fetch(request('/api/admin/waitlist'),env);assert.equal(r.status,401);
  r=await worker.fetch(request('/api/admin/waitlist','GET',undefined,{cookie}),env);assert.equal(r.status,403);
- const campaign='tt_launch_1';
+ const campaign='tt_launch_1_'+id;
  r=await worker.fetch(request('/api/waitlist','POST',{plan:'creator',currency:'BYN',campaign},{cookie}),env);assert.equal(r.status,200);assert.match((await r.json()).message,/сохранена/);
  r=await worker.fetch(request('/api/waitlist','POST',{plan:'creator',currency:'BYN',campaign},{cookie}),env);assert.match((await r.json()).message,/уже/);
  r=await worker.fetch(request('/api/admin/waitlist','GET',undefined,{cookie}),admin);assert.equal(r.status,200);let data=await r.json();assert.equal(data.rows.filter(row=>row.email===email).length,1);assert.equal(data.rows.find(row=>row.email===email).campaign,campaign);

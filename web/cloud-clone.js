@@ -8,7 +8,8 @@ import {openZonosVoice,zonosAvailable,zonosDownload} from './zonos3-browser.js';
 
 const storageKey = 'golosovaya-cloud-v1';
 const selectedSpace=()=>({...publicSpaces.find(space=>space.id===settings().chatterbox?.preset)||publicSpaces[0],key:settings().chatterbox?.key||'',pool:Boolean(settings().chatterbox?.pool)});
-export const cloudNames = {zonos3:'На устройстве · ZONOS3-Mini',own:'Собственная модель · Qwen3-TTS',hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
+const qwenSpace=()=>({...publicSpaces.find(space=>space.id==='qwen-official'),key:settings().qwen?.key||'',pool:false});
+export const cloudNames = {zonos3:'На устройстве · ZONOS3-Mini',own:'Собственная модель · Qwen3-TTS',qwen:'Qwen3-TTS · бесплатный ZeroGPU',hosted:'Голосовая · Студийный HD',chatterbox:'Chatterbox V3 · Hugging Face',fish:'Fish Audio',replicate:'F5-TTS / Replicate',gradio:'Gradio / Hugging Face',azure:'Microsoft Azure'};
 const get = id => document.getElementById(id);
 
 function settings() {
@@ -29,13 +30,13 @@ export function currentCloud() {
   const saved = settings();
   if(!saved.provider&&accountState().ownCloneReady)return {provider:'own'};
   if(!saved.provider&&accountState().hdReady&&accountState().user&&accountState().user.plan!=='free')return {provider:'hosted'};
-  const provider = Object.hasOwn(cloudNames,saved.provider) ? saved.provider : 'chatterbox';
-  return provider==='chatterbox' ? {...selectedSpace()} : {provider,...saved[provider]};
+  const provider = Object.hasOwn(cloudNames,saved.provider) ? saved.provider : 'qwen';
+  return provider==='chatterbox' ? {...selectedSpace()} : provider==='qwen'?qwenSpace():{provider,...saved[provider]};
 }
 
 export function configuredCloud(provider) {
-  const config = provider==='chatterbox' ? {...selectedSpace()} : provider ? {provider,...settings()[provider]} : currentCloud();
-  if (['chatterbox','hosted','zonos3'].includes(config.provider)) return config;
+  const config = provider==='chatterbox' ? {...selectedSpace()} : provider==='qwen'?qwenSpace():provider ? {provider,...settings()[provider]} : currentCloud();
+  if (['qwen','chatterbox','hosted','zonos3'].includes(config.provider)) return config;
   if (config.provider==='own') {
     if(!accountState().ownCloneReady)throw new Error('Собственная модель ещё не запущена на сервере студии.');
     return config;
@@ -60,13 +61,13 @@ export function initializeCloudSettings(onSave) {
     get('cloud-zonos-mode').value=config.mode==='reference'?'reference':'embedding';
     get('cloud-zonos-settings').hidden=provider.value!=='zonos3';
     get('cloud-zonos-preset').disabled=!zonosAvailable();
-    get('cloud-provider-note').textContent=provider.value==='zonos3'?'Без API-ключа: звук и образец обрабатываются на твоём устройстве. Скачивание модели начинается только после нажатия «Озвучить».':provider.value==='own'?'Собственный сервер студии не использует ключи внешнего TTS-провайдера.':'Ключ хранится в этом браузере. При озвучке провайдер может списать средства с твоего аккаунта.';
+    get('cloud-provider-note').textContent=provider.value==='zonos3'?'Без API-ключа: звук и образец обрабатываются на твоём устройстве. Скачивание модели начинается только после нажатия «Озвучить».':provider.value==='own'?'Собственный сервер студии не использует ключи внешнего TTS-провайдера.':provider.value==='qwen'?'Бесплатный официальный демо-сервер Qwen. Образец отправляется Hugging Face, действует очередь ZeroGPU и дневная квота. Ключ не нужен.':'Ключ хранится в этом браузере. При озвучке провайдер может списать средства с твоего аккаунта.';
     key.value = config.key || '';
     get('cloud-allow-pool').checked=Boolean(config.pool);
     get('cloud-fish-settings').hidden=provider.value!=='fish';get('cloud-fish-model').value=fishModel(config.model);
     get('cloud-space-preset').value=config.id||settings().chatterbox?.preset||publicSpaces[0].id;
     get('cloud-input-mode').value=config.inputMode||'auto';
-    get('cloud-key-field').hidden=['own','zonos3'].includes(provider.value);get('cloud-key-label').textContent=provider.value==='chatterbox'?'Токен Hugging Face (необязательно)':'API-ключ';
+    get('cloud-key-field').hidden=['own','zonos3'].includes(provider.value);get('cloud-key-label').textContent=['chatterbox','qwen'].includes(provider.value)?'Токен Hugging Face (необязательно)':'API-ключ';
     get('cloud-chatterbox-settings').hidden=provider.value!=='chatterbox';
     get('cloud-url').value = config.url || '';
     get('cloud-endpoint').value = config.endpoint || 'basic_tts';
@@ -78,7 +79,7 @@ export function initializeCloudSettings(onSave) {
     get('cloud-replicate-settings').hidden = provider.value!=='replicate';
     status.textContent = '';
   }
-  for(const button of document.querySelectorAll('[data-cloud-preset]'))button.addEventListener('click',()=>{const value=button.dataset.cloudPreset;provider.value=['fish','replicate','zonos3'].includes(value)?value:'chatterbox';refresh(settings()[provider.value]||{});if(provider.value==='chatterbox')get('cloud-space-preset').value=value;});
+  for(const button of document.querySelectorAll('[data-cloud-preset]'))button.addEventListener('click',()=>{const value=button.dataset.cloudPreset;provider.value=['fish','replicate','zonos3'].includes(value)?value:value==='qwen-official'?'qwen':'chatterbox';refresh(settings()[provider.value]||{});if(provider.value==='chatterbox')get('cloud-space-preset').value=value;});
   get('cloud-check').addEventListener('click',async()=>{const button=get('cloud-check');button.disabled=true;status.textContent='Проверяем сохранённые настройки…';try{status.textContent=(await checkCloudAvailability()).message;}catch(error){status.textContent=error.message;}finally{button.disabled=false;}});
   provider.addEventListener('change',() => refresh(settings()[provider.value] || {}));
   form.addEventListener('submit',event => {
@@ -230,8 +231,8 @@ export async function gradioAudio(config,reference,referenceText,text,signal,rep
 }
 
 export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic',generationBatch,jobId,ownerId=accountState().user?.id||'guest'}={}) {
-  if(voice.publicId){return async(text,report)=>{if(!accountState().user)throw new Error('Войди в бесплатный аккаунт, чтобы озвучить публичным голосом.');report('Клонируем выбранный публичный голос · русский язык…');const preferred=currentCloud(),byok=preferred.provider==='fish'&&preferred.key;const payload=JSON.stringify({text,...(byok?{model:fishModel(preferred.model)}:{}),provider:byok?'fish':accountState().hdReady&&accountState().user.plan!=='free'?'hosted':'chatterbox'});const id=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.publicId+text))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();const response=await fetch('/api/public-voices/'+encodeURIComponent(voice.publicId)+'/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Account-Id':ownerId,'X-Generation-Id':id,...(byok?tokenHeader(preferred):{})},body:payload,signal,cache:'no-store'});if(!response.ok){const value=await response.json().catch(()=>({}));throw new Error(value.error||'Публичный голос временно недоступен.');}refreshAccount().catch(()=>{});return decodeAudio(await bytesLimited(response,16*1024*1024),24000);};}
-  const {pitch,rate,voice:speaker}=voice.cloud;let provider=voice.cloud.provider;const preference=currentCloud();if(voice.custom&&['zonos3','own','chatterbox','gradio','fish','replicate','hosted'].includes(preference.provider))provider=preference.provider;
+  if(voice.publicId){return async(text,report)=>{if(!accountState().user)throw new Error('Войди в бесплатный аккаунт, чтобы озвучить публичным голосом.');report('Клонируем выбранный публичный голос · русский язык…');const preferred=currentCloud(),byok=preferred.provider==='fish'&&preferred.key;const payload=JSON.stringify({text,...(byok?{model:fishModel(preferred.model)}:{}),provider:byok?'fish':accountState().hdReady&&accountState().user.plan!=='free'?'hosted':'qwen'});const id=generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.publicId+text))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID();const response=await fetch('/api/public-voices/'+encodeURIComponent(voice.publicId)+'/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Account-Id':ownerId,'X-Generation-Id':id,...(byok?tokenHeader(preferred):{})},body:payload,signal,cache:'no-store'});if(!response.ok){const value=await response.json().catch(()=>({}));throw new Error(value.error||'Публичный голос временно недоступен.');}refreshAccount().catch(()=>{});return decodeAudio(await bytesLimited(response,16*1024*1024),24000);};}
+  const {pitch,rate,voice:speaker}=voice.cloud;let provider=voice.cloud.provider;const preference=currentCloud();if(voice.custom&&['zonos3','own','qwen','chatterbox','gradio','fish','replicate','hosted'].includes(preference.provider))provider=preference.provider;
   const config=provider==='edge-free' ? {provider} : provider==='hosted'?{provider}:configuredCloud(provider);
   // Switching a provider is explicit in cloud settings; no hidden cross-provider fallback.
   if(provider==='chatterbox'&&voice.cloud.preset&&!settings().provider)Object.assign(config,publicSpaces.find(space=>space.id===voice.cloud.preset)||{});
@@ -258,7 +259,7 @@ export async function openCloudVoice(voice,signal,{demo=false,demoGenre='classic
     signal.throwIfAborted();
     report('Отправляем образец и сценарий в '+cloudNames[config.provider]+'…');
     let response;
-    if(config.provider==='chatterbox'){
+    if(['chatterbox','qwen'].includes(config.provider)){
       const form=new FormData();form.append('audio',reference,'reference.wav');form.append('referenceText',voice.referenceText||'');form.append('text',text);form.append('preset',config.id||'chatterbox-v3');if(config.pool)form.append('allowPool','yes');if(config.key)form.append('hfToken',config.key);
       response=await proxy('gradio',{},form,signal,{jobId,ownerId,key:generationBatch?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(generationBatch+voice.id+text+voice.referenceText))),b=>b.toString(16).padStart(2,'0')).join(''):crypto.randomUUID()});
     }else if(config.provider==='gradio'){
@@ -293,14 +294,14 @@ export function voiceAvailability(voice){
  if(provider==='own'&&!accountState().ownCloneReady)return {label:'Собственная модель',detail:'Сервер модели ещё не подключён.',ready:false};
  if(provider==='zonos3')return {label:'На устройстве · ZONOS3-Mini',detail:zonosAvailable()?`Без ключа и без отправки образца на сервер. Первая загрузка ${zonosDownload(settings().zonos3?.mode)}; понадобится свободная память и Wi-Fi.`:'WebGPU на этом устройстве недоступен.',ready:zonosAvailable()};
  if(provider==='edge-free')return {label:'Облако · Edge',detail:'Нужен интернет. Ключ не требуется; доступность внешнего сервиса не гарантируется.',ready:true};
- try{configuredCloud(provider);return {label:cloudNames[provider]||provider,detail:provider==='own'?'Русская модель на сервере студии. Нужна точная расшифровка записи; образец не передаётся внешним TTS-сервисам.':['gradio','chatterbox'].includes(provider)?'Образец отправляется выбранному Space. Есть очередь GPU; проверка API не гарантирует свободный GPU.':'Образец отправляется провайдеру. Применяется его тариф.',ready:provider!=='hosted'||accountState().hdReady};}
+ try{configuredCloud(provider);return {label:cloudNames[provider]||provider,detail:provider==='own'?'Русская модель на сервере студии. Нужна точная расшифровка записи; образец не передаётся внешним TTS-сервисам.':['gradio','chatterbox','qwen'].includes(provider)?'Образец отправляется выбранному Space. Есть очередь GPU и дневная квота; нужен точный текст записи.':'Образец отправляется провайдеру. Применяется его тариф.',ready:provider!=='hosted'||accountState().hdReady};}
  catch(error){return {label:cloudNames[provider]||provider,detail:error.message,ready:false};}
 }
 export async function checkCloudAvailability(config=currentCloud(),signal){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(new Error('Сервер не ответил за 8 секунд.')),8000);
  const abort=()=>controller.abort(signal.reason);signal?.addEventListener('abort',abort,{once:true});
  try{signal?.throwIfAborted();
-  if(['chatterbox','gradio'].includes(config.provider)){
+  if(['chatterbox','qwen','gradio'].includes(config.provider)){
    if(config.provider==='gradio')config={...config,url:spaceAddress(config.url)};
    schemaCache.delete(config.url+'#'+config.endpoint);const parameters=await gradioSchema(config,controller.signal);
    if(config.inputMode!=='manual')buildGradioInputs(parameters,{text:'Проверка',referenceText:'Проверка',file:{path:'reference.wav',meta:{_type:'gradio.FileData'}}});
