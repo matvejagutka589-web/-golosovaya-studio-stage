@@ -1,0 +1,21 @@
+name: AI writer offline smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'writer.mjs'
+      - 'scripts/writer.test.mjs'
+      - '.github/workflows/writer-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  writer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate new AI text adapter syntax
+        run: node --check writer.mjs
+      - name: Offline writer integration tests
+        run: node --test scripts/writer.test.mjs
