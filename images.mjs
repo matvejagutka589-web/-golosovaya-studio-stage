@@ -5,7 +5,8 @@ import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 
 export const IMAGE_MODEL='@cf/black-forest-labs/flux-2-klein-4b';
-export const IMAGE_WIDTH=768,IMAGE_HEIGHT=1344;
+// Native TikTok frame: exact 9:16 at the renderer's 720p resolution.
+export const IMAGE_WIDTH=720,IMAGE_HEIGHT=1280;
 const styles={
  cinematic:'premium cinematic film still, authentic wardrobe and materials, nuanced dramatic film lighting, physical sets, composition with subject in center, natural expressive faces',
  realistic:'photorealistic documentary still, believable real people and objects, accurate natural light, authentic camera optics, candid composition',
