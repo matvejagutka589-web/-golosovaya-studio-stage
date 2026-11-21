@@ -15,7 +15,7 @@ const env={
 };
 const url='https://video.cf.vidu.com/infer/tasks/creation-01/video.mp4';
 function asset(fmt){
- const args=fmt==='mp4'?['-f','lavfi','-i','color=c=0x192b38:s=288x512:r=12','-t','1','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart','-f','mp4','pipe:1']:
+ const args=fmt==='mp4'?['-f','lavfi','-i','color=c=0x192b38:s=288x512:r=12','-t','1','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+frag_keyframe+empty_moov','-f','mp4','pipe:1']:
  ['-f','lavfi','-i','color=c=0x192b38:s=64x96:r=1','-frames:v','1','-f','image2pipe','-vcodec','mjpeg','pipe:1'];
  const out=spawnSync('ffmpeg',['-hide_banner','-loglevel','error',...args],{maxBuffer:4000000});
  assert.equal(out.status,0,'ffmpeg must generate test '+fmt);
