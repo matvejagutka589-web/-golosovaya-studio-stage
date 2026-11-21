@@ -20,12 +20,13 @@ export function imageDataUri(data){
  if(!jpeg&&!png)throw Error('Для анимации нужны JPEG или PNG');
  return 'data:image/'+(jpeg?'jpeg':'png')+';base64,'+data.toString('base64');
 }
-export function makeVideoRequest({image,prompt}){
+export function makeVideoRequest({image,prompt,duration=VIDEO_DURATION}){
  const motion=clean(prompt,1200);
  if(motion.length<12)throw Error('Опиши движение персонажей и камеры');
+ if(!Number.isInteger(duration)||duration<1||duration>16)throw Error('Недопустимая длительность видео');
  return {model:VIDEO_MODEL,input:{
   start_image:typeof image==='string'?image:imageDataUri(image),
-  prompt:motion, duration:VIDEO_DURATION,resolution:'720p',audio:false
+  prompt:motion, duration,resolution:'720p',audio:false
  }};
 }
 export function safeVideoUrl(input){
@@ -37,10 +38,10 @@ export function safeVideoUrl(input){
  if(url.toString().length>3000)throw Error('Слишком длинная ссылка на видео');
  return url.toString();
 }
-export async function callVideoProvider({referenceFile,prompt,env=process.env,fetcher=fetch}){
+export async function callVideoProvider({referenceFile,prompt,duration=VIDEO_DURATION,env=process.env,fetcher=fetch}){
  if(!videoConfigured(env))throw Error('Видеомодель выключена на сервере');
  const bytes=await readFile(referenceFile);
- const request=makeVideoRequest({image:bytes,prompt});
+ const request=makeVideoRequest({image:bytes,prompt,duration});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),240000);
  try{
   const response=await fetcher('https://api.cloudflare.com/client/v4/accounts/'+env.CLOUDFLARE_ACCOUNT_ID+'/ai/run',{
@@ -57,7 +58,7 @@ export async function callVideoProvider({referenceFile,prompt,env=process.env,fe
   }
   if(body?.state!=='Completed'||typeof body?.result?.video!=='string')
    throw Error('Видеомодель не вернула готовое видео; запрос мог завершиться без результата');
-  return {url:safeVideoUrl(body.result.video),model:VIDEO_MODEL,estimatedCostUsd:VIDEO_ESTIMATED_COST_USD};
+  return {url:safeVideoUrl(body.result.video),model:VIDEO_MODEL,estimatedCostUsd:Number((VIDEO_RATE_USD*duration).toFixed(2))};
  }catch(error){
   if(error?.name==='AbortError')throw Error('Генерация видео превысила 4 минуты');
   throw error;
