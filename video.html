@@ -565,33 +565,6 @@ function createMusicStudio({getModel,persist,flash,status,askCode}){
   try{const response=await musicRequest(statusPath());const data=await response.json();if(getModel().id!==id)return;currentJob=data;getModel().musicJob={status:data.status,attempts:data.attempts,promptHash:data.promptHash||null,duration:data.duration,ready:data.ready};persist();render();schedule();}
   catch(e){flash('Музыка: '+e.message);render();stop();}
  }
- async function startAsr(){
-  if(!asrEnabled()||busy)return;
-  if(!getAccess())return askCode();
-  if(!assets.voice)return flash('Сначала загрузи озвучку');
-  if(!confirm('Распознать загруженную озвучку локальным Whisper? Доступно до 2 попыток на проект.'))return;
-  setBusy(true);
-  try{
-    const result=await callRender(path('transcribe'),{method:'POST',contentType:'application/json',body:JSON.stringify({
-      language:find('render-asr-language').value,
-      wordsPerCard:Number(find('render-asr-words').value)
-    })});
-    asrJob=await result.json();
-    flash('Whisper начал распознавание речи');
-  }catch(e){flash('Распознавание не запущено: '+e.message);}
-  finally{setBusy(false);await refresh();scheduleAsr();}
- }
- async function downloadAsr(){
-   if(!assets.subtitle)return flash('Сначала создай или загрузи SRT');
-   if(!getAccess())return askCode();
-   try{
-    const response=await callRender(path('subtitle-file'));
-    const blob=await response.blob();
-    const url=URL.createObjectURL(blob);
-    const link=document.createElement('a');link.href=url;link.download='golosovaya-subtitles.srt';document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1500);
-   }catch(e){flash('Скачать SRT не удалось: '+e.message);}
- }
  async function submit(){if(busy)return;if(!ready())return flash('Подключи музыкальную модель к отдельному тестовому Worker');if(!accessCode())return askCode();
   const model=getModel(),prompt=el('music-prompt').value.trim();if(prompt.length<25||prompt.length>1500)return flash('Для музыки нужен промпт от 25 до 1500 символов');
   if(currentJob&&activeJobs.has(currentJob.status))return flash('Музыка уже создаётся. Обнови статус позже.');
@@ -736,6 +709,33 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    asrTimer=setTimeout(refresh,4500);
  }
  function schedule(){clearTimeout(pollTimer);pollTimer=null;if(!storage()||document.hidden||getModel().step!=='production'||!activeRenderStates.has(job?.status)||job?.status==='NEEDS_REVIEW')return;pollTimer=setTimeout(()=>refresh(),6500);}
+ async function startAsr(){
+  if(!asrEnabled()||busy)return;
+  if(!getAccess())return askCode();
+  if(!assets.voice)return flash('Сначала загрузи озвучку');
+  if(!confirm('Распознать загруженную озвучку локальным Whisper? Доступно до 2 попыток на проект.'))return;
+  setBusy(true);
+  try{
+    const result=await callRender(path('transcribe'),{method:'POST',contentType:'application/json',body:JSON.stringify({
+      language:find('render-asr-language').value,
+      wordsPerCard:Number(find('render-asr-words').value)
+    })});
+    asrJob=await result.json();
+    flash('Whisper начал распознавание речи');
+  }catch(e){flash('Распознавание не запущено: '+e.message);}
+  finally{setBusy(false);await refresh();scheduleAsr();}
+ }
+ async function downloadAsr(){
+   if(!assets.subtitle)return flash('Сначала создай или загрузи SRT');
+   if(!getAccess())return askCode();
+   try{
+    const response=await callRender(path('subtitle-file'));
+    const blob=await response.blob();
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;link.download='golosovaya-subtitles.srt';document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+   }catch(e){flash('Скачать SRT не удалось: '+e.message);}
+ }
  async function submit(){
   if(busy||!enabled())return;if(!getAccess())return askCode();const m=getModel();const scenes=plan();
   if(!assets.voice)return flash('Сначала загрузи готовую озвучку');
