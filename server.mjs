@@ -8,7 +8,7 @@ import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
-import { imagesConfigured, makeVisualPrompt, callImageProvider } from './images.mjs';
+import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -363,7 +363,7 @@ const server=http.createServer(async (req,res)=>{
           p.formats[clipKey]=generated.format.extension;
         }
         p.images.set(key,{path:target,mime:generated.format.mime,concept,kind,index:kind==='scene'?index:null});
-        return json(res,200,{source:'ai',key,model:generated.model,width:768,height:1344,attempt:prior+1,ephemeral:true});
+        return json(res,200,{source:'ai',key,model:generated.model,width:IMAGE_WIDTH,height:IMAGE_HEIGHT,attempt:prior+1,ephemeral:true});
       }catch(error){
         const msg=String(error.message||error).replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,220);
         console.error('[studio-images]',msg);
