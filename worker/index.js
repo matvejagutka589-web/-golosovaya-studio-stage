@@ -1,6 +1,7 @@
 import {fishProfile} from './fish-profile.js';
 import {fishModel} from '../web/fish-models.js';
 import {publicVoices} from './public-voices.js';
+import {transcribeReference} from './transcribe.js';
 import {reliableGradio} from './gradio-tts.js';
 import {releaseApi,maintenance} from './release.js';
 import {demoPhrases} from '../web/demo-text.js';
@@ -355,6 +356,7 @@ const application={
     if (url.pathname.startsWith('/api/')) {
       try {
         if(url.pathname.startsWith('/api/public-voices'))return await publicVoices(request,env,url,{proxyClone});
+        if(url.pathname==='/api/transcribe-reference')return await transcribeReference(request,env);
         if(url.pathname==='/api/clone/gradio')return await metered(request,env,async prepared=>{const form=await prepared.formData();return reliableGradio(form,env,request.signal);},{reference:true});
         if(url.pathname==='/api/clone/own')return await metered(request,env,prepared=>ownClone(prepared,env),{reference:true});
         if(['/api/currencies','/api/waitlist','/api/referral','/api/promo'].includes(url.pathname))return await growth(request,env,url);

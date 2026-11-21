@@ -2,6 +2,7 @@ import {initializeCommunity,publicVoice} from './community.js';
 import {demoPhrases} from './demo-text.js';
 import {signedIn,accountState,cloudList,cloudRead,cloudSave,cloudDelete} from './account.js';
 import {openVoiceSample,prepareVoiceSample,maxSeconds} from './voice-sample.js';
+import {transcribeReference} from './transcribe.js';
 import {voiceAvailability,checkCloudAvailability,cloudNames,configuredCloud,currentCloud,initializeCloudSettings} from './cloud-clone.js';
 
 const get = id => document.getElementById(id);
@@ -216,6 +217,7 @@ export function initializeLibrary(handlers) {
   const lengthField = form.elements.namedItem('length');
   const mode = form.elements.mode;
   const transcript = form.elements.transcript;
+  const autoTranscript=get('clone-auto-transcript');
   get('use-record-prompt').addEventListener('click',()=>{
     transcript.value=get('record-prompt-text').textContent;
     transcript.focus();
@@ -320,6 +322,7 @@ export function initializeLibrary(handlers) {
     if (!source) return;
     const current = ++preparation;
     clearSample();
+    transcript.value='';
     status('clone-status','Готовим выбранный отрезок…');
     try {
       const prepared = await prepareVoiceSample(source,startField.valueAsNumber,lengthField.valueAsNumber);
@@ -333,6 +336,14 @@ export function initializeLibrary(handlers) {
       const duration = sample.duration.toLocaleString('ru-RU',{maximumFractionDigits:1});
       status('clone-status',(source.video ? 'Звук из MP4: ' : 'Образец готов: ') + duration + ' с.');
       submit.disabled = false;
+      if(autoTranscript.checked){
+        status('clone-transcript-status','Распознаём слова выбранного отрезка…');
+        transcribeReference(prepared.preview,AbortSignal.timeout(90000)).then(text=>{
+          if(current!==preparation||!modal.open)return;
+          if(!transcript.value.trim())transcript.value=text;
+          status('clone-transcript-status','Расшифровка готова. Прослушай образец и при необходимости поправь слова.');
+        }).catch(error=>{if(current===preparation&&modal.open)status('clone-transcript-status',error.message+' Можно попробовать ещё раз или вписать текст вручную.');});
+      }
     } catch (error) {
       if (current === preparation) status('clone-status',error.message);
     }
@@ -361,6 +372,13 @@ export function initializeLibrary(handlers) {
   }
 
   input.addEventListener('change',() => loadSample(input.files[0]));
+  get('clone-transcribe-again').addEventListener('click',async()=>{
+    if(!sample)return;
+    const current=preparation;
+    status('clone-transcript-status','Распознаём слова выбранного отрезка…');
+    try{const text=await transcribeReference(sample.preview,AbortSignal.timeout(90000));if(current===preparation&&modal.open){transcript.value=text;status('clone-transcript-status','Расшифровка готова. Сверь слова с записью.');}}
+    catch(error){if(current===preparation&&modal.open)status('clone-transcript-status',error.message);}
+  });
   get('play-clean-sample').addEventListener('click',() => player.play().catch(()=>{}));
   function stopMicrophone(discard = false) {
     if(discard) recordingRevision++;
