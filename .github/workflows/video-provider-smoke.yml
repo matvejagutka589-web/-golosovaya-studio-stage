@@ -1,0 +1,25 @@
+name: Vidu image-to-video offline QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'video-provider.mjs'
+      - 'scripts/video-provider.test.mjs'
+      - '.github/workflows/video-provider-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg on CI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - name: Check provider syntax
+        run: node --check video-provider.mjs
+      - name: Mocked provider and secure MP4 tests
+        run: node --test scripts/video-provider.test.mjs
