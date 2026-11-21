@@ -45,6 +45,21 @@ export async function publicVoices(request,env,url,{proxyClone}={}){
   }
   if(!['public','unlisted','blocked'].includes(input.state)||input.state==='blocked'&&!admin||voice.state==='blocked'&&!admin)fail('Это действие недоступно.',403);await env.DB.prepare('UPDATE public_voices SET state=?,updated=? WHERE id=?').bind(input.state,Date.now(),voice.id).run();return json({ok:true,state:input.state});
  }
+ if(path[1]==='reference'&&request.method==='PUT'){
+  sameOrigin(request);if(!owner)fail('Заменить образец может только автор голоса.',403);
+  const type=request.headers.get('content-type')||'';if(!type.startsWith('multipart/form-data'))fail('Нужен WAV и текст записи.');
+  const form=await new Response(await body(request,750000),{headers:{'Content-Type':type}}).formData();
+  const transcript=String(form.get('referenceText')||'').trim(),file=form.get('audio');
+  if(transcript.length<3||transcript.length>1800||!/[а-яё]/i.test(transcript)||!(file instanceof Blob))fail('Загрузи чистый WAV и точный русский текст записи.');
+  const bytes=new Uint8Array(await file.arrayBuffer()),duration=checkReference(bytes);
+  if(await storageUsage(env,user)-voice.bytes+bytes.length>currentPlan(user).storage)fail('Недостаточно облачного места.',413);
+  const key='public-voices/'+voice.owner_id+'/'+voice.id+'/'+crypto.randomUUID();
+  await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'audio/wav'}});
+  try{await env.DB.prepare('UPDATE public_voices SET object_key=?,bytes=?,duration=?,reference_text=?,updated=? WHERE id=?').bind(key,bytes.length,duration,transcript,Date.now(),voice.id).run();}
+  catch(error){await env.BUCKET.delete(key);throw error;}
+  await env.BUCKET.delete(voice.object_key).catch(()=>{});
+  return json({ok:true,duration,referenceText:transcript});
+ }
  if(path[1]==='report'&&request.method==='POST'){
   sameOrigin(request);const reporter=await requireAccount(request,env);await throttle(env,'report-voice:'+reporter.id,5,86400);const input=await data(request);const reason=String(input.reason||'').trim();if(reason.length<5||reason.length>1000)fail('Опиши причину жалобы: 5–1 000 символов.');await env.DB.prepare('INSERT INTO public_voice_reports (voice_id,user_id,reason,created) VALUES (?,?,?,?) ON CONFLICT(voice_id,user_id) DO UPDATE SET reason=excluded.reason,created=excluded.created').bind(voice.id,reporter.id,reason,Date.now()).run();return json({ok:true,message:'Жалоба сохранена для проверки.'});
  }

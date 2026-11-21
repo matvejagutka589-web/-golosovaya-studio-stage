@@ -24,6 +24,17 @@ assert.equal(r.status,403,'only the author can correct the public clone transcri
 cookie=author.cookie;
 r=await worker.fetch(new Request(origin+'/api/public-voices/'+voice.id,{method:'PATCH',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify({referenceText:'Это точный русский текст тестового образца.'})}),env);
 assert.equal(r.status,200);assert.equal(db.prepare('SELECT reference_text FROM public_voices WHERE id=?').get(voice.id).reference_text,'Это точный русский текст тестового образца.');
+const replacement=makeWav({rate:24000,samples:Int16Array.from({length:24000*10},(_,i)=>Math.round(7000*Math.sin(i/22)))});
+const replacementForm=new FormData();replacementForm.append('audio',replacement,'reference.wav');replacementForm.append('referenceText','Это точная речь из нового длинного образца.');
+const oldKey=db.prepare('SELECT object_key FROM public_voices WHERE id=?').get(voice.id).object_key;
+cookie=listener.cookie;
+r=await worker.fetch(new Request(origin+'/api/public-voices/'+voice.id+'/reference',{method:'PUT',headers:{origin,cookie},body:replacementForm}),env);
+assert.equal(r.status,403,'another user cannot replace a published voice');
+cookie=author.cookie;
+r=await worker.fetch(new Request(origin+'/api/public-voices/'+voice.id+'/reference',{method:'PUT',headers:{origin,cookie},body:replacementForm}),env);
+assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).duration,10);
+assert.equal(files.has(oldKey),false,'old reference is deleted after replacement succeeds');
+assert.equal((await(await call(voice.reference)).arrayBuffer()).byteLength,480044);
 cookie=listener.cookie;
 r=await call('/api/public-voices/'+voice.id+'/report',{reason:'Проверка жалобы'});assert.equal(r.status,200);r=await call('/api/public-voices/reports');assert.equal(r.status,403);
 r=await worker.fetch(new Request(origin+'/api/public-voices/'+voice.id,{method:'PATCH',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify({state:'unlisted'})}),env);assert.equal(r.status,403,'other account cannot hide publication');cookie=author.cookie;r=await worker.fetch(new Request(origin+'/api/public-voices/'+voice.id,{method:'PATCH',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify({state:'unlisted'})}),env);assert.equal(r.status,200);cookie=listener.cookie;assert.equal((await call(voice.reference)).status,410);assert.equal((await(await call('/api/public-voices')).json()).voices.length,0);cookie=author.cookie;assert.equal((await call(voice.reference)).status,200);
