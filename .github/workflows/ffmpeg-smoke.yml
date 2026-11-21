@@ -1,0 +1,25 @@
+name: FFmpeg smoke test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server.mjs'
+      - 'Dockerfile'
+      - 'scripts/ffmpeg-smoke.sh'
+      - '.github/workflows/ffmpeg-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify server
+        run: |
+          node --version
+          node --check server.mjs
+          ffmpeg -version | head -n 1
+      - name: Real MP4 render via FFmpeg
+        run: bash scripts/ffmpeg-smoke.sh
