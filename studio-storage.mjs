@@ -5,7 +5,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {writeFile,rename} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 
-const active=new Set(['QUEUED','PROCESSING','CHECKING','TRANSCRIBING','IN_QUEUE','IN_PROGRESS','SAVING']);
+const active=new Set(['QUEUED','PROCESSING','CHECKING','TRANSCRIBING','SPEAKING','IN_QUEUE','IN_PROGRESS','SAVING']);
 const safeId=id=>typeof id==='string' && /^[\w-]{10,80}$/.test(id);
 const ownFile=(file,root)=>typeof file==='string' && path.dirname(file)===root && existsSync(file);
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
