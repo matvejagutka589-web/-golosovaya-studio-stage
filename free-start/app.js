@@ -8,7 +8,7 @@ if(!core){$('status').textContent='Не загружен локальный мо
 const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
- outputMime='',stopTimer=null,stream=null;
+ outputMime='',stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -84,7 +84,9 @@ function captions(text){
   const space=font*1.32,blockH=lines.length*space+font*0.6;
   const y=h*0.82-blockH/2;
   ctx.fillStyle='rgba(0,0,0,0.59)';
-  ctx.beginPath();ctx.roundRect(w*0.065,y,w*0.87,blockH,Math.round(font*0.33));ctx.fill();
+  if(typeof ctx.roundRect==='function'){
+   ctx.beginPath();ctx.roundRect(w*0.065,y,w*0.87,blockH,Math.round(font*0.33));ctx.fill();
+  }else ctx.fillRect(w*0.065,y,w*0.87,blockH);
   ctx.shadowColor='rgba(0,0,0,0.65)';ctx.shadowBlur=font*0.25;
   ctx.fillStyle='#fff';let lineY=y+font*0.64;
   for(const line of lines){ctx.fillText(line,w/2,lineY,w*0.82);lineY+=space;}
@@ -99,6 +101,55 @@ function renderFrame(at,duration,cues){
  if(plan.fade>0&&plan.next!==plan.index)
   drawStill(images[plan.next],plan.next,0,plan.fade);
  gradient();captions(core.captionAt(cues,at));
+}
+// Explicit scene order matters on phones where media picker order can change.
+function clearScenePreviews(){
+ for(const url of previewUrls)URL.revokeObjectURL(url);
+ previewUrls=[];
+}
+function showSceneOrder(){
+ const target=$('image-order');target.replaceChildren();
+ clearScenePreviews();
+ selectedFiles.forEach((file,i)=>{
+  const row=document.createElement('div');row.className='scene-item';
+  const img=document.createElement('img');
+  const url=URL.createObjectURL(file);previewUrls.push(url);
+  img.src=url;img.alt='Сцена '+(i+1);
+  const title=document.createElement('span');
+  title.textContent=(i+1)+'. '+file.name.slice(0,90);
+  const up=document.createElement('button'),down=document.createElement('button');
+  up.type=down.type='button';up.className=down.className='secondary';
+  up.textContent='↑';down.textContent='↓';
+  up.disabled=recording||i===0;
+  down.disabled=recording||i===selectedFiles.length-1;
+  up.setAttribute('aria-label','Сдвинуть сцену '+(i+1)+' вверх');
+  down.setAttribute('aria-label','Сдвинуть сцену '+(i+1)+' вниз');
+  up.addEventListener('click',()=>{if(recording)return;
+   [selectedFiles[i-1],selectedFiles[i]]=[selectedFiles[i],selectedFiles[i-1]];
+   showSceneOrder();
+  });
+  down.addEventListener('click',()=>{if(recording)return;
+   [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
+   showSceneOrder();
+  });
+  row.append(img,title,up,down);target.append(row);
+ });
+}
+function mediaRecorderFor(stream,quality){
+ const bitrate=quality===720?3800000:2500000;
+ const candidates=core.MIMES.filter(type=>{
+  try{return MediaRecorder.isTypeSupported(type);}catch{return false;}
+ });
+ for(const type of candidates){
+  try{return new MediaRecorder(stream,{
+   mimeType:type,videoBitsPerSecond:bitrate,audioBitsPerSecond:128000
+  });}catch{/* Advertised MIME can still fail with actual audio+canvas. */}
+ }
+ try{return new MediaRecorder(stream,{
+  videoBitsPerSecond:bitrate,audioBitsPerSecond:128000
+ });}catch{
+  throw Error('Браузер не смог запустить видеозапись со звуком ни с одним кодеком.');
+ }
 }
 async function bitmapOf(file){
  // Decode one at a time and ask browser to downsample before allocation.
@@ -136,7 +187,7 @@ async function render(){
  if(recording)return;
  const support=detect();
  if(!support.supported){note('Устройство не поддерживает браузерную запись видео со звуком. Нужен Chrome/Edge или другой совместимый браузер.');return;}
- const photos=Array.from($('images').files||[]),voice=$('voice').files?.[0],
+ const photos=selectedFiles.slice(),voice=$('voice').files?.[0],
   music=$('music').files?.[0],srt=$('srt').files?.[0];
  try{
   core.safeFiles(photos,{audio:voice});
@@ -146,7 +197,8 @@ async function render(){
  }catch(error){note(error.message);return;}
  // Every browser render is an explicit user action.
  if(!confirm('Собрать ролик на этом устройстве? Изображения, звук и SRT не загружаются в облако. Не блокируй экран и не переключай вкладку во время записи.'))return;
- cancelled=false;setBusy(true);clearOutput();
+ cancelled=false;wasHidden=false;setBusy(true);clearOutput();
+ showSceneOrder();
  const quality=$('quality').value==='720'?720:540,fps=$('fps').value==='30'?30:24;
  canvas.width=quality;canvas.height=quality*16/9;
  const chunks=[];
@@ -164,7 +216,9 @@ async function render(){
    images.push(await bitmapOf(photos[i]));
    $('progress').value=Math.round(15*(i+1)/photos.length);
   }
-  const cues=srt?core.parseSrt(await srt.text()):[];
+  const script=$('script-text').value.trim();
+  const cues=srt?core.parseSrt(await srt.text()):
+   script?core.approximateCaptions(script,duration):[];
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
   renderFrame(0,duration,cues);
@@ -182,21 +236,18 @@ async function render(){
   }
   const pictureStream=canvas.captureStream(fps);
   stream=new MediaStream([...pictureStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
-  recorder=new MediaRecorder(stream,{
-   mimeType:support.mime,
-   videoBitsPerSecond:quality===720?3800000:2500000,
-   audioBitsPerSecond:128000
-  });
+  recorder=mediaRecorderFor(stream,quality);
   const finished=new Promise((resolve,reject)=>{
    recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
    recorder.onerror=e=>reject(Error('Ошибка кодека: '+(e.error?.message||'MediaRecorder')));
    recorder.onstop=()=>resolve();
   });
+  wakeLock=await takeWakeLock();
+  if(cancelled)throw Error('Сборка отменена.');
   recorder.start(500);
   const startAt=audio.currentTime+0.2;
   voiceSource.start(startAt);
   if(musicSource)musicSource.start(startAt);
-  wakeLock=await takeWakeLock();
   // MediaRecorder outputs frames from canvas.captureStream; WebAudio is the
   // timeline clock. Captions/zoom are painted once per animation frame.
   const tick=()=>{
@@ -220,9 +271,14 @@ async function render(){
   },(duration+3)*1000);
   await finished;
   if(cancelled)throw Error('Сборка отменена. Файл не сохранён.');
-  const type=recorder.mimeType||support.mime;
-  const blob=new Blob(chunks,{type});
-  if(blob.size<10000)throw Error('Браузер не записал полноценное видео. Проверь поддержку записи и доступную память.');
+  if(wasHidden)throw Error('Вкладка была свёрнута во время монтажа. Запись могла потерять кадры — собери снова, не выключая экран.');
+  const claimedType=recorder.mimeType||support.mime;
+  const recorded=new Blob(chunks,{type:claimedType});
+  if(recorded.size<10000)throw Error('Браузер не записал полноценное видео. Проверь поддержку записи и доступную память.');
+  const header=new Uint8Array(await recorded.slice(0,16).arrayBuffer());
+  const type=core.sniffContainer(header);
+  if(!type)throw Error('Браузер вернул видео с неизвестным контейнером. Сохранять непроверенный файл нельзя.');
+  const blob=new Blob([recorded],{type});
   outputBlob=blob;outputMime=type;
   outputURL=URL.createObjectURL(blob);
   $('output-preview').src=outputURL;
@@ -308,6 +364,20 @@ $('convert').addEventListener('click',convertMp4);
 $('music-volume').addEventListener('input',()=>{
  $('music-volume-label').textContent=$('music-volume').value+'%';
 });
+$('images').addEventListener('change',()=>{
+ if(recording)return;
+ selectedFiles=Array.from($('images').files||[]).slice(0,core.MAX_SCENES);
+ if(($('images').files||[]).length>core.MAX_SCENES)
+  note('Выбрано слишком много изображений. Используй максимум 10 кадров.');
+ showSceneOrder();
+});
+document.addEventListener('visibilitychange',()=>{
+ if(recording&&document.hidden){
+  wasHidden=true;
+  note('Вкладка свёрнута — мобильный браузер может пропустить кадры. Результат не будет выдан как готовый.');
+ }
+});
+window.addEventListener('pagehide',clearScenePreviews);
 detect();
 ctx.fillStyle='#0d2218';ctx.fillRect(0,0,canvas.width,canvas.height);
 ctx.font='bold 24px system-ui';ctx.fillStyle='#a0eab8';ctx.textAlign='center';
