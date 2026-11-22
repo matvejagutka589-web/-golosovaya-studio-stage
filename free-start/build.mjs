@@ -62,7 +62,21 @@ export async function buildSite({
   entryPoints:[join(source,'tts-client-entry.js')],
   outfile:join(target,'tts-client.js'),
   bundle:true,platform:'browser',format:'esm',target:['es2022'],minify:true,
-  logLevel:'warning'
+  logLevel:'warning',
+  plugins:[{
+   name:'inert-node-only-piper-builtins',
+   setup(ctx){
+    // Emscripten's generated Piper glue includes Node-specific require('fs')
+    // and require('path') branches unreachable in a browser. Replace these
+    // references with inert shims instead of emitting unresolved bare imports.
+    ctx.onResolve({filter:/^(?:node:)?(?:fs|path)$/},args=>({
+     path:args.path,namespace:'browser-node-inert'
+    }));
+    ctx.onLoad({filter:/.*/,namespace:'browser-node-inert'},()=>({
+     contents:'export default {};',loader:'js'
+    }));
+   }
+  }]
  });
  const voiceRoot=join(source,'node_modules');
  const ortBase=join(voiceRoot,'onnxruntime-web','dist');
