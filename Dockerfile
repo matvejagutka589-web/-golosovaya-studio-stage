@@ -10,14 +10,15 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
  && echo "a3733eda680ef76256db5fc5dd9de8629e62c5e7  /opt/studio-asr/ggml-base-q5_1.bin" | sha1sum -c -
 
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core ca-certificates util-linux && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY server.mjs asr.mjs script-align.mjs quality.mjs hook-quality.mjs voice-master.mjs audio-mix.mjs scene-timing.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs pwa-icon.mjs video.html voice-share-sw.js voice-inbox.js manifest.webmanifest studio-icon.svg ./
+COPY studio-storage.mjs server.mjs asr.mjs script-align.mjs quality.mjs hook-quality.mjs voice-master.mjs audio-mix.mjs scene-timing.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs pwa-icon.mjs video.html voice-share-sw.js voice-inbox.js manifest.webmanifest studio-icon.svg ./
 COPY --from=whisper-build /src/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper-build /opt/studio-asr/ggml-base-q5_1.bin /opt/studio-asr/ggml-base-q5_1.bin
 ENV NODE_ENV=production
 ENV STUDIO_ASR_BIN=/usr/local/bin/whisper-cli
 ENV STUDIO_ASR_MODEL=/opt/studio-asr/ggml-base-q5_1.bin
-USER node
+# Railway mounts persistent volumes as root. Set ownership once, then run the app as unprivileged node.
+USER root
 EXPOSE 10000
-CMD ["node","server.mjs"]
+CMD ["sh","-c","if [ -d /data ]; then chown node:node /data; fi; exec runuser -u node -- node server.mjs"]
