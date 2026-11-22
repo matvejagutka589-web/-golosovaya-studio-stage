@@ -37,4 +37,5 @@ test('browser always validates codec and permits transcoding nonstandard MP4',as
  assert.match(app,/inputName=core\.extension\(outputMime\)==='mp4'\?'input\.mp4':'input\.webm'/);
  assert.match(app,/if\(!verified\.standard\)/);
  assert.match(app,/H\.264\/AAC/);
+ assert.match(app,/const targetFps=\$\('fps'\)\.value==='30'\?'30':'24'/);
 });
