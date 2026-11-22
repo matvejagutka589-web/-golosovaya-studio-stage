@@ -7,7 +7,7 @@ const normalize=value=>String(value??'').normalize('NFKC').replace(/[^\p{L}\p{N}
 const words=value=>normalize(value).split(' ').filter(token=>token.length>=3&&!STOP.has(token));
 function queryFor(scene,topic){
  const manual=String(scene?.archiveQuery||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
- if(manual.length>=3)return manual;
+ if(manual.length>=3&&words(manual).length>=1)return manual;
  // A topical search is safer than claiming that generic movie-shot words
  // describe authentic historical content.
  return String(topic||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,100);
