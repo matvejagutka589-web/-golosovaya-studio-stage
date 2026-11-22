@@ -368,7 +368,54 @@ const server=http.createServer(async (req,res)=>{
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
-    if(pathname==='/api/video/image'&&req.method==='GET'){
+    if(pathname==='/api/video/image-restore'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      if(imageBusy||motionBusy||running||asrBusy)return fail(res,409,'Сервер занят обработкой материалов');
+      const key=url.searchParams.get('key')||'';
+      const match=key.match(/^gstudio\/v03\/([A-Za-z0-9-]{10,80})\/(reference|scene)-([0-2])-(?:([0-9])-)?([a-f0-9]{16})$/);
+      if(!match||match[2]==='reference'&&match[4]!==undefined||match[2]==='scene'&&match[4]===undefined)
+        return fail(res,400,'Недопустимый ключ восстанавливаемого кадра');
+      const projectId=match[1],kind=match[2],concept=Number(match[3]),index=kind==='scene'?Number(match[4]):null;
+      const project=store(projectId),exists=project.images.get(key);
+      if(exists)return json(res,200,{restored:true,key,alreadyPresent:true});
+      if(project.images.size>=42)return fail(res,429,'Превышен лимит хранимых кадров');
+      const referenceKey=url.searchParams.get('referenceKey')||'';
+      if(kind==='scene'){
+        if(!/^gstudio\/v03\/[A-Za-z0-9-]{10,80}\/reference-[0-2]-[a-f0-9]{16}$/.test(referenceKey))
+          return fail(res,400,'Неверный ключ эталона');
+        const reference=project.images.get(referenceKey);
+        if(!reference||reference.kind!=='reference'||reference.concept!==concept)return fail(res,409,'Сначала восстанови эталон сцены');
+      }
+      const requestedType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase();
+      if(!['image/jpeg','image/png'].includes(requestedType))return fail(res,415,'Разрешены только JPEG/PNG');
+      const bytes=await limitBody(req,14*1024*1024);
+      if(bytes.length<200)return fail(res,400,'Пустое или повреждённое изображение');
+      const extension=extFor('clip',requestedType,bytes);
+      if(!['jpg','png'].includes(extension))return fail(res,415,'Неверная сигнатура изображения');
+      if(requestedType!==(extension==='jpg'?'image/jpeg':'image/png'))return fail(res,415,'Тип изображения не соответствует содержимому');
+      const filename=path.join(temp,projectId+'-restored-'+randomBytes(9).toString('hex')+'.'+extension);
+      await writeFile(filename,bytes);
+      try{
+        const dimension=await new Promise((resolve,reject)=>{
+          const proc=spawn('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','csv=s=x:p=0',filename]);
+          let out='';proc.stdout.on('data',b=>out+=String(b).slice(0,120));proc.once('error',reject);
+          proc.once('close',code=>code===0?resolve(out.trim()):reject(Error('invalid image')));
+        });
+        const [w,h]=dimension.split('x').map(Number);
+        if(!Number.isInteger(w)||!Number.isInteger(h)||w<100||h<100||w>4096||h>4096)throw Error('Invalid image geometry');
+      }catch{return fail(res,415,'Изображение повреждено или имеет неверный размер');}
+      project.images.set(key,{path:filename,mime:requestedType,concept,kind,index,restored:true});
+      if(kind==='scene'){
+        const clipKey=concept+'-'+index;
+        const prior=project.clips[clipKey];
+        if(!prior||['generated','ai-motion'].includes(prior.source)){
+          project.clips[clipKey]={path:filename,format:extension,source:'generated',frameKey:key};
+          project.formats[clipKey]=extension;
+        }
+      }
+      return json(res,200,{restored:true,key});
+    }
+    if(pathname==='/api/video/image'&&(req.method==='GET'||req.method==='HEAD')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const key=url.searchParams.get('key')||'';
       const m=key.match(/^gstudio\/v03\/([\w-]{10,80})\/(?:reference|scene)-[\w-]{5,80}$/);
@@ -379,6 +426,7 @@ const server=http.createServer(async (req,res)=>{
       const st=await stat(item.path).catch(()=>null);
       if(!st||st.size>15*1024*1024)return fail(res,404,'Файл кадра недоступен');
       res.writeHead(200,{'Content-Type':item.mime,'Content-Length':st.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+      if(req.method==='HEAD'){res.end();return;}
       createReadStream(item.path).pipe(res);return;
     }
     if(pathname==='/api/video/image-generate'&&req.method==='POST'){
