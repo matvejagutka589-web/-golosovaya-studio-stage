@@ -696,6 +696,21 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод анимации');
     }
+    if(pathname==='/api/video/free/voice-file'&&req.method==='GET'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const projectId=url.searchParams.get('projectId');
+      if(!matchId(projectId))return fail(res,400,'Неверный проект');
+      const project=store(projectId);
+      if(project.voiceSource!=='espeak-ng'||!project.files.voice)return fail(res,404,'Тестовая озвучка ещё не создана');
+      const file=project.files.voice;
+      const size=await stat(file).catch(()=>null);
+      if(!size||size.size<2000||size.size>25*1024*1024)return fail(res,404,'Озвучка отсутствует в хранилище');
+      res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':size.size,
+       'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="golosovaya-free-voice.wav"',
+       'X-Content-Type-Options':'nosniff'});
+      createReadStream(file).pipe(res);
+      return;
+    }
     if(pathname==='/api/video/free/voice'&&req.method==='POST'){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const projectId=url.searchParams.get('projectId');
