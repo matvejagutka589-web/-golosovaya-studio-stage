@@ -47,7 +47,7 @@ test('avoid duplicate images across different scenes and preserve unmatched scen
 test('do not reselect previously imported Commons photos or hostile source links',()=>{
  const p=createPlanner();
  const photo=archive('Stalin-funeral.jpg');
- const alt=archive('Moscow-funeral.jpg');
+ const alt=archive('garden-flowers.jpg');
  const evil={...archive('Stalin-archives.jpg'),pageUrl:'https://evil.test/?to=commons.wikimedia.org'};
  const q='Stalin funeral';
  const suggestions=p.suggestForScenes({
