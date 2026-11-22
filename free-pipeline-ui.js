@@ -94,6 +94,28 @@ async function prepare({alreadyApproved=false}={}){
    status('Выбрана тестовая роботизированная озвучка. Для коммерческого ролика замени её качественным голосом.');
    return false;
   }
+  // Optional device-only MediaPipe portrait cutout + FFmpeg 2.5D.
+  // Checkbox is off by default; do not silently animate archival portraits,
+  // and never overwrite existing MP4 footage. If a photo contains no
+  // segmentable person, the existing 2D FFmpeg camera treatment remains.
+  let animationSummary='';
+  if(option('free-pipeline-animate')){
+   const parallax=global.__studioParallaxUI;
+   if(!parallax?.runBatch||!global.__studioPersonCutout?.supported?.()){
+    animationSummary='2.5D недоступна на этом устройстве; FFmpeg использует обычное движение камеры.';
+   }else if(!Object.entries(assets.clipFormats||{}).some(([key,format])=>
+      key.startsWith(concept+'-')&&(format==='jpg'||format==='png'))){
+    animationSummary='Нет статичных JPG/PNG для 2.5D. Готовые видеоклипы не изменены.';
+   }else{
+    status('3/5 · Выделяем людей локальной MediaPipe. Исходники и готовые MP4 сохраняются…');
+    const summary=await parallax.runBatch({alreadyApproved:true});
+    ensureSame(project,concept);
+    if(summary?.blocked==='busy')throw Error('Сейчас идёт другая 2.5D-обработка. Конвейер остановлен.');
+    animationSummary='2.5D: '+(summary?.done||0)+' MP4, '+(summary?.failed||0)+
+     ' неподходящих или ошибочных сцен. Остальные фото сохранят стандартное движение камеры.';
+   }
+   status(animationSummary);
+  }
   const wantMusic=option('free-pipeline-music',true);
   if(wantMusic){
    status('3/4 · Проверяем музыку…');
@@ -115,12 +137,12 @@ async function prepare({alreadyApproved=false}={}){
    persist();
   }
   ensureSame(project,concept);
-  status('4/4 · Запускаем Whisper и FFmpeg. Готовый MP4 появится в блоке результата…');
+  status('4/5 · Запускаем Whisper и FFmpeg. Готовый MP4 появится в блоке результата…');
   await refreshAssets();
   ensureSame(project,concept);
   const launched=await autoSubmit({alreadyApproved:true});
   if(launched===true){
-   status('✓ Автоматический монтаж запущен. Studio сама создаст SRT и MP4. Проверяй результат внизу страницы.');
+   status('✓ Автоматический монтаж запущен. Studio сама создаст SRT и MP4. '+animationSummary+' Проверяй результат внизу страницы.');
    return true;
   }
   status('Монтаж не запущен. Проверь сообщение Studio и готовность озвучки/кадров.');
