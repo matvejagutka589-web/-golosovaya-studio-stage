@@ -25,6 +25,7 @@ import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,in
 import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
+import {runParallaxVideo,validPng} from './parallax-video.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -61,6 +62,8 @@ const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY
 let freeVoiceBusy=false;
 const voiceHandoffs=createVoiceHandoffRegistry();
 let voiceTransferBusy=false;
+let parallaxBusy=false;
+let parallaxDay={day:'',count:0};
 let commonsBusy=false;
 let commonsDay={day:'',searches:0,imports:0};
 let writerBusy = false;
@@ -904,7 +907,7 @@ const server=http.createServer(async (req,res)=>{
     if(bodyRoute==='detach-generated'&&req.method==='POST'){
       const concept=Number(url.searchParams.get('conceptIndex'));
       if(!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Некорректный вариант раскадровки');
-      if(running||autoBusy||asrBusy||imageBusy||motionBusy)return fail(res,409,'Сначала дождись завершения генерации');
+      if(running||autoBusy||asrBusy||imageBusy||motionBusy||parallaxBusy)return fail(res,409,'Сначала дождись завершения генерации');
       const project=store(projectId);
       let detached=0;
       for(let i=0;i<12;i++){
@@ -940,7 +943,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(voiceTransferBusy||freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
+      if(parallaxBusy||voiceTransferBusy||freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -976,9 +979,82 @@ const server=http.createServer(async (req,res)=>{
         return json(res,200,report);
       }catch(error){return fail(res,400,String(error?.message||error).slice(0,180));}
     }
+    if(bodyRoute==='parallax-source'&&req.method==='GET'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректная сцена');
+      const key=concept+'-'+index,clip=store(projectId).clips[key];
+      if(!clip||!['jpg','png'].includes(clip.format)||typeof clip.path!=='string'||path.dirname(clip.path)!==projectRoot(projectId))
+        return fail(res,404,'В сцене нет оригинального JPEG/PNG для выделения человека');
+      try{
+        const info=await stat(clip.path);
+        if(!info.isFile()||info.size<100||info.size>24*1024*1024)return fail(res,413,'Изображение слишком большое');
+        res.writeHead(200,{
+         'Content-Type':clip.format==='png'?'image/png':'image/jpeg','Content-Length':info.size,
+         'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
+        });
+        createReadStream(clip.path).pipe(res);return;
+      }catch{return fail(res,404,'Исходный кадр недоступен');}
+    }
+    if(bodyRoute==='parallax-submit'&&req.method==='POST'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex')),
+       duration=Number(url.searchParams.get('duration')||4);
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11
+        ||!Number.isInteger(duration)||duration<3||duration>6)return fail(res,400,'Неверная сцена или длительность');
+      if(running||autoBusy||asrBusy||motionBusy||imageBusy||parallaxBusy||voiceTransferBusy)
+        return fail(res,409,'Сервер занят другой обработкой');
+      const today=new Date().toISOString().slice(0,10);
+      if(parallaxDay.day!==today)parallaxDay={day:today,count:0};
+      if(parallaxDay.count>=18)return fail(res,429,'Сегодня достигнут лимит бесплатной 2.5D-анимации');
+      const project=store(projectId),key=concept+'-'+index,old=project.clips[key];
+      if(!old||!['jpg','png'].includes(old.format)||typeof old.path!=='string'||
+        path.dirname(old.path)!==projectRoot(projectId))
+        return fail(res,400,'Нужен загруженный JPG/PNG в этой сцене; MP4 и другие форматы не подходят');
+      if(!['image/png','application/octet-stream'].includes(String(req.headers['content-type']||'').split(';')[0]))
+        return fail(res,415,'Передний план должен быть PNG с прозрачным фоном');
+      if(Number(req.headers['content-length']||0)>6*1024*1024)return fail(res,413,'Файл маски превышает 6 МБ');
+      let bytes;
+      try{bytes=await limitBody(req,6*1024*1024);}
+      catch{return fail(res,413,'Файл маски превышает 6 МБ');}
+      if(!validPng(bytes))return fail(res,415,'Некорректный PNG переднего плана');
+      parallaxBusy=true;parallaxDay.count++;
+      const token=randomBytes(8).toString('hex');
+      const layer=path.join(projectRoot(projectId),projectId+'-parallax-layer-'+token+'.png');
+      const output=path.join(projectRoot(projectId),projectId+'-parallax-'+token+'.mp4');
+      try{
+        await writeFile(layer,bytes);
+        const rendered=await runParallaxVideo({originalPath:old.path,foregroundPath:layer,outputPath:output,duration});
+        const actual=await secondsOf(output);
+        if(!Number.isFinite(actual)||Math.abs(actual-duration)>0.4)throw Error('Неправильная длительность собранного MP4');
+        const next={
+          ...old,originSource:old.source||'uploaded',source:'parallax',
+          originalImagePath:old.path,path:output,format:'mp4',seconds:duration
+        };
+        project.clips[key]=next;project.formats[key]='mp4';
+        try{await persist(project);}
+        catch(error){project.clips[key]=old;project.formats[key]=old.format;throw error;}
+        return json(res,200,{ok:true,scene:key,format:'mp4',seconds:actual,bytes:rendered.bytes,
+          source:'cpu-2.5d-parallax',personIsArticulated:false,externalAIRequests:0,
+          rights:next.license||null});
+      }catch(error){
+        await rm(output,{force:true}).catch(()=>{});
+        return fail(res,422,'2.5D-анимация: '+String(error?.message||error).slice(0,200));
+      }finally{parallaxBusy=false;await rm(layer,{force:true}).catch(()=>{});}
+    }
+    if(bodyRoute==='parallax-preview'&&req.method==='GET'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Неверная сцена');
+      const clip=store(projectId).clips[concept+'-'+index];
+      if(!clip||clip.source!=='parallax'||clip.format!=='mp4'||typeof clip.path!=='string'||
+        path.dirname(clip.path)!==projectRoot(projectId))return fail(res,404,'Анимация отсутствует');
+      try{
+       const info=await stat(clip.path);
+       res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':info.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+       createReadStream(clip.path).pipe(res);return;
+      }catch{return fail(res,404,'Анимированный MP4 не найден');}
+    }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons').map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
@@ -1016,7 +1092,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='auto-submit'&&req.method==='POST'){
       // This entire pipeline uses ONLY on-server Whisper and FFmpeg. No billable AI call.
-      if(voiceTransferBusy||running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
+      if(parallaxBusy||voiceTransferBusy||running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
         return fail(res,409,'Другой монтаж или распознавание уже выполняется');
       let body;
       try{body=JSON.parse((await limitBody(req,18000)).toString('utf8'));}catch{return fail(res,400,'Некорректные настройки автосборки');}
