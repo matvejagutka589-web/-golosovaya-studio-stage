@@ -206,8 +206,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
         </div>
 
         <div id="stage-motion" class="stage" hidden>
-          <div class="section-heading"><div><span class="step-label">ШАГ 06 / АНИМАЦИЯ</span><h2>Оживляем каждый кадр.</h2><p>Выбирай движения камеры и действие. Система может превратить готовые изображения в короткие видеосцены через Cloudflare Vidu Q3 Turbo — после пополнения AI Gateway.</p></div><span class="pill" id="motion-count">0 / 0</span></div>
-          <div class="motion-intro"><strong>🎬 Реальная генерация — после включения Cloudflare Vidu Q3 Turbo</strong><p>Используем серверную очередь Cloudflare Vidu Q3 Turbo. Одна сцена = 5 секунд настоящего AI-видео; MP4 автоматически попадёт в монтаж FFmpeg. Для каждой сцены доступно до трёх платных попыток.</p></div>
+          <div class="section-heading"><div><span class="step-label">ШАГ 06 / АНИМАЦИЯ</span><h2>Оживляем каждый кадр.</h2><p>Бесплатное движение камеры в FFmpeg уже работает. Настоящая анимация людей через открытые модели потребует локального GPU-исполнителя.</p></div><span class="pill" id="motion-count">0 / 0</span></div>
+          <div class="motion-intro"><strong>🎬 Бесплатный режим: 2D-оживление через FFmpeg</strong><p>Открытая Wan для настоящего движения персонажей пока не установлена: нужен GPU. Существующая платная интеграция Vidu отключена и деньги за её вызовы не списываются.</p></div>
           <div class="frame-status" id="motion-connection" role="status">Проверяем видеодвижок…</div>
           <div class="motion-toolbar"><div><h3>Анимация сцен</h3><p>Сначала утверди ключевые кадры на шаге 05. Проверь действия и движение камеры до платной генерации.</p></div><div class="motion-toolbar-buttons"><button type="button" id="motion-refresh">↻ Обновить статусы</button><button type="button" id="motion-batch" disabled>✦ Оживить готовые кадры</button></div></div>
           <div id="motion-notice" class="motion-note" role="status" aria-live="polite">Анимация пока не запущена.</div>
@@ -240,6 +240,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
             <div class="render-input-grid">
               <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button>
+                <div class="voice-share-tools"><button type="button" class="primary-btn" id="render-voice-free" disabled>⚡ Озвучить сценарий бесплатно</button><button type="button" class="ghost-btn" id="render-voice-preview" disabled>▶ Прослушать</button></div>
+                <small>Без API-ключа: локальный espeak-ng. Это проверочная роботизированная озвучка, НЕ клонированный голос и НЕ финальное качество.</small><audio id="render-free-voice-player" controls playsinline preload="none" hidden style="width:100%;margin:8px 0"></audio>
                 <div class="voice-share-tools"><button type="button" class="ghost-btn" id="render-voice-inbox">↘ Принять из «Поделиться»</button><button type="button" class="ghost-btn" id="render-install-pwa" hidden>＋ Установить Studio на телефон</button></div>
                 <small id="render-voice-share-state">Для передачи с Android установи Studio как приложение. Затем поделись аудиофайлом через меню телефона — Studio примет его автоматически.</small></div>
               <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><small>MP3 · WAV · M4A · OGG · OPUS · FLAC · AAC · WEBM, до 40 МБ</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Выбрать музыку</button></div>
@@ -288,7 +290,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <footer class="footer"><span>© Голосовая Studio · экспериментальная ветка</span><span>Тестовая Studio развивается отдельно от действующей «Голосовой»</span><a href="./">К студии голоса ↗</a></footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <dialog id="ai-code-dialog" class="modal"><div class="modal-star">✳</div><h3>Код закрытого ИИ-теста</h3><p>Это код доступа для тестировщиков, не API-ключ провайдера. Ключ модели остаётся на сервере. Код действует только в этой вкладке и не создаёт аккаунт.</p><label class="mini-label" for="ai-code-value">КОД ДОСТУПА</label><input id="ai-code-value" type="password" autocomplete="off" maxlength="150" placeholder="Введи код тестирования"><div class="modal-actions"><button type="button" id="ai-code-close" class="back-btn">Отмена</button><button type="button" id="ai-code-save" class="primary-btn">Продолжить ↗</button></div></dialog>
+  <dialog id="ai-code-dialog" class="modal"><div class="modal-star">✳</div><h3>Код закрытого ИИ-теста</h3><p>Это код доступа к закрытой Studio, а не API-ключ нейросети. Бесплатный голос и FFmpeg работают без платных AI API. Код действует только в этой вкладке и не создаёт аккаунт.</p><label class="mini-label" for="ai-code-value">КОД ДОСТУПА</label><input id="ai-code-value" type="password" autocomplete="off" maxlength="150" placeholder="Введи код тестирования"><div class="modal-actions"><button type="button" id="ai-code-close" class="back-btn">Отмена</button><button type="button" id="ai-code-save" class="primary-btn">Продолжить ↗</button></div></dialog>
   <dialog id="reset-modal" class="modal"><form method="dialog"><div class="modal-star">✳</div><h3>Создать новый проект?</h3><p>Текущий проект сохранён в браузере. Чтобы сохранить отдельную резервную копию, скачай JSON на последнем шаге.</p><div class="modal-actions"><button value="cancel" class="back-btn">Отмена</button><button value="confirm" class="primary-btn">Создать новый ↗</button></div></form></dialog>
 <script>
 (()=>{
@@ -687,7 +689,7 @@ async function callRender(path,{method='GET',body,contentType}={}){
  return response;
 }
 function createRenderStudio({getModel,persist,flash,status,askCode}){
- let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,importingSharedVoice=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='';
+ let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,importingSharedVoice=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='',freeVoiceURL=null;
  const enabled=()=>Boolean(status().render);
  const asrEnabled=()=>Boolean(status().asr);
  const storage=()=>Boolean(status().renderAssets);
@@ -699,7 +701,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   info.textContent=enabled()?(status().remoteStaging?'● Облачный тестовый сервер FFmpeg подключён · экспорт MP4 доступен':status().localRender?'● Локальный FFmpeg работает · тестовый MP4 можно собрать без облака':'● FFmpeg-сервер подключён · экспорт MP4 доступен'):storage()?'R2 подключён · файлы можно загрузить, но FFmpeg-сервер пока выключен':'Тестовый монтаж ещё не подключён. Нужны отдельный Worker, R2 и FFmpeg-сервис.';
   if(enabled()&&['initialized','recovered'].includes(status().storage))info.textContent+=' · постоянное хранилище включено';
   info.classList.toggle('online',enabled());
-  const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Можно выбрать аудио через «Все файлы» (MP3, WAV, M4A, OGG, OPUS, FLAC, AAC и др.).';
+  const voice=find('render-voice-state');voice.textContent=assets.voice?(assets.voiceSource==='espeak-ng'?'✓ Бесплатная тестовая озвучка создана (espeak-ng)':'✓ Озвучка загружена на сервер'):'Нет озвучки. Можно выбрать аудио через «Все файлы» (MP3, WAV, M4A, OGG, OPUS, FLAC, AAC и др.).';
   find('render-music-state').textContent=assets.music?'✓ Своя музыка загружена на сервер':'Своя музыка не загружена (необязательно)';
   find('render-subtitle-state').textContent=assets.subtitle?(assets.subtitleOrigin==='whisper'?'✓ SRT создан по озвучке':'✓ Свой SRT загружен'):'SRT ещё не загружен';
   const stateAsr=find('render-asr-state');
@@ -712,6 +714,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-asr-download').disabled=!assets.subtitle||busy;
   const cloudMusic=find('render-music-source')?.querySelector('[value="generated"]');if(cloudMusic)cloudMusic.disabled=Boolean(status().localRender)&&!status().music;
   find('render-voice-upload').disabled=!storage()||busy;
+  find('render-voice-free').disabled=!storage()||!status().freeVoice||busy||getModel().script.trim().length<40;
+  find('render-voice-preview').disabled=!assets.voice||assets.voiceSource!=='espeak-ng'||busy;
   find('render-music-upload').disabled=!storage()||busy;
   find('render-subtitle-upload').disabled=!storage()||busy;
   const scenes=find('render-scenes');scenes.replaceChildren();
@@ -813,6 +817,37 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    return true;
   }catch(e){flash('Не удалось передать аудио: '+e.message);return false;}
   finally{setBusy(false);}
+ }
+ async function previewFreeVoice(){
+   if(!getAccess())return askCode();
+   if(!assets.voice||assets.voiceSource!=='espeak-ng')return flash('Сначала создай бесплатную пробную озвучку');
+   try{
+     const response=await callRender('/api/video/free/voice-file?'+new URLSearchParams({projectId:id()}));
+     const file=await response.blob();if(file.size<2000)throw Error('Получен пустой файл');
+     if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);
+     freeVoiceURL=URL.createObjectURL(file);
+     const player=find('render-free-voice-player');player.src=freeVoiceURL;player.hidden=false;player.load();
+     player.play().catch(()=>{});
+   }catch(e){flash('Не удалось прослушать: '+e.message);}
+ }
+ async function generateFreeVoice(){
+   if(busy||!status().freeVoice)return;
+   if(!getAccess())return askCode();
+   const script=getModel().script.trim(),project=id();
+   if(script.length<40||script.length>1400)return flash('Для тестовой озвучки нужен сценарий 40–1400 символов');
+   if(assets.voice&&!confirm('Заменить существующую озвучку проекта бесплатным тестовым голосом?'))return;
+   setBusy(true);
+   try{
+     const response=await callRender('/api/video/free/voice?'+new URLSearchParams({projectId:project}),{
+       method:'POST',contentType:'application/json',body:JSON.stringify({script})
+     });
+     const data=await response.json();
+     if(project!==id())return;
+     await refresh();
+     flash('Озвучка создана локально за 0 AI API запросов · '+data.duration+' сек. Это тестовый голос.');
+     await previewFreeVoice();
+   }catch(error){flash('Бесплатная озвучка: '+error.message);}
+   finally{setBusy(false);}
  }
  async function importSharedVoice({automatic=false,restoreOnly=false}={}){
   if(importingSharedVoice||busy)return false;
@@ -1000,6 +1035,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  }
  function init(){
   find('render-voice-upload').addEventListener('click',()=>upload('voice'));
+  find('render-voice-free').addEventListener('click',generateFreeVoice);
+  find('render-voice-preview').addEventListener('click',previewFreeVoice);
   find('render-voice-inbox').addEventListener('click',()=>importSharedVoice());
   find('render-install-pwa').addEventListener('click',()=>window.__studioVoiceInbox?.install());
   if(window.__studioVoiceInbox?.canInstall)find('render-install-pwa').hidden=false;
@@ -1016,10 +1053,10 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-music-ducking').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),musicDuckingMode:find('render-music-ducking').value};persist();});
   find('render-voice-master').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),voiceMasterMode:find('render-voice-master').value};persist();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
-  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);});
+  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
+ function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-scene-timing').value=opt.sceneTimingMode==='uniform'?'uniform':'voice';find('render-opening-pace').value=opt.openingPaceMode==='normal'?'normal':'fast';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice};
 }
@@ -1133,7 +1170,7 @@ function updateAiLabel(){
  $('refresh-script').disabled=!status.ai;
  $('ai-code-open').hidden=!(status.ai||status.images||status.video||status.music||status.renderAssets);
 }
-async function detectCapabilities(){updateAiLabel();try{const controller=new AbortController();const id=setTimeout(()=>controller.abort(),4500);let r;try{r=await fetch('/api/video/capabilities',{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(id);}if(r.ok){const info=await r.json();status.ai=Boolean(info.ai);status.images=Boolean(info.images);status.imageAuthStatus=String(info.imageAuthStatus||'not_checked');status.video=Boolean(info.video);status.videoBillingStatus=String(info.videoBillingStatus||'off');status.music=Boolean(info.music);status.render=Boolean(info.render);status.renderAssets=Boolean(info.renderAssets);status.localRender=Boolean(info.localRender);status.asr=Boolean(info.asr);status.storage=String(info.storage||'temporary');if(status.renderAssets)$('banner-text').textContent='Studio 1.4: FFmpeg'+(status.asr?' и Whisper':'')+' работает. '+(status.images?'FLUX.2 для генерации кадров включён. ':'Кадры пока загружаются вручную. ')+(status.ai?'ИИ-сценарист доступен.':'Сценарий пока по шаблону. ')+(status.video?'Видеоанимация доступна.':'Видеоанимация пока не подключена.')+(['initialized','recovered'].includes(status.storage)?' MP4 и кадры сохраняются на постоянном диске.':'');frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}catch{}finally{status.checked=true;updateAiLabel();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}
+async function detectCapabilities(){updateAiLabel();try{const controller=new AbortController();const id=setTimeout(()=>controller.abort(),4500);let r;try{r=await fetch('/api/video/capabilities',{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(id);}if(r.ok){const info=await r.json();status.ai=Boolean(info.ai);status.images=Boolean(info.images);status.imageAuthStatus=String(info.imageAuthStatus||'not_checked');status.video=Boolean(info.video);status.videoBillingStatus=String(info.videoBillingStatus||'off');status.music=Boolean(info.music);status.render=Boolean(info.render);status.renderAssets=Boolean(info.renderAssets);status.localRender=Boolean(info.localRender);status.asr=Boolean(info.asr);status.storage=String(info.storage||'temporary');status.freeVoice=Boolean(info.freeVoice);status.freeOnly=Boolean(info.freeOnly);if(status.renderAssets)$('banner-text').textContent=(status.freeOnly?'Режим без платных AI API. ':'')+'Studio 1.4: FFmpeg'+(status.asr?' и Whisper':'')+' работает. '+(status.images?'FLUX.2 для генерации кадров включён. ':'Кадры пока загружаются вручную. ')+(status.ai?'ИИ-сценарист доступен.':'Сценарий пока по шаблону. ')+(status.video?'Видеоанимация доступна.':'Видеоанимация пока не подключена.')+(['initialized','recovered'].includes(status.storage)?' MP4 и кадры сохраняются на постоянном диске.':'');frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}catch{}finally{status.checked=true;updateAiLabel();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}
 // JSON import works in the prototype without sending data to a server.
 function cleanFrameRecord(value,projectId,conceptIndex,kind){
   const key=typeof value?.key==='string'?value.key:'';
