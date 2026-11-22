@@ -178,6 +178,7 @@ async function suggestScenes(){
   status('Предложено '+matches+' из '+shortlist.length+' пустых сцен.'+
    (errors?' Не удалось выполнить '+errors+' запросов.':'')+
    ' Проверь каждый кадр и сними отметки с неподходящих перед импортом.');
+  return {found:matches,missing:shortlist.length,errors};
  }catch(error){status('Подбор архивных кадров не удался: '+String(error.message).slice(0,170));}
  finally{busy=false;await sync({refresh:false});}
 }
@@ -249,5 +250,5 @@ function init(options){
  const q=byId('commons-query');q.addEventListener('keydown',event=>{if(event.key==='Enter')search();});
  sync({refresh:false}).catch(()=>{});
 }
-window.__studioCommons=Object.freeze({init,reset,sync,resetSuggestions});
+window.__studioCommons=Object.freeze({init,reset,sync,resetSuggestions,suggestScenes});
 })();
