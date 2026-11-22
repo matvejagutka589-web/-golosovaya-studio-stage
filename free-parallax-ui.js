@@ -126,14 +126,14 @@ async function save(){
 }
 // One confirmation, then sequential local inference and server-side CPU renders.
  // Existing MP4 clips are always skipped; no generated footage is overwritten.
-async function runBatch(){
- if(working)return;
+async function runBatch({alreadyApproved=false}={}){
+ if(working)return {done:0,skipped:0,failed:0,blocked:'busy'};
  const model=getModel(),projectId=model.id,conceptIndex=Number(model.director);
  const count=Math.min(scenes().length,12),duration=Number($('parallax-duration').value);
  if(!projectId||!Number.isInteger(conceptIndex)||!count)return flash('Сначала создай раскадровку.');
  if(!getCode())return askCode();
  if(!global.__studioPersonCutout?.supported?.())return note('Этот браузер не поддерживает выделение людей.');
- if(!confirm('Автоматически выделить людей и создать 2.5D MP4 во всех подходящих JPG/PNG-сценах ('+count+' максимум)? Готовые MP4 и исходники сохранятся, а неподходящие кадры будут пропущены.'))return;
+ if(!alreadyApproved&&!confirm('Автоматически выделить людей и создать 2.5D MP4 во всех подходящих JPG/PNG-сценах ('+count+' максимум)? Готовые MP4 и исходники сохранятся, а неподходящие кадры будут пропущены.'))return {done:0,skipped:0,failed:0,blocked:'not-approved'};
  working=true;batchMode=true;batchStop=false;release();sync();
  let done=0,skipped=0,failed=0,blocked='',firstFailure='';
  try{
@@ -149,7 +149,7 @@ async function runBatch(){
    if(kind==='jpg'||kind==='png')eligible.push(index);
    else skipped++;
   }
-  if(!eligible.length){note('Нет подходящих JPG/PNG: остальные сцены уже MP4 или пусты.');return;}
+  if(!eligible.length){note('Нет подходящих JPG/PNG: остальные сцены уже MP4 или пусты.');return {done:0,skipped,failed:0,blocked:'no-eligible'};}
   for(const [position,index] of eligible.entries()){
    if(batchStop){blocked='Остановлено после завершения текущего кадра';break;}
    if(getModel().id!==projectId||Number(getModel().director)!==conceptIndex){
@@ -199,6 +199,7 @@ async function runBatch(){
   if(done)flash('2.5D: '+done+' сцен автоматически анимировано без платных API.');
   checkOriginal().catch(()=>{});
  }
+ return {done,skipped,failed,blocked,firstFailure};
 }
 function createBatchButtons(){
  const anchor=$('parallax-isolate');
