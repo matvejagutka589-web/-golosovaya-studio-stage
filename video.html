@@ -167,7 +167,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
           <div class="field"><label for="script-body">Текст для озвучки</label><textarea id="script-body" class="script-body" maxlength="5500" spellcheck="true" rows="12" placeholder="Сценарий появится здесь…"></textarea><div class="counter-row"><span id="script-quality">Текст можно редактировать без ограничений на форматирование.</span><span id="char-count">0 символов</span></div></div>
           <div class="field compact"><label for="hook">Первые три секунды — хук</label><input id="hook" maxlength="300" placeholder="Сильная первая фраза"></div>
           <div id="hook-choices" class="hook-choices" aria-label="Три варианта начала" hidden></div><div id="fact-check" class="fact-check"></div>
-          <div class="script-tools"><button type="button" class="ghost-btn" id="refresh-script">↻ Новый вариант</button><button type="button" class="ghost-btn" id="refresh-free-script" disabled>↻ Переписать бесплатно (Qwen3)</button><button type="button" class="ghost-btn" id="send-to-voice">↗ Открыть в озвучке</button></div>
+          <div class="script-tools"><button type="button" class="ghost-btn" id="refresh-script">↻ Новый вариант</button><button type="button" class="ghost-btn" id="refresh-free-script" disabled>↻ Переписать бесплатно (Qwen3)</button><button type="button" class="ghost-btn" id="send-to-voice">↗ Открыть «Голосовую» и скопировать текст</button></div>
           <div class="action-row"><button type="button" class="back-btn" data-back="brief">← Назад</button><button type="button" class="primary-btn" id="to-style">Выбрать визуальный стиль <span>↗</span></button></div>
         </div>
 
@@ -300,7 +300,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><div id="render-quality" class="render-quality" aria-live="polite"></div><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
           </div>
-          <div class="export-panel"><h3>Скачать материалы проекта</h3><p>Здесь уже работают экспорт сценария, полный пакет промптов и резервная копия проекта.</p><div class="exports"><button type="button" class="export-button" id="export-text"><span>TXT</span><strong>Сценарий + сцены</strong><small>Текст и промпты</small></button><button type="button" class="export-button" id="export-json"><span>JSON</span><strong>Проект целиком</strong><small>Резервная копия</small></button><button type="button" class="export-button" id="transfer-voice"><span>↗</span><strong>В озвучку</strong><small>Открыть редактор голоса</small></button></div></div>
+          <div class="export-panel"><h3>Скачать материалы проекта</h3><p>Здесь уже работают экспорт сценария, полный пакет промптов и резервная копия проекта.</p><div class="exports"><button type="button" class="export-button" id="export-text"><span>TXT</span><strong>Сценарий + сцены</strong><small>Текст и промпты</small></button><button type="button" class="export-button" id="export-json"><span>JSON</span><strong>Проект целиком</strong><small>Резервная копия</small></button><button type="button" class="export-button" id="transfer-voice"><span>↗</span><strong>В «Голосовую»</strong><small>Копировать сценарий и открыть основной сайт</small></button></div></div>
           <div class="action-row"><button type="button" class="back-btn" data-back="director">← Назад к сценам</button><button type="button" class="primary-btn" id="restart-flow">＋ Новый ролик <span>↗</span></button></div>
         </div>
       </section>
@@ -1234,7 +1234,23 @@ function download(filename,contents,mime){const blob=new Blob([contents],{type:m
 function projectFile(){return 'golosovaya-studio-'+String(model.id).slice(0,8);}
 function exportJson(){listenInput();model.musicPrompt=$('music-prompt').value;persist();download(projectFile()+'.json',JSON.stringify({...model,exportedAt:new Date().toISOString()},null,2),'application/json');flash('Резервная копия проекта скачана');}
 function exportTxt(){listenInput();model.musicPrompt=$('music-prompt').value;const concept=model.concepts[model.director];const content=[`ГОЛОСОВАЯ STUDIO / ПЛАН ПРОИЗВОДСТВА`,`Тема: ${model.topic}`,`Название: ${model.title}`,`Хронометраж: ${model.duration} секунд`,`Голос: ${model.voice}`,`Визуальный стиль: ${styleNames[model.style]}`,`Режиссёрский вариант: ${concept?.name||'Не выбран'}`,'','ХУК',model.hook,'','СЦЕНАРИЙ',model.script,'','СЦЕНЫ',...(concept?.scenes||[]).flatMap((s,i)=>[`\nСцена ${i+1} (${s.seconds} с): ${s.shot}`,`Озвучка: ${s.narration}`,`Промпт: ${s.prompt}`]),'','МУЗЫКА',model.musicPrompt].join('\n');download(projectFile()+'-production.txt',content,'text/plain;charset=utf-8');flash('Сценарий и промпты скачаны');}
-function sendToVoice(){listenInput();if(!model.script.trim()){flash('Сначала создай сценарий');return;}if(location.protocol==='file:'){download(projectFile()+'-voice.txt',model.script,'text/plain;charset=utf-8');flash('Сценарий скачан — открой его в редакторе голоса на сайте');return;}try{localStorage.setItem(transferKey,JSON.stringify({text:model.script,at:Date.now(),projectId:model.id}));window.location.href='./?fromVideoStudio=1';}catch{flash('Не удалось передать текст. Скопируй сценарий вручную.');}}
+function sendToVoice(){
+ listenInput();
+ const speech=model.script.trim();
+ if(!speech){flash('Сначала создай сценарий');return;}
+ // The original voice app lives on a separate origin; localStorage is NOT shared.
+ let copy=null;
+ try{if(navigator.clipboard?.writeText&&location.protocol==='https:')copy=navigator.clipboard.writeText(speech);}catch{}
+ const link=document.createElement('a');link.href='https://golosovaya-studio.radiantplover16.chatgpt.site/';link.target='_blank';
+ link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();
+ if(copy){
+  copy.then(()=>flash('Сценарий скопирован. Вставь его в «Голосовую», затем отправь готовое аудио в Studio через «Поделиться».'))
+  .catch(()=>{download(projectFile()+'-voice.txt',speech,'text/plain;charset=utf-8');flash('Сценарий сохранён TXT: вставь его в основную «Голосовую».');});
+ }else{
+  download(projectFile()+'-voice.txt',speech,'text/plain;charset=utf-8');
+  flash('Сценарий скачан TXT: открой основную «Голосовую».');
+ }
+}
 function newProject(){model=defaults();$('topic').value='';$('duration').value=40;$('voice').value=model.voice;$('genre').value=model.genre;$('pace').value=model.pace;$('script-body').value='';$('script-title').value='';$('hook').value='';renderHooks();renderFactChecks();renderStyle();renderConcepts();updateFreeQwenState();renderScenes();frameStudio?.render();motionStudio?.render();musicStudio?.reset();renderStudio?.reset();window.__studioCommons?.reset();updateMusic({reset:true});syncScriptStats();updateSummary();persist();switchStage('brief');flash('Новый проект создан');}
 function renderStyle(){document.querySelectorAll('[data-style]').forEach(b=>{b.classList.toggle('chosen',b.dataset.style===model.style);b.setAttribute('aria-pressed',String(b.dataset.style===model.style));});}
 function loadUI(){ $('topic').value=model.topic;$('duration').value=String(model.duration);$('voice').value=model.voice;$('genre').value=model.genre;$('pace').value=model.pace;$('script-title').value=model.title;$('script-body').value=model.script;$('hook').value=model.hook;$('script-origin').textContent=model.scriptOrigin||'ЧЕРНОВИК';$('board-mode').textContent='ПЛАН СЦЕН';renderHooks();renderFactChecks();renderStyle();renderConcepts();updateFreeQwenState();renderScenes();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.hydrateOptions();renderStudio?.showStatus();updateMusic();syncScriptStats();updateSummary();switchStage(model.step);}
