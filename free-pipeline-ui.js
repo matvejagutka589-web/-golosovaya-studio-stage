@@ -110,7 +110,9 @@ async function prepare({alreadyApproved=false}={}){
     status('3/5 · Выделяем людей локальной MediaPipe. Исходники и готовые MP4 сохраняются…');
     const summary=await parallax.runBatch({alreadyApproved:true});
     ensureSame(project,concept);
-    if(summary?.blocked==='busy')throw Error('Сейчас идёт другая 2.5D-обработка. Конвейер остановлен.');
+    const issue=String(summary?.blocked||'');
+    if(issue==='busy'||/остановлен|останавливаем|проект изменил|сервер занят|лимит обработки/i.test(issue))
+     throw Error('Пакетная анимация остановлена без запуска финального монтажа: '+issue);
     animationSummary='2.5D: '+(summary?.done||0)+' MP4, '+(summary?.failed||0)+
      ' неподходящих или ошибочных сцен. Остальные фото сохранят стандартное движение камеры.';
    }
