@@ -42,8 +42,9 @@ function publicJob(job,{position=null}={}){
  };
 }
 export function queuePosition(jobs,jobId){
- const active=jobs.filter(queued).sort((a,b)=>
-  a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));
+ // Persistent array insertion order is the authoritative FIFO sequence;
+ // even orders recorded in the same millisecond retain their proper place.
+ const active=jobs.filter(queued);
  const index=active.findIndex(job=>job.id===jobId);
  return index>=0?index+1:null;
 }
