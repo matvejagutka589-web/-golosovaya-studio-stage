@@ -1,19 +1,47 @@
-# Cloudflare Pages — бесплатный интерфейс Studio 0.9
+# Cloudflare Pages — бесплатная сборка «Голосовая Studio»
 
-Содержимое \`public/index.html\` — самостоятельный редактор Studio 0.9. Никакие серверные секреты в папку \`public\` не скопированы.
+## Актуальная публикация Pages
 
-## Первое размещение
-1. Открой https://dash.cloudflare.com/ → Workers & Pages → Create application → Pages → Connect to Git.
-2. Подключи GitHub и выбери приватный репозиторий \`matvejagutka589-web/-golosovaya-studio-stage\`.
-3. Production branch: \`main\`.
-4. Framework preset: None (нет фреймворка).
-5. Build command: оставь пустым.
-6. Build output directory: \`public\`.
-7. Root directory: \`/\` (корень репозитория; по умолчанию).
-8. Save and Deploy — Cloudflare покажет рабочий адрес вида \`https://<имя>.pages.dev\`.
+> Этот документ описывает **браузерную бесплатную сборку** в папке `free-start`. 
+> Старая статическая публикация из `public` — отдельный экспериментальный интерфейс,
+> не используйте её вместо `free-start/dist`.
 
-Важно: это только статический интерфейс. Он не запускает Node.js/FFmpeg и внешние AI-модели.
-Для FFmpeg требуется подключённый сервер (например, Railway), для AI — настроенный защищённый API.
-Cloudflare Pages хостит только содержимое \`public\`; Dockerfile и \`server.mjs\` не публикуются.
+Проект GitHub: `matvejagutka589-web/-golosovaya-studio-stage` (приватный), ветка `main`.
 
-Если Cloudflare не показывает приватный репозиторий, в настройках GitHub App "Cloudflare Workers and Pages" разреши доступ именно к нему.
+В Cloudflare Dashboard:
+
+1. Workers & Pages → Create application → внизу «Continue to Pages».
+2. Import an existing Git repository → Get started → выбрать репозиторий.
+3. Framework preset: `None`.
+4. Production branch: `main`.
+5. Build command:
+   ```sh
+   cd free-start && npm install --ignore-scripts --no-audit --no-fund && npm run build
+   ```
+6. Build output directory: `free-start/dist`.
+7. Root directory: оставить по умолчанию (корень репозитория).
+8. Save and Deploy.
+
+Cloudflare Pages публикует только файлы из `free-start/dist`. Скрипт
+`free-start/build.mjs` собирает HTML/JS и локальные библиотеки
+`@ffmpeg/*`, а 31-МиБ WASM-файл делит на части не больше 16 МиБ.
+
+## Если возникает 404
+
+- Открыть **Pages**, а не одноимённый **Worker**.
+- Проверить **Settings → Builds**: каталог `free-start/dist`, команда выше, root — корень.
+- После изменения настроек инициировать **новую сборку** (например, коммитом в `main`).
+  Старый деплой автоматически не меняет содержимое.
+- Проверить статус **Deployments**. Если сборка неуспешна:
+  **Deployments → View details → Build log** — прочитать ошибку.
+- При успешном деплое проверить `/`, `/app.js`, `/wasm.js` и
+  `/vendor/core/chunks.json` на действующем домене Pages.
+
+## Границы бесплатной версии
+
+Это браузерный экспериментальный монтажный инструмент. Изображения,
+озвучка, музыка и SRT загружаются с устройства клиента. Рендер идёт
+локально, без платных API. AI-генерация речи/изображений, платёжная
+интеграция, защищённые пользовательские заказы и стабильный Android MP4
+**ещё не подтверждены**. Рабочий Railway-сервис и подключённый диск
+могут начислять плату; их нужно отдельно проверить перед отключением.
