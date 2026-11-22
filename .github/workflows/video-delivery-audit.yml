@@ -1,0 +1,51 @@
+name: Free Studio real FFmpeg MP4 delivery audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/video-delivery-audit.yml'
+      - 'scripts/browser-video-qa.mjs'
+jobs:
+  actual-browser-mp4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare FFmpeg and the full Pages static bundle
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          cd free-start
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Prepare browser with supported runner Chromium or Chrome
+        run: |
+          mkdir -p /tmp/studio-visual-qa
+          npm install --prefix /tmp/studio-visual-qa --ignore-scripts --no-audit --no-fund playwright@latest
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -n "$CHROME" ]; then
+            echo "STUDIO_CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+            echo "Using runner Chrome: $CHROME"
+          else
+            /tmp/studio-visual-qa/node_modules/.bin/playwright install chromium
+          fi
+      - name: Actually render and transcode to standard H264/AAC
+        env:
+          PLAYWRIGHT_MODULE: /tmp/studio-visual-qa/node_modules/playwright/index.mjs
+          STUDIO_QA_OUT: /tmp/studio-browser-mp4-delivery
+          STUDIO_QA_STATIC_DIR: free-start/dist
+          STUDIO_QA_CONVERT: '1'
+        run: node scripts/browser-video-qa.mjs
+      - name: Preserve actual compatible MP4, screenshots and report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-real-h264-aac-delivery-audit
+          path: /tmp/studio-browser-mp4-delivery/
+          if-no-files-found: warn
+          retention-days: 7
