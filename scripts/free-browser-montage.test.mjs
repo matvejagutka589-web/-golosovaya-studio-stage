@@ -15,7 +15,7 @@ test('standalone browser-only core has no network or paid AI integration',()=>{
  assert.equal(typeof core.planImages,'function');
  assert.equal(typeof core.safeFiles,'function');
  assert.doesNotMatch(code,/\bfetch\s*\(|XMLHttpRequest|api\.stripe|api\.openai|api\.cloudflare|GPU_WORKER_URL/);
- assert.equal(core.MAX_SCENES,10);
+ assert.equal(core.MAX_SCENES,30);
  assert.equal(core.MAX_SECONDS,65);
 });
 test('prefer direct native MP4 when supported, else explicit WebM',()=>{
@@ -38,7 +38,7 @@ test('10 consecutive image shots form exact continuous timeline and fade edges',
  assert.equal(core.planImages(1,8,7).fade,0);
 });
 test('timeline rejects unbounded image counts and long audio',()=>{
- for(const count of [0,11,NaN,1.5]){
+ for(const count of [0,31,NaN,1.5]){
   assert.throws(()=>core.planImages(count,40,10));
  }
  for(const duration of [3,66,Infinity]){
@@ -72,7 +72,7 @@ test('local files check enforces audio, media types and upper sizes',()=>{
  assert.throws(()=>core.safeFiles([file('image/png')],{audio:null}));
  assert.throws(()=>core.safeFiles([file('image/gif')],{audio:file('audio/wav')}));
  assert.throws(()=>core.safeFiles([file('image/jpeg',9*1024*1024)],{audio:file('audio/wav')}));
- assert.throws(()=>core.safeFiles(Array(11).fill(file('image/png')),{audio:file('audio/wav')}));
+ assert.throws(()=>core.safeFiles(Array(31).fill(file('image/png')),{audio:file('audio/wav')}));
  assert.throws(()=>core.safeFiles([file('image/png')],{audio:file('audio/wav'),seconds:66}));
 });
 test('text wrapping is deterministic and bounded by caption line count',()=>{
