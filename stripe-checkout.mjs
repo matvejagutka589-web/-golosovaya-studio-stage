@@ -163,6 +163,35 @@ export function paidSessionEvent(event,config){
   sessionId:session.id,
   amountCents:session.amount_total,
   currency:'EUR',
-  mode:config.mode
+  mode:config.mode,
+  paymentIntentId:/^pi_[A-Za-z0-9]{10,256}$/.test(session.payment_intent||'')?
+   session.payment_intent:null
+ };
+}
+
+
+// A refund or dispute must halt an unexecuted job, not trigger any
+// automatic refund. Match it to the original signed Checkout payment intent.
+export function adverseStripeEvent(event,config){
+ if(!config?.ready)return null;
+ const type=event?.type;
+ if(type!=='charge.refunded'&&type!=='charge.dispute.created')return null;
+ if(event?.livemode!==(config.mode==='live'))
+  fail(409,'Режим Stripe refund/dispute не соответствует ключу.');
+ const obj=event?.data?.object;
+ if(!obj||obj.object!==(type==='charge.refunded'?'charge':'dispute'))
+  fail(409,'Неправильный объект возврата или спора Stripe.');
+ const paymentIntentId=obj.payment_intent;
+ if(!/^pi_[A-Za-z0-9]{10,256}$/.test(paymentIntentId||''))
+  fail(409,'Stripe не предоставил проверяемый PaymentIntent для платежа.');
+ const amount=type==='charge.refunded'?obj.amount_refunded:obj.amount;
+ if(!Number.isSafeInteger(amount)||amount<=0||
+    obj.currency!=='eur')
+  fail(409,'Неизвестна сумма возврата или спора Stripe.');
+ return {
+  eventId:event.id,type,
+  paymentIntentId,amountCents:amount,
+  currency:'EUR',mode:config.mode,
+  status:type==='charge.refunded'?'REFUND_REVIEW':'DISPUTE_REVIEW'
  };
 }
