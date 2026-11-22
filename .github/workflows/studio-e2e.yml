@@ -6,6 +6,8 @@ on:
     paths:
       - 'server.mjs'
       - 'studio-storage.mjs'
+      - 'free-stack.mjs'
+      - 'scripts/free-stack.test.mjs'
       - 'scripts/studio-storage.test.mjs'
       - 'quality.mjs'
       - 'hook-quality.mjs'
@@ -57,6 +59,7 @@ jobs:
           node --version
           node --check server.mjs
           node --check studio-storage.mjs
+          node --check free-stack.mjs
           node --check quality.mjs
           node --check hook-quality.mjs
           node --check voice-master.mjs
@@ -80,8 +83,10 @@ jobs:
       - name: Install FFmpeg for image integration tests
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg espeak-ng
           ffmpeg -version | head -1
+      - name: Verify zero-paid API firewall and real offline Russian WAV synthesis
+        run: node --test scripts/free-stack.test.mjs
       - name: Test narration-pause synchronized camera cuts (offline)
         run: node --test scripts/scene-timing.test.mjs
       - name: Test automatic music ducking against real synthetic speech (no charges)
@@ -116,6 +121,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18777/health
+          curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
+          curl -fsS http://127.0.0.1:18777/api/video/capabilities | grep -F '"freeVoice":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/voice?projectId=test-project-123')" = 401
           curl -fsS http://127.0.0.1:18777/manifest.webmanifest | grep -F '"share_target"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/share-voice')" = 405
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/studio-icon-512.png')" = 200
