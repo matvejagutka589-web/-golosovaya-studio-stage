@@ -117,6 +117,32 @@ export async function runStudioBootQA({port,secret}){
   check(overwriteRejected.status===409,'Existing music could be overwritten silently');
   result.checks.push('original-CPU-music:private-WAV+project-persistence+no-paid-API+overwrite-protection:PASS');
 
+  // A locally generated reconstruction may fill ONLY an empty scene.
+  // Create-only writes use unique exclusive paths: a second upload must not
+  // replace the first file, even if the browser's assets list was stale.
+  const createOnlyId='qa-createonly-'+randomBytes(6).toString('hex');
+  const createOnlyQuery=new URLSearchParams({
+   projectId:createOnlyId,kind:'clip',conceptIndex:'0',index:'0',ifAbsent:'1'
+  });
+  const firstImage=await readFile(sample.pictures[0]);
+  const protectedUpload=base+'/api/video/render/upload?'+createOnlyQuery;
+  const firstPut=await fetch(protectedUpload,{
+   method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},body:firstImage
+  }).then(parseJson);
+  check(firstPut.ok===true,'Create-only illustration upload did not succeed');
+  const duplicatePut=await fetch(protectedUpload,{
+   method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},body:firstImage
+  });
+  check(duplicatePut.status===409,'Create-only upload overwrote an existing scene');
+  const firstAssets=await fetch(base+'/api/video/render/assets?projectId='+createOnlyId,{headers}).then(parseJson);
+  check(firstAssets.illustrationScenes?.includes('0-0')&&firstAssets.clipFormats?.['0-0']==='jpg',
+   'Project failed to disclose the AI-illustration provenance');
+  const originalImage=await fetch(base+'/api/video/render/parallax-source?'+new URLSearchParams({
+   projectId:createOnlyId,conceptIndex:'0',sceneIndex:'0'
+  }),{headers});
+  check(originalImage.ok&&Buffer.from(await originalImage.arrayBuffer()).equals(firstImage),
+   'Existing scene changed following rejected duplicate upload');
+  result.checks.push('local-ai-create-only:lock+409+provenance+no-overwrite:PASS');
   // Actual CPU 2.5D video composition from a synthetic portrait PNG and
   // a transparent foreground. No MediaPipe download occurs during this QA:
   // segmentation is covered separately and this tests the SERVER/FFmpeg path.
