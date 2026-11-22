@@ -145,6 +145,19 @@ The Production page now has **«Пакетная локальная AI-гене�
 - The Janus ONNX model generates native **384×384** frames, which the existing
   output adapter places inside a 720×1280 composition with a blurred backdrop.
   This is **not** high-end 9:16 generation or FLUX-quality photorealism.
+- Before the user downloads model weights, an advisory readiness check uses
+  WebGPU shader-f16, the coarse Browser Device Memory API and the
+  origin-storage quota estimate where available. A reported <=2 GB of
+  device memory disables the heavyweight Janus path; a reported 4 GB
+  reduces the local batch recommendation to one image. These are
+  **conservative heuristics**, not a physical RAM benchmark. Android
+  inference remains unverified.
+- A dependency-free browser Canvas checker inspects the native central image
+  area (not the blurred vertical padding) for nearly blank, very dark,
+  blown-out and near-duplicate outputs using brightness statistics and dHash.
+  Strongly suspicious frames are **deselected by default**, but stay visible
+  for a human decision; this cannot judge creativity, anatomy, copyright
+  or historical authenticity. Nothing is sent to a model provider.
 - The results remain private to the browser until the creator sees the gallery,
   deselects unsuitable drafts, and explicitly confirms the selected uploads.
 - The backend receives each approved PNG with **ifAbsent=1**, refuses to
