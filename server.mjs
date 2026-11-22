@@ -19,12 +19,17 @@ import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voi
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
+import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
 if (secret.length < 24) { console.error('STUDIO_STAGING_ACCESS_CODE must contain at least 24 characters'); process.exit(1); }
-const temp = path.join(os.tmpdir(), 'golosovaya-stage-' + randomBytes(5).toString('hex'));
-await mkdir(temp, { recursive:true });
+const persistentRoot=process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.STUDIO_STORAGE_ROOT||'';
+const temp=persistentRoot?path.join(persistentRoot,'studio'):path.join(os.tmpdir(),'golosovaya-stage-'+randomBytes(5).toString('hex'));
+const qaTemp=path.join(os.tmpdir(),'golosovaya-studio-qa-'+randomBytes(5).toString('hex'));
+await Promise.all([mkdir(temp,{recursive:true}),mkdir(qaTemp,{recursive:true})]);
+const projectRoot=id=>id.startsWith('qa-')?qaTemp:temp;
+const persist=project=>saveProjectState(project,projectRoot(project.id));
 const projects = new Map();
 let running = false;
 let asrBusy = false;
@@ -86,7 +91,7 @@ function limitBody(req, max) {
 }
 function store(id) {
   let obj=projects.get(id);
-  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0},images:new Map(),imageAttempts:{},imageTotal:0,motionJobs:{},motionTotal:0};projects.set(id,obj);}
+  if(!obj){obj={id,files:{},clips:{},formats:{},job:{status:'EMPTY',attempts:0},asrJob:{status:'EMPTY',attempts:0},images:new Map(),imageAttempts:{},imageTotal:0,motionJobs:{},motionTotal:0,...(loadProjectState(id,projectRoot(id))||{})};projects.set(id,obj);}
   return obj;
 }
 async function processMotionQueue(){
@@ -99,7 +104,7 @@ async function processMotionQueue(){
    const result=await callVideoProvider({referenceFile:scene.path,prompt});
    job.status='SAVING';job.updatedAt=new Date().toISOString();
    const bytes=await downloadVideo(result.url);
-   const file=path.join(temp,project.id+'-motion-'+concept+'-'+index+'-'+job.attempts+'.mp4');
+   const file=path.join(projectRoot(project.id),project.id+'-motion-'+concept+'-'+index+'-'+job.attempts+'.mp4');
    await writeFile(file,bytes);
    const duration=await secondsOf(file);
    if(!Number.isFinite(duration)||duration<2||duration>18)throw Error('Неверная длительность MP4 от видеомодели');
@@ -118,6 +123,7 @@ async function processMotionQueue(){
    job.updatedAt=new Date().toISOString();
    console.error('[studio-motion] scene '+(index+1)+' failed: '+job.error);
   }
+  await persist(project).catch(e=>console.error('[studio-storage] motion snapshot: '+String(e?.code||e?.message).slice(0,100)));
  }
  motionBusy=false;
 }
@@ -251,7 +257,7 @@ async function runVoiceRecognition(project,settings){
   try{
     const duration=await secondsOf(project.files.voice);
     if(!Number.isFinite(duration)||duration<1||duration>65)throw Error('Для распознавания нужна озвучка продолжительностью 1–65 секунд');
-    const base=path.join(temp,project.id+'-whisper-'+job.attempts);
+    const base=path.join(projectRoot(project.id),project.id+'-whisper-'+job.attempts);
     const result=await transcribeVoice({file:project.files.voice,basePath:base,duration,language:settings.language||'ru',wordsPerCard:settings.wordsPerCard||4,alignmentMode:settings.alignmentMode||'whisper',scriptText:settings.scriptText||''});
     project.files.subtitle=result.file;
     project.subtitleOrigin='whisper';
@@ -260,6 +266,7 @@ async function runVoiceRecognition(project,settings){
     job.status='FAILED';job.detail=String(error.message).slice(0,260);job.updatedAt=new Date().toISOString();
   }finally{
     asrBusy=false;
+    await persist(project).catch(e=>console.error('[studio-storage] ASR snapshot: '+String(e?.code||e?.message).slice(0,100)));
   }
 }
 async function autoProduce(proj,opts,settings){
@@ -284,7 +291,7 @@ async function autoProduce(proj,opts,settings){
   job.status='FAILED';job.detail=String(error?.message||error).slice(0,260);
   job.updatedAt=new Date().toISOString();
   console.error('[studio-auto] '+job.detail);
- }finally{autoBusy=false;}
+ }finally{autoBusy=false;await persist(proj).catch(e=>console.error('[studio-storage] auto snapshot: '+String(e?.code||e?.message).slice(0,100)));}
 }
 async function render(proj,opts) {
   if(running||asrBusy)throw new Error('Renderer busy, retry later');
@@ -374,7 +381,7 @@ async function render(proj,opts) {
         elapsed+=sceneTimes[i]-transitionSeconds;
       }
     }
-    const subtitleFile=path.join(temp,proj.id+'-'+job.attempts+'.srt');
+    const subtitleFile=path.join(projectRoot(proj.id),proj.id+'-'+job.attempts+'.srt');
     let hasCaptions=false;
     if(captionMode!=='off'){
       if(opts.subtitleSource==='uploaded'){
@@ -388,7 +395,7 @@ async function render(proj,opts) {
     if(hasCaptions){
       // ASS explicitly specifies PlayRes 720x1280. SRT force_style alone used to
       // scale the font unpredictably on Android-sized video, hiding the content.
-      const assFile=path.join(temp,proj.id+'-'+job.attempts+'.ass');
+      const assFile=path.join(projectRoot(proj.id),proj.id+'-'+job.attempts+'.ass');
       const originalSrt=await readFile(subtitleFile,'utf8');
       await writeFile(assFile,srtToAss(originalSrt,{position:documentMode?'document':captionMode==='top'?'top':'bottom',fontSize:38}),'utf8');
       const filepath=assFile.replace(/\\/g,'/').replace(/:/g,'\\:').replace(/'/g,"\\'");
@@ -399,7 +406,7 @@ async function render(proj,opts) {
     if(usingMusic){
       filters+=buildMusicMixFilter({musicIndex,duration,musicVolume:opts.musicVolume??.12,duckingMode:job.musicDuckingMode});
     }else filters+='[voice]anull[aout]';
-    const output=path.join(temp,proj.id+'-'+job.attempts+'.mp4');
+    const output=path.join(projectRoot(proj.id),proj.id+'-'+job.attempts+'.mp4');
     args.push('-filter_complex',filters,'-map','[vfinal]','-map','[aout]','-c:v','libx264','-preset','veryfast','-crf','24','-threads','2','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-t',duration.toFixed(3),'-movflags','+faststart',output);
     await exec('ffmpeg',args,240000);
     const st=await stat(output);
@@ -430,7 +437,7 @@ async function render(proj,opts) {
     job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'')
       +(quality.status==='WARN'?' · Есть замечания по качеству':' · Проверка качества пройдена');
   }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,240);}
-  finally{running=false;job.updatedAt=new Date().toISOString();}
+  finally{running=false;job.updatedAt=new Date().toISOString();await persist(proj).catch(e=>console.error('[studio-storage] render snapshot: '+String(e?.code||e?.message).slice(0,100)));}
 }
 const html=await readFile(new URL('./video.html',import.meta.url));
 const shareWorker=await readFile(new URL('./voice-share-sw.js',import.meta.url));
@@ -443,8 +450,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured()});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),storage:persistentRoot?'persistent':'temporary'});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:persistentRoot?'persistent':'temporary'});
     if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
@@ -493,7 +500,7 @@ const server=http.createServer(async (req,res)=>{
       const extension=extFor('clip',requestedType,bytes);
       if(!['jpg','png'].includes(extension))return fail(res,415,'Неверная сигнатура изображения');
       if(requestedType!==(extension==='jpg'?'image/jpeg':'image/png'))return fail(res,415,'Тип изображения не соответствует содержимому');
-      const filename=path.join(temp,projectId+'-restored-'+randomBytes(9).toString('hex')+'.'+extension);
+      const filename=path.join(projectRoot(projectId),projectId+'-restored-'+randomBytes(9).toString('hex')+'.'+extension);
       await writeFile(filename,bytes);
       try{
         const dimension=await new Promise((resolve,reject)=>{
@@ -513,6 +520,7 @@ const server=http.createServer(async (req,res)=>{
           project.formats[clipKey]=extension;
         }
       }
+      await persist(project);
       return json(res,200,{restored:true,key});
     }
     if(pathname==='/api/video/image'&&(req.method==='GET'||req.method==='HEAD')){
@@ -522,7 +530,7 @@ const server=http.createServer(async (req,res)=>{
       if(!m)return fail(res,400,'Некорректный ключ кадра');
       const p=projects.get(m[1]);
       const item=p?.images.get(key);
-      if(!item)return fail(res,404,'Кадр не найден. Временные изображения могут исчезнуть после перезапуска сервера');
+      if(!item)return fail(res,404,'Кадр не найден в проекте или хранилище');
       const st=await stat(item.path).catch(()=>null);
       if(!st||st.size>15*1024*1024)return fail(res,404,'Файл кадра недоступен');
       res.writeHead(200,{'Content-Type':item.mime,'Content-Length':st.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
@@ -569,7 +577,7 @@ const server=http.createServer(async (req,res)=>{
           +concept*1009+(kind==='scene'?index*4099:0)+prior*70001)%2147483646+1;
         const generated=await callImageProvider({prompt,seed,referenceFile});
         const key='gstudio/v03/'+body.projectId+'/'+(kind==='reference'?'reference':'scene')+'-'+concept+'-'+(kind==='scene'?index+'-':'')+randomBytes(8).toString('hex');
-        const target=path.join(temp,body.projectId+'-image-'+randomBytes(9).toString('hex')+'.'+generated.format.extension);
+        const target=path.join(projectRoot(body.projectId),body.projectId+'-image-'+randomBytes(9).toString('hex')+'.'+generated.format.extension);
         await writeFile(target,generated.bytes);
         if(kind==='reference'){
           for(const [oldKey,oldItem] of p.images){
@@ -586,12 +594,13 @@ const server=http.createServer(async (req,res)=>{
           p.formats[clipKey]=generated.format.extension;
         }
         p.images.set(key,{path:target,mime:generated.format.mime,concept,kind,index:kind==='scene'?index:null});
-        return json(res,200,{source:'ai',key,model:generated.model,width:IMAGE_WIDTH,height:IMAGE_HEIGHT,attempt:prior+1,ephemeral:true});
+        await persist(p);
+        return json(res,200,{source:'ai',key,model:generated.model,width:IMAGE_WIDTH,height:IMAGE_HEIGHT,attempt:prior+1,ephemeral:!persistentRoot});
       }catch(error){
         const msg=String(error.message||error).replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,220);
         console.error('[studio-images]',msg);
         return fail(res,502,msg);
-      }finally{imageBusy=false}
+      }finally{imageBusy=false;await persist(p).catch(e=>console.error('[studio-storage] image snapshot: '+String(e?.code||e?.message).slice(0,100)));}
     }
 
     if(req.method==='POST'&&(pathname==='/api/video/script'||pathname==='/api/video/storyboards')){
@@ -645,6 +654,7 @@ const server=http.createServer(async (req,res)=>{
         const job={status:'IN_QUEUE',attempts:previous.attempts+1,frameKey:body.frameKey,updatedAt:new Date().toISOString(),estimatedCostUsd:VIDEO_ESTIMATED_COST_USD};
         project.motionJobs[p.key]=job;
         motionQueue.push({project,job,scene,concept:p.concept,index:p.index,prompt,frameKey:body.frameKey});
+        await persist(project);
         setImmediate(()=>processMotionQueue().catch(error=>console.error('[studio-motion] queue error '+String(error?.message||error).slice(0,160))));
         return json(res,202,{status:job.status,attempts:job.attempts,estimatedCostUsd:job.estimatedCostUsd,model:VIDEO_MODEL});
       }
@@ -696,7 +706,7 @@ const server=http.createServer(async (req,res)=>{
         if(!Number.isInteger(index)||index<0||index>11||!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Invalid scene index');
         key=concept+'-'+index;
       }
-      const target=path.join(temp,projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
+      const target=path.join(projectRoot(projectId),projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
       await writeFile(target,bytes);
       if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
       else {
@@ -707,6 +717,7 @@ const server=http.createServer(async (req,res)=>{
           proj.asrJob={status:'EMPTY',attempts:0};
         }else if(kind==='subtitle')proj.subtitleOrigin='manual';
       }
+      await persist(proj);
       return json(res,200,{ok:true,kind,index:key});
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
@@ -735,6 +746,7 @@ const server=http.createServer(async (req,res)=>{
       const alignmentMode=body.alignmentMode==='script'?'script':'whisper';
       const scriptText=alignmentMode==='script'?String(body.scriptText||'').slice(0,5500):'';
       p.asrJob={status:'QUEUED',attempts:p.asrJob.attempts+1,detail:'Распознавание ожидает запуска',updatedAt:new Date().toISOString()};
+      await persist(p);
       setImmediate(()=>runVoiceRecognition(p,{language,wordsPerCard,alignmentMode,scriptText}));
       return json(res,202,p.asrJob);
     }
@@ -795,6 +807,7 @@ const server=http.createServer(async (req,res)=>{
       project.job={status:needWhisper?'TRANSCRIBING':'QUEUED',attempts:project.job.attempts+1,
        detail:needWhisper?'Автоматически создаём SRT':'Автоматически собираем MP4',
        updatedAt:new Date().toISOString(),mode:'auto'};
+      await persist(project);
       setImmediate(()=>autoProduce(project,opts,settings).catch(error=>{
         autoBusy=false;project.job.status='FAILED';project.job.detail=String(error?.message||error).slice(0,180);
       }));
@@ -814,6 +827,7 @@ const server=http.createServer(async (req,res)=>{
       if(!p.files.voice)return fail(res,400,'Upload voice first');
       for(let i=0;i<count;i++)if(!p.clips[opts.conceptIndex+'-'+i])return fail(res,400,'Upload scene '+(i+1));
       p.job={status:'QUEUED',attempts:p.job.attempts+1,updatedAt:new Date().toISOString()};
+      await persist(p);
       setImmediate(()=>render(p,opts));
       return json(res,200,p.job);
     }
