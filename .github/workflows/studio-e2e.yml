@@ -7,6 +7,10 @@ on:
       - 'server.mjs'
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
+      - 'free-commons.mjs'
+      - 'free-commons-ui.js'
+      - 'scripts/free-commons.test.mjs'
+      - 'public/free-commons-ui.js'
       - 'free-qwen.js'
       - 'scripts/free-qwen.test.mjs'
       - 'scripts/free-stack.test.mjs'
@@ -62,6 +66,8 @@ jobs:
           node --check server.mjs
           node --check studio-storage.mjs
           node --check free-stack.mjs
+          node --check free-commons.mjs
+          node --check free-commons-ui.js
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -83,6 +89,8 @@ jobs:
         run: node --test scripts/studio-storage.test.mjs
       - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
         run: node --test scripts/free-qwen.test.mjs
+      - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
+        run: node --test scripts/free-commons.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -129,6 +137,9 @@ jobs:
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F 'Qwen3-0.6B-q4f16_1-MLC'
           curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
+          curl -fsS http://127.0.0.1:18777/free-commons-ui.js | grep -F '__studioCommons'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/free/commons/search?q=railway')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/commons/import')" = 401
           curl -fsS http://127.0.0.1:18777/api/video/capabilities | grep -F '"freeVoice":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/voice?projectId=test-project-123')" = 401
           curl -fsS http://127.0.0.1:18777/manifest.webmanifest | grep -F '"share_target"'
