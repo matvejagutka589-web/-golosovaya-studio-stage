@@ -42,6 +42,8 @@ async function checkPage(file){
  new Function(...props,musicUI)(...values);
  const pipelineUI=await readFile('free-pipeline-ui.js','utf8');
  new Function(...props,pipelineUI)(...values);
+ const topicUI=await readFile('free-topic-ui.js','utf8');
+ new Function(...props,topicUI)(...values);
  for(const [index,source] of scripts.entries()){
   try{new Function(...props,source)(...values)}catch(e){throw Error(file+' script '+index+' startup failed: '+e.stack)}
  }
@@ -56,6 +58,14 @@ async function checkPage(file){
   if(!window.__studioCommons?.suggestScenes)throw Error(file+' archival suggestion continuation unavailable');
   if(!get('free-pipeline-status').textContent.includes('Готово к запуску'))
    throw Error(file+' free pipeline did not initialize its status');
+ }
+ if(html.includes('id="topic-workflow-start"')){
+  if(!get('topic-workflow-start').listeners.has('click'))
+   throw Error(file+' topic workflow start not connected');
+  if(!get('topic-workflow-approve').listeners.has('click'))
+   throw Error(file+' script factual approval continuation not connected');
+  if(!window.__studioTopicWorkflow?.draft)
+   throw Error(file+' topic screenplay adapter did not initialize');
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
