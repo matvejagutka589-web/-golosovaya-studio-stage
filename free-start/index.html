@@ -44,6 +44,10 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .scene-item button{padding:8px 10px;min-width:35px}
 .scene-time{display:flex;align-items:center;gap:5px;flex:none;margin:0;font-size:11px}
 .scene-time input{width:70px;padding:8px 6px;font-size:12px;text-align:center}
+.depth-layer{display:flex;flex-direction:column;gap:2px;font-size:11px;min-width:94px;max-width:150px}
+.depth-layer input{font-size:9px;width:100%;padding:4px 1px}
+.director-panel{border:1px solid #557a60;border-radius:12px;padding:13px;background:linear-gradient(135deg,#173926,#0c1d14)}
+#director-summary{white-space:pre-wrap}
 #timeline-summary{border-left:3px solid #87dca1;background:#0d2116;padding:9px 12px;border-radius:5px;font-size:12px}
 @media(max-width:650px){.layout{grid-template-columns:1fr}.previewbox{position:static;width:185px}.preview{max-height:360px}section{padding:13px}}
 </style>
@@ -66,13 +70,13 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <div>
 <section>
 <h2>1. Исходники ролика</h2>
-<label for="images">Сцены в нужном порядке (1–10 фото или коротких MP4/WebM)</label>
+<label for="images">Сцены в нужном порядке (1–30 фото или коротких MP4/WebM)</label>
 <input id="images" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.mp4,.webm" multiple required>
-<p class="hint">Фото до 8 МБ, видеоклип до 25 МБ, не более 6 клипов и 120 МБ всего. Видео воспроизводятся без оригинального звука — для него используй поле «Озвучка». Избегай файлов с DRM; на телефоне проверь кодеки. Используй только материалы с нужными правами.</p>
+<p class="hint">Фото до 8 МБ, видеоклип до 25 МБ, не более 8 клипов и 120 МБ всего. Видео воспроизводятся без оригинального звука — для него используй поле «Озвучка». Избегай файлов с DRM; на телефоне проверь кодеки. Используй только материалы с нужными правами.</p>
 <div id="image-order" class="scene-order" aria-live="polite"></div>
 <p class="hint">Видеофрагменты проигрываются в своём временном окне: длинные обрезаются, короткие повторяются. Проверь очерёдность и переставь сцены стрелками ↑ ↓.</p>
 <p class="hint">У каждой сцены можно задать точную длительность в секундах прямо в списке. Оставь поле пустым, чтобы Studio распределила остаток автоматически. Сумма должна совпадать с длительностью озвучки, минимум 0,35 секунды на сцену.</p>
-<p class="hint" id="timeline-summary" role="status" aria-live="polite">Ритм и длительность сцен будут рассчитаны по озвучке при запуске.</p>
+<p class="hint" id="timeline-summary" role="status" aria-live="polite">Ритм и длительность сцен будут рассчитаны по озвучке при запуске.</p><p class="hint">Для эффекта 2.5D прикрепи к фотографии PNG с прозрачным передним планом в списке сцен. Studio будет двигать передний и задний планы отдельно. Если PNG нет, остаётся обычное движение камеры — автоматического удаления фона здесь нет.</p>
 <label for="voice">Озвучка (WAV/MP3/M4A, обязательна)</label>
 <input id="voice" type="file" accept="audio/*,.wav,.mp3,.m4a" required>
 <div class="row"><a class="link-button secondary" href="./voice.html">Создать озвучку</a><button type="button" id="voice-transfer-retry" class="secondary">Подставить озвучку из студии</button></div>
@@ -92,7 +96,8 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <label for="quality">Разрешение
 <select id="quality">
 <option value="540" selected>540 × 960 · быстрый тест на телефоне</option>
-<option value="720">720 × 1280 · итоговое качество</option>
+<option value="720">720 × 1280 · рекомендуемый итог</option>
+<option value="1080">1080 × 1920 · требовательный экспорт для мощных устройств</option>
 </select></label>
 <label for="fps">Частота кадров
 <select id="fps"><option value="24" selected>24 FPS</option><option value="30">30 FPS</option></select></label>
@@ -121,7 +126,35 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <option value="kinetic" selected>Акцент на словах</option>
 <option value="classic">Классические</option>
 </select></label>
+<label for="grade">Цветокоррекция
+<select id="grade">
+<option value="archive" selected>Историческая плёнка</option>
+<option value="film">Кинематографичная тёплая</option>
+<option value="noir">Драматичная холодная</option>
+<option value="vivid">Контрастная современная</option>
+<option value="natural">Оригинальные цвета</option>
+</select></label>
+<label for="audio-profile">Обработка голоса
+<select id="audio-profile">
+<option value="clear" selected>Чистый голос</option>
+<option value="warm">Мягкий тёплый</option>
+<option value="present">Выразительный</option>
+<option value="raw">Без обработки</option>
+</select></label>
 </div>
+<section class="director-panel">
+<h3>Автоматический монтажный план</h3>
+<p class="hint">Работает без AI API: анализирует длительность и структуру текста, рекомендует темп, движение, цвет и звук. Не создаёт новые сцены и не распознаёт точные слова в речи.</p>
+<label for="director-style">Стиль видео
+<select id="director-style">
+<option value="documentary" selected>Исторический документальный</option>
+<option value="cinematic">Кинематографичный</option>
+<option value="dramatic">Напряжённый драматичный</option>
+<option value="modern">Современный динамичный</option>
+</select></label>
+<div class="row"><button type="button" id="auto-direct" class="secondary">Подобрать монтаж автоматически</button></div>
+<div id="director-summary" class="hint" role="status" aria-live="polite">Пока монтажный план не рассчитан.</div>
+</section>
 <label for="music-volume">Фоновая музыка: <strong id="music-volume-label">12%</strong></label>
 <label style="display:flex;align-items:center;gap:9px;font-size:13px">
 <input id="duck" type="checkbox" checked style="width:auto;accent-color:#8ae7a5">
@@ -129,7 +162,14 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 </label>
 <p class="hint">Музыка будет мягко тише, когда голос звучит громче, и вернётся к обычному уровню в паузах. Не нужно вручную расставлять ключевые кадры.</p>
 <input id="music-volume" type="range" min="0" max="40" step="1" value="12">
-<p class="hint">Браузерный монтаж теперь рисует кадры с частотой, ограниченной выбранными 24/30 FPS, и проверяет пропуски. Для слабого телефона используй 540×960 и 24 FPS. Перекодирование не восстанавливает потерянное движение.</p>
+<label style="display:flex;gap:9px;align-items:center;font-size:13px">
+<input id="sfx" type="checkbox" style="width:auto">Тихие синтезированные переходы (whoosh, по желанию)
+</label>
+<label style="display:flex;gap:9px;align-items:center;font-size:13px">
+<input id="audio-aware" type="checkbox" checked style="width:auto">Уточнять примерные тайминги субтитров по паузам в озвучке
+</label>
+<div class="hint">Реальное распознавание слов не выполняется. Точный текст с временными метками нужно загрузить в SRT.</div>
+<p class="hint">Браузерный монтаж теперь рисует кадры с частотой, ограниченной выбранными 24/30 FPS, и проверяет пропуски. Для слабого телефона используй 540×960 и 24 FPS. Режим 1080p доступен только после отдельного подтверждения риска на мощном устройстве. Перекодирование не восстанавливает потерянное движение.</p>
 <p class="hint">Длительность всего ролика равна озвучке (4–65 секунд). Для фото работают разные движения камеры; видеосцены сохраняют реальное движение. Переходы и субтитры синхронизируются с индивидуальной шкалой времени. Без баннеров и рекламы.</p>
 <div class="row">
 <button id="check" class="secondary" type="button">Проверить устройство</button>
@@ -147,7 +187,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <a id="download" class="link-button" download>Скачать готовый ролик</a>
 <button id="convert" class="secondary" type="button" hidden>Дополнительно: конвертировать в MP4 локально</button>
 </div>
-<p id="format-warning" class="hint"></p>
+<p id="format-warning" class="hint"></p><p id="quality-report" class="hint" role="status" aria-live="polite">Контроль качества появится после рендера.</p>
 </section>
 <section>
 <h2>Реальные ограничения</h2>
