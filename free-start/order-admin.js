@@ -61,7 +61,6 @@ function card(order){
  box.append(row);return box;
 }
 async function load(reset=false){
- if(busy&&reset)return;
  if(!token)return status('Введи секрет администратора.');
  $('load').disabled=true;$('more').disabled=true;
  try{
