@@ -22,6 +22,7 @@ import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
+import {inspectProjectForRender} from './studio-preflight.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -891,6 +892,20 @@ const server=http.createServer(async (req,res)=>{
       }
       await persist(proj);
       return json(res,200,{ok:true,kind,index:key});
+    }
+    if(bodyRoute==='preflight'&&req.method==='GET'){
+      const conceptIndex=Number(url.searchParams.get('conceptIndex'));
+      const sceneCount=Number(url.searchParams.get('sceneCount'));
+      const subtitles=url.searchParams.get('subtitles')!=='off';
+      const allowRobotVoice=url.searchParams.get('allowRobotVoice')==='1';
+      try{
+        const report=await inspectProjectForRender({
+          project:store(projectId),conceptIndex,sceneCount,
+          asrInstalled:asrAvailable(),renderBusy:running||autoBusy||asrBusy||motionBusy||imageBusy||freeVoiceBusy,
+          subtitles,allowRobotVoice
+        });
+        return json(res,200,report);
+      }catch(error){return fail(res,400,String(error?.message||error).slice(0,180));}
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
