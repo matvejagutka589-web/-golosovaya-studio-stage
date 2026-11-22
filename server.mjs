@@ -13,6 +13,7 @@ import {writerConfigured, generateScript, generateStoryboards} from './writer.mj
 import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
+import {inspectRenderedVideo} from './quality.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
@@ -379,7 +380,17 @@ async function render(proj,opts) {
     await exec('ffmpeg',args,240000);
     const st=await stat(output);
     if(st.size<3000)throw new Error('Empty render');
-    proj.output=output;job.status='COMPLETED';job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'');
+    job.status='CHECKING';job.detail='Контроль качества изображения, звука и субтитров';
+    job.updatedAt=new Date().toISOString();
+    const quality=await inspectRenderedVideo({
+      file:output,voiceFile:proj.files.voice,expectedDuration:duration,
+      subtitleFile:hasCaptions?subtitleFile:null
+    });
+    job.quality=quality;
+    if(quality.status==='FAIL')throw Error('Контроль качества: '+quality.critical.join('; ').slice(0,210));
+    proj.output=output;job.status='COMPLETED';
+    job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'')
+      +(quality.status==='WARN'?' · Есть замечания по качеству':' · Проверка качества пройдена');
   }catch(e){job.status='FAILED';job.detail=String(e.message).slice(0,240);}
   finally{running=false;job.updatedAt=new Date().toISOString();}
 }
@@ -663,6 +674,11 @@ const server=http.createServer(async (req,res)=>{
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
       return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats});
+    }
+    if(bodyRoute==='quality'&&req.method==='GET'){
+      const p=store(projectId);
+      if(!p.job.quality)return fail(res,404,'Проверка качества ещё не завершена');
+      return json(res,200,p.job.quality);
     }
     if(bodyRoute==='status'&&req.method==='GET')return json(res,200,store(projectId).job);
     if(bodyRoute==='transcribe-status'&&req.method==='GET'){
