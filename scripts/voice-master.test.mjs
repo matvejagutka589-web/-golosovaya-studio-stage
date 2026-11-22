@@ -40,6 +40,8 @@ test('voice presets do not allow arbitrary FFmpeg arguments',()=>{
  assert.ok(defaultFilter.includes('afftdn=nr=6:nf=-52'));
  assert.ok(defaultFilter.includes('loudnorm=I=-16:TP=-2:LRA=9:dual_mono=true'));
  assert.ok(defaultFilter.includes('alimiter=limit=0.94:level=false'));
+ assert.ok(defaultFilter.includes('aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'));
+ assert.ok(!buildVoiceMasterFilter({mode:'off',duration:20}).includes('aformat='));
  const gentle=buildVoiceMasterFilter({mode:'gentle',duration:20});
  assert.ok(!gentle.includes('afftdn'));
  const off=buildVoiceMasterFilter({mode:'off',duration:20});
@@ -57,6 +59,13 @@ test('actual FFmpeg processing raises quiet voice, avoids clipping and preserves
   const run=(mode,out)=>ffmpeg(['-i',original,'-af',buildVoiceMasterFilter({mode,duration:3.2}),
    '-ar','48000','-ac','1','-c:a','pcm_s16le',out]);
   run('balanced',clean);run('gentle',gentle);run('off',off);
+  // Render the actual complex filtergraph form; a simple -af test misses
+  // channel-layout negotiation regressions in the production concat pipeline.
+  const complex=path.join(folder,'complex.m4a');
+  ffmpeg(['-i',original,'-filter_complex',
+   '[0:a]'+buildVoiceMasterFilter({mode:'balanced',duration:3.2})+'[voice];[voice]anull[aout]',
+   '-map','[aout]','-c:a','aac','-b:a','160k',complex]);
+  assert.ok(Math.abs(probe(complex)-3.2)<.07,'Complex audio graph drifted');
   for(const file of [clean,gentle,off]){
    assert.ok(Math.abs(probe(file)-probe(original))<.075,'Voice audio timing shifted');
   }
