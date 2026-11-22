@@ -59,6 +59,105 @@ function planImages(count,duration,at,transition=0.36){
  return {index:idx,next:Math.min(idx+1,count-1),progress:local,fade,
   positionSeconds:idx*length,length};
 }
+// A deterministic, audio-duration-locked timeline. Explicit scene seconds
+// are kept exactly; unassigned scenes share the remaining time. Never
+// lengthen the narration, truncate a segment or create zero-length scenes.
+function buildSceneTimeline(count,duration,{rhythm='hook',seconds=[]}={}){
+ if(!Number.isInteger(count)||count<1||count>MAX_SCENES)
+  throw Error('Выбери от 1 до 10 сцен.');
+ if(!Number.isFinite(duration)||duration<4||duration>MAX_SECONDS)
+  throw Error('Озвучка должна длиться от 4 до 65 секунд.');
+ if(!['hook','dynamic','balanced','dramatic'].includes(rhythm))
+  throw Error('Неизвестный ритм монтажа.');
+ if(!Array.isArray(seconds)||seconds.length>count)
+  throw Error('Некорректная длительность сцен.');
+ const minSeconds=0.35;
+ const preset=(i)=>{
+  if(rhythm==='balanced')return 1;
+  if(rhythm==='dynamic')return i%3===0?0.65:i%3===1?1.17:0.9;
+  if(rhythm==='dramatic')return i===count-1?1.65:i%3===0?0.72:1.07;
+  return i===0?0.33:i===1?0.47:i===2?0.65:1.28; // sharp opening
+ };
+ const values=Array.from({length:count},(_,i)=>{
+  const raw=seconds[i];
+  if(raw===null||raw===undefined||raw==='')return null;
+  if(typeof raw==='string'&&!/^\d+(?:\.\d{1,2})?$/.test(raw.trim()))
+   throw Error('В длительности сцены допускаются только секунды.');
+  const parsed=Number(raw);
+  if(!Number.isFinite(parsed)||parsed<minSeconds||parsed>duration)
+   throw Error('Каждая заданная сцена должна длиться хотя бы 0,35 секунды.');
+  return parsed;
+ });
+ const fixed=values.reduce((sum,n)=>sum+(n??0),0);
+ const autos=values.map((v,i)=>v===null?i:-1).filter(i=>i>=0);
+ const remaining=duration-fixed;
+ if(autos.length){
+  if(remaining<minSeconds*autos.length-0.00001)
+   throw Error('Заданные секунды превышают длительность озвучки. Уменьши значения.');
+  const distributed=Math.max(0,remaining-minSeconds*autos.length);
+  const weights=autos.map(i=>preset(i));
+  const total=weights.reduce((a,b)=>a+b,0);
+  autos.forEach((i,p)=>{values[i]=minSeconds+distributed*weights[p]/total;});
+ }else{
+  if(Math.abs(remaining)>0.12)
+   throw Error('Сумма секунд всех сцен должна совпадать с длительностью озвучки.');
+  values[count-1]+=remaining;
+  if(values[count-1]<minSeconds)
+   throw Error('Последняя сцена получилась слишком короткой.');
+ }
+ const segments=[];
+ let start=0;
+ values.forEach((length,index)=>{
+  const end=index===count-1?duration:start+length;
+  segments.push({index,start,end,length:end-start});
+  start=end;
+ });
+ return {duration,rhythm,segments};
+}
+function planSceneTimeline(timeline,at,transition=0.36){
+ if(!timeline||!Array.isArray(timeline.segments)||!timeline.segments.length||
+   !Number.isFinite(timeline.duration))
+  throw Error('Сначала сформируй временную шкалу.');
+ if(!Number.isFinite(at)||at<0||at>timeline.duration+0.5)
+  throw Error('Некорректное время на шкале.');
+ if(!Number.isFinite(transition)||transition<0||transition>1)
+  throw Error('Недопустимая продолжительность перехода.');
+ const segments=timeline.segments;
+ const t=Math.max(0,Math.min(at,timeline.duration));
+ const index=Math.max(0,segments.findIndex(s=>t<s.end));
+ const current=segments[index],next=segments[index+1];
+ const progress=Math.max(0,Math.min(1,(t-current.start)/current.length));
+ const fadeLen=next?Math.min(transition,current.length*0.3,next.length*0.3):0;
+ const fade=next&&fadeLen>0?Math.max(0,Math.min(1,(t-current.end+fadeLen)/fadeLen)):0;
+ return {index,next:next?index+1:index,progress,fade,
+  positionSeconds:current.start,length:current.length};
+}
+// Camera moves remain image-space transforms, not fabricated 3D motion.
+function cameraMotion(index,progress,style='cinematic',video=false){
+ if(!Number.isInteger(index)||index<0||!Number.isFinite(progress))
+  throw Error('Некорректные параметры движения камеры.');
+ if(!['cinematic','gentle','energetic','documentary'].includes(style))
+  throw Error('Неизвестный стиль движения камеры.');
+ const p=smoothMotion(progress);
+ const direction=index%2===0?1:-1;
+ const vertical=index%3===0?1:-1;
+ if(video)return {zoom:1.015,panX:0.5,panY:0.5};
+ if(style==='gentle')return {
+  zoom:1.018+0.045*p,panX:0.5+direction*0.14*(p-0.5),
+  panY:0.5+vertical*0.10*(p-0.5)
+ };
+ if(style==='energetic'){
+  const surge=p*p*(2-p);
+  return {zoom:1.075+0.13*surge,panX:0.5+direction*0.34*(p-0.5),
+   panY:0.5+vertical*0.19*(p-0.5)};
+ }
+ if(style==='documentary')return {
+  zoom:1.075-0.035*p,panX:0.5+direction*0.24*(0.5-p),
+  panY:0.5+vertical*0.12*(p-0.5)
+ };
+ return {zoom:1.055+0.085*p,panX:0.5+direction*0.56*(p-0.5),
+  panY:0.5+vertical*0.37*(p-0.5)};
+}
 function srtTime(part){
  const matched=/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/.exec(String(part).trim());
  if(!matched)return null;
@@ -224,6 +323,7 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 }
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,mp4CodecSummary,planImages,
+ buildSceneTimeline,planSceneTimeline,cameraMotion,
  parseSrt,approximateCaptions,captionAt,captionState,safeFiles,isVideoAsset,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
