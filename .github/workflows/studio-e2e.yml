@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'server.mjs'
+      - 'camera-motion.mjs'
+      - 'scripts/camera-motion.test.mjs'
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
       - 'studio-preflight.mjs'
@@ -80,6 +82,7 @@ jobs:
         run: |
           node --version
           node --check server.mjs
+          node --check camera-motion.mjs
           node --check studio-storage.mjs
           node --check free-stack.mjs
           node --check studio-preflight.mjs
@@ -134,6 +137,8 @@ jobs:
           ffmpeg -version | head -1
       - name: Verify zero-paid API firewall and real offline Russian WAV synthesis
         run: node --test scripts/free-stack.test.mjs
+      - name: Verify all six cinematic FFmpeg camera profiles produce real distinct 30fps frames
+        run: node --test scripts/camera-motion.test.mjs
       - name: Test narration-pause synchronized camera cuts (offline)
         run: node --test scripts/scene-timing.test.mjs
       - name: Test automatic music ducking against real synthetic speech (no charges)
