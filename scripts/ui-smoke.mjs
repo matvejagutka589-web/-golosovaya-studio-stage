@@ -34,6 +34,10 @@ async function checkPage(file){
  new Function(...props,localAI)(...values);
  const localAIUI=await readFile('free-local-image-ui.js','utf8');
  new Function(...props,localAIUI)(...values);
+ const gpuKit=await readFile('free-gpu-kit.js','utf8');
+ new Function(...props,gpuKit)(...values);
+ const gpuKitUI=await readFile('free-gpu-kit-ui.js','utf8');
+ new Function(...props,gpuKitUI)(...values);
  const upscaleUI=await readFile('free-image-upscale.js','utf8');
  new Function(...props,upscaleUI)(...values);
  const sceneUI=await readFile('free-scene-prompt.js','utf8');
@@ -75,6 +79,16 @@ async function checkPage(file){
    throw Error(file+' local optional Swin2SR x2 enhancement unavailable');
   if(!get('local-image-batch-accept').disabled)
    throw Error(file+' unreviewed AI images must not upload');
+ }
+ if(html.includes('id="gpu-kit-export"')){
+  if(!get('gpu-kit-export').listeners.has('click')||
+     !get('gpu-kit-import-files').listeners.has('change')||
+     !get('gpu-kit-import-review').listeners.has('click'))
+   throw Error(file+' GPU kit export / reviewed PNG import handlers missing');
+  if(!window.__studioGpuKit?.packageKit||!window.__studioGpuKitUI?.exportKit)
+   throw Error(file+' GPU kit scripts not initialized');
+  if(!get('gpu-kit-import-review').disabled)
+   throw Error(file+' GPU import must be disabled before manifest and visual review');
  }
  if(html.includes('id="free-pipeline-start"')){
   if(!get('free-pipeline-start').listeners.has('click'))throw Error(file+' missing one-click free production handler');
