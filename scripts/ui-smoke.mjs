@@ -26,6 +26,10 @@ async function checkPage(file){
  const fetch=async()=>({ok:true,status:200,json:async()=>({ai:false,images:false,video:false,music:false,render:true,renderAssets:true,asr:true,remoteStaging:true}),text:async()=>''});
  const props=['window','document','localStorage','sessionStorage','fetch','matchMedia','setTimeout','clearTimeout','URL','URLSearchParams','Blob','navigator','requestAnimationFrame','confirm','alert','AbortController'];
  const values=[window,document,storage,storage,fetch,()=>({matches:false}),()=>1,()=>{},class FakeURL{static createObjectURL(){return 'blob:fake'}static revokeObjectURL(){}},URLSearchParams,Blob,{},()=>{},()=>true,()=>{},AbortController];
+ const localAI=await readFile('free-local-image.js','utf8');
+ new Function(...props,localAI)(...values);
+ const localAIUI=await readFile('free-local-image-ui.js','utf8');
+ new Function(...props,localAIUI)(...values);
  const planner=await readFile('free-archive-plan.js','utf8');
  new Function(...props,planner)(...values);
  const commons=await readFile('free-commons-ui.js','utf8');
@@ -35,11 +39,14 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
+ for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','local-image-check','local-image-generate','local-image-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
+ if(!window.__studioLocalImage||!window.__studioLocalImageUI)throw Error(file+' local Janus image adapter unavailable');
+ if(!get('local-image-generate').disabled)throw Error(file+' image generation must be unavailable without compatible WebGPU');
+ if(!get('local-image-apply').disabled)throw Error(file+' unconfirmed images must not upload');
  if(!window.__studioArchivePlan?.suggestForScenes)throw Error(file+' scene-archive planner was not initialized');
  if(!window.__studioCommons)throw Error(file+' archive gallery was not initialized');
  if(!get('commons-smart-panel').hidden)throw Error(file+' smart archival gallery should start closed');
