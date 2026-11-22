@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b1513">
+<meta name="description" content="Запросить стоимость озвучки и монтажа в Голосовой Studio.">
+<title>Голосовая Studio — запросить стоимость</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#effcef;background:#08120e}
+*{box-sizing:border-box}body{margin:0;padding:18px;min-height:100vh;background:radial-gradient(circle at 15% 0,#20402e,transparent 43%),#08120e}
+main{max-width:790px;margin:auto}header{padding:16px 0}
+.eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#a4e0b0}
+h1{font-size:clamp(29px,6.3vw,46px);letter-spacing:-.03em;margin:9px 0 12px}h2{font-size:20px}
+p,small{color:#b9ccbe;line-height:1.6}section{margin:16px 0;padding:19px;border-radius:16px;background:#14271c;border:1px solid #3b5d46}
+label{display:block;font-size:13px;font-weight:650;margin:14px 0 7px}
+input,select,textarea{width:100%;padding:12px 13px;border:1px solid #59735f;border-radius:10px;background:#09170f;color:#eafbea;font:inherit}
+textarea{min-height:100px;resize:vertical;line-height:1.5}#script{min-height:140px}
+button,.action{display:inline-block;border:0;border-radius:11px;padding:13px 16px;background:#8be7a4;color:#082914;font:inherit;font-weight:730;cursor:pointer;text-decoration:none;text-align:center}
+.secondary{background:#294a34;color:#e9faeb;border:1px solid #4e7357}
+button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:13px 0}
+.checkbox{display:flex;gap:10px;align-items:start;font-size:13px;font-weight:500}
+.checkbox input{width:auto;margin-top:4px;accent-color:#86e7a0}
+#request-status{min-height:45px;background:#09180e;border-left:3px solid #82e49a;padding:11px;white-space:pre-wrap}
+#request-preview{min-height:180px;font-size:12px;white-space:pre-wrap;tab-size:2}
+a{color:#9be7af}[hidden]{display:none!important}
+@media(max-width:500px){section{padding:14px}.row button,.row .action{flex-grow:1}}
+</style>
+<script type="module" src="./order-client.js"></script>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">Голосовая Studio · Бесплатный этап</div>
+<h1>Запросить стоимость заказа</h1>
+<p>Опиши задачу на озвучку или видеомонтаж. Получится готовый текст заявки, который ты сможешь <strong>сам отправить</strong> через Telegram, почту или другое приложение.</p>
+<p><strong>Важно:</strong> это форма подготовки заявки, а не действующий личный кабинет или сервер приёма заказов. Сайт не получит заявку автоматически. Цена согласуется отдельно, оплата здесь не принимается.</p>
+<div class="row"><a href="./voice.html">Создать озвучку</a><a href="./index.html">Видеоредактор</a></div>
+</header>
+<section>
+<h2>О проекте</h2>
+<form id="request-form" autocomplete="off">
+<label for="service">Услуга</label>
+<select id="service">
+<option value="voice">Нейросетевая озвучка WAV</option>
+<option value="edit">Монтаж из готовых материалов</option>
+<option value="full">Озвучка + видеомонтаж</option>
+</select>
+<label for="title">Название заказа</label>
+<input id="title" type="text" maxlength="80" placeholder="Например: История одного события">
+<label for="contact">Контакт для согласования</label>
+<input id="contact" type="text" maxlength="100" placeholder="@username в Telegram или email" autocapitalize="none" spellcheck="false">
+<small>Не указывай пароль, номер карты, личные документы и другие секреты.</small>
+<label for="brief">Что требуется сделать?</label>
+<textarea id="brief" maxlength="1200" placeholder="Опиши задачу, формат и ожидаемый результат."></textarea>
+<div id="script-block">
+<label for="script">Текст для озвучки (до 2500 символов)</label>
+<textarea id="script" maxlength="2500" placeholder="Вставь готовый текст для озвучки."></textarea>
+<label for="voice-choice">Желаемый тестовый голос</label>
+<select id="voice-choice">
+<option value="denis">Денис — русский</option>
+<option value="dmitri">Дмитрий — русский</option>
+</select>
+</div>
+<div id="video-block" hidden>
+<label for="duration">Желаемая длительность видео (секунды)</label>
+<select id="duration">
+<option value="15">15 секунд</option>
+<option value="30" selected>30 секунд</option>
+<option value="45">45 секунд</option>
+<option value="60">60 секунд</option>
+<option value="65">65 секунд (текущий максимум)</option>
+</select>
+<label for="scenes">Количество кадров (1–10)</label>
+<input id="scenes" type="number" min="1" max="10" value="7" inputmode="numeric">
+<label class="checkbox"><input id="subtitles" type="checkbox" checked>Нужны субтитры</label>
+<label class="checkbox"><input id="music" type="checkbox">Нужна музыка (при наличии прав на использование)</label>
+</div>
+<label class="checkbox" for="consent"><input id="consent" type="checkbox">Понимаю, что это только черновик заявки. Для её передачи нужно отдельно выбрать получателя и отправить сообщение. Стоимость и дата выполнения не подтверждены.</label>
+<div class="row"><button type="submit" id="prepare">Подготовить заявку</button></div>
+</form>
+<div id="request-status" role="status" aria-live="polite">Никакая информация не отправляется при заполнении формы.</div>
+</section>
+<section id="result" hidden>
+<h2>Черновик готов</h2>
+<p>Сообщение ниже можно отправить выбранному исполнителю. Пока это не сделано, заявка нигде не зарегистрирована.</p>
+<textarea id="request-preview" readonly aria-label="Текст заявки"></textarea>
+<div class="row">
+<button type="button" id="share">Поделиться через приложение</button>
+<button type="button" id="copy" class="secondary">Скопировать сообщение</button>
+<a id="download-request" class="action secondary" download>Скачать JSON</a>
+</div>
+<small>Кнопка «Поделиться» открывает меню устройства. Даже успешное открытие меню не подтверждает доставку сообщения получателю.</small>
+</section>
+<section>
+<h2>Как это станет полноценной системой</h2>
+<p>Когда подключим защищённое хранилище заявок и подтверждённую оплату, эта же форма сможет создавать реальные заказы, показывать их статус и выдавать готовые файлы. До этого момента она работает только на стороне браузера.</p>
+</section>
+</main>
+</body>
+</html>
