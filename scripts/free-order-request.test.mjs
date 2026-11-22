@@ -52,7 +52,7 @@ test('full video request requires Russian script and valid duration',()=>{
  assert.equal(d.script,'Нужно озвучить этот текст');
  assert.throws(()=>normalizeOrderDraft({...vid,service:'full'}),/Добавь текст/);
  assert.throws(()=>normalizeOrderDraft({...vid,durationSeconds:90}),/длительность/);
- assert.throws(()=>normalizeOrderDraft({...vid,sceneCount:11}),/длительность/);
+ assert.throws(()=>normalizeOrderDraft({...vid,sceneCount:31}),/длительность/);
 });
 test('consent, contact, sensitive malformed values rejected',()=>{
  assert.throws(()=>normalizeOrderDraft({...voice,consent:false}),/подтвердить/);
