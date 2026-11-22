@@ -155,7 +155,7 @@ export async function downloadCommonsPhoto(item,{fetchImpl=fetch}={}){
 export function commonsCredits(clips){
  const result=[];
  for(const [slot,clip] of Object.entries(clips||{})){
-  if(clip?.source!=='commons'||!validFileName(clip.sourceTitle)||!clip.sourcePage)continue;
+  if(!(clip?.source==='commons'||clip?.source==='parallax'&&clip?.originSource==='commons')||!validFileName(clip.sourceTitle)||!clip.sourcePage)continue;
   result.push({
    scene:slot,title:clip.sourceTitle,sourcePage:clip.sourcePage,
    license:clip.license,licenseUrl:clip.licenseUrl||null,attributionRequired:attributionLicense(clip.license),creator:clip.creator||'Wikimedia Commons'
