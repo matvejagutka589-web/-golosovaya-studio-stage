@@ -46,7 +46,7 @@ test('browser montage actually uses ducking, safe-zone subtitles and quality enc
  assert.match(html,/id="duck"/);assert.match(html,/id="motion"/);
  assert.match(app,/core\.musicDuckingEnvelope\(voiceBuffer\)/);
  assert.match(app,/duckNode\.gain\.setValueAtTime/);
- assert.match(app,/core\.smoothMotion\(progress\)/);
+ assert.match(app,/core\.cameraMotion\(index,progress/);
  assert.match(app,/const y=h\*0\.72-blockH\/2/);
  assert.match(app,/bitrate=quality===720\?5200000:3200000/);
  assert.match(app,/'-preset','superfast','-crf','23'/);
