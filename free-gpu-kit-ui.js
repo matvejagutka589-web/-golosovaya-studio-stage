@@ -99,8 +99,8 @@ async function exportKit(){
 }
 async function review(){
  if(busy)return {prepared:0,blocked:'busy'};
- clear();
  const kit=global.__studioGpuKit,files=Array.from($('gpu-kit-import-files')?.files||[]);
+ clear();
  if(!kit||!files.length){note('Выбери GPU-манифест и готовые PNG-файлы.');return {prepared:0,blocked:'files'};}
  const manifestFiles=files.filter(f=>f.name==='studio-gpu-manifest.json');
  if(manifestFiles.length!==1){
