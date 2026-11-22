@@ -53,11 +53,14 @@ function drawStill(bitmap,index,progress,opacity=1){
  let cropW=sourceW,cropH=sourceH;
  if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
  else cropH=sourceW/ratio;
- const zoom=1.045+0.055*progress;
+ const eased=core.smoothMotion(progress);
+ const cinematic=$('motion').value!=='gentle';
+ const zoom=cinematic?1.055+0.085*eased:1.025+0.045*eased;
  cropW/=zoom;cropH/=zoom;
  const spareX=sourceW-cropW,spareY=sourceH-cropH;
- const x=spareX*(index%2===0?0.29+0.39*progress:0.71-0.39*progress);
- const y=spareY*(index%3===0?0.36+0.24*progress:0.63-0.24*progress);
+ const pan=cinematic?0.56:0.28;
+ const x=spareX*(index%2===0?0.5-pan/2+pan*eased:0.5+pan/2-pan*eased);
+ const y=spareY*(index%3===0?0.5-pan/3+pan*0.66*eased:0.5+pan/3-pan*0.66*eased);
  ctx.save();ctx.globalAlpha=opacity;
  ctx.filter='brightness(0.89) contrast(1.09) saturate(0.88)';
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
@@ -76,20 +79,34 @@ function gradient(){
 }
 function captions(text){
  if(!text)return;
- const w=canvas.width,h=canvas.height,font=Math.round(w*0.052);
- ctx.save();
- ctx.font='700 '+font+'px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
- const lines=core.wrapWords(text,t=>ctx.measureText(t).width,w*0.81,3);
+ const w=canvas.width,h=canvas.height;
+ const clean=String(text).replace(/\s+/g,' ').trim();
+ ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+ let font=Math.round(w*0.052),lines=[];
+ // Fit all subtitle words, including longer SRT lines. Never silently drop
+ // words because a fixed three-line limit was exceeded.
+ for(;font>=Math.round(w*0.034);font-=2){
+  ctx.font='750 '+font+'px system-ui, sans-serif';
+  lines=core.wrapWords(clean,t=>ctx.measureText(t).width,w*0.81,4);
+  if(lines.join(' ')===clean)break;
+ }
+ if(lines.join(' ')!==clean){
+  // Rare overlong captions are explicitly marked as truncated rather
+  // than dropping words without any visible indication.
+  lines=lines.slice(0,4);
+  if(lines.length)lines[lines.length-1]=lines[lines.length-1].slice(0,-1)+'…';
+ }
  if(lines.length){
-  const space=font*1.32,blockH=lines.length*space+font*0.6;
-  const y=h*0.82-blockH/2;
-  ctx.fillStyle='rgba(0,0,0,0.59)';
+  const space=font*1.27,blockH=lines.length*space+font*0.68;
+  const y=h*0.72-blockH/2;
+  ctx.fillStyle='rgba(0,0,0,0.66)';
   if(typeof ctx.roundRect==='function'){
-   ctx.beginPath();ctx.roundRect(w*0.065,y,w*0.87,blockH,Math.round(font*0.33));ctx.fill();
-  }else ctx.fillRect(w*0.065,y,w*0.87,blockH);
-  ctx.shadowColor='rgba(0,0,0,0.65)';ctx.shadowBlur=font*0.25;
-  ctx.fillStyle='#fff';let lineY=y+font*0.64;
-  for(const line of lines){ctx.fillText(line,w/2,lineY,w*0.82);lineY+=space;}
+   ctx.beginPath();ctx.roundRect(w*0.056,y,w*0.888,blockH,Math.round(font*0.36));ctx.fill();
+  }else ctx.fillRect(w*0.056,y,w*0.888,blockH);
+  ctx.shadowColor='rgba(0,0,0,0.6)';ctx.shadowBlur=font*0.2;
+  ctx.fillStyle='#fff';
+  let lineY=y+font*0.65;
+  for(const line of lines){ctx.fillText(line,w/2,lineY,w*0.81);lineY+=space;}
  }
  ctx.restore();
 }
@@ -136,7 +153,7 @@ function showSceneOrder(){
  });
 }
 function mediaRecorderFor(stream,quality){
- const bitrate=quality===720?3800000:2500000;
+ const bitrate=quality===720?5200000:3200000;
  const candidates=core.MIMES.filter(type=>{
   try{return MediaRecorder.isTypeSupported(type);}catch{return false;}
  });
@@ -223,6 +240,7 @@ async function render(){
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
   renderFrame(0,duration,cues);
+  const startAt=audio.currentTime+0.2;
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
   voiceSource.buffer=voiceBuffer;
@@ -233,7 +251,14 @@ async function render(){
    musicSource.loop=true;
    const gainMusic=audio.createGain();
    gainMusic.gain.value=capNumber($('music-volume').value,0,40)/100;
-   musicSource.connect(gainMusic).connect(dest);
+   const duck=audio.createGain();
+   if($('duck').checked){
+    const envelope=core.musicDuckingEnvelope(voiceBuffer);
+    for(const point of envelope){
+     duck.gain.setValueAtTime(point.gain,startAt+point.time);
+    }
+   }else duck.gain.value=1;
+   musicSource.connect(gainMusic).connect(duck).connect(dest);
   }
   const pictureStream=canvas.captureStream(fps);
   stream=new MediaStream([...pictureStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
@@ -246,7 +271,6 @@ async function render(){
   wakeLock=await takeWakeLock();
   if(cancelled)throw Error('Сборка отменена.');
   recorder.start(500);
-  const startAt=audio.currentTime+0.2;
   voiceSource.start(startAt);
   if(musicSource)musicSource.start(startAt);
   // MediaRecorder outputs frames from canvas.captureStream; WebAudio is the
@@ -336,8 +360,8 @@ async function convertMp4(){
   });
   await engine.writeFile('input.webm',new Uint8Array(await outputBlob.arrayBuffer()));
   const code=await engine.exec([
-   '-i','input.webm','-c:v','libx264','-preset','ultrafast','-crf','27',
-   '-pix_fmt','yuv420p','-c:a','aac','-b:a','112k',
+   '-i','input.webm','-c:v','libx264','-preset','superfast','-crf','23',
+   '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
    '-movflags','+faststart','-y','output.mp4'
   ],200000);
   if(code!==0)throw Error('FFmpeg завершил конвертацию с кодом '+code);
