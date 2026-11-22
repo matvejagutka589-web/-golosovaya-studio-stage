@@ -6,6 +6,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 const dir=resolve(process.env.STUDIO_QA_OUT||join(tmpdir(),'golosovaya-video-qa'));
@@ -16,6 +17,9 @@ const run=(bin,args)=>{
  return r.stdout;
 };
 const colors=['0x263d40','0x655448','0x384055'];
+const mixed=process.env.STUDIO_QA_MIXED==='1';
+const quality=process.env.STUDIO_QA_QUALITY==='720'?'720':'540';
+const targetFPS=process.env.STUDIO_QA_FPS==='30'?'30':'24';
 const images=[];
 for(let i=0;i<3;i++){
  const file=join(dir,'source-'+(i+1)+'.png');
@@ -25,6 +29,14 @@ for(let i=0;i<3;i++){
   '-vf',"drawbox=x=110:y=240:w=650:h=960:color=white@0.09:t=fill,drawbox=x=170:y=570:w=520:h=370:color=black@0.12:t=fill",
   '-frames:v','1','-update','1',file]);
  images.push(file);
+}
+if(mixed){
+ const clip=join(dir,'source-video.mp4');
+ run('ffmpeg',['-hide_banner','-loglevel','error','-y',
+  '-f','lavfi','-i','testsrc2=size=720x1280:rate=30:duration=2',
+  '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p',
+  '-movflags','+faststart','-an',clip]);
+ images[1]=clip;
 }
 const voice=join(dir,'synthetic-narration.wav');
 const music=join(dir,'synthetic-background.wav');
@@ -70,8 +82,10 @@ try{
   await page.locator('#voice').setInputFiles(voice);
   await page.locator('#music').setInputFiles(music);
   await page.locator('#srt').setInputFiles(srtPath);
-  await page.locator('#quality').selectOption('540');
-  await page.locator('#fps').selectOption('24');
+  await page.locator('#quality').selectOption(quality);
+  await page.locator('#fps').selectOption(targetFPS);
+  await page.locator('#transition').selectOption(mixed?'push':'dissolve');
+  await page.locator('#caption-style').selectOption('kinetic');
   await page.locator('#motion').selectOption('cinematic');
   await page.locator('#duck').check();
   await page.screenshot({path:join(dir,'editor-before-render.png'),fullPage:true});
@@ -98,9 +112,16 @@ try{
   const video=probe.streams?.find(s=>s.codec_type==='video');
   const audio=probe.streams?.find(s=>s.codec_type==='audio');
   if(!video||!audio)throw Error('Video and audio streams both required');
-  if(video.width!==540||video.height!==960)throw Error('Unexpected dimensions '+video.width+'x'+video.height);
+  if(video.width!==Number(quality)||video.height!==Number(quality)*16/9)
+   throw Error('Unexpected dimensions '+video.width+'x'+video.height);
   const frames=Number(video.nb_read_frames)||0;
   if(frames<55)throw Error('Too few frames for a 6s clip: '+frames);
+  if(mixed){
+   const first=await page.locator('#image-order .scene-item').count();
+   if(first!==3)throw Error('Mixed scene order was not preserved');
+   const videoFile=images[1];
+   if(!videoFile.endsWith('.mp4'))throw Error('Video fixture missing');
+  }
   const isStandardMp4=name.endsWith('.mp4')&&video.codec_name==='h264'&&audio.codec_name==='aac';
   if(name.endsWith('.mp4')&&!isStandardMp4){
    if(!/ВНИМАНИЕ/.test(compatibilityWarning)||!conversionVisible)
@@ -111,9 +132,16 @@ try{
   if(isStandardMp4&&conversionVisible)throw Error('Compliant MP4 should not require recoding.');
   const size=Number(probe.format?.size);
   if(size<20000)throw Error('File implausibly small: '+size);
-  for(const [name,time] of [['frame-early.png','1.0'],['frame-middle.png','3.0'],['frame-late.png','5.1']]){
+  for(const [name,time] of [['frame-early.png','1.0'],['frame-middle.png','2.65'],['frame-middle-late.png','3.35'],['frame-late.png','5.1']]){
    run('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',time,
     '-i',file,'-frames:v','1','-update','1',join(dir,name)]);
+  }
+  if(mixed){
+   const a=await readFile(join(dir,'frame-middle.png'));
+   const b=await readFile(join(dir,'frame-middle-late.png'));
+   if(createHash('sha256').update(a).digest('hex')===
+      createHash('sha256').update(b).digest('hex'))
+    throw Error('Moving video scene frames are identical — clip playback is broken');
   }
   let converted=null;
   if(process.env.STUDIO_QA_CONVERT==='1'){
@@ -150,8 +178,8 @@ try{
     throw Error('Browser transcoding produced wrong codecs: '+vv?.codec_name+' / '+aa?.codec_name);
    const [numerator,denominator]=(vv.avg_frame_rate||'0/1').split('/').map(Number);
    const actualFps=denominator?numerator/denominator:0;
-   if(Math.abs(actualFps-24)>0.4)
-    throw Error('MP4 inflated or lost the requested 24 FPS: '+actualFps);
+   if(Math.abs(actualFps-Number(targetFPS))>0.4)
+    throw Error('MP4 inflated or lost requested '+targetFPS+' FPS: '+actualFps);
    converted={video:vv.codec_name,audio:aa.codec_name,fps:actualFps,size:finalInfo.format.size,
     duration:finalInfo.format.duration};
    await page.screenshot({path:join(dir,'editor-after-conversion.png'),fullPage:true});
@@ -163,6 +191,7 @@ try{
    video:{codec:video.codec_name,width:video.width,height:video.height},
    audio:{codec:audio.codec_name},uiStatus,
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
+   mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
   await writeFile(join(dir,'qa.json'),JSON.stringify(summary,null,2)+'\n');
