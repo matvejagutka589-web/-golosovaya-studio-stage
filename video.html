@@ -299,9 +299,65 @@ async function jsonRequest(payload){
   }catch(e){if(e.name==='AbortError')throw Error('Время генерации истекло. Проверь подключение к модели.');throw e;}
   finally{clearTimeout(timer);}
 }
+
+const FRAME_CACHE_DB='golosovaya-studio-frames-v1';
+let frameDbPromise=null;
+function openFrameDatabase(){
+ if(frameDbPromise)return frameDbPromise;
+ frameDbPromise=new Promise(resolve=>{
+  if(typeof indexedDB==='undefined'){resolve(null);return;}
+  let request;try{request=indexedDB.open(FRAME_CACHE_DB,1);}catch{resolve(null);return;}
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('frames'))request.result.createObjectStore('frames');};
+  request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();resolve(db);};
+  request.onerror=()=>resolve(null);request.onblocked=()=>resolve(null);
+ });
+ return frameDbPromise;
+}
+async function cacheFrameLocally(key,blob){
+ const db=await openFrameDatabase();if(!db)return false;
+ return new Promise(resolve=>{
+  try{const transaction=db.transaction('frames','readwrite');
+    transaction.objectStore('frames').put({blob,createdAt:Date.now()},key);
+    transaction.oncomplete=()=>resolve(true);transaction.onerror=()=>resolve(false);transaction.onabort=()=>resolve(false);
+  }catch{resolve(false);}
+ });
+}
+async function getCachedFrame(key){
+ const db=await openFrameDatabase();if(!db)return null;
+ return new Promise(resolve=>{
+  try{const req=db.transaction('frames','readonly').objectStore('frames').get(key);
+    req.onsuccess=()=>resolve(req.result?.blob||null);req.onerror=()=>resolve(null);
+  }catch{resolve(null);}
+ });
+}
+async function rememberFrameFromServer(key){
+ const blob=await blobForKey(key);
+ return cacheFrameLocally(key,blob);
+}
+async function restoreFrameOnServer(key,referenceKey=null){
+ if(!obtainCode())throw Error('Нужен код доступа Studio');
+ const headers={'X-Video-Access':obtainCode()};
+ const exists=await fetch('/api/video/image?key='+encodeURIComponent(key),{method:'HEAD',headers,cache:'no-store'});
+ if(exists.ok)return false;
+ if(exists.status!==404)throw Error('Проверка кадра: HTTP '+exists.status);
+ const blob=await getCachedFrame(key);
+ if(!blob)throw Error('Кадр отсутствует на сервере и не найден в локальной копии телефона. Скачай его из резервной копии или создай заново.');
+ const query=new URLSearchParams({key});
+ if(referenceKey)query.set('referenceKey',referenceKey);
+ const restored=await fetch('/api/video/image-restore?'+query,{method:'POST',headers:{...headers,'Content-Type':blob.type},body:blob,cache:'no-store'});
+ if(!restored.ok){const payload=await restored.json().catch(()=>({}));
+   throw Error(payload.error||'Не удалось восстановить кадр: HTTP '+restored.status);
+ }
+ return true;
+}
+window.__studioFrameRecovery={backup:rememberFrameFromServer,restore:restoreFrameOnServer};
+
 async function blobForKey(key){
   const r=await fetch('/api/video/image?key='+encodeURIComponent(key),{headers:{'X-Video-Access':obtainCode()},cache:'no-store'});
-  if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'Не удалось получить изображение');}
+  if(!r.ok){
+   if(r.status===404){const cached=await getCachedFrame(key);if(cached)return cached;}
+   const e=await r.json().catch(()=>({}));throw Error(e.error||'Не удалось получить изображение');
+  }
   const data=await r.blob();if(!['image/jpeg','image/png'].includes(data.type))throw Error('Неверный формат кадра');return data;
 }
 async function objectUrl(key){
@@ -329,7 +385,9 @@ function createFrameStudio({getModel,persist,flash,status,askCode}){
       const response=await jsonRequest({kind:'reference',projectId:m.id,conceptIndex:m.director,topic:m.topic,style:m.style,world:c.world});
       if(getModel().id!==m.id)return;
       c.reference={key:response.key,signature:refSign(m,c),createdAt:Date.now()};
-      persist();flash('Эталон создан. Теперь можно генерировать кадры сцен.');
+      persist();
+      const backedUp=await rememberFrameFromServer(response.key).catch(()=>false);
+      flash(backedUp?'Эталон создан и сохранён на телефоне. Теперь можно генерировать кадры сцен.':'Эталон создан, но локальная копия недоступна. Скачай изображение вручную.');
     }catch(error){flash(error.message);$('frames-progress').textContent=error.message;}
     finally{generating=false;render();}
   }
@@ -339,10 +397,15 @@ function createFrameStudio({getModel,persist,flash,status,askCode}){
     if(!obtainCode()){askCode();return false;}
     const sc=c.scenes[index];
     try{
+      await restoreFrameOnServer(c.reference.key);
       const response=await jsonRequest({kind:'scene',projectId:m.id,conceptIndex:m.director,sceneIndex:index,topic:m.topic,style:m.style,world:c.world,prompt:sc.prompt,referenceKey:c.reference.key});
       if(getModel().id!==m.id)return false;
       sc.frame={key:response.key,signature:sceneSign(m,c,sc),refKey:c.reference.key,createdAt:Date.now()};
-      persist();if(!batch)flash('Кадр '+(index+1)+' создан и сохранён');return true;
+      persist();
+      const backedUp=await rememberFrameFromServer(response.key).catch(()=>false);
+      if(!backedUp)flash('Кадр '+(index+1)+' создан. Локальная копия не сохранилась: скачай его вручную.');
+      else if(!batch)flash('Кадр '+(index+1)+' создан и сохранён на телефоне.');
+      return true;
     }catch(error){flash('Кадр '+(index+1)+': '+error.message);$('frames-progress').textContent='Ошибка кадра '+(index+1)+': '+error.message;return false;}
   }
   async function generateIndividual(index){
@@ -747,6 +810,22 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   if(busy||!enabled())return;if(!getAccess())return askCode();const m=getModel();const scenes=plan();
   if(!assets.voice)return flash('Сначала загрузи готовую озвучку');
   if(!scenes.length)return flash('Сначала создай раскадровку');
+  // Railway can restart after generating images. Recover on-device copies first,
+  // without requesting Cloudflare or charging again for images.
+  const missingServerFrames=scenes.filter((scene,i)=>scene.frame?.key&&!assets.clips.includes(m.director+'-'+i));
+  if(missingServerFrames.length&&window.__studioFrameRecovery){
+    setBusy(true);
+    try{
+      const concept=m.concepts[m.director];
+      if(concept?.reference?.key)await window.__studioFrameRecovery.restore(concept.reference.key);
+      for(const scene of missingServerFrames){
+        await window.__studioFrameRecovery.restore(scene.frame.key,concept?.reference?.key||null);
+      }
+      await refresh();
+      flash('Восстановлены недостающие AI-кадры с этого устройства.');
+    }catch(e){flash('Восстановление кадров: '+e.message);return;}
+    finally{setBusy(false);}
+  }
   const missing=scenes.findIndex((s,i)=>!assets.clips.includes(m.director+'-'+i)&&!(s.motion?.status==='COMPLETED'&&s.motion?.frameKey===s.frame?.key)&&!s.frame?.key);
   if(missing>=0)return flash('Сцена '+(missing+1)+' пока не готова. Создай кадр, анимацию или загрузи MP4/фото.');
   const musicMode=find('render-music-source').value;
