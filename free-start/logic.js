@@ -344,6 +344,75 @@ function audioAwareCaptions(script,buffer){
  }
  return output;
 }
+// Offline perceptual preflight of a downsampled uploaded image. Metrics are
+// warnings about technical risks, NOT objective artistic or semantic scores.
+function analyzeFramePixels(pixels,width,height){
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<8||height<8||
+  width*height>65536||!pixels||pixels.length<width*height*4)
+  throw Error('Не удалось проверить пиксели изображения.');
+ const count=width*height,lum=new Float32Array(count);
+ let sum=0,sumSq=0,dark=0,bright=0,colorR=0,colorG=0,colorB=0;
+ for(let i=0;i<count;i++){
+  const p=i*4,r=pixels[p],g=pixels[p+1],b=pixels[p+2];
+  const y=0.2126*r+0.7152*g+0.0722*b;
+  lum[i]=y;sum+=y;sumSq+=y*y;
+  if(y<40)dark++;if(y>242)bright++;
+  colorR+=r;colorG+=g;colorB+=b;
+ }
+ const mean=sum/count,contrast=Math.sqrt(Math.max(0,sumSq/count-mean*mean));
+ let texture=0,n=0;
+ for(let y=1;y<height-1;y++){
+  for(let x=1;x<width-1;x++){
+   const i=y*width+x;
+   texture+=Math.abs(4*lum[i]-lum[i-1]-lum[i+1]-
+    lum[i-width]-lum[i+width]);n++;
+  }
+ }
+ const detail=texture/Math.max(1,n);
+ // Difference hash uses a coarse 8x8 luminance mosaic. We additionally
+ // compare mean colors before flagging duplicates to reduce false matches.
+ const blocks=[];
+ for(let cy=0;cy<8;cy++)for(let cx=0;cx<8;cx++){
+  let total=0,seen=0;
+  const x0=Math.floor(cx*width/8),x1=Math.max(x0+1,Math.floor((cx+1)*width/8));
+  const y0=Math.floor(cy*height/8),y1=Math.max(y0+1,Math.floor((cy+1)*height/8));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){total+=lum[y*width+x];seen++;}
+  blocks.push(total/Math.max(1,seen));
+ }
+ const threshold=blocks.reduce((a,b)=>a+b,0)/blocks.length;
+ let hash='';
+ for(let i=0;i<64;i+=4){
+  let nibble=0;
+  for(let j=0;j<4;j++)nibble=(nibble<<1)|(blocks[i+j]>=threshold?1:0);
+  hash+=nibble.toString(16);
+ }
+ const warnings=[];
+ if(dark/count>=0.65)warnings.push('Слишком тёмная сцена: детали могут теряться на телефоне.');
+ if(bright/count>=0.52)warnings.push('Много очень светлых участков: проверь потерю деталей.');
+ if(contrast<19)warnings.push('Низкий локальный контраст: сцена может выглядеть плоской.');
+ if(detail<12&&contrast>=19)warnings.push('Мало мелких деталей: проверь резкость и размытие.');
+ return {
+  brightness:Number(mean.toFixed(1)),contrast:Number(contrast.toFixed(1)),
+  detail:Number(detail.toFixed(1)),darkFraction:Number((dark/count).toFixed(3)),
+  brightFraction:Number((bright/count).toFixed(3)),
+  meanColor:[colorR/count,colorG/count,colorB/count].map(x=>Number(x.toFixed(1))),
+  hash,warnings
+ };
+}
+function framesLookDuplicated(a,b){
+ if(!a||!b||!(/^[0-9a-f]{16}$/).test(a.hash||'')||
+  !(/^[0-9a-f]{16}$/).test(b.hash||''))
+  return false;
+ let distance=0;
+ for(let i=0;i<16;i++){
+  let diff=parseInt(a.hash[i],16)^parseInt(b.hash[i],16);
+  while(diff){distance+=diff&1;diff>>=1;}
+ }
+ if(distance>3)return false;
+ if(Math.abs(Number(a.brightness)-Number(b.brightness))>16)return false;
+ if(Math.abs(Number(a.contrast)-Number(b.contrast))>18)return false;
+ return a.meanColor.every((x,i)=>Math.abs(x-b.meanColor[i])<=24);
+}
 function videoQualityChecklist({sceneCount,duration,fps,width,drawFps=null,hasSubtitles=false,
  hasMusic=false,videoCount=0}={}){
  const notes=[],warnings=[];
@@ -533,6 +602,7 @@ root.__studioFreeBrowserCore=Object.freeze({
  buildSceneTimeline,planSceneTimeline,cameraMotion,createFramePacer,
  focalCrop,transitionAt,hookState,analyzeVoiceSignal,
  suggestDirectorPlan,audioAwareCaptions,videoQualityChecklist,
+ analyzeFramePixels,framesLookDuplicated,
  parseSrt,approximateCaptions,captionAt,captionState,safeFiles,isVideoAsset,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
