@@ -38,6 +38,10 @@ async function checkPage(file){
  new Function(...props,planner)(...values);
  const commons=await readFile('free-commons-ui.js','utf8');
  new Function(...props,commons)(...values);
+ const musicUI=await readFile('free-music-ui.js','utf8');
+ new Function(...props,musicUI)(...values);
+ const pipelineUI=await readFile('free-pipeline-ui.js','utf8');
+ new Function(...props,pipelineUI)(...values);
  for(const [index,source] of scripts.entries()){
   try{new Function(...props,source)(...values)}catch(e){throw Error(file+' script '+index+' startup failed: '+e.stack)}
  }
@@ -45,6 +49,13 @@ async function checkPage(file){
  const get=id=>document.getElementById(id);
  for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','local-image-check','local-image-generate','local-image-apply','parallax-isolate','parallax-save','parallax-revert','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
+ }
+ if(html.includes('id="free-pipeline-start"')){
+  if(!get('free-pipeline-start').listeners.has('click'))throw Error(file+' missing one-click free production handler');
+  if(!window.__studioAutopilot?.prepare)throw Error(file+' production orchestrator missing at startup');
+  if(!window.__studioCommons?.suggestScenes)throw Error(file+' archival suggestion continuation unavailable');
+  if(!get('free-pipeline-status').textContent.includes('Готово к запуску'))
+   throw Error(file+' free pipeline did not initialize its status');
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
