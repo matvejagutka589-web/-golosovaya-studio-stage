@@ -178,6 +178,23 @@ export async function runStudioBootQA({port,secret}){
    body:JSON.stringify({orderId:requested.id})
   });
   check(forgedTicket.status===409,'Server issued GPU work ticket for order without verified live Stripe funds');
+  const unauthDelivery=await fetch(ordersBase+'/client/delivery?'+new URLSearchParams({orderId:requested.id}));
+  check(unauthDelivery.status===401,'Delivery exposed without individual customer bearer key');
+  const otherClientDownload=await fetch(ordersBase+'/client/delivery?'+new URLSearchParams({orderId:requested.id}),{
+   headers:{Authorization:'Bearer '+secondClient.token}
+  });
+  check(otherClientDownload.status===404,'A different customer can read someone else’s MP4');
+  const manualDelivery=await fetch(ordersBase+'/admin/delivery-upload?'+new URLSearchParams({orderId:requested.id}),{
+   method:'POST',headers:{...headers,'Content-Type':'video/mp4',
+    'X-Studio-Delivery-Review':'OWNER_REVIEWED_FINAL_MP4'},
+   body:Buffer.alloc(4096)
+  });
+  check(manualDelivery.status===409,'Manual payment improperly unlocked video file delivery');
+  const unreviewed=await fetch(ordersBase+'/admin/delivery-upload?'+new URLSearchParams({orderId:requested.id}),{
+   method:'POST',headers:{...headers,'Content-Type':'video/mp4'},body:Buffer.alloc(4096)
+  });
+  check(unreviewed.status===403,'Owner file upload skipped explicit review confirmation');
+  result.checks.push('customer-mp4:tenant-download+live-payment-required+owner-approval-required:PASS');
   result.checks.push('production-queue:owner-only+no-spend+no-manual-payment-bypass+no-ticket:PASS');
   result.checks.push('client-orders:owner-only-invite+tenant-isolation+manual-payment+GPU-firewall+revocation:PASS');
   // Verify a genuine local instrumental WAV through the real protected HTTP API.
