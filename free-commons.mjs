@@ -80,11 +80,16 @@ export async function searchCommons(term,{fetchImpl=fetch}={}){
  const next=Number(first?.continue?.gsroffset);
  if(items.length<4&&Number.isSafeInteger(next)&&next>0&&next<=150){
   // One additional page on sparse results, still strictly bounded and cached.
-  const second=await wikiRequest({...request,gsroffset:String(next)},fetchImpl);
-  const seen=new Set(items.map(x=>x.title));
-  for(const item of selectCommonsMedia(second)){
-   if(!seen.has(item.title)){items.push(item);seen.add(item.title);}
-   if(items.length>=12)break;
+  try{
+   const second=await wikiRequest({...request,gsroffset:String(next)},fetchImpl);
+   const seen=new Set(items.map(x=>x.title));
+   for(const item of selectCommonsMedia(second)){
+    if(!seen.has(item.title)){items.push(item);seen.add(item.title);}
+    if(items.length>=12)break;
+   }
+  }catch(error){
+   // Do not throw away already licensed photos because pagination failed.
+   if(!items.length)throw error;
   }
  }
  cache.set(key,{items,at:now});
