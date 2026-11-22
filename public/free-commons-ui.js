@@ -4,7 +4,7 @@
 'use strict';
 const byId=id=>document.getElementById(id);
 const BASE='/api/video/free/commons/';
-let getModel=()=>({}),refreshAssets=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]},suggestions=[];
+let getModel=()=>({}),refreshAssets=async()=>{},autoAssemble=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]},suggestions=[];
 const auth=()=>sessionStorage.getItem('golosovaya-video-access-code')||'';
 const sceneKey=i=>getModel().director+'-'+i;
 const plan=()=>getModel().concepts?.[getModel().director]?.scenes||[];
@@ -62,7 +62,7 @@ async function search(){
   const result=await request('search?'+new URLSearchParams({q:query}));
   items=Array.isArray(result.items)?result.items.slice(0,12):[];
   draw();
-  status(items.length?'Найдено '+items.length+' архивных фото CC0 / public domain. Выбери кадр и сцену.':'Фото с разрешёнными метками не найдены. Попробуй более общую тему или английские ключевые слова.');
+  status(items.length?'Найдено '+items.length+' архивных фото: public domain, CC0 или CC BY (с указанием автора). Выбери кадр и сцену.':'Фото с разрешёнными метками не найдены. Попробуй более общую тему или английские ключевые слова.');
  }catch(error){items=[];draw();status('Ошибка поиска: '+error.message);}
  finally{busy=false;await sync({refresh:false});}
 }
@@ -186,7 +186,10 @@ async function applySuggestions(){
  await sync();
  const ready=suggestions.filter(x=>x.accepted&&x.match&&!assets.clips?.includes(sceneKey(x.index)));
  if(!ready.length)return flash('Нет подтверждённых кадров для импорта.');
- if(!confirm('Загрузить '+ready.length+' выбранных архивных фотографий в пустые сцены? Авторские права и соответствие сюжету необходимо проверить.'))return;
+ const wantRender=byId('commons-auto-render').checked;
+ if(!confirm('Загрузить '+ready.length+' выбранных архивных фотографий в пустые сцены?'+
+  (wantRender?' Если все кадры и качественная озвучка готовы, автоматически запустится монтаж MP4.':'')+
+  ' Авторские права и соответствие сюжету необходимо проверить.'))return;
  busy=true;await sync({refresh:false});
  let imported=0,errors=0;
  try{
@@ -197,9 +200,17 @@ async function applySuggestions(){
   }
   await sync();await refreshAssets();
   resetSuggestions();
-  status('Импортировано '+imported+' архивных фото.'+
-    (errors?' Остальные оставлены без изменений после ошибки.':'')+
-    ' Проверь кадры в монтаже и скачай список источников.');
+  const readyToFinish=wantRender&&!errors
+   &&assets.voice&&assets.voiceSource!=='espeak-ng'&&plan().length>0
+   &&plan().every((_,i)=>assets.clips?.includes(sceneKey(i)));
+  if(readyToFinish){
+   status('Кадры и качественный голос готовы. Запускаем автоматический монтаж MP4…');
+   await autoAssemble({alreadyApproved:true});
+  }else{
+   status('Импортировано '+imported+' архивных фото.'+
+     (errors?' Остальные оставлены без изменений после ошибки.':'')+
+     (wantRender?' Для автоматического MP4 ещё нужны все кадры и качественная озвучка.':' Проверь кадры в монтаже и скачай список источников.'));
+  }
  }finally{busy=false;await sync({refresh:false});}
 }
 
@@ -207,10 +218,10 @@ async function credits(){
  if(busy)return;
  try{
   const result=await request('credits?'+new URLSearchParams({projectId:getModel().id}));
-  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,''];
+  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,'','Для фотографий CC BY обязательны автор, ссылка на источник и лицензия в описании опубликованного ролика.',''];
   for(const item of result.items||[]){
    lines.push('Сцена '+item.scene,'Файл: '+item.title,'Источник: '+item.sourcePage,
-   'Лицензия: '+item.license,'Ссылка на лицензию: '+(item.licenseUrl||'—'),
+   'Лицензия: '+item.license,'Указать автора обязательно: '+(item.attributionRequired?'да':'нет'),'Ссылка на лицензию: '+(item.licenseUrl||'—'),
    'Автор: '+(item.creator||'не указан'),'');
   }
   const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
@@ -221,13 +232,14 @@ async function credits(){
 }
 function reset(){
  resetSuggestions();
+ if(byId('commons-auto-render'))byId('commons-auto-render').checked=false;
  items=[];assets={clips:[]};
  byId('commons-query').value='';byId('commons-results').replaceChildren();
  status('Введите тему на русском или английском и нажмите «Найти кадры».');
  sync({refresh:false}).catch(()=>{});
 }
 function init(options){
- getModel=options.getModel;refreshAssets=options.refreshAssets;flash=options.flash;
+ getModel=options.getModel;refreshAssets=options.refreshAssets;autoAssemble=options.autoAssemble||autoAssemble;flash=options.flash;
  resetSuggestions();
  byId('commons-search').addEventListener('click',search);
  byId('commons-fill').addEventListener('click',fill);
