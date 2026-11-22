@@ -104,6 +104,46 @@ function row(order){
    }));
   }
  }
+ const queue=order.production?.queue;
+ if(queue?.status==='WAITING_EXTERNAL_GPU'){
+  container.append(item('p','GPU-очередь №'+queue.position+
+   ' · ожидает внешнее оборудование. Лимит '+(queue.maxGpuCostCents/100).toFixed(2)+
+   ' EUR. Расходы: 0. Автоматический запуск выключен.'));
+  container.append(button('Скачать техническое задание JSON',async()=>{
+   try{
+    const ticket=await request('ticket',{orderId:order.id});
+    if(ticket.gpuDispatchAuthorized!==false||ticket.executable!==false||
+      ticket.orderId!==order.id)throw Error('Сервер вернул небезопасное задание.');
+    const blob=new Blob([JSON.stringify(ticket,null,2)+'\n'],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='studio-work-'+order.id+'.json';
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),12000);
+    note('JSON с техническим заданием сохранён. GPU не запущен и расходы не списаны.');
+   }catch(error){note('Задание: '+error.message);}
+  }));
+  container.append(button('Отменить ожидание GPU',async()=>{
+   const reason=prompt('Причина отмены ожидания (8+ символов). Это не возвращает деньги автоматически.');
+   if(reason===null)return;
+   if(!confirm('Отменить только запись ожидания? Деньги, выплаты, GPU и клиентские проекты это действие не затрагивает.'))return;
+   try{await request('cancel-queue',{orderId:order.id,reason});await refresh();}
+   catch(error){note(error.message);}
+  }));
+ }else if(queue?.status==='CANCELLED'){
+  container.append(item('small','Ожидание внешнего GPU отменено. Перезапуск требует отдельной проверки.'));
+ }else if(order.status==='PAID_STRIPE_CONFIRMED'&&
+  order.production?.status==='AWAITING_FUNDED_GPU_PROVIDER'){
+  container.append(button('Добавить в очередь ожидания (без расходов)',async()=>{
+   if(!confirm('Поставить заказ в очередь для ВНЕШНЕГО GPU? Никакая видеокарта сейчас не заказывается, вычисления не запускаются, списаний нет.'))return;
+   try{
+    const queued=await request('enqueue',{
+     orderId:order.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+    });
+    if(queued.gpuDispatchAuthorized!==false)throw Error('GPU ошибочно разрешён.');
+    await refresh();
+   }catch(error){note(error.message);}
+  }));
+ }
  return container;
 }
 async function refresh(){
@@ -127,7 +167,8 @@ async function refresh(){
   if(!info.clients.length)customers.append(item('small','Клиентских приглашений пока нет.'));
   if(!info.orders.length)orders.append(item('small','Заявок пока нет.'));
   note('Клиентов: '+info.clients.length+' · заявок: '+info.orders.length+
-   '. Stripe: '+(info.readiness?.environment||'disabled')+'. GPU не запускается.');
+   ' · очередь GPU: '+(info.queue?.waiting||0)+' (только ожидание). Stripe: '+
+   (info.readiness?.environment||'disabled')+'. GPU не запускается.');
  }catch(error){note('Клиентские заявки: '+error.message);}
  finally{busy=false;}
 }
