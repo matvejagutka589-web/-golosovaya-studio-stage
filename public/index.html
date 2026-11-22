@@ -307,7 +307,15 @@ button:disabled{opacity:.5;cursor:not-allowed}
             </div>
             <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
             <div class="render-actions"><button type="button" id="render-auto" class="primary-btn" disabled>⚡ Автосборка: SRT + MP4</button><button type="button" id="render-submit" class="ghost-btn" disabled>Ручная сборка MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
-            <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><div id="render-quality" class="render-quality" aria-live="polite"></div><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
+            <section id="render-preflight-panel" style="margin:12px 0;padding:13px;border:1px solid #344737;border-radius:10px;background:#111d16" aria-live="polite">
+  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+   <strong>Проверка готовности проекта</strong>
+   <button id="render-preflight-check" class="ghost-btn" type="button">↻ Проверить</button>
+  </div>
+  <small id="render-preflight-status" style="display:block;color:#a8b9ab;line-height:1.6;margin-top:8px">Проверим голос, кадры, субтитры и доступность FFmpeg перед запуском.</small>
+  <div id="render-preflight-steps" style="display:grid;gap:5px;margin-top:9px"></div>
+ </section>
+ <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><div id="render-quality" class="render-quality" aria-live="polite"></div><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
           </div>
           <div class="export-panel"><h3>Скачать материалы проекта</h3><p>Здесь уже работают экспорт сценария, полный пакет промптов и резервная копия проекта.</p><div class="exports"><button type="button" class="export-button" id="export-text"><span>TXT</span><strong>Сценарий + сцены</strong><small>Текст и промпты</small></button><button type="button" class="export-button" id="export-json"><span>JSON</span><strong>Проект целиком</strong><small>Резервная копия</small></button><button type="button" class="export-button" id="transfer-voice"><span>↗</span><strong>В «Голосовую»</strong><small>Копировать сценарий и открыть основной сайт</small></button></div></div>
@@ -725,6 +733,40 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  const id=()=>getModel().id;
  const path=(kind)=>'/api/video/render/'+kind+'?'+new URLSearchParams({projectId:id()});
  const plan=()=>getModel().concepts[getModel().director]?.scenes||[];
+ async function preflight(){
+  const node=find('render-preflight-status'),target=find('render-preflight-steps');
+  if(!storage()||!getAccess()){
+   node.textContent='Для проверки готовности подключи Studio и введи код доступа.';
+   target.replaceChildren();
+   return;
+  }
+  const model=getModel(),count=plan().length;
+  if(!count){node.textContent='Сначала создай раскадровку.';target.replaceChildren();return;}
+  const requestId=id();
+  const query=new URLSearchParams({
+   projectId:requestId,conceptIndex:String(model.director),
+   sceneCount:String(count),subtitles:'on',
+   allowRobotVoice:find('render-allow-test-voice').checked?'1':'0'
+  });
+  try{
+   const response=await callRender('/api/video/render/preflight?'+query);
+   const report=await response.json();
+   if(id()!==requestId)return;
+   node.textContent=report.ready?
+    '✓ Все материалы и вычисления готовы к бесплатной сборке MP4.':
+    'Требуется действие: '+report.nextInstruction;
+   target.replaceChildren();
+   for(const item of report.stages||[]){
+    const row=document.createElement('small');
+    row.style.cssText='display:block;line-height:1.5;color:'+(item.ready?'#a6ceb0':'#e3b293');
+    row.textContent=(item.ready?'✓ ':'○ ')+item.detail;
+    target.append(row);
+   }
+  }catch(error){
+   node.textContent='Не удалось проверить готовность: '+String(error.message||error).slice(0,170);
+   target.replaceChildren();
+  }
+ }
  function showStatus(){
   const info=find('render-connection');if(!info)return;
   info.textContent=enabled()?(status().remoteStaging?'● Облачный тестовый сервер FFmpeg подключён · экспорт MP4 доступен':status().localRender?'● Локальный FFmpeg работает · тестовый MP4 можно собрать без облака':'● FFmpeg-сервер подключён · экспорт MP4 доступен'):storage()?'R2 подключён · файлы можно загрузить, но FFmpeg-сервер пока выключен':'Тестовый монтаж ещё не подключён. Нужны отдельный Worker, R2 и FFmpeg-сервис.';
@@ -930,7 +972,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    if(asrJob?.status==='COMPLETED'&&assets.subtitle&&assets.subtitleOrigin==='whisper'){
      find('render-subtitles').checked=true;
      find('render-subtitle-source').value='uploaded';
-   }getModel().renderJob={status:job.status,attempts:job.attempts,updatedAt:job.updatedAt||null};persist();showStatus();schedule();scheduleAsr();
+   }getModel().renderJob={status:job.status,attempts:job.attempts,updatedAt:job.updatedAt||null};persist();showStatus();schedule();scheduleAsr();await preflight();
   }catch(e){showStatus();flash('Проверка монтажа: '+e.message);}
  }
  function scheduleAsr(){
@@ -1082,6 +1124,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-asr-download').addEventListener('click',downloadAsr);
   find('render-music-upload').addEventListener('click',()=>upload('music'));
   find('render-refresh').addEventListener('click',refresh);
+  find('render-preflight-check').addEventListener('click',preflight);
   find('render-auto').addEventListener('click',()=>autoSubmit());
   find('render-submit').addEventListener('click',submit);
   find('render-watch').addEventListener('click',()=>mp4(false));
@@ -1093,7 +1136,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-auto-on-voice').checked=false;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
+ function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-auto-on-voice').checked=false;find('render-preflight-steps').replaceChildren();find('render-preflight-status').textContent='Новый проект: проверь готовность перед монтажом.';find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-scene-timing').value=opt.sceneTimingMode==='uniform'?'uniform':'voice';find('render-opening-pace').value=opt.openingPaceMode==='normal'?'normal':'fast';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice,autoSubmit};
 }
