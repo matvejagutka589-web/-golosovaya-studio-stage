@@ -18,6 +18,7 @@ No UI button can override this server-side guard.
 | Speech recognition | whisper.cpp (CPU) | Integrated |
 | Subtitles | SRT/ASS + FFmpeg | Integrated |
 | Camera motion & MP4 | FFmpeg | Integrated, 720x1280 at 30 fps, six distinct CPU-only cinematic camera motions |
+| 2.5D human/background parallax | On-device MediaPipe SelfieSegmenter + server FFmpeg | Implemented, real CPU MP4 path; Android model run not yet validated |
 | Project snapshots | Railway mounted disk | Integrated |
 | Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
 | AI image (premium) | Local FLUX | **Not installed; GPU worker needed** |
@@ -40,6 +41,42 @@ No UI button can override this server-side guard.
 This pipeline makes **zero metered AI API calls**. It still uses Railway compute
 and persistent storage, which may have infrastructure costs when free quotas
 are exhausted.
+
+## Person motion inside a scene (2.5D CPU, no paid API)
+
+The Production tab now includes **«2.5D-анимация людей»**. For a still
+JPEG/PNG already stored in a scene:
+
+1. The browser downloads only that authenticated scene photo.
+2. On the user's device (no WebGPU), the official **MediaPipe SelfieSegmenter**
+   (~250 KB, Apache-2.0 model) predicts a confidence mask isolating a
+   prominent human. The MediaPipe Tasks Vision JavaScript WASM runtime is
+   downloaded separately and reused locally.
+3. The author reviews a soft-edge transparent cutout before confirming.
+4. The Studio backend overlays the sharp human layer onto a softened and
+   darkened source-photo background. Both planes drift at different speeds
+   in CPU-based FFmpeg. The output is **720x1280, 30fps, 3-6 second MP4**.
+5. The project saves this MP4 into the chosen scene and preserves the
+   original photo file and any Wikimedia Commons attribution.
+
+This is *not* video diffusion, articulated movement, head motion, facial
+expressions or lip sync. The entire silhouette moves as one rigid layer, and
+the blurred background may show a faint ghost of the original silhouette.
+The model is intended for a **prominent portrait**, not distant crowds.
+Poor segmentation is rejected instead of silently saving empty motion.
+A user must explicitly approve both model inference and output upload.
+
+Backend API (owner code required):
+- `GET /api/video/render/parallax-source?projectId=...&conceptIndex=0&sceneIndex=0`
+- `POST /api/video/render/parallax-submit?projectId=...&conceptIndex=0&sceneIndex=0&duration=4` (transparent PNG)
+- `GET /api/video/render/parallax-preview?projectId=...&conceptIndex=0&sceneIndex=0`
+
+The server limits uploads to 6 MB per cutout and about 18 2.5D renders
+per day, serializes CPU render jobs, and retains its regular
+three-final-video-render limit. Real FFmpeg tests and synthetic boot QA
+verify the 2.5D MP4 path; **on-device MediaPipe segmentation on the owner's
+Android is not yet confirmed**. Full generative human/face animation still
+needs compute and an appropriate model.
 
 ## Cinematic camera motion (CPU, no provider)
 
