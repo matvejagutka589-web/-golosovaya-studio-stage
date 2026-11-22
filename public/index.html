@@ -359,7 +359,9 @@ async function blobForKey(key){
    if(r.status===404){const cached=await getCachedFrame(key);if(cached)return cached;}
    const e=await r.json().catch(()=>({}));throw Error(e.error||'Не удалось получить изображение');
   }
-  const data=await r.blob();if(!['image/jpeg','image/png'].includes(data.type))throw Error('Неверный формат кадра');return data;
+  const data=await r.blob();if(!['image/jpeg','image/png'].includes(data.type))throw Error('Неверный формат кадра');
+  cacheFrameLocally(key,data).catch(()=>{});
+  return data;
 }
 async function objectUrl(key){
   if(!imageURLs.has(key))imageURLs.set(key,blobForKey(key).then(data=>URL.createObjectURL(data)).catch(error=>{imageURLs.delete(key);throw error;}));
