@@ -96,6 +96,10 @@ export function evaluateQuality({probe,expectedDuration,outputAudio,voiceAudio,b
  const fps=video?.avg_frame_rate?.split('/').map(Number);
  const rate=fps?.length===2&&fps[1]?fps[0]/fps[1]:NaN;
  if(!video||!audio){critical.push('В MP4 отсутствует видео или звуковая дорожка');make('tracks','FAIL','Видео и звук обязательны');}
+ else if(video.codec_name!=='h264'||audio.codec_name!=='aac'){
+  critical.push('Неподдерживаемый видеокодек или аудиокодек');
+  make('codec','FAIL','Нужны H.264 и AAC');
+ }
  else if(video.width!==720||video.height!==1280||!Number.isFinite(rate)||rate<29.5||rate>30.5){
   critical.push('Неверный размер кадра или частота FPS');
   make('picture','FAIL','Требуется 720×1280, 30 FPS');
@@ -110,8 +114,8 @@ export function evaluateQuality({probe,expectedDuration,outputAudio,voiceAudio,b
  }
  if(audio){
   if(!outputAudio||outputAudio.meanDb===null){
-   warnings.push('Не удалось определить фактическую громкость аудиодорожки');
-   make('sound','WARN','Измерение громкости недоступно');
+   critical.push('Не удалось декодировать и проверить аудиодорожку');
+   make('sound','FAIL','Не получены данные о звуке');
   }else if(outputAudio.audibleRatio<.06||outputAudio.meanDb===-Infinity||outputAudio.meanDb< -57){
    critical.push('Звуковая дорожка почти полностью беззвучная');
    make('sound','FAIL','Голос не обнаружен');
