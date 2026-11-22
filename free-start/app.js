@@ -41,7 +41,7 @@ function detect(){
  }
  const mp4=mime&&core.extension(mime)==='mp4';
  const extra=document.createElement('li');
- extra.textContent=mp4?'Основной вывод: MP4 (по заявлению браузера)':
+ extra.textContent=mp4?'Предполагаемый контейнер MP4; кодеки проверяются после записи':
   mime?'Основной вывод: WebM; MP4-конвертация доступна отдельно и экспериментальна.':
   'Кодек определится во время записи. При ошибке попробуй другой браузер.';
  ul.append(extra);
