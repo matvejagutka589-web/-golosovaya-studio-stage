@@ -6,6 +6,13 @@ on:
     paths:
       - 'server.mjs'
       - 'camera-motion.mjs'
+      - 'parallax-video.mjs'
+      - 'free-person-cutout.js'
+      - 'free-parallax-ui.js'
+      - 'public/free-person-cutout.js'
+      - 'public/free-parallax-ui.js'
+      - 'scripts/parallax-video.test.mjs'
+      - 'scripts/person-cutout.test.mjs'
       - 'scripts/camera-motion.test.mjs'
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
@@ -83,6 +90,9 @@ jobs:
           node --version
           node --check server.mjs
           node --check camera-motion.mjs
+          node --check parallax-video.mjs
+          node --check free-person-cutout.js
+          node --check free-parallax-ui.js
           node --check studio-storage.mjs
           node --check free-stack.mjs
           node --check studio-preflight.mjs
@@ -128,6 +138,8 @@ jobs:
         run: node --test scripts/free-local-image.test.mjs
       - name: Verify Janus images never upload without user approval or GPU
         run: node --test scripts/local-image-ui-flow.test.mjs
+      - name: Verify tiny CPU MediaPipe portrait cutout with device/mask bounds
+        run: node --test scripts/person-cutout.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -137,6 +149,8 @@ jobs:
           ffmpeg -version | head -1
       - name: Verify zero-paid API firewall and real offline Russian WAV synthesis
         run: node --test scripts/free-stack.test.mjs
+      - name: Verify foreground/background 2.5D MP4 animation with real FFmpeg
+        run: node --test scripts/parallax-video.test.mjs
       - name: Verify all six cinematic FFmpeg camera profiles produce real distinct 30fps frames
         run: node --test scripts/camera-motion.test.mjs
       - name: Test narration-pause synchronized camera cuts (offline)
@@ -180,6 +194,10 @@ jobs:
           curl -fsS http://127.0.0.1:18777/free-archive-plan.js | grep -F '__studioArchivePlan'
           curl -fsS http://127.0.0.1:18777/free-local-image.js | grep -F '__studioLocalImage'
           curl -fsS http://127.0.0.1:18777/free-local-image-ui.js | grep -F '__studioLocalImageUI'
+          curl -fsS http://127.0.0.1:18777/free-person-cutout.js | grep -F '__studioPersonCutout'
+          curl -fsS http://127.0.0.1:18777/free-parallax-ui.js | grep -F '__studioParallaxUI'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/parallax-source?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/render/parallax-submit?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/free/commons/search?q=railway')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/commons/import')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/preflight?projectId=test-project-123&conceptIndex=0&sceneCount=2')" = 401
