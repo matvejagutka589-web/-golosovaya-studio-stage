@@ -9,7 +9,7 @@ const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
  outputMime='',outputReady=false,frameStats=null,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
- sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),activeTimeline=null,fxNodes=[],activeLook='archive';
+ sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),shotOptions=new WeakMap(),sceneTransitions=[],activeTimeline=null,fxNodes=[],activeLook='archive',preview=null,previewLoading=false,previewRaf=0,voiceAnalysis=null;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -17,7 +17,8 @@ const setBusy=busy=>{
  $('check').disabled=busy;$('convert').disabled=busy;
  for(const id of ['images','voice','music','srt','script-text','quality','fps',
    'rhythm','motion','transition','caption-style','duck','music-volume',
-   'grade','audio-profile','sfx','audio-aware','auto-direct','auto-render','director-style']){
+   'grade','audio-profile','sfx','audio-aware','auto-direct','auto-render','director-style',
+   'hook-text','preview-build']){
   $(id).disabled=busy;
  }
 };
@@ -77,10 +78,9 @@ function drawMedia(item,index,progress,opacity=1){
  if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
  else cropH=sourceW/ratio;
  const camera=core.cameraMotion(index,progress,$('motion').value,item.kind==='video');
- cropW/=camera.zoom;cropH/=camera.zoom;
- const spareX=sourceW-cropW,spareY=sourceH-cropH;
- const x=spareX*camera.panX;
- const y=spareY*camera.panY;
+ const crop=core.focalCrop(sourceW,sourceH,w,h,camera,item.focus||{x:50,y:50});
+ const x=crop.sx,y=crop.sy;
+ cropW=crop.sw;cropH=crop.sh;
  ctx.save();ctx.globalAlpha=opacity;
  // Skip per-frame CSS filtering: it is costly at 720×1280 and lowers mobile FPS.
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
@@ -133,6 +133,28 @@ function drawColorLook(){
   ctx.fillStyle=ctx.createPattern(grainTile,'repeat');
   ctx.fillRect(0,0,w,h);
  }
+ ctx.restore();
+}
+function drawHookTitle(at){
+ const entry=core.hookState($('hook-text').value,at);
+ if(!entry)return;
+ const w=canvas.width,h=canvas.height,font=Math.round(w*0.052);
+ ctx.save();
+ ctx.globalAlpha=entry.opacity;
+ ctx.translate(w/2,h*0.34);ctx.scale(entry.scale,entry.scale);
+ ctx.textBaseline='middle';ctx.textAlign='center';
+ ctx.font='900 '+font+'px system-ui, sans-serif';
+ const maxWidth=w*0.83;
+ const lines=core.wrapWords(entry.text,t=>ctx.measureText(t).width,maxWidth,3);
+ if(!lines.length){ctx.restore();return;}
+ const lh=font*1.22,boxHeight=lines.length*lh+font*1.25,top=-boxHeight/2;
+ ctx.fillStyle='rgba(2,13,8,0.78)';
+ if(typeof ctx.roundRect==='function'){
+  ctx.beginPath();ctx.roundRect(-w*.455,top,w*.91,boxHeight,font*.3);ctx.fill();
+ }else ctx.fillRect(-w*.455,top,w*.91,boxHeight);
+ ctx.fillStyle='#e2ff9b';ctx.fillRect(-w*.455,top,Math.min(7,w*.009),boxHeight);
+ ctx.fillStyle='#f9ffef';
+ lines.forEach((line,i)=>ctx.fillText(line,0,(i-(lines.length-1)/2)*lh,maxWidth));
  ctx.restore();
 }
 let gradientCache=null;
@@ -231,7 +253,7 @@ function renderFrame(at,timeline,cues,{activate=true}={}){
  ctx.fillStyle='#0a120f';ctx.fillRect(0,0,canvas.width,canvas.height);
  if(!images.length)return;
  const plan=core.planSceneTimeline(timeline,Math.min(at,timeline.duration));
- const transition=$('transition').value;
+ const transition=core.transitionAt(plan.index,$('transition').value,sceneTransitions);
  if(activate)syncVideoPlayback(plan,transition!=='cut');
  if(plan.fade>0&&plan.next!==plan.index&&transition==='push'){
   const shift=core.smoothMotion(plan.fade)*canvas.width;
@@ -246,7 +268,7 @@ function renderFrame(at,timeline,cues,{activate=true}={}){
   if(transition==='dissolve'&&plan.fade>0&&plan.next!==plan.index)
    drawMedia(images[plan.next],plan.next,0,core.smoothMotion(plan.fade));
  }
- drawColorLook();gradient();captions(core.captionState(cues,at));
+ drawColorLook();gradient();drawHookTitle(at);captions(core.captionState(cues,at));
 }
 // Explicit scene order matters on phones where media picker order can change.
 function clearScenePreviews(){
