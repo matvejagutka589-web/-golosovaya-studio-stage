@@ -987,16 +987,18 @@ const server=http.createServer(async (req,res)=>{
       const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
       if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректная сцена');
       const key=concept+'-'+index,clip=store(projectId).clips[key];
-      if(!clip||!['jpg','png'].includes(clip.format)||typeof clip.path!=='string'||path.dirname(clip.path)!==projectRoot(projectId))
+      const imgPath=clip?.source==='parallax'?clip.originalImagePath:clip?.path;
+      const imgFormat=clip?.source==='parallax'?(clip.originalImageFormat||path.extname(imgPath||'').slice(1)):clip?.format;
+      if(!clip||!['jpg','png'].includes(imgFormat)||typeof imgPath!=='string'||path.dirname(imgPath)!==projectRoot(projectId))
         return fail(res,404,'В сцене нет оригинального JPEG/PNG для выделения человека');
       try{
-        const info=await stat(clip.path);
+        const info=await stat(imgPath);
         if(!info.isFile()||info.size<100||info.size>24*1024*1024)return fail(res,413,'Изображение слишком большое');
         res.writeHead(200,{
-         'Content-Type':clip.format==='png'?'image/png':'image/jpeg','Content-Length':info.size,
+         'Content-Type':imgFormat==='png'?'image/png':'image/jpeg','Content-Length':info.size,
          'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
         });
-        createReadStream(clip.path).pipe(res);return;
+        createReadStream(imgPath).pipe(res);return;
       }catch{return fail(res,404,'Исходный кадр недоступен');}
     }
     if(bodyRoute==='parallax-submit'&&req.method==='POST'){
@@ -1010,8 +1012,10 @@ const server=http.createServer(async (req,res)=>{
       if(parallaxDay.day!==today)parallaxDay={day:today,count:0};
       if(parallaxDay.count>=18)return fail(res,429,'Сегодня достигнут лимит бесплатной 2.5D-анимации');
       const project=store(projectId),key=concept+'-'+index,old=project.clips[key];
-      if(!old||!['jpg','png'].includes(old.format)||typeof old.path!=='string'||
-        path.dirname(old.path)!==projectRoot(projectId))
+      const originalPath=old?.source==='parallax'?old.originalImagePath:old?.path;
+      const originalFormat=old?.source==='parallax'?(old.originalImageFormat||path.extname(originalPath||'').slice(1)):old?.format;
+      if(!old||!['jpg','png'].includes(originalFormat)||typeof originalPath!=='string'||
+        path.dirname(originalPath)!==projectRoot(projectId))
         return fail(res,400,'Нужен загруженный JPG/PNG в этой сцене; MP4 и другие форматы не подходят');
       if(!['image/png','application/octet-stream'].includes(String(req.headers['content-type']||'').split(';')[0]))
         return fail(res,415,'Передний план должен быть PNG с прозрачным фоном');
@@ -1026,16 +1030,17 @@ const server=http.createServer(async (req,res)=>{
       const output=path.join(projectRoot(projectId),projectId+'-parallax-'+token+'.mp4');
       try{
         await writeFile(layer,bytes);
-        const rendered=await runParallaxVideo({originalPath:old.path,foregroundPath:layer,outputPath:output,duration});
+        const rendered=await runParallaxVideo({originalPath,foregroundPath:layer,outputPath:output,duration});
         const actual=await secondsOf(output);
         if(!Number.isFinite(actual)||Math.abs(actual-duration)>0.4)throw Error('Неправильная длительность собранного MP4');
         const next={
-          ...old,originSource:old.source||'uploaded',source:'parallax',
-          originalImagePath:old.path,path:output,format:'mp4',seconds:duration
+          ...old,originSource:old.originSource||old.source||'uploaded',source:'parallax',
+          originalImagePath:originalPath,originalImageFormat:originalFormat,path:output,format:'mp4',seconds:duration
         };
         project.clips[key]=next;project.formats[key]='mp4';
         try{await persist(project);}
         catch(error){project.clips[key]=old;project.formats[key]=old.format;throw error;}
+        if(old.source==='parallax'&&old.path!==output&&path.dirname(old.path)===projectRoot(projectId))await rm(old.path,{force:true}).catch(()=>{});
         return json(res,200,{ok:true,scene:key,format:'mp4',seconds:actual,bytes:rendered.bytes,
           source:'cpu-2.5d-parallax',personIsArticulated:false,externalAIRequests:0,
           rights:next.license||null});
@@ -1043,6 +1048,32 @@ const server=http.createServer(async (req,res)=>{
         await rm(output,{force:true}).catch(()=>{});
         return fail(res,422,'2.5D-анимация: '+String(error?.message||error).slice(0,200));
       }finally{parallaxBusy=false;await rm(layer,{force:true}).catch(()=>{});}
+    }
+    if(bodyRoute==='parallax-status'&&req.method==='GET'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректная сцена');
+      const clip=store(projectId).clips[concept+'-'+index];
+      return json(res,200,{scene:concept+'-'+index,isParallax:clip?.source==='parallax',
+        hasOriginal:clip?.source==='parallax'&&typeof clip.originalImagePath==='string',
+        inputFormat:clip?.source==='parallax'?(clip.originalImageFormat||path.extname(clip.originalImagePath||'').slice(1)):clip?.format||null});
+    }
+    if(bodyRoute==='parallax-revert'&&req.method==='POST'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректная сцена');
+      if(parallaxBusy||running||autoBusy||asrBusy||motionBusy||imageBusy)return fail(res,409,'Монтаж выполняется');
+      const project=store(projectId),key=concept+'-'+index,clip=project.clips[key];
+      const original=clip?.originalImagePath,format=clip?.originalImageFormat||path.extname(original||'').slice(1);
+      if(!clip||clip.source!=='parallax'||!['jpg','png'].includes(format)||typeof original!=='string'
+        ||path.dirname(original)!==projectRoot(projectId))return fail(res,404,'Нет оригинального JPG/PNG для восстановления');
+      try{const info=await stat(original);if(!info.isFile()||info.size<100)throw Error('Исходное изображение отсутствует');}
+      catch{return fail(res,404,'Исходное фото не найдено');}
+      const restored={...clip,path:original,format,source:clip.originSource||'uploaded'};
+      delete restored.originalImagePath;delete restored.originalImageFormat;delete restored.originSource;delete restored.seconds;
+      project.clips[key]=restored;project.formats[key]=format;
+      try{await persist(project);}
+      catch(error){project.clips[key]=clip;project.formats[key]='mp4';return fail(res,500,'Не удалось сохранить возврат к исходнику');}
+      if(path.dirname(clip.path)===projectRoot(projectId))await rm(clip.path,{force:true}).catch(()=>{});
+      return json(res,200,{ok:true,scene:key,restoredFormat:format,preservedFinalMP4:true});
     }
     if(bodyRoute==='parallax-preview'&&req.method==='GET'){
       const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
