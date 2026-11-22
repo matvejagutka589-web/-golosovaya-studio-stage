@@ -29,7 +29,7 @@ function sync(){
  const batch=$('parallax-batch'),stop=$('parallax-batch-stop');
  if(batch)batch.disabled=working||!scenes().length||!global.__studioPersonCutout?.supported?.();
  if(stop)stop.disabled=!batchMode||batchStop;
- if(working||!getCode())$('parallax-revert').disabled=true;
+ if(working)$('parallax-revert').disabled=true;
 }
 async function isolate(){
  if(working)return;
