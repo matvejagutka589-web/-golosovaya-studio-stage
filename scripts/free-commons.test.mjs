@@ -12,16 +12,20 @@ const metadata=(license)=>({
 const file=(title,license='CC0 1.0',url='https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Railway_station.jpg/900px-Railway_station.jpg')=>({
  title,imageinfo:[{mime:'image/jpeg',width:1600,height:1200,thumburl:url,extmetadata:metadata(license)}]
 });
-test('only machine-readable CC0 or public domain JPEG/PNG pass',()=>{
+test('only machine-readable public domain, CC0, CC BY JPEG/PNG pass; exclude sharealike',()=>{
  const res=selectCommonsMedia({query:{pages:[
   file('File:Railway_station.jpg'),
   file('File:Station_2.png','Public domain'),
+  file('File:Commercial_credit.jpg','CC BY 4.0'),
   file('File:Copyrighted.jpg','CC BY-SA 4.0'),
   file('File:Unknown.jpg','Unknown'),
   file('File:Evil.jpg','CC0 1.0','http://127.0.0.1/internal'),
   file('File:vector.svg','CC0 1.0')
  ]}});
- assert.equal(res.length,2);
+ assert.equal(res.length,3);
+ assert.equal(res[2].license,'CC BY 4.0');
+ assert.equal(res[2].attributionRequired,true);
+ assert.equal(res[0].attributionRequired,false);
  assert.equal(res[0].license,'CC0 1.0');
  assert.match(res[0].pageUrl,/commons\.wikimedia\.org/);
  assert.equal(res[0].creator,'Archive photograph');
@@ -70,4 +74,21 @@ test('credits preserve provenance per scene while excluding user-uploaded clips'
  assert.equal(credits.length,1);
  assert.equal(credits[0].scene,'0-1');
  assert.equal(credits[0].license,'CC0 1.0');
+});
+
+
+test('search one extra page when first results contain no eligible reusable media',async()=>{
+ let calls=0;
+ const fetchImpl=async(url)=>{
+  calls++;
+  const query=new URL(url);
+  const offset=query.searchParams.get('gsroffset');
+  const json=offset?{query:{pages:[file('File:Attribution_only.jpg','CC BY 4.0')]}}:
+   {continue:{gsroffset:25,continue:'-||'},query:{pages:[file('File:Share_alike_only.jpg','CC BY-SA 4.0')]}};
+  return new Response(JSON.stringify(json),{status:200});
+ };
+ const items=await searchCommons('niche image pagination unique query 2026',{fetchImpl});
+ assert.equal(calls,2);
+ assert.equal(items.length,1);
+ assert.equal(items[0].license,'CC BY 4.0');
 });
