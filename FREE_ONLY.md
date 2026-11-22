@@ -17,7 +17,7 @@ No UI button can override this server-side guard.
 | Narration | espeak-ng (CPU) | Actual local Russian WAV, **robotic prototype voice**, no cloning |
 | Speech recognition | whisper.cpp (CPU) | Integrated |
 | Subtitles | SRT/ASS + FFmpeg | Integrated |
-| Camera motion & MP4 | FFmpeg | Integrated, 720x1280 at 30 fps |
+| Camera motion & MP4 | FFmpeg | Integrated, 720x1280 at 30 fps, six distinct CPU-only cinematic camera motions |
 | Project snapshots | Railway mounted disk | Integrated |
 | Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
 | AI image (premium) | Local FLUX | **Not installed; GPU worker needed** |
@@ -41,9 +41,27 @@ This pipeline makes **zero metered AI API calls**. It still uses Railway compute
 and persistent storage, which may have infrastructure costs when free quotas
 are exhausted.
 
+## Cinematic camera motion (CPU, no provider)
+
+Studio now offers **Кинематографичная камера · 6 ракурсов** as the default
+still-photo motion profile. FFmpeg alternates gentle push, pull, side/diagonal
+travels and reveal moves across successive still images. The output is real
+animated frames in a vertical 720x1280, 30-fps MP4, requiring no AI API and
+no GPU. Users can still choose the old push, pan or static profiles.
+
+**Important:** this animates the virtual *camera* over a still. It does NOT
+move people, change their poses or regenerate 3D geometry. True AI video
+animation remains blocked on a provisioned GPU. The six actual filters were
+tested with a real FFmpeg executable and included in the CI and server E2E
+checks.
+
 ## Experimental browser-local AI pictures (Janus-Pro-1B)
 
-The Production page now offers **«Локальный AI-генератор»**:
+The Production page now offers **«Локальный AI-генератор»**. Its ONNX
+loading options are aligned with the actual published model config (q4 for
+the language model, fp32 for image encoding/decoding). The previous fp16
+variants would not resolve correctly on that checkpoint:
+
 1. Check WebGPU and `shader-f16` compatibility, without downloading any model.
 2. Pick a scene and edit its English prompt.
 3. Explicitly accept a model download of approximately **2.4 GB** and high
