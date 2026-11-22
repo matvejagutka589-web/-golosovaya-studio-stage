@@ -16,6 +16,7 @@ import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
+import {detectNarrationPauses,planSceneTiming,sceneTimingMode} from './scene-timing.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
@@ -307,7 +308,20 @@ async function render(proj,opts) {
     const transitionType=documentMode?'cut':['fade','smoothleft'].includes(opts.transitionType)?opts.transitionType:'cut';
     const hasTransition=transitionType!=='cut'&&count>1;
     const transitionSeconds=hasTransition?Math.min(.28,Math.max(.08,duration/count*.15)):0;
-    const sceneTimes=clipDurations(count,duration+transitionSeconds*(count-1),opts.sceneWeights);
+    // Cuts follow actual speech pauses where available, with a safe weighted
+    // fallback. Crossfade midpoints (rather than starts) align to pauses.
+    const timingMode=opts.layoutMode==='document'?'uniform':sceneTimingMode(opts.sceneTimingMode);
+    const pauses=timingMode==='voice'&&count>1
+      ?await detectNarrationPauses(proj.files.voice,duration):[];
+    const schedule=planSceneTiming({
+      duration,count,weights:opts.sceneWeights,transition:transitionSeconds,
+      pauses,mode:timingMode
+    });
+    const sceneTimes=schedule.durations;
+    job.sceneTiming={
+      mode:schedule.mode,alignedCuts:schedule.alignedCuts,totalCuts:schedule.totalCuts,
+      cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes
+    };
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
     const camera=documentMode?'none':['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
@@ -745,6 +759,7 @@ const server=http.createServer(async (req,res)=>{
        layoutMode:body.layoutMode==='document'?'document':'cinematic',
        transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
        cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
+       sceneTimingMode:sceneTimingMode(body.sceneTimingMode),
        voiceMasterMode:voiceMasterMode(body.voiceMasterMode),
        musicDuckingMode:musicDuckingMode(body.musicDuckingMode),
        sceneWeights:weights,script:scriptText
