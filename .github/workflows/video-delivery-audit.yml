@@ -58,11 +58,33 @@ jobs:
           STUDIO_QA_STORYBOARD: '1'
           STUDIO_QA_VISUAL_AUDIT: '1'
         run: node scripts/browser-video-qa.mjs
+      - name: Verify opt-in one-click compatible MP4 without second client action
+        env:
+          PLAYWRIGHT_MODULE: /tmp/studio-visual-qa/node_modules/playwright/index.mjs
+          STUDIO_QA_OUT: /tmp/studio-browser-oneclick-delivery
+          STUDIO_QA_STATIC_DIR: free-start/dist
+          STUDIO_QA_CONVERT: '1'
+          STUDIO_QA_MIXED: '1'
+          STUDIO_QA_QUALITY: '720'
+          STUDIO_QA_FPS: '30'
+          STUDIO_QA_AUTO_MP4: '1'
+          STUDIO_QA_STORYBOARD: '1'
+          STUDIO_QA_VISUAL_AUDIT: '1'
+        run: node scripts/browser-video-qa.mjs
       - name: Preserve actual compatible MP4, screenshots and report
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: studio-real-h264-aac-delivery-audit
           path: /tmp/studio-browser-mp4-delivery/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Preserve one-click MP4 proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-real-oneclick-mp4
+          path: /tmp/studio-browser-oneclick-delivery/
           if-no-files-found: warn
           retention-days: 7
