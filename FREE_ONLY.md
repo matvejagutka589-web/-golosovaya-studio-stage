@@ -74,6 +74,24 @@ without touching its deployment. It copies the script to the device clipboard
 the main voice app, then shares the audio back to the installed Studio.
 Cross-origin automatic generation is not integrated yet.
 
+## Optional single-action final montage
+
+Two separate, **unchecked-by-default** customer controls now allow the
+existing local Whisper + FFmpeg job to begin without a second button press:
+- `commons-auto-render`: after the creator reviews and confirms the recommended
+  archival pictures, launch SRT + MP4 automatically **only** if all scenes and
+  a real uploaded voice are present.
+- `render-auto-on-voice`: after the owner shares an audio file from the
+  original Голосовая via Android Share Target, launch SRT + MP4 automatically
+  **only** if all scene materials are already present.
+
+Both flows refuse to auto-render from the robotic espeak-ng voice, never replace
+an uploaded scene, never select paid AI, and use the existing render limits
+(three renders per project, no concurrent render job). A project reset clears
+these checkboxes. The optional behavior is intentionally disabled until the
+owner selects it. Quality/factual review still remains the creator's
+responsibility.
+
 ## Read-only endpoints
 - `GET /health`: freeOnly and offlineVoice availability
 - `GET /api/video/capabilities`: existing UI flags + freeOnly/freeVoice
