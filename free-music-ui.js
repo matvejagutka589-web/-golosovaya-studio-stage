@@ -3,7 +3,7 @@
 (function(global){
 'use strict';
 const el=id=>document.getElementById(id);
-let getModel=()=>({}),getCode=()=>'',refreshAssets=async()=>{},flash=()=>{},askCode=()=>{};
+let getModel=()=>({}),getCode=()=>'',refreshAssets=async()=>{},flash=()=>{},askCode=()=>{},persist=()=>{};
 let busy=false,lastProject='',musicKind=null,musicReady=false,previewUrl=null;
 const endpoint=(action,projectId)=>'/api/video/free/'+action+'?'+new URLSearchParams({projectId});
 function message(content){
@@ -59,7 +59,8 @@ async function generate(){
   await refreshAssets();
   const m=getModel();
   if(m.id===project){
-   m.renderOptions={...(m.renderOptions||{}),musicSource:'uploaded'};
+   m.renderOptions={...(m.renderOptions||{}),musicMode:'uploaded'};
+   persist();
   }
   message('✓ '+seconds+' сек., '+mood+' · готовый WAV. Осталось '+result.remainingProjectAttempts+' попыток на проект.');
   flash('Оригинальная фоновая музыка подключена к FFmpeg. API-расходов нет.');
@@ -87,6 +88,7 @@ async function preview(){
 function init(options){
  getModel=options.getModel;getCode=options.getCode;
  refreshAssets=options.refreshAssets;flash=options.flash;askCode=options.askCode;
+ persist=options.persist||(()=>{});
  el('free-music-generate')?.addEventListener('click',generate);
  el('free-music-preview')?.addEventListener('click',preview);
  const duration=el('free-music-duration');
