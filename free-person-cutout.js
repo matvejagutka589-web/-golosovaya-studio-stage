@@ -9,7 +9,9 @@ const MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/sel
 let pending=null,segmenter=null;
 const dimensions={width:360,height:640};
 function supported(){
- return Boolean(global.document?.createElement&&global.createImageBitmap&&global.fetch);
+ return Boolean(global.document?.createElement&&global.fetch&&
+   (typeof global.createImageBitmap==='function'||
+   (typeof global.Image==='function'&&typeof global.URL?.createObjectURL==='function')));
 }
 async function initialize(progress=()=>{}){
  if(segmenter)return segmenter;
@@ -29,6 +31,31 @@ async function initialize(progress=()=>{}){
   return segmenter;
  })().catch(error=>{pending=null;throw error;});
  return pending;
+}
+// Some Android browsers cannot decode blobs as ImageBitmap even though
+// canvas drawing with HTMLImageElement works. Both paths remain on-device.
+async function decodePortrait(blob){
+ if(typeof global.createImageBitmap==='function'){
+  try{
+   const bitmap=await global.createImageBitmap(blob);
+   if(bitmap?.width>0&&bitmap?.height>0)
+    return {image:bitmap,width:bitmap.width,height:bitmap.height,dispose:()=>bitmap.close?.()};
+  }catch{}
+ }
+ if(typeof global.Image!=='function'||typeof global.URL?.createObjectURL!=='function')
+  throw Error('Браузер не смог открыть фото. Используй актуальный Chrome на Android.');
+ const url=global.URL.createObjectURL(blob);
+ try{
+  const img=await new Promise((resolve,reject)=>{
+   const element=new global.Image();
+   element.onload=()=>resolve(element);
+   element.onerror=()=>reject(Error('Не удалось открыть исходное фото.'));
+   element.src=url;
+  });
+  const width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+  if(!width||!height)throw Error('Исходное фото не имеет размера.');
+  return {image:img,width,height,dispose:()=>global.URL.revokeObjectURL(url)};
+ }catch(error){global.URL.revokeObjectURL(url);throw error;}
 }
 const clamp=value=>Math.max(0,Math.min(1,value));
 function isolateMask(personMask,image,documentLike=global.document,ImageDataLike=global.ImageData){
@@ -62,16 +89,16 @@ async function cutout(imageBlob,{progress=()=>{}}={}){
  if(!imageBlob||imageBlob.size<80||imageBlob.size>24*1024*1024)
   throw Error('Нужно исходное изображение JPG/PNG размером до 24 МБ.');
  const engine=await initialize(progress);
- const bitmap=await global.createImageBitmap(imageBlob);
+ const decoded=await decodePortrait(imageBlob);
  let result;
  try{
   const canvas=global.document.createElement('canvas');
   canvas.width=dimensions.width;canvas.height=dimensions.height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)throw Error('Canvas 2D недоступен');
-  const scale=Math.max(dimensions.width/bitmap.width,dimensions.height/bitmap.height);
-  const dw=bitmap.width*scale,dh=bitmap.height*scale;
-  ctx.drawImage(bitmap,(dimensions.width-dw)/2,(dimensions.height-dh)/2,dw,dh);
+  const scale=Math.max(dimensions.width/decoded.width,dimensions.height/decoded.height);
+  const dw=decoded.width*scale,dh=decoded.height*scale;
+  ctx.drawImage(decoded.image,(dimensions.width-dw)/2,(dimensions.height-dh)/2,dw,dh);
   progress('Модель выделяет человека; генерация проходит на процессоре устройства…');
   const inference=engine.segment(canvas);
   try{
@@ -93,10 +120,10 @@ async function cutout(imageBlob,{progress=()=>{}}={}){
    inference?.categoryMask?.close?.();
    inference?.close?.();
   }
- }finally{bitmap.close?.();}
+  }finally{decoded.dispose();}
  const blob=await toBlob(result.canvas);
  progress('Передний план вырезан ('+result.subjectPercent+'% кадра). Проверь края фигуры.');
- return {blob,subjectPercent:result.subjectPercent,originalWidth:bitmap.width,originalHeight:bitmap.height,
+ return {blob,subjectPercent:result.subjectPercent,originalWidth:decoded.width,originalHeight:decoded.height,
    outputWidth:720,outputHeight:1280,model:'MediaPipe SelfieSegmenter',source:'on-device-cpu',externalAIRequests:0};
 }
 global.__studioPersonCutout=Object.freeze({supported,initialize,cutout,isolateMask,status:()=>segmenter?'ready':pending?'loading':'idle',model:MODEL});
