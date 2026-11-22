@@ -21,6 +21,7 @@ No UI button can override this server-side guard.
 | Project snapshots | Railway mounted disk | Integrated |
 | Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
 | AI image | Local FLUX | **Not installed; GPU needed** |
+| Archival images | Wikimedia Commons public domain / CC0 | **Integrated; remote search not yet live-tested** |
 | AI character animation | Local Wan | **Not installed; GPU needed** |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
 | Payments and account separation | — | **Not implemented** |
@@ -28,10 +29,9 @@ No UI button can override this server-side guard.
 ## Current working local pipeline
 
 1. Write or edit a script in Studio; make the storyboard without a model.
-2. Upload JPG/PNG or existing MP4 files for each scene.
-3. In Production, press **Автосборка: голос + SRT + MP4**.
-4. With no pre-uploaded voice, Studio generates a **demo Russian voice** via
-   espeak-ng; if one is uploaded, it uses that voice instead.
+2. Upload JPG/PNG or existing MP4 files for each scene, **or** search the keyless Wikimedia Commons panel for public-domain / CC0 historic imagery.
+3. In Production, press **Автосборка: SRT + MP4** with a voice from the original Голосовая. A test-only robotic voice can be explicitly opted in.
+4. With no uploaded voice, the user must explicitly check **Разрешить тестовый роботизированный голос** to generate eSpeak demo narration. Otherwise the render remains disabled.
 5. The same job creates captions using whisper.cpp and renders a real MP4 with
    FFmpeg. Files are saved on the mounted Railway disk.
 6. The render quality gate checks output before returning an MP4.
@@ -40,12 +40,38 @@ This pipeline makes **zero metered AI API calls**. It still uses Railway compute
 and persistent storage, which may have infrastructure costs when free quotas
 are exhausted.
 
+## Wikimedia Commons archive media (no AI key)
+
+The Studio production UI now provides search, photo preview, per-scene import,
+batch-fill of missing images, and a downloadable attribution/source manifest.
+Only photos whose metadata explicitly identifies public domain or CC0 are
+allowed. The backend checks the source metadata again on import and only
+accepts Wikimedia-hosted JPEG/PNG images. This is archival media retrieval,
+**not AI image generation**.
+
+The server caches repeated searches and limits Wikimedia API traffic to
+30 searches/day, 20 imports/day, 10 archive photos per project and 4 MB/file.
+These limits protect the owner's 500 MB persistent Railway volume.
+External Wikimedia reachability is not yet confirmed by a real production
+query. Image descriptions and rights metadata require user review.
+
+## Existing Голосовая voice handoff
+
+The "Открыть Голосовую" button opens the previously published main voice app
+without touching its deployment. It copies the script to the device clipboard
+(or downloads TXT when blocked). The user generates high-quality speech in
+the main voice app, then shares the audio back to the installed Studio.
+Cross-origin automatic generation is not integrated yet.
+
 ## Read-only endpoints
 - `GET /health`: freeOnly and offlineVoice availability
 - `GET /api/video/capabilities`: existing UI flags + freeOnly/freeVoice
 - `GET /api/video/free/engines`: exact statuses for each engine
 
 ## Owner-code-protected endpoints
+- `GET /api/video/free/commons/search?q=...`: public-domain/CC0 archive search
+- `POST /api/video/free/commons/import`: licensed photo into a scene
+- `GET /api/video/free/commons/credits?projectId=...`: source manifest
 - `POST /api/video/free/voice?projectId=...` with JSON `{ "script": "..." }`
 - `GET /api/video/free/voice-file?projectId=...` plays the generated WAV
 - `POST /api/video/render/auto-submit?projectId=...` with
@@ -57,6 +83,7 @@ until customer accounts, metering, payment fulfillment and isolation exist.
 
 ## Acceptance tests
 - `node --test scripts/free-stack.test.mjs`
+- `node --test scripts/free-commons.test.mjs`
 - `node --test scripts/studio-storage.test.mjs`
 - `node scripts/ui-smoke.mjs`
 - The GitHub `studio-e2e.yml` Docker integration suite exercises the real
