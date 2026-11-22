@@ -134,6 +134,57 @@ animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
 
+## Optional server-verified Stripe Checkout (disabled in production)
+
+A safe, ready-to-configure Stripe Checkout payment adapter is now implemented,
+but **disabled by default**. It provides a server-created EUR Checkout Session
+for the authenticated customer’s **own** immutable owner-approved quote.
+It **never** accepts an amount, client ID, Checkout Session URL or paid status
+from customer input. The return to \`/client.html\` never marks an order paid.
+
+All four settings are required to switch on the integration:
+- \`STUDIO_STRIPE_CHECKOUT_ENABLED=1\`
+- \`STUDIO_STRIPE_SECRET_KEY=sk_test_...\` (Stripe secret key; Railway environment only)
+- \`STUDIO_STRIPE_WEBHOOK_SECRET=whsec_...\` (Signing secret from the configured Stripe event endpoint)
+- \`STUDIO_STRIPE_PUBLIC_BASE_URL=https://<your verified service origin>\`
+
+**Test mode is the safe first step.** In live mode, there is an additional
+independent gate \`STUDIO_STRIPE_LIVE_ALLOWED=1\` that must be deliberately
+enabled after reviewing tax/invoicing requirements and merchant eligibility.
+No payment keys or signing secrets are included in code, ZIPs, GitHub or
+browser pages. On this staging deployment no keys have been added; therefore
+**checkout is still completely unavailable and no charges can occur**.
+
+The webhook path is \`POST /api/studio-orders/stripe/webhook\`. Configure
+the Stripe event destination for:
+\`checkout.session.completed\` and
+\`checkout.session.async_payment_succeeded\`.
+The endpoint verifies the HMAC-SHA256 signature over **raw request bytes**
+and enforces a 300-second timestamp limit. Paid confirmation additionally
+requires \`payment_status=paid\`, \`status=complete\`, the expected
+test/live mode, the bound Stripe Session ID, project-independent client ID,
+original order ID, **exact** EUR cents and the locked quote. Signed events
+are deduplicated in the persistent ledger; unknown order/session/amount
+does **not** mark a customer paid. Stripe Checkout returns an independent
+page: redirect alone is not evidence of receipt.
+
+**No GPU launch, worker reservation, or API spending is permitted after
+payment.** The ledger returns \`gpuDispatchAuthorized:false\` even for
+\`PAID_STRIPE_CONFIRMED\`. A later budgeted worker needs its own operator
+permissions, verified funds and explicit cost ceiling. Stripe transaction
+fees and Railway compute/storage charges remain real operating costs.
+This code does not magically make infrastructure free.
+
+Technical note: this adapter is covered by mocked Stripe REST/HMAC tests
+and ledger tests; live Stripe verification requires a real Stripe test
+account and its test-mode webhook secret. We do not claim successful live
+payments or a fully operational merchant storefront.
+
+Sources:
+- https://docs.stripe.com/payments/existing-customers?platform=web&ui=stripe-hosted
+- https://docs.stripe.com/webhooks
+- https://stripe.com/en-de/pricing
+
 ## Invite-only customer portal and unpaid-order firewall
 
 The owner Studio Production screen now includes a **Client orders** section.
