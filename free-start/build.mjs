@@ -40,7 +40,9 @@ export async function buildSite({
  }
  const ffmpeg=join(packages,'ffmpeg','dist','esm');
  const util=join(packages,'util','dist','esm');
- const core=join(packages,'core','dist','umd');
+ // The FFmpeg module Worker uses dynamic import(); it requires the ESM
+ // core factory. UMD may exist but fails with 'failed to import ffmpeg-core.js'.
+ const core=join(packages,'core','dist','esm');
  await Promise.all([
   ensure(join(ffmpeg,'index.js')),
   ensure(join(ffmpeg,'worker.js')),
