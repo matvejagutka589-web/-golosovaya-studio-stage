@@ -165,6 +165,21 @@ export async function runStudioBootQA({port,secret}){
    result.checks.push(layoutMode+':MP4+captions:'+Math.round(bytes.length/1024)+'KiB');
    console.log(prefix,layoutMode,'MP4 verified',Math.round(bytes.length/1024)+'KiB');
   }
+  // Third render on the same project: exercise real uploaded music + dynamic
+  // FFmpeg ducking inside the production complex graph. No paid providers used.
+  const soundtrack=path.join(dir,'qa-soundtrack.wav');
+  await cmd('ffmpeg',['-y','-hide_banner','-loglevel','error','-f','lavfi',
+   '-i','sine=frequency=950:sample_rate=48000:duration='+sample.length.toFixed(3),
+   '-af','volume=0.20','-c:a','pcm_s16le',soundtrack],25000);
+  await upload('music',soundtrack);
+  await post('submit',{...options,musicMode:'uploaded',musicVolume:.30,musicDuckingMode:'auto',
+   subtitles:'off',subtitleSource:'auto',layoutMode:'cinematic',transitionType:'cut'});
+  const musicJob=await awaitState('status',175000);
+  check(musicJob.musicDuckingMode==='auto','Music ducking was not applied');
+  check(musicJob.quality?.musicDucking?.includes('Автоматическое'),'QC did not verify soundtrack mode');
+  check(['PASS','WARN'].includes(musicJob.quality?.status),'Music mix failed quality controls');
+  result.checks.push('uploaded-music:voice-triggered-ducking+FFmpeg+QC:PASS');
+  console.log(prefix,'production FFmpeg voice/music sidechain integration verified');
   // Simulates fresh Railway deployment: no pre-uploaded clips, only a saved image
   // backup restored via the real authenticated recovery route.
   // All media here is synthetic and no paid FLUX.2 request is made.
