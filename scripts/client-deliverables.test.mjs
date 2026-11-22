@@ -64,7 +64,7 @@ test('verified owner upload is an immutable private file with stable SHA-256',as
  assert.equal((await stat(found.file)).mode&0o077,0);
  assert.match(found.file,/customer-deliveries/);
  assert.equal(output.result.bytes,bytes.length);
- assert.throws(()=>svc.verifiedFile({orderId:'../secret'}),/Неверный ID/);
+ await assert.rejects(()=>svc.verifiedFile({orderId:'../secret'}),/Неверный ID/);
 });
 test('duplicate uploads never overwrite or alter previously delivered video',async t=>{
  const {service:svc}=await service(t);
