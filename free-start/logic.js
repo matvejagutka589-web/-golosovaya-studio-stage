@@ -159,6 +159,75 @@ function cameraMotion(index,progress,style='cinematic',video=false){
  return {zoom:1.055+0.085*p,panX:0.5+direction*0.56*(p-0.5),
   panY:0.5+vertical*0.37*(p-0.5)};
 }
+// User-positioned focal point (0..100 percent) keeps the subject inside
+// the 9:16 crop. Pan drifts gently around that point without changing ratio.
+function focalCrop(sourceWidth,sourceHeight,targetWidth,targetHeight,camera,focus={x:50,y:50}){
+ if(![sourceWidth,sourceHeight,targetWidth,targetHeight].every(x=>Number.isFinite(x)&&x>0))
+  throw Error('Некорректный размер кадра.');
+ const zoom=Number(camera?.zoom),panX=Number(camera?.panX),panY=Number(camera?.panY);
+ if(!Number.isFinite(zoom)||zoom<1||zoom>1.5||
+  !Number.isFinite(panX)||!Number.isFinite(panY)||panX<0||panX>1||panY<0||panY>1)
+  throw Error('Недопустимые параметры камеры.');
+ const fx=Number(focus?.x),fy=Number(focus?.y);
+ if(!Number.isFinite(fx)||!Number.isFinite(fy)||fx<0||fx>100||fy<0||fy>100)
+  throw Error('Главный объект должен находиться внутри кадра.');
+ const targetRatio=targetWidth/targetHeight;
+ let width=sourceWidth,height=sourceHeight;
+ if(sourceWidth/sourceHeight>targetRatio)width=sourceHeight*targetRatio;
+ else height=sourceWidth/targetRatio;
+ width/=zoom;height/=zoom;
+ const spareX=Math.max(0,sourceWidth-width),spareY=Math.max(0,sourceHeight-height);
+ const toUnit=(point,full,crop,spare)=>spare<=0?0.5:
+  Math.max(0,Math.min(1,(point*full-crop/2)/spare));
+ const wantedX=toUnit(fx/100,sourceWidth,width,spareX);
+ const wantedY=toUnit(fy/100,sourceHeight,height,spareY);
+ const limitedX=Math.max(0,Math.min(1,wantedX+(panX-0.5)*0.24));
+ const limitedY=Math.max(0,Math.min(1,wantedY+(panY-0.5)*0.24));
+ return {sx:spareX*limitedX,sy:spareY*limitedY,sw:width,sh:height};
+}
+function transitionAt(index,defaultStyle,overrides=[]){
+ const styles=['cut','dissolve','push'];
+ if(!styles.includes(defaultStyle))throw Error('Неверный тип перехода.');
+ if(!Number.isInteger(index)||index<0||index>=MAX_SCENES)
+  throw Error('Некорректный номер сцены.');
+ const value=overrides[index];
+ if(value===null||value===undefined||value==='auto')return defaultStyle;
+ if(!styles.includes(value))throw Error('Недопустимый переход сцены.');
+ return value;
+}
+function hookState(input,at,{duration=2.25}={}){
+ const text=String(input||'').replace(/<[^>]*>/g,'').replace(/[\r\n\t]+/g,' ')
+  .replace(/\s+/g,' ').trim().slice(0,92);
+ if(!text||!Number.isFinite(at)||at<0.06||at>=duration)return null;
+ const into=Math.min(1,(at-0.06)/0.28),out=Math.min(1,(duration-at)/0.35);
+ const opacity=Math.max(0,Math.min(1,into,out));
+ return {text,opacity,scale:0.975+0.025*smoothMotion(into)};
+}
+// Simple offline loudness inspection, NOT vocal enhancement or ASR.
+// The upper gain bound prevents amplifying clipped input by mistake.
+function analyzeVoiceSignal(buffer){
+ if(!buffer||typeof buffer.getChannelData!=='function'||
+  !Number.isFinite(buffer.sampleRate)||buffer.sampleRate<8000)
+  throw Error('Нужен декодированный голос для анализа громкости.');
+ const pcm=buffer.getChannelData(0);
+ if(!pcm?.length)throw Error('В озвучке нет аудиосэмплов.');
+ let squared=0,peak=0,clipped=0,count=0;
+ const stride=Math.max(1,Math.floor(pcm.length/180000));
+ for(let i=0;i<pcm.length;i+=stride){
+  const a=Math.abs(pcm[i]||0);
+  if(!Number.isFinite(a))continue;
+  squared+=a*a;peak=Math.max(peak,a);if(a>=0.985)clipped++;count++;
+ }
+ const rms=Math.sqrt(squared/Math.max(1,count)),clipRatio=clipped/Math.max(1,count);
+ const target=0.15;
+ const candidate=target/Math.max(0.005,rms);
+ const ceiling=0.93/Math.max(0.01,peak);
+ const recommendedGain=Math.max(0.65,Math.min(1.5,candidate,ceiling));
+ return {rms:Number(rms.toFixed(4)),peak:Number(peak.toFixed(4)),
+  clipRatio:Number(clipRatio.toFixed(5)),
+  silence:rms<0.008,clipping:clipRatio>0.0003,
+  recommendedGain:Number(recommendedGain.toFixed(3))};
+}
 // Paint no more than once per requested video-frame slot. The audio clock
 // determines frame times, while the actual browser may still miss frames;
 // therefore this reports *draw requests*, never promises encoded fps.
@@ -462,6 +531,7 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MAX_VIDEO_SCENES,MIMES,chooseMime,extension,sniffContainer,mp4CodecSummary,planImages,
  buildSceneTimeline,planSceneTimeline,cameraMotion,createFramePacer,
+ focalCrop,transitionAt,hookState,analyzeVoiceSignal,
  suggestDirectorPlan,audioAwareCaptions,videoQualityChecklist,
  parseSrt,approximateCaptions,captionAt,captionState,safeFiles,isVideoAsset,wrapWords,musicDuckingEnvelope,smoothMotion
 });
