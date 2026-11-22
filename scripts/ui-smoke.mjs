@@ -35,7 +35,7 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
+ for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
@@ -44,6 +44,8 @@ async function checkPage(file){
  if(!window.__studioCommons)throw Error(file+' archive gallery was not initialized');
  if(!get('commons-smart-panel').hidden)throw Error(file+' smart archival gallery should start closed');
  if(!html.includes('id="render-preflight-status"')||!html.includes('id="render-preflight-steps"'))throw Error(file+' preflight markup absent');
+ if(!html.includes('id="render-voice-handoff-status"'))throw Error(file+' voice transfer status markup missing');
+ if(!html.includes('id="render-voice-handoff-link"'))throw Error(file+' voice transfer fallback link missing');
  if(get('commons-auto-render').checked===true)throw Error(file+' archival photos cannot launch FFmpeg without opt-in');
  if(get('render-auto-on-voice').checked===true)throw Error(file+' incoming voice cannot launch FFmpeg without opt-in');
  if(get('render-allow-test-voice').checked===true)throw Error(file+' robotic TTS must NEVER be selected by default');
