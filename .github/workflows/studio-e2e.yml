@@ -9,6 +9,8 @@ on:
       - 'parallax-video.mjs'
       - 'free-music.mjs'
       - 'free-music-ui.js'
+      - 'free-pipeline-ui.js'
+      - 'scripts/free-pipeline-ui.test.mjs'
       - 'scripts/free-music.test.mjs'
       - 'scripts/free-music-ui.test.mjs'
       - 'free-person-cutout.js'
@@ -100,6 +102,7 @@ jobs:
           node --check free-parallax-ui.js
           node --check free-music.mjs
           node --check free-music-ui.js
+          node --check free-pipeline-ui.js
           node --check studio-storage.mjs
           node --check free-stack.mjs
           node --check studio-preflight.mjs
@@ -153,6 +156,8 @@ jobs:
         run: node --test scripts/free-music.test.mjs
       - name: Verify music UI confirmation and project isolation
         run: node --test scripts/free-music-ui.test.mjs
+      - name: Verify single-click free pipeline and required archive consent
+        run: node --test scripts/free-pipeline-ui.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
