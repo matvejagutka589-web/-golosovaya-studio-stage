@@ -281,6 +281,13 @@ export async function runStudioBootQA({port,secret}){
     await sleep(1100);
   }
   check(quickStatus.status==='COMPLETED','Auto-render did not produce MP4');
+  check(quickStatus.sceneTiming?.cutTimes?.length===1,'Automatic render did not calculate scene cut');
+  check(quickStatus.sceneTiming?.totalCuts===1,'Automatic render scene timing counts invalid');
+  check(['voice-pauses','weighted-fallback'].includes(quickStatus.sceneTiming?.mode),
+    'Automatic montage did not use voice pause timing or its safe fallback');
+  check(quickStatus.sceneTiming.sceneSeconds.every(x=>x>0),
+    'Automatic montage scheduled empty scenes');
+  result.checks.push('scene-cuts:voice-pause-aware+ffmpeg-fallback:PASS');
   check(quickStatus.voiceMasterMode==='balanced','Auto montage did not enable default gentle noise cleanup');
   check(quickStatus.quality?.voiceDescription?.includes('громкости'),'Audio mastering details missing from QC');
   check(['PASS','WARN'].includes(quickStatus.quality?.status),'Auto-render did not pass output quality gate');
