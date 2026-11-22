@@ -24,6 +24,7 @@ import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOffl
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
+import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -264,17 +265,6 @@ function clipDurations(count,total,raw) {
   const all=weights.reduce((a,b)=>a+b,0);
   return weights.map(x=>total*x/all);
 }
-function chooseCamera(mode,i,frames) {
-  if(mode==='none')return '';
-  const N=Math.max(2,frames-1);
-  if(mode==='pan'){
-    const direction=i%2===0?'(iw-iw/zoom)*on/'+N:'(iw-iw/zoom)*(1-on/'+N+')';
-    return "zoompan=z='1.09':x='"+direction+"':y='(ih-ih/zoom)/2':d=1:s=720x1280:fps=30,";
-  }
-  // Subtle documentary push-in. Different scenes alternate in/out.
-  const zoom=i%2===0?"min(zoom+0.0009,1.13)":"max(1.13-on*0.0009,1.0)";
-  return "zoompan=z='"+zoom+"':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=720x1280:fps=30,";
-}
 async function runVoiceRecognition(project,settings){
   asrBusy=true;
   const job=project.asrJob;
@@ -378,7 +368,7 @@ async function render(proj,opts) {
       openingCutTimes:schedule.openingCutTimes
     };
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
-    const camera=documentMode?'none':['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
+    const camera=documentMode?'none':CAMERA_MODES.includes(opts.cameraMode)?opts.cameraMode:'cinematic';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
     const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
     for(let i=0;i<clips.length;i++){
@@ -406,7 +396,7 @@ async function render(proj,opts) {
         filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else{
         const frames=Math.ceil(len*30)+4;
-        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+chooseCamera(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
+        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+cameraFilter(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }
     }
     if(!hasTransition){
@@ -1061,7 +1051,7 @@ const server=http.createServer(async (req,res)=>{
        musicMode:music,musicVolume:Math.max(0,Math.min(0.35,Number(body.musicVolume)||0.12)),
        layoutMode:body.layoutMode==='document'?'document':'cinematic',
        transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
-       cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
+       cameraMode:CAMERA_MODES.includes(body.cameraMode)?body.cameraMode:'cinematic',
        sceneTimingMode:sceneTimingMode(body.sceneTimingMode),
        openingPaceMode:openingPaceMode(body.openingPaceMode),
        voiceMasterMode:voiceMasterMode(body.voiceMasterMode),
