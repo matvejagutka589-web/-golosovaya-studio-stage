@@ -25,7 +25,8 @@ small{color:#9cb29e;line-height:1.6}
 <div class="tag">ГОЛОСОВАЯ STUDIO · FREE / NO API KEYS</div>
 <h1>Передача озвучки в Studio</h1>
 <p>Сначала создай качественную дорожку в основной «Голосовой». Затем выбери скачанный WAV или MP3 — файл сразу попадёт в твой проект Studio, без повторного ввода кода доступа.</p>
-<a id="main-voice" class="action secondary" href="https://golosovaya-studio.radiantplover16.chatgpt.site/" target="_blank" rel="noreferrer noopener">↗ Открыть основную «Голосовую»</a>
+<a id="main-voice" class="action secondary" href="https://golosovaya-studio.radiantplover16.chatgpt.site/" target="_blank" rel="noreferrer noopener">↗ Открыть основную «Голосовую» и скопировать сценарий</a>
+<small id="script-help">При открытии «Голосовой» сценарий скопируется в буфер обмена. Вставь его в редактор.</small>
 <label for="audio">Готовая озвучка (WAV, MP3, M4A, OGG, FLAC и др.; до 40 МБ)</label>
 <input id="audio" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.flac,.aac,.webm,.amr,.3gp">
 <button id="submit" disabled>Передать озвучку в Studio</button>
@@ -38,7 +39,15 @@ small{color:#9cb29e;line-height:1.6}
 const input=document.getElementById('audio'),submit=document.getElementById('submit'),message=document.getElementById('message');
 const params=new URLSearchParams(location.hash.slice(1));
 const ticket=params.get('ticket')||'';
+const script=String(params.get('script')||'').slice(0,5000);
 history.replaceState(null,'',location.pathname);
+const voiceLink=document.getElementById('main-voice');
+voiceLink.addEventListener('click',()=>{
+ if(script&&navigator.clipboard?.writeText)navigator.clipboard.writeText(script).catch(()=>{
+  document.getElementById('script-help').textContent='Не удалось скопировать сценарий автоматически. Вернись в Studio и используй кнопку копирования текста.';
+ });
+});
+if(!script)document.getElementById('script-help').textContent='Сценарий не передан. Вставь текст из Studio вручную.';
 const valid=/^[a-f0-9]{64}$/.test(ticket);
 function note(value){message.textContent=String(value).slice(0,260);}
 note(valid?'Канал готов. Выбери сохранённую озвучку.':'Ссылка повреждена или отсутствует одноразовый код. Открой новую передачу из Studio.');
