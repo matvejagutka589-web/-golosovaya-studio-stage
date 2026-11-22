@@ -143,3 +143,93 @@ test('input and pricing bounds forbid unbounded disk or implausible invoices',as
  await assert.rejects(()=>ledger.quote({orderId:order.id,amountCents:0}),{statusCode:400});
  await assert.rejects(()=>ledger.quote({orderId:order.id,amountCents:1.5}),{statusCode:400});
 });
+
+test('Stripe session belongs exclusively to the quoted customer and locks the immutable EUR amount',async t=>{
+ const {ledger,root}=await studio(t);
+ const alice=(await ledger.invite({label:'Stripe Customer A'})).token;
+ const bob=(await ledger.invite({label:'Stripe Customer B'})).token;
+ const created=await ledger.create(request(alice));
+ await ledger.quote({orderId:created.id,amountCents:1990});
+ assert.equal(ledger.checkoutTarget({token:alice,orderId:created.id}).quote.amountCents,1990);
+ assert.throws(()=>ledger.checkoutTarget({token:bob,orderId:created.id}),{statusCode:404});
+ const session={
+  id:'cs_test_'+('S'.repeat(25)),
+  url:'https://checkout.stripe.com/c/pay/safe_checkout_token',
+  amountCents:1990,currency:'eur',orderId:created.id,
+  clientId:ledger.listAdmin().clients[0].id,mode:'test',expiresAt:2000000000
+ };
+ const joined=await ledger.attachCheckout({token:alice,orderId:created.id,session});
+ assert.equal(joined.existing,false);
+ assert.equal(joined.url,session.url);
+ assert.equal((await ledger.attachCheckout({token:alice,orderId:created.id,session})).existing,true);
+ await assert.rejects(()=>ledger.quote({orderId:created.id,amountCents:2100}),{statusCode:409});
+ await assert.rejects(()=>ledger.cancel({token:alice,orderId:created.id}),{statusCode:409});
+ await assert.rejects(()=>ledger.claim({token:alice,orderId:created.id,reference:'X-FAKE-2026'}),{statusCode:409});
+ const stored=await readFile(path.join(root,'studio-client-orders-v1.json'),'utf8');
+ assert.ok(!stored.includes(alice));
+ assert.ok(!stored.includes(bob));
+ assert.equal(ledger.listClient(bob).orders.length,0);
+ assert.equal(ledger.listClient(alice).orders[0].stripeCheckoutCreated,true);
+ assert.equal(ledger.listClient(alice).orders[0].paid,false);
+});
+test('only provider-bound, exact-amount Stripe webhook can confirm funds, no GPU',async t=>{
+ const {ledger,root}=await studio(t);
+ const client=(await ledger.invite({label:'Customer Stripe Trust'})).token;
+ const account=ledger.listAdmin().clients[0].id;
+ const newOrder=await ledger.create(request(client));
+ await ledger.quote({orderId:newOrder.id,amountCents:3250});
+ const session={id:'cs_test_'+('T'.repeat(25)),
+  url:'https://checkout.stripe.com/c/pay/a_secure_checkout',
+  amountCents:3250,currency:'eur',mode:'test',
+  orderId:newOrder.id,clientId:account,expiresAt:2000000000
+ };
+ const paid={eventId:'evt_'+('U'.repeat(24)),orderId:newOrder.id,
+  clientId:account,sessionId:session.id,amountCents:3250,
+  currency:'EUR',mode:'test'};
+ await assert.rejects(()=>ledger.confirmStripe(paid),{statusCode:409});
+ await ledger.attachCheckout({token:client,orderId:newOrder.id,session});
+ for(const modified of [
+  {amountCents:3251}, {sessionId:'cs_test_'+('V'.repeat(25))},
+  {clientId:'client_'+('a'.repeat(24))}, {currency:'USD'}, {mode:'live'}
+ ]){
+  await assert.rejects(()=>ledger.confirmStripe({...paid,...modified}),{statusCode:409});
+ }
+ assert.equal(ledger.listClient(client).orders[0].paid,false);
+ const confirmed=await ledger.confirmStripe(paid);
+ assert.equal(confirmed.paid,true);
+ assert.equal(confirmed.autoPaymentVerified,true);
+ assert.equal(confirmed.gpuDispatchAuthorized,false);
+ const current=ledger.listClient(client).orders[0];
+ assert.equal(current.status,'PAID_STRIPE_CONFIRMED');
+ assert.equal(current.autoPaymentVerified,true);
+ assert.equal(current.paymentSource,'stripe');
+ assert.equal(current.gpuDispatchAuthorized,false);
+ const duplicated=await ledger.confirmStripe(paid);
+ assert.equal(duplicated.replayed,true);
+ const parallel=await Promise.all([
+  ledger.confirmStripe({...paid,eventId:'evt_'+('W'.repeat(24))}),
+  ledger.confirmStripe({...paid,eventId:'evt_'+('X'.repeat(24))})
+ ]);
+ assert.ok(parallel.every(x=>x.replayed));
+ const afterRestart=await openClientOrders({root,clock:()=>baseTime});
+ assert.equal(afterRestart.listClient(client).orders[0].paid,true);
+ assert.equal(afterRestart.listClient(client).orders[0].gpuDispatchAuthorized,false);
+ assert.equal(afterRestart.listAdmin().orders[0].reviewAudit.method,'stripe_signed_webhook');
+});
+test('bogus Stripe binding cannot use a different client or wrong invoice amount',async t=>{
+ const {ledger}=await studio(t);
+ const alice=(await ledger.invite({label:'Stripe First'})).token;
+ const bob=(await ledger.invite({label:'Stripe Second'})).token;
+ const created=await ledger.create(request(alice));
+ await ledger.quote({orderId:created.id,amountCents:1500});
+ const target=ledger.checkoutTarget({token:alice,orderId:created.id});
+ const session={id:'cs_test_'+('Z'.repeat(25)),
+  url:'https://checkout.stripe.com/c/pay/safe',
+  amountCents:1500,currency:'eur',mode:'test',
+  orderId:created.id,clientId:target.clientId
+ };
+ await assert.rejects(()=>ledger.attachCheckout({token:bob,orderId:created.id,session}),{statusCode:404});
+ await assert.rejects(()=>ledger.attachCheckout({token:alice,orderId:created.id,session:{...session,amountCents:999}}),{statusCode:409});
+ await assert.rejects(()=>ledger.attachCheckout({token:alice,orderId:created.id,session:{...session,url:'https://evil.example/checkout'}}),{statusCode:409});
+ assert.equal(ledger.listClient(alice).orders[0].stripeCheckoutCreated,false);
+});
