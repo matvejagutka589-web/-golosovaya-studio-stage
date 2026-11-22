@@ -1,6 +1,6 @@
 /* Offline local-only shell. NEVER cache customer media, authentication,
  * dynamic API responses or third-party FFmpeg WebAssembly downloads. */
-const CACHE='golosovaya-free-shell-v2';
+const CACHE='golosovaya-free-shell-v3';
 const ROOT=new URL('./',self.registration.scope);
 const PATHS=['','index.html','logic.js','app.js','icon.svg','manifest.webmanifest'];
 const ALLOWED=new Set(PATHS.map(p=>new URL(p,ROOT).pathname));
