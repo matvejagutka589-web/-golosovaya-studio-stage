@@ -46,6 +46,12 @@ async function prepare({alreadyApproved=false}={}){
   status('Нужна раскадровка из 1–10 сцен. Создай её перед автоконвейером.');return false;
  }
  if(!getCode()){askCode();return false;}
+ if((/^(?:Шаблон|ИИ · локальная Qwen3)/.test(String(m.scriptOrigin||'')))&&!m.factsReviewed){
+  status('Сначала проверь исторические факты на вкладке «Сценарий» и подтверди содержание перед монтажом.');return false;
+ }
+ if(m.topicTemplateBase&&String(m.script||'').trim()===String(m.topicTemplateBase).trim()){
+  status('Нельзя монтировать неотредактированный шаблон без фактического содержания.');return false;
+ }
  if(!alreadyApproved&&!confirm('Запустить бесплатный конвейер для '+scenes.length+' сцен? При необходимости Studio предложит лицензированные архивные кадры на проверку. Если всё готово, создаст музыкальный фон, субтитры и MP4. Ничего не публикуется автоматически.'))return false;
  busy=true;sync();
  try{
