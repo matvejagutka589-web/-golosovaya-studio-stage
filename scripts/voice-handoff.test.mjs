@@ -10,7 +10,7 @@ const make=()=>{let time=1000,number=0;
 test('one-time ticket cannot be reused or reserved in parallel',()=>{
  const {registry}=make();
  const ticket=registry.issue('project-abcdef1234');
- assert.equal(ticket.expiresInSeconds,600);
+ assert.equal(ticket.expiresInSeconds,1800);
  const first=registry.reserve(ticket.token);
  assert.equal(first.projectId,'project-abcdef1234');
  assert.equal(registry.reserve(ticket.token),null);
