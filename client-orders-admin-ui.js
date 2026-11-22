@@ -29,8 +29,11 @@ function row(order){
  container.append(item('strong',order.clientLabel+' · '+order.title));
  container.append(item('p',order.id+' · '+order.statusLabel+' · '+order.durationSeconds+' сек. / '+order.sceneCount+' сцен'));
  container.append(item('p',order.brief));
- if(order.quote)container.append(item('p','Предложение: '+(order.quote.amountCents/100).toFixed(2)+' EUR. Платёжной ссылки нет.'));
- if(['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)){
+ if(order.quote)container.append(item('p','Предложение: '+(order.quote.amountCents/100).toFixed(2)+' EUR. '+
+  (order.quote.checkoutAvailable?'Stripe Checkout доступен клиенту.':
+   order.stripeCheckoutCreated?'Stripe-сессия уже создана; цена заблокирована.':
+    'Платёжной ссылки пока нет.')));
+ if(['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)&&!order.stripeCheckoutCreated){
   const quoteInput=document.createElement('input');
   quoteInput.type='number';quoteInput.min='1';quoteInput.max='10000';quoteInput.step='.01';
   quoteInput.value=order.quote?(order.quote.amountCents/100).toFixed(2):'';
@@ -66,6 +69,8 @@ function row(order){
  }
  if(order.status==='PAID_REVIEWED')
   container.append(item('small','Отмечено только после ручной проверки владельцем. GPU-запуск не разрешён.'));
+ if(order.status==='PAID_STRIPE_CONFIRMED')
+  container.append(item('small','✓ Подтверждено подписанным Stripe webhook; GPU-запуск всё ещё заблокирован.'));
  return container;
 }
 async function refresh(){
@@ -89,7 +94,7 @@ async function refresh(){
   if(!info.clients.length)customers.append(item('small','Клиентских приглашений пока нет.'));
   if(!info.orders.length)orders.append(item('small','Заявок пока нет.'));
   note('Клиентов: '+info.clients.length+' · заявок: '+info.orders.length+
-   '. Автоматические платежи и запуск GPU отключены.');
+   '. Stripe: '+(info.readiness?.environment||'disabled')+'. GPU не запускается.');
  }catch(error){note('Клиентские заявки: '+error.message);}
  finally{busy=false;}
 }
