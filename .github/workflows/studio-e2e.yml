@@ -11,6 +11,7 @@ on:
       - 'free-commons-ui.js'
       - 'free-archive-plan.js'
       - 'scripts/free-archive-plan.test.mjs'
+      - 'scripts/archive-ui-flow.test.mjs'
       - 'public/free-archive-plan.js'
       - 'scripts/free-commons.test.mjs'
       - 'public/free-commons-ui.js'
@@ -97,6 +98,8 @@ jobs:
         run: node --test scripts/free-commons.test.mjs
       - name: Verify per-scene archival visual selection and duplication protection
         run: node --test scripts/free-archive-plan.test.mjs
+      - name: Verify archive search and import with simulated Wikimedia responses
+        run: node --test scripts/archive-ui-flow.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
