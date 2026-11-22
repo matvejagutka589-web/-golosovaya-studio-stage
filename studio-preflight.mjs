@@ -47,7 +47,7 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
   detail:renderBusy||busyStatuses.has(project.job?.status)?'Сервер занят обработкой':
    attempts>=3?'Лимит монтажей исчерпан — 3 попытки на проект':'FFmpeg готов, осталось попыток: '+(3-attempts)
  });
- const archives=indices.map(x=>project.clips?.[x]).filter(x=>x?.source==='commons');
+ const archives=indices.map(x=>project.clips?.[x]).filter(x=>x?.source==='commons'||x?.source==='parallax'&&x?.originSource==='commons');
  const attribution=archives.filter(x=>x?.attributionRequired||/^CC BY\b/i.test(x?.license||''));
  entries.push({
   id:'rights',ready:true,
