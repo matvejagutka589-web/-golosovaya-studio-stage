@@ -762,6 +762,25 @@ const server=http.createServer(async (req,res)=>{
     const projectId=url.searchParams.get('projectId');
     const bodyRoute=pathname.slice('/api/video/render/'.length);
     if(bodyRoute!=='submit'&&!matchId(projectId))return fail(res,400,'Invalid project ID');
+    if(bodyRoute==='detach-generated'&&req.method==='POST'){
+      const concept=Number(url.searchParams.get('conceptIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Некорректный вариант раскадровки');
+      if(running||autoBusy||asrBusy||imageBusy||motionBusy)return fail(res,409,'Сначала дождись завершения генерации');
+      const project=store(projectId);
+      let detached=0;
+      for(let i=0;i<12;i++){
+        const key=concept+'-'+i,clip=project.clips[key];
+        if(clip&&['generated','ai-motion'].includes(clip.source)){
+          delete project.clips[key];
+          delete project.formats[key];
+          detached++;
+        }
+      }
+      // Only unlink generated clips. Uploaded customer footage and previous
+      // finished MP4 files are NEVER deleted or modified by this operation.
+      await persist(project);
+      return json(res,200,{ok:true,detached,preservedUploadedClips:true});
+    }
     if(bodyRoute==='upload'&&req.method==='POST'){
       const kind=url.searchParams.get('kind');
       if(!['clip','voice','music','subtitle'].includes(kind))return fail(res,400,'Invalid asset type');
