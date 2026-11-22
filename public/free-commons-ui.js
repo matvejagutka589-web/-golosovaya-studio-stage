@@ -4,7 +4,7 @@
 'use strict';
 const byId=id=>document.getElementById(id);
 const BASE='/api/video/free/commons/';
-let getModel=()=>({}),refreshAssets=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]};
+let getModel=()=>({}),refreshAssets=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]},suggestions=[];
 const auth=()=>sessionStorage.getItem('golosovaya-video-access-code')||'';
 const sceneKey=i=>getModel().director+'-'+i;
 const plan=()=>getModel().concepts?.[getModel().director]?.scenes||[];
@@ -36,6 +36,8 @@ async function sync({refresh=true}={}){
  byId('commons-search').disabled=busy;
  byId('commons-fill').disabled=busy||!items.length||!plan().some((_,i)=>!assets.clips?.includes(sceneKey(i)));
  byId('commons-credits').disabled=busy;
+ byId('commons-smart').disabled=busy||!plan().length;
+ byId('commons-smart-apply').disabled=busy||!suggestions.some(x=>x.match&&x.accepted);
 }
 function draw(){
  const root=byId('commons-results');root.replaceChildren();
@@ -100,6 +102,107 @@ async function fill(){
   status('Добавлено '+added+' архивных изображений.'+(broken?' Дальнейший импорт остановлен из-за ошибки.':'')+' Проверь соответствие сцен сюжету.');
  }finally{busy=false;await sync({refresh:false});}
 }
+function resetSuggestions(){
+ suggestions=[];
+ const panel=byId('commons-smart-panel');if(panel)panel.hidden=true;
+ byId('commons-smart-results')?.replaceChildren();
+ if(byId('commons-smart-apply'))byId('commons-smart-apply').disabled=true;
+}
+function drawSuggestions(){
+ const root=byId('commons-smart-results');root.replaceChildren();
+ byId('commons-smart-panel').hidden=false;
+ for(const suggestion of suggestions){
+  const card=document.createElement('div');
+  card.style.cssText='display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:10px;background:#101d16;border:1px solid #37513d';
+  const heading=document.createElement('strong');heading.textContent='Сцена '+(suggestion.index+1);
+  const query=document.createElement('small');query.textContent='Запрос: '+suggestion.query;
+  query.style.cssText='overflow-wrap:anywhere;color:#9eac9a;line-height:1.4';
+  card.append(heading,query);
+  if(suggestion.match){
+   const pic=document.createElement('img');pic.src=suggestion.match.thumbUrl;
+   pic.alt='Предложение для сцены '+(suggestion.index+1);
+   pic.loading='lazy';pic.decoding='async';pic.style.cssText='width:100%;height:130px;object-fit:cover;border-radius:7px';
+   const name=document.createElement('small');name.textContent=suggestion.match.title.slice(0,85);
+   name.style.cssText='overflow-wrap:anywhere;color:#cedac9';
+   const link=document.createElement('a');link.href=suggestion.match.pageUrl;link.target='_blank';
+   link.rel='noopener noreferrer';link.textContent='Источник · '+suggestion.match.license;
+   link.style.cssText='font-size:10px;color:#a7d9a6';
+   const choose=document.createElement('label');
+   choose.style.cssText='display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.5;color:#ddebd7';
+   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=true;
+   checkbox.addEventListener('change',()=>{suggestion.accepted=checkbox.checked;byId('commons-smart-apply').disabled=busy||!suggestions.some(x=>x.match&&x.accepted);});
+   choose.append(checkbox,document.createTextNode('Использовать после проверки'));
+   card.append(pic,name,link,choose);
+  }else{
+   const note=document.createElement('small');note.textContent='Не найдено достаточно релевантных фотографий. Уточни запрос в раскадровке.';
+   note.style.cssText='color:#e5bc99;line-height:1.5';card.append(note);
+  }
+  root.append(card);
+ }
+ byId('commons-smart-apply').disabled=busy||!suggestions.some(x=>x.match&&x.accepted);
+}
+async function suggestScenes(){
+ if(busy)return;
+ const planner=window.__studioArchivePlan;
+ if(!planner?.suggestForScenes)return flash('Модуль подбора архива не загружен');
+ if(!auth()){byId('ai-code-open')?.click();return;}
+ await sync();
+ const scenes=plan(),topic=getModel().topic;
+ const empty=scenes.map((scene,i)=>({scene,index:i})).filter(x=>!assets.clips?.includes(sceneKey(x.index)));
+ if(!empty.length)return flash('Все сцены уже содержат изображения.');
+ // The backend allows 10 archival photos per project.
+ const shortlist=empty.slice(0,10);
+ const queries=[...new Set(shortlist.map(({scene})=>planner.queryFor(scene,topic)))].filter(q=>q.length>=3);
+ if(!queries.length)return flash('Укажи тему или поисковые запросы для сцен.');
+ busy=true;resetSuggestions();await sync({refresh:false});
+ const lookup={};let errors=0;
+ try{
+  for(const [i,q] of queries.entries()){
+   status('Подбираем кадры под сценарий: поиск '+(i+1)+' из '+queries.length+' · '+q);
+   try{
+    const data=await request('search?'+new URLSearchParams({q}));
+    lookup[q]=Array.isArray(data.items)?data.items:[];
+   }catch(error){
+    errors++;
+    lookup[q]=[];
+    if(/лимит|429|Wikimedia API/.test(String(error.message)))break;
+   }
+  }
+  const proposals=planner.suggestForScenes({
+   scenes:shortlist.map(x=>x.scene),topic,resultsByQuery:lookup,
+   existingTitles:Object.values(assets.clipSources||{}).map(x=>x.title).filter(Boolean)
+  });
+  suggestions=proposals.map((x,i)=>({...x,index:shortlist[i].index,accepted:!!x.match}));
+  drawSuggestions();
+  const matches=suggestions.filter(x=>x.match).length;
+  status('Предложено '+matches+' из '+shortlist.length+' пустых сцен.'+
+   (errors?' Не удалось выполнить '+errors+' запросов.':'')+
+   ' Проверь каждый кадр и сними отметки с неподходящих перед импортом.');
+ }catch(error){status('Подбор архивных кадров не удался: '+String(error.message).slice(0,170));}
+ finally{busy=false;await sync({refresh:false});}
+}
+async function applySuggestions(){
+ if(busy||!suggestions.length)return;
+ await sync();
+ const ready=suggestions.filter(x=>x.accepted&&x.match&&!assets.clips?.includes(sceneKey(x.index)));
+ if(!ready.length)return flash('Нет подтверждённых кадров для импорта.');
+ if(!confirm('Загрузить '+ready.length+' выбранных архивных фотографий в пустые сцены? Авторские права и соответствие сюжету необходимо проверить.'))return;
+ busy=true;await sync({refresh:false});
+ let imported=0,errors=0;
+ try{
+  for(const x of ready){
+   if(await add(x.match,x.index,{automatic:true})){
+    imported++;assets.clips.push(sceneKey(x.index));x.accepted=false;
+   }else{errors++;break;}
+  }
+  await sync();await refreshAssets();
+  resetSuggestions();
+  status('Импортировано '+imported+' архивных фото.'+
+    (errors?' Остальные оставлены без изменений после ошибки.':'')+
+    ' Проверь кадры в монтаже и скачай список источников.');
+ }finally{busy=false;await sync({refresh:false});}
+}
+
 async function credits(){
  if(busy)return;
  try{
@@ -117,6 +220,7 @@ async function credits(){
  }catch(error){flash('Не удалось получить источники: '+error.message);}
 }
 function reset(){
+ resetSuggestions();
  items=[];assets={clips:[]};
  byId('commons-query').value='';byId('commons-results').replaceChildren();
  status('Введите тему на русском или английском и нажмите «Найти кадры».');
@@ -127,8 +231,10 @@ function init(options){
  byId('commons-search').addEventListener('click',search);
  byId('commons-fill').addEventListener('click',fill);
  byId('commons-credits').addEventListener('click',credits);
+ byId('commons-smart').addEventListener('click',suggestScenes);
+ byId('commons-smart-apply').addEventListener('click',applySuggestions);
  const q=byId('commons-query');q.addEventListener('keydown',event=>{if(event.key==='Enter')search();});
  sync({refresh:false}).catch(()=>{});
 }
-window.__studioCommons=Object.freeze({init,reset,sync});
+window.__studioCommons=Object.freeze({init,reset,sync,resetSuggestions});
 })();
