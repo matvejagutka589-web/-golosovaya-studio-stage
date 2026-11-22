@@ -8,6 +8,10 @@ on:
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
       - 'studio-preflight.mjs'
+      - 'voice-handoff.mjs'
+      - 'voice-handoff.html'
+      - 'integrations/golosovaya-voice-transfer.js'
+      - 'scripts/voice-handoff.test.mjs'
       - 'scripts/studio-preflight.test.mjs'
       - 'free-commons.mjs'
       - 'free-commons-ui.js'
@@ -73,6 +77,8 @@ jobs:
           node --check studio-storage.mjs
           node --check free-stack.mjs
           node --check studio-preflight.mjs
+          node --check voice-handoff.mjs
+          node --check integrations/golosovaya-voice-transfer.js
           node --check free-commons.mjs
           node --check free-commons-ui.js
           node --check free-archive-plan.js
@@ -105,6 +111,8 @@ jobs:
         run: node --test scripts/archive-ui-flow.test.mjs
       - name: Verify free pipeline preflight readiness, voice, clips, credits and limits
         run: node --test scripts/studio-preflight.test.mjs
+      - name: Verify one-time original Golosovaya audio transfer and exact CORS origin policy
+        run: node --test scripts/voice-handoff.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -156,6 +164,9 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/free/commons/search?q=railway')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/commons/import')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/preflight?projectId=test-project-123&conceptIndex=0&sceneCount=2')" = 401
+          curl -fsS http://127.0.0.1:18777/voice-handoff.html | grep -F 'X-Voice-Handoff'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/voice-handoff/create?projectId=test-project-123')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://evil.example' 'http://127.0.0.1:18777/api/video/voice-handoff/complete')" = 403
           curl -fsS http://127.0.0.1:18777/api/video/capabilities | grep -F '"freeVoice":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/voice?projectId=test-project-123')" = 401
           curl -fsS http://127.0.0.1:18777/manifest.webmanifest | grep -F '"share_target"'
