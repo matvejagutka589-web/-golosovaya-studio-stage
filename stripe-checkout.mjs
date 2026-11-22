@@ -29,7 +29,10 @@ export function checkoutConfig(env=process.env){
  const configValid=Boolean(match&&SECRET.test(webhookSecret)&&validUrl);
  // Both credentials must have been intentionally provided; live charging
  // requires a second independent, explicit environment switch.
- const ready=enabled&&configValid&&(!live||env.STUDIO_STRIPE_LIVE_ALLOWED==='1');
+ // Even correctly configured Stripe keys cannot accept a checkout while
+ // Studio runs in its default free-only mode.
+ const ready=env.STUDIO_FREE_ONLY==='0'&&enabled&&configValid&&
+  (!live||env.STUDIO_STRIPE_LIVE_ALLOWED==='1');
  return {
   ready,mode:ready?(live?'live':'test'):'disabled',
   reason:!enabled?'Stripe Checkout отключён владельцем':
