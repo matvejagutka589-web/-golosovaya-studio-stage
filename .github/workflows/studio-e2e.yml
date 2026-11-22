@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'server.mjs'
+      - 'studio-storage.mjs'
+      - 'scripts/studio-storage.test.mjs'
       - 'quality.mjs'
       - 'hook-quality.mjs'
       - 'scripts/hook-quality.test.mjs'
@@ -54,6 +56,7 @@ jobs:
         run: |
           node --version
           node --check server.mjs
+          node --check studio-storage.mjs
           node --check quality.mjs
           node --check hook-quality.mjs
           node --check voice-master.mjs
@@ -70,6 +73,8 @@ jobs:
           node --check voice-share-sw.js
           node --check voice-inbox.js
           node --check live-provider-qa.mjs
+      - name: Verify project persistence and safe restart recovery (offline)
+        run: node --test scripts/studio-storage.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
