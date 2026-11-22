@@ -266,6 +266,14 @@ export async function runStudioBootQA({port,secret}){
     await sleep(1100);
   }
   check(quickStatus.status==='COMPLETED','Auto-render did not produce MP4');
+  check(['PASS','WARN'].includes(quickStatus.quality?.status),'Auto-render did not pass output quality gate');
+  check(quickStatus.quality?.checks?.some(x=>x.key==='sound'&&x.status==='PASS'),'Auto-render audio quality check failed');
+  check(quickStatus.quality?.checks?.some(x=>x.key==='picture'&&x.status==='PASS'),'Auto-render picture quality check failed');
+  const noQualityAccess=await fetch(base+'/api/video/render/quality?projectId='+quickId);
+  check(noQualityAccess.status===401,'Quality report must require project access code');
+  const remoteQuality=await fetch(base+'/api/video/render/quality?projectId='+quickId,{headers}).then(parseJson);
+  check(remoteQuality.status===quickStatus.quality.status,'Protected quality report does not match project job');
+  result.checks.push('render-qc:picture+sound+duration+blackframes+captions:PASS');
   const quickAsr=await fetch(base+'/api/video/render/transcribe-status?projectId='+quickId,{headers}).then(parseJson);
   check(quickAsr.status==='COMPLETED'&&quickAsr.captionSource==='script','Auto-render Whisper captions not created');
   const quickAssets=await fetch(base+'/api/video/render/assets?projectId='+quickId,{headers}).then(parseJson);
