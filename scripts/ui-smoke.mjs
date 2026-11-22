@@ -31,11 +31,13 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
+ for(const key of ['make-free-script','refresh-free-script','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
+ if(get('make-free-script').disabled!==true)throw Error(file+' free browser Qwen must remain disabled when mock has no WebGPU');
+ if(!get('free-qwen-state').textContent.includes('WebGPU'))throw Error(file+' free Qwen compatibility notice missing');
  if(!get('render-asr-state').textContent.includes('Whisper')&&!get('render-asr-state').textContent.includes('распознаванию')){
   throw Error(file+' Whisper UI not initialized');
  }
