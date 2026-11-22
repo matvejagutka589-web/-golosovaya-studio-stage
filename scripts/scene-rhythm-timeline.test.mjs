@@ -86,5 +86,5 @@ test('browser editor binds seconds per uploaded File so reordering keeps its own
  assert.match(js,/core\.planSceneTimeline\(timeline/);
  assert.match(js,/core\.cameraMotion\(index,progress/);
  assert.match(js,/renderFrame\(0,activeTimeline,cues/);
- assert.match(js,/renderFrame\(Math\.min\(t,duration\),activeTimeline,cues/);
+ assert.match(js,/renderFrame\(frameAt,activeTimeline,cues/);
 });
