@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/video-delivery-audit.yml'
       - 'scripts/browser-video-qa.mjs'
+      - 'free-start/build.mjs'
 jobs:
   actual-browser-mp4:
     runs-on: ubuntu-latest
