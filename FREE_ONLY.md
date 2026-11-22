@@ -142,6 +142,16 @@ The Production page now has **«Пакетная локальная AI-гене�
   approve the model load and create **up to four missing scene illustrations
   in one operation**. No image API key, billable AI inference, or server GPU
   is used. The model remains experimental and may be too large for Android.
+- A small deterministic scene-direction module composes focused prompts
+  from storyboard shot descriptions, optional archival setting clues and
+  distinct camera angles. It avoids stuffing the entire narration into a
+  small text-to-image model; this is **prompt engineering**, not a quality
+  guarantee or fact-checking model.
+- Each gallery draft can be locally regenerated with an **explicit extra
+  confirmation**, up to **two extra GPU generations per batch**. Existing
+  previews remain unchanged if the reroll fails or the new result is clearly
+  worse according to the technical quality gate. Reroll results still need
+  manual gallery approval before any upload.
 - The Janus ONNX model generates native **384×384** frames, which the existing
   output adapter places inside a 720×1280 composition with a blurred backdrop.
   This is **not** high-end 9:16 generation or FLUX-quality photorealism.
