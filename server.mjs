@@ -1027,7 +1027,7 @@ const server=http.createServer(async (req,res)=>{
         return fail(res,409,'В сцене уже есть файл; пакетная AI-генерация не может его заменить');
       // Only the opt-in local AI draft uploader uses exclusive creation. Legacy
       // manual uploads remain replaceable after explicit browser confirmation.
-      if(onlyIfAbsent)guardedClipWrites.add(clipLock);
+      if(kind==='clip')guardedClipWrites.add(clipLock);
       const filename=projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+
         (onlyIfAbsent?'-'+randomBytes(8).toString('hex'):'')+'.'+ext;
       const target=path.join(projectRoot(projectId),filename);
@@ -1056,7 +1056,7 @@ const server=http.createServer(async (req,res)=>{
           if(newFile)await rm(target,{force:true}).catch(()=>{});
         }
         throw error;
-      }finally{if(onlyIfAbsent)guardedClipWrites.delete(clipLock);}
+      }finally{if(kind==='clip')guardedClipWrites.delete(clipLock);}
     }
     if(bodyRoute==='preflight'&&req.method==='GET'){
       const conceptIndex=Number(url.searchParams.get('conceptIndex'));
