@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#08120e">
+<title>Голосовая Studio · заявки владельца</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color-scheme:dark;color:#ebfbea;background:#09150e}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#09150e}main{max-width:900px;margin:auto}
+h1{font-size:clamp(25px,6vw,38px)}p,small{color:#b9d0bd;line-height:1.55}
+section,article{background:#15291c;border:1px solid #385c43;border-radius:15px;padding:17px;margin:15px 0}
+label{display:block;margin:12px 0 7px}input{background:#07160c;color:#e8f9eb;border:1px solid #6e8c72;border-radius:10px;padding:12px;width:100%;font:inherit}
+button{background:#91e8a6;color:#062e16;border:0;border-radius:10px;padding:11px 14px;font:inherit;cursor:pointer;font-weight:700}
+button.danger{background:#4e2227;color:#fff}button.secondary{background:#2c4934;color:#eef7ef}button:disabled{opacity:.5}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px;color:#dbebdf;line-height:1.6}
+#status{min-height:32px;white-space:pre-wrap;padding:10px;border-left:3px solid #8deb9f;background:#0a1a11}
+a{color:#98efb3}[hidden]{display:none!important}
+</style>
+<script type="module" src="./order-admin.js"></script>
+</head><body><main>
+<header><small>Голосовая Studio · служебная страница</small>
+<h1>Входящие заявки</h1>
+<p>Доступ владельца только по секретному ключу, заданному в Cloudflare. Секрет не хранится в браузере после закрытия страницы. Оплата, платежи и доставка не подтверждаются этим интерфейсом.</p>
+<a href="./order.html">На страницу клиента</a></header>
+<section><label for="token">Секрет администратора (не вводи его в чат)</label>
+<input id="token" type="password" autocomplete="off" minlength="32" spellcheck="false" placeholder="Секрет из Cloudflare Settings → Variables">
+<div class="row"><button id="load" type="button">Загрузить заявки</button><button id="clear" type="button" class="secondary">Закрыть доступ в этой вкладке</button></div>
+<div id="status" role="status" aria-live="polite">Пока ничего не загружено.</div></section>
+<div id="items" aria-live="polite"></div>
+<div class="row"><button id="more" type="button" hidden>Следующая страница</button></div>
+<small>Заявки автоматически удаляются из KV через 30 дней. При необходимости можно удалить заявку раньше. KV — не бухгалтерия и не подтверждение получения оплаты.</small>
+</main></body></html>
