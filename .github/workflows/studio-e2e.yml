@@ -51,6 +51,7 @@ on:
       - 'free-start/app.js'
       - 'scripts/free-browser-montage.test.mjs'
       - 'scripts/free-montage-quality.test.mjs'
+      - 'scripts/free-mp4-codecs.test.mjs'
       - 'scripts/browser-video-qa.mjs'
       - 'studio-preflight.mjs'
       - 'voice-handoff.mjs'
@@ -268,6 +269,8 @@ jobs:
         run: node --test scripts/free-browser-montage.test.mjs
       - name: Verify cinematic easing, dynamic music ducking and caption safe zone
         run: node --test scripts/free-montage-quality.test.mjs
+      - name: Verify real MP4 codec safety against Chromium VP9 and Opus tracks
+        run: node --test scripts/free-mp4-codecs.test.mjs
       - name: Install headless Chromium for real video render QA
         if: github.ref == 'refs/heads/main'
         run: |
