@@ -69,8 +69,39 @@ function row(order){
  }
  if(order.status==='PAID_REVIEWED')
   container.append(item('small','Отмечено только после ручной проверки владельцем. GPU-запуск не разрешён.'));
- if(order.status==='PAID_STRIPE_CONFIRMED')
+ if(order.status==='PAID_STRIPE_CONFIRMED'){
   container.append(item('small','✓ Подтверждено подписанным Stripe webhook; GPU-запуск всё ещё заблокирован.'));
+  if(order.reviewAudit?.mode==='test'){
+   container.append(item('p','ТЕСТОВАЯ оплата: бюджет GPU нельзя резервировать как для реального заказа.'));
+  }else if(order.production?.status==='AWAITING_FUNDED_GPU_PROVIDER'){
+   container.append(item('p','GPU-план: оценка '+(order.production.estimatedGpuCostCents/100).toFixed(2)+
+    ' EUR, потолок '+(order.production.maxGpuCostCents/100).toFixed(2)+
+    ' EUR. Ожидает внешний предоплаченный GPU. Расходы и задания не запускаются.'));
+  }else if(order.reviewAudit?.mode==='live'){
+   const estimate=document.createElement('input'),limit=document.createElement('input');
+   for(const field of [estimate,limit]){
+    field.type='number';field.step='.01';field.min='1';
+    field.style.cssText='width:115px;max-width:100%;margin:7px;padding:7px;background:#102218;color:#efffe9;border:1px solid #56785e;border-radius:7px';
+   }
+   estimate.placeholder='Оценка GPU EUR';limit.placeholder='Максимум EUR';
+   container.append(estimate,limit,button('Записать бюджет (без запуска)',async()=>{
+    const a=Number(estimate.value),b=Number(limit.value);
+    if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0||
+     Math.abs(a*100-Math.round(a*100))>1e-6||
+     Math.abs(b*100-Math.round(b*100))>1e-6){
+     note('Введи обе суммы в евро с точностью до цента.');return;
+    }
+    if(!confirm('Записать предварительный бюджет GPU? ЭТО НЕ заказ видеокарты и НЕ расход средств. Даже после записи запуск останется выключен.'))return;
+    try{
+     await request('plan',{orderId:order.id,
+      estimatedGpuCostCents:Math.round(a*100),
+      maxGpuCostCents:Math.round(b*100),
+      ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'});
+     await refresh();
+    }catch(error){note(error.message);}
+   }));
+  }
+ }
  return container;
 }
 async function refresh(){
