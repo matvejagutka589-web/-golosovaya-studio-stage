@@ -55,6 +55,7 @@ on:
       - 'scripts/free-director-pro.test.mjs'
       - 'scripts/storyboard-preview-pro.test.mjs'
       - 'scripts/free-scene-audit.test.mjs'
+      - 'scripts/free-oneclick-mp4.test.mjs'
       - 'scripts/free-montage-quality.test.mjs'
       - 'scripts/free-frame-pacing.test.mjs'
       - 'scripts/free-mp4-codecs.test.mjs'
@@ -283,6 +284,8 @@ jobs:
         run: node --test scripts/storyboard-preview-pro.test.mjs
       - name: Verify offline visual image audit and perceptual duplicate warnings
         run: node --test scripts/free-scene-audit.test.mjs
+      - name: Verify opt-in one-click browser H264 conversion safety and fallback
+        run: node --test scripts/free-oneclick-mp4.test.mjs
       - name: Verify cinematic easing, dynamic music ducking and caption safe zone
         run: node --test scripts/free-montage-quality.test.mjs
       - name: Verify manual canvas frame pacing and real-time performance warnings
