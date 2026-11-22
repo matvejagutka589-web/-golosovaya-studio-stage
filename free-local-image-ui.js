@@ -40,7 +40,10 @@ async function checkDevice(){
   if(!caps.supported)note('Недоступно: '+caps.reason);
   else{
    const memory=caps.deviceMemory?(' · память устройства: примерно '+caps.deviceMemory+' ГБ'):'';
-   note('WebGPU доступен'+memory+'. Janus требует ~2.4 ГБ скачивания и много памяти. Запускается только по твоей команде.');
+   note('WebGPU доступен'+memory+'. Janus требует ~2.4 ГБ скачивания и много памяти. '+
+     (caps.warning?'⚠ '+caps.warning+' ':'')+
+     (caps.recommendedBatchSize===1?'На этом устройстве рекомендуем не больше одного кадра за запуск. ':'')+
+     'Модель скачивается только по твоей команде.');
   }
  }catch(error){readyDevice=false;note('Не удалось проверить WebGPU: '+String(error.message).slice(0,155));}
  sync();
