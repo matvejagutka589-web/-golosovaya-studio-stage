@@ -17,7 +17,7 @@ const setBusy=busy=>{
  $('check').disabled=busy;$('convert').disabled=busy;
  for(const id of ['images','voice','music','srt','script-text','quality','fps',
    'rhythm','motion','transition','caption-style','duck','music-volume',
-   'grade','audio-profile','sfx','audio-aware','auto-direct','director-style']){
+   'grade','audio-profile','sfx','audio-aware','auto-direct','auto-render','director-style']){
   $(id).disabled=busy;
  }
 };
@@ -429,7 +429,7 @@ async function applyAutomaticDirection(){
  const voice=$('voice').files?.[0];
  if(!voice||!selectedFiles.length){
   $('director-summary').textContent='Для монтажного плана нужны исходные сцены и озвучка.';
-  return;
+  return false;
  }
  const button=$('auto-direct');button.disabled=true;
  let ctxAudio=null;
@@ -454,9 +454,11 @@ async function applyAutomaticDirection(){
    '. Рекомендации не являются анализом смысла кадров.';
   $('timeline-summary').textContent='Ритм '+plan.rhythm+
    '. Ручные длительности сохраняются. Остаток распределится при сборке.';
+  return true;
  }catch(error){
   $('director-summary').textContent='Не удалось подобрать монтаж: '+
    String(error?.message||error).slice(0,200);
+  return false;
  }finally{
   await ctxAudio?.close?.().catch(()=>{});
   button.disabled=false;
@@ -781,6 +783,10 @@ $('check').addEventListener('click',()=>{const r=detect();note(r.supported?
  'Запись поддерживается. Итоговый MP4 зависит от кодека браузера; можно пробовать локальный монтаж.':
  'Для этой версии нужна поддержка Canvas, Web Audio и MediaRecorder.');});
 $('auto-direct').addEventListener('click',applyAutomaticDirection);
+$('auto-render').addEventListener('click',async()=>{
+ const ok=await applyAutomaticDirection();
+ if(ok&&!recording)await render();
+});
 $('render').addEventListener('click',render);
 $('stop').addEventListener('click',stop);
 $('convert').addEventListener('click',convertMp4);
