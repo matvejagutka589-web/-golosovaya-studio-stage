@@ -41,10 +41,13 @@ audio{display:block;width:100%;margin:16px 0}
 <label for="voice">Голос</label>
 <select id="voice" aria-label="Выбор голоса" style="width:100%;padding:13px;border-radius:10px;background:#07140e;color:#e9f8ef;border:1px solid #51735a"><option value="ru_RU-denis-medium">Денис (русский)</option><option value="ru_RU-dmitri-medium">Дмитрий (русский)</option></select>
 <label for="text">Текст для озвучки</label>
-<textarea id="text" maxlength="500" spellcheck="true" placeholder="Введи текст. Даже если вставишь его с абзацами, озвучка будет одним цельным фрагментом.">Однажды он исчез, и никто не знал, куда пропал.</textarea>
-<small id="char-counter">0 / 500</small><p><small>Каждый голос скачивается отдельно при первом использовании.</small></p><small>До 500 символов за один фрагмент. Переводы строк автоматически объединяются. Модель занимает десятки мегабайт и может долго загружаться на мобильном интернете.</small>
+<textarea id="text" maxlength="2500" spellcheck="true" placeholder="Введи текст. Даже если вставишь его с абзацами, озвучка будет одним цельным фрагментом.">Однажды он исчез, и никто не знал, куда пропал.</textarea>
+<small id="char-counter">0 / 2500</small><p><small>Каждый голос скачивается отдельно при первом использовании.</small></p><small>До 2500 символов за один WAV-файл. Текст автоматически делится на небольшие фразы для генерации и затем склеивается в единое аудио без абзацев. На слабых телефонах длинная генерация может завершиться из-за нехватки памяти.</small>
+<label for="mastering"><input id="mastering" type="checkbox" checked style="width:auto;margin-right:8px;accent-color:#8bea9f">Выравнивать громкость и аккуратно убирать тишину по краям</label>
+<small>Обработка выполняется локально; сильное шумоподавление и изменение тембра не применяются.</small>
 <div class="row">
 <button type="button" id="generate">Сгенерировать WAV бесплатно</button>
+<button type="button" id="cancel" hidden>Остановить после текущей фразы</button>
 <a id="download" class="action secondary" hidden download="golosovaya-denis-ru.wav">Скачать WAV</a>
 <button type="button" id="send-to-editor" hidden>Вставить озвучку в видеомонтаж</button>
 </div>
@@ -53,7 +56,7 @@ audio{display:block;width:100%;margin:16px 0}
 </section>
 <section>
 <h2>Что это за версия</h2>
-<p>Это первая бесплатная нейросетевая озвучка на русском. <strong>Она ещё не умеет клонировать голос по образцу.</strong> Качество и скорость на Android пока не подтверждены; для сложных задач может потребоваться браузер Chrome и свободная память.</p>
+<p>Это первая бесплатная нейросетевая озвучка на русском. <strong>Она ещё не умеет клонировать голос по образцу.</strong> Качество, скорость и длинные тексты зависят от памяти Android; для сложных задач может потребоваться браузер Chrome и свободная память.</p>
 <p>После генерации нажми «Вставить озвучку в видеомонтаж»: файл и текст будут переданы локально без повторной загрузки. Если браузер не поддерживает передачу, скачай WAV и выбери его вручную. Клиентские аккаунты и платежи ещё не подключены.</p>
 <small>Модели: Piper «denis» и «dmitri»; карточки указывают CC0 для обучающих данных, однако коммерческие права на итоговые модели требуют отдельной проверки. Runtime: @mintplex-labs/piper-tts-web (MIT). Скачивание модели — с Hugging Face. Исходники клиента не отправляются в платные ИИ API.</small>
 </section>
