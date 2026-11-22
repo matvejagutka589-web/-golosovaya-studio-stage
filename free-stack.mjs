@@ -8,7 +8,9 @@ import path from 'node:path';
 export const offlineVoiceEngine='espeak-ng';
 export function paidAIAllowed(env=process.env){
   // The legacy STUDIO_*_GENERATION_ENABLED toggles are NOT permission to spend.
-  return env.STUDIO_ALLOW_METERED_AI==='1';
+  // Explicit double-gate: the entire Studio is free-only by default, even
+  // if an old paid-AI feature flag or credential remains in the environment.
+  return env.STUDIO_FREE_ONLY==='0'&&env.STUDIO_ALLOW_METERED_AI==='1';
 }
 export function offlineVoiceAvailable(){
   return existsSync('/usr/bin/espeak-ng')||existsSync('/usr/local/bin/espeak-ng');
