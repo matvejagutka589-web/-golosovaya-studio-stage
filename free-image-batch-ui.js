@@ -4,9 +4,9 @@
 (function(global){
 'use strict';
 const $=id=>document.getElementById(id);
-const MAX_BATCH=4;
+const MAX_BATCH=4,MAX_REROLLS=2;
 let getModel=()=>({}),getCode=()=>'',askCode=()=>{},refreshAssets=async()=>{},flash=()=>{};
-let running=false,uploading=false,stop=false,session=null,drafts=[],urls=[];
+let running=false,uploading=false,stop=false,session=null,drafts=[],urls=[],retryButtons=[],rerolls=0;
 function note(message){
  const el=$('local-image-batch-status');
  if(el)el.textContent=String(message||'').slice(0,430);
@@ -23,11 +23,12 @@ function sync(){
  if(stopBtn)stopBtn.disabled=!running||stop;
  const clear=$('local-image-batch-clear');
  if(clear)clear.disabled=running||uploading||!drafts.length;
+ for(const button of retryButtons)button.disabled=running||uploading||rerolls>=MAX_REROLLS;
 }
 function releaseDrafts(){
  for(const url of urls)global.URL?.revokeObjectURL?.(url);
  urls=[];
- drafts=[];session=null;
+ drafts=[];session=null;rerolls=0;retryButtons=[];
  const area=$('local-image-batch-gallery');
  area?.replaceChildren?.();
  sync();
@@ -35,7 +36,7 @@ function releaseDrafts(){
 function draw(){
  const area=$('local-image-batch-gallery');
  if(!area)return;
- area.replaceChildren();
+ area.replaceChildren();retryButtons=[];
  for(const draft of drafts){
   const card=document.createElement('div');
   card.style.cssText='padding:9px;border:1px solid #506c50;border-radius:10px;display:flex;flex-direction:column;gap:7px;background:#14231a';
@@ -62,12 +63,24 @@ function draw(){
   quality.textContent=draft.quality?.flags?.length
    ?'⚠ Автопроверка: '+draft.quality.flags.join('; ')
    :'✓ Технические признаки серьёзного брака не обнаружены. Проверь смысл и детали вручную.';
-  card.append(title,img,label,quality,help);
+  const retry=document.createElement('button');
+  retry.type='button';
+  retry.className='ghost-btn';
+  retry.style.cssText='font-size:11px;padding:7px 8px';
+  retry.textContent='↻ Пересоздать этот кадр (макс. 2 повтора на пакет)';
+  retry.disabled=running||uploading||rerolls>=MAX_REROLLS;
+  retry.addEventListener('click',()=>reroll(draft.index));
+  retryButtons.push(retry);
+  card.append(title,img,label,quality,help,retry);
   area.append(card);
  }
  sync();
 }
-function getPrompt(scene,topic){
+function getPrompt(scene,topic,index=0){
+ const renderer=global.__studioScenePrompt;
+ if(typeof renderer?.compose==='function')return renderer.compose({
+  scene,topic,index,style:getModel().style||'cinematic'
+ });
  const raw=String(scene?.prompt||scene?.shot||'').replace(/\s+/g,' ').trim().slice(0,450);
  if(raw.length>=15)return raw;
  return ('Cinematic documentary illustration, atmospheric environment, '+String(topic||'').replace(/\s+/g,' ').slice(0,220)).slice(0,450);
@@ -122,7 +135,7 @@ async function start(){
     (caps.warning?' Внимание: '+caps.warning:'')+
     ' Это экспериментальная 384×384 Janus, не фотореалистичный FLUX. Кадры будут показаны перед загрузкой. Дальнейший монтаж не запустится автоматически.'))return {generated:0,blocked:'not-approved'};
  running=true;stop=false;
- const current={project,concept,indices,scenePrompts:indices.map(i=>getPrompt(scenes[i],m.topic))};
+ const current={project,concept,indices,scenePrompts:indices.map(i=>getPrompt(scenes[i],m.topic,i))};
  session=current;sync();
  let count=0,failed=null;
  try{
@@ -182,6 +195,66 @@ async function start(){
  }
  return {generated:count,blocked:failed|| (stop?'stopped':null),awaitingReview:count>0};
 }
+// A bounded, opt-in GPU retry for a draft that looks wrong. The original
+// remains available if the retry errors or the new output is technically bad.
+async function reroll(index){
+ if(running||uploading)return {replaced:false,blocked:'busy'};
+ if(rerolls>=MAX_REROLLS){note('Два дополнительных запуска исчерпаны. Начни новый пакет при необходимости.');return {replaced:false,blocked:'limit'};}
+ const old=drafts.find(x=>x.index===index),current=session;
+ if(!old||!current||!isSame(current))return {replaced:false,blocked:'project'};
+ const scene=getModel().concepts?.[current.concept]?.scenes?.[index];
+ if(!scene||getPrompt(scene,getModel().topic,index)!==old.prompt)
+  return {replaced:false,blocked:'storyboard-changed'};
+ const engine=global.__studioLocalImage;
+ if(typeof engine?.generate!=='function')return {replaced:false,blocked:'no-model'};
+ if(!confirm('Повторно создать AI-кадр сцены '+(index+1)+' на устройстве? Это дополнительная нагрузка на GPU. Исходный черновик сохранится, если новый получится хуже. Никаких платных API и автоматической загрузки.'))
+  return {replaced:false,blocked:'declined'};
+ rerolls++;running=true;stop=false;sync();
+ let generated=null;
+ try{
+  note('Повторный локальный AI-кадр для сцены '+(index+1)+' · '+rerolls+'/'+MAX_REROLLS+'…');
+  generated=await engine.generate({
+   prompt:old.prompt,
+   onProgress:p=>{if(isSame(current)&&!stop)note('Повтор сцены '+(index+1)+': '+String(p).slice(0,260));}
+  });
+  if(!isSame(current)||stop){
+   note('Результат повторной генерации отброшен: остановка или смена проекта.');
+   return {replaced:false,blocked:'stopped'};
+  }
+  if(generated?.source!=='local-ai'||generated.externalAIRequests!==0||
+   generated.blob?.type!=='image/png'||generated.blob.size<300||
+   generated.blob.size>24*1024*1024)throw Error('Неверный файл или источник локального AI.');
+  let quality;
+  try{
+   quality=await global.__studioImageQuality?.inspectBlob?.(
+    generated.blob,drafts.filter(d=>d.index!==index).map(d=>({
+     scene:d.index,fingerprint:d.quality?.fingerprint
+    }))
+   );
+  }catch(error){
+   quality={checked:false,critical:false,flags:['Проверка нового кадра недоступна: '+String(error?.message||error).slice(0,80)]};
+  }
+  if(!quality)quality={checked:false,critical:false,flags:['Проверь кадр вручную']};
+  if(!isSame(current)||stop)return {replaced:false,blocked:'stopped'};
+  if(quality.critical&&!old.quality?.critical){
+   note('Повтор оказался сомнительным по технической проверке. Предыдущий хороший кадр сохранён.');
+   return {replaced:false,blocked:'quality'};
+  }
+  const fresh=global.URL.createObjectURL(generated.blob);
+  const oldUrl=old.preview;
+  old.preview=fresh;old.blob=generated.blob;old.quality=quality;old.accepted=!quality.critical;
+  const at=urls.indexOf(oldUrl);
+  if(at>=0)urls[at]=fresh;else urls.push(fresh);
+  global.URL.revokeObjectURL(oldUrl);
+  note('Повторный кадр готов. Просмотри новый результат и выбери, отправлять ли его в проект.');
+  return {replaced:true,critical:quality.critical};
+ }catch(error){
+  note('Повторная генерация не удалась; предыдущий кадр сохранён: '+String(error?.message||error).slice(0,180));
+  return {replaced:false,blocked:'generation-error'};
+ }finally{
+  running=false;draw();sync();
+ }
+}
 async function accept(){
  if(running||uploading||!drafts.length||!session)return {uploaded:0,blocked:'nothing-to-review'};
  const current=session;
@@ -204,7 +277,7 @@ async function accept(){
   for(const item of selected){
    if(!isSame(current)){error='Проект изменился. Оставшиеся кадры не отправлены.';break;}
    const scene=getModel().concepts?.[current.concept]?.scenes?.[item.index];
-   if(!scene||getPrompt(scene,getModel().topic)!==item.prompt){
+   if(!scene||getPrompt(scene,getModel().topic,item.index)!==item.prompt){
     error='Раскадровка изменилась. Оставшиеся кадры не отправлены.';break;
    }
    const key=current.concept+'-'+item.index;
@@ -269,5 +342,5 @@ function init(options){
   note('Не удалось оценить устройство: '+String(error?.message||error).slice(0,100));
  });
 }
-global.__studioImageBatch=Object.freeze({init,start,accept,clear,reset,sync,stopAfterFrame});
+global.__studioImageBatch=Object.freeze({init,start,reroll,accept,clear,reset,sync,stopAfterFrame});
 })(window);
