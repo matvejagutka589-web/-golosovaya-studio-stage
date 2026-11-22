@@ -6,7 +6,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {splitBuffer,buildSite} from '../free-start/build.mjs';
 
-const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers'];
+const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html'];
 test('FFmpeg static split respects Cloudflare 25MiB single-asset limit',()=>{
  const buffer=Buffer.alloc(33*1024*1024,8);
  const parts=splitBuffer(buffer);
@@ -35,7 +35,7 @@ test('Cloudflare Pages builder creates a self-contained shell, FFmpeg ESM worker
  await writeFile(path.join(packagePaths[2],'ffmpeg-core.js'),'// emscripten core');
  const wasm=Buffer.alloc(1_200_000,0x44);
  await writeFile(path.join(packagePaths[2],'ffmpeg-core.wasm'),wasm);
- const result=await buildSite({source,target,packages,chunkBytes:620000});
+ const result=await buildSite({source,target,packages,chunkBytes:620000,includeVoice:false});
  assert.equal(result.chunks,2);
  assert.equal(result.totalWasmBytes,wasm.length);
  for(const asset of shell)assert.ok((await stat(path.join(target,asset))).size>0);
@@ -59,6 +59,6 @@ test('builder rejects missing npm packages instead of deploying a half-working M
  await assert.rejects(()=>buildSite({
   source:path.join(root,'source'),
   target:path.join(root,'dist'),
-  packages:path.join(root,'missing')
+  packages:path.join(root,'missing'),includeVoice:false
  }),/ENOENT/);
 });

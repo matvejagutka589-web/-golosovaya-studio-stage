@@ -250,6 +250,11 @@ jobs:
         run: node --test scripts/free-stack.test.mjs
       - name: Verify browser-only video montage, media timecodes, caption safety and local export
         run: node --test scripts/free-browser-montage.test.mjs
+      - name: Diagnose real free Pages browser build (no paid API)
+        run: |
+          cd free-start
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
       - name: Verify free static Cloudflare build, 25MiB asset splitting and first-party SHA-256 WASM
         run: node --test scripts/free-static-build.test.mjs scripts/free-wasm-chunks.test.mjs
       - name: Verify foreground/background 2.5D MP4 animation with real FFmpeg

@@ -29,7 +29,7 @@ export function splitBuffer(buffer,{chunkSize=CHUNK_BYTES}={}){
  return files;
 }
 export async function buildSite({
- source=base,target=dest,packages=root,chunkBytes=CHUNK_BYTES
+ source=base,target=dest,packages=root,chunkBytes=CHUNK_BYTES,includeVoice=true
 }={}){
  if(target===source||source===packages)throw Error('Refusing to overwrite source.');
  await rm(target,{recursive:true,force:true});
@@ -53,6 +53,7 @@ export async function buildSite({
  await cp(util,join(target,'vendor','util'),{recursive:true});
  await mkdir(join(target,'vendor','core'),{recursive:true});
  await cp(join(core,'ffmpeg-core.js'),join(target,'vendor','core','ffmpeg-core.js'));
+ if(includeVoice){
  // Browser-native Russian Piper TTS (experiment): no GPU, server, or paid API.
  // Runtime libraries are self-hosted; only the open voice model is downloaded
  // from Hugging Face by the visitor on first use.
@@ -81,6 +82,7 @@ export async function buildSite({
   await cp(src,join(target,'vendor','piper',f));
  }
  if((await stat(join(target,'tts-client.js'))).size>ASSET_LIMIT)throw Error('TTS JavaScript is too large for Pages.');
+ }
  const wasm=await readFile(join(core,'ffmpeg-core.wasm'));
  if(wasm.length>70*1024*1024)throw Error('Unexpectedly huge FFmpeg WASM package.');
  const parts=splitBuffer(wasm,{chunkSize:chunkBytes});
