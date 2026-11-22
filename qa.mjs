@@ -89,8 +89,8 @@ export async function runStudioBootQA({port,secret}){
   // access code confined to the creating browser, never to the voice app.
   const handoffId='qa-handoff-'+Date.now().toString(36)+'-'+randomBytes(4).toString('hex');
   const makeTicket=base+'/api/video/voice-handoff/create?projectId='+handoffId;
-  const unauthorized=await fetch(makeTicket,{method:'POST'});
-  check(unauthorized.status===401,'Anonymous user could create owner voice handoff tickets');
+  const unauthorizedHandoff=await fetch(makeTicket,{method:'POST'});
+  check(unauthorizedHandoff.status===401,'Anonymous user could create owner voice handoff tickets');
   const issued=await fetch(makeTicket,{method:'POST',headers}).then(parseJson);
   check(/^[a-f0-9]{64}$/.test(issued.ticket),'Handoff token not 256-bit hex');
   const deniedCors=await fetch(base+'/api/video/voice-handoff/complete',{
