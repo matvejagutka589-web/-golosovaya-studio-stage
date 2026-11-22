@@ -1034,7 +1034,7 @@ const server=http.createServer(async (req,res)=>{
       try{
         await writeFile(target,bytes,onlyIfAbsent?{flag:'wx',mode:0o600}:undefined);
         newFile=true;
-        if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
+        if(kind==='clip'){proj.clips[key]={path:target,format:ext,source:onlyIfAbsent?'user-declared-ai-illustration':'uploaded'};proj.formats[key]=ext;}
         else {
           proj.files[kind]=target;
           if(kind==='voice'){
@@ -1176,7 +1176,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,illustrationScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='user-declared-ai-illustration'),clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
