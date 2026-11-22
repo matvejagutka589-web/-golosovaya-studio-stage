@@ -85,6 +85,24 @@ export async function runStudioBootQA({port,secret}){
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  // Actual zero-API voice route, with authenticated HTTP upload, persistent project
+  // state, protected WAV download and independent ffprobe duration verification.
+  const freeScript='Когда город погрузился в тишину, люди заметили странный свет. Но объяснение оказалось совсем неожиданным.';
+  const offlineReply=await fetch(base+'/api/video/free/voice?projectId='+projectId,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({script:freeScript})
+  }).then(parseJson);
+  check(offlineReply.engine==='espeak-ng'&&offlineReply.externalAIRequests===0,'Free TTS called a paid service');
+  const freeAssets=await get('assets');
+  check(freeAssets.voice===true&&freeAssets.voiceSource==='espeak-ng','Generated voice not stored in project');
+  const freeWavResponse=await fetch(base+'/api/video/free/voice-file?projectId='+projectId,{headers});
+  check(freeWavResponse.ok,'Offline WAV download not available');
+  const freeWav=Buffer.from(await freeWavResponse.arrayBuffer());
+  check(freeWav.length>3000&&freeWav.toString('ascii',0,4)==='RIFF','Offline voice was not a WAV');
+  const offlinePath=path.join(dir,'offline-generated.wav');await writeFile(offlinePath,freeWav);
+  const offlineProbe=await mediaProbe(offlinePath);
+  check(Number(offlineProbe.format?.duration)>1,'Free voice had no spoken audio');
+  result.checks.push('free-only:espeak-ng->WAV->protected-server-storage:PASS');
   for(const [i,file] of sample.pictures.entries())await upload('clip',file,i);
   await upload('voice',sample.audio);
   // The image model adapter is exercised with a local fake response.
