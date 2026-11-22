@@ -247,8 +247,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
                 <div class="voice-share-tools"><button type="button" class="primary-btn" id="render-voice-free" disabled>⚙ Тестовый роботизированный голос</button><button type="button" class="ghost-btn" id="render-voice-preview" disabled>▶ Прослушать</button></div>
                 <small>Тестовый голос espeak-ng — только для проверки монтажа. Для итоговых роликов используй хорошую озвучку основной «Голосовой».</small>
                 <label style="display:flex;align-items:center;gap:9px;font-size:11px;color:#aabcaf;line-height:1.55"><input type="checkbox" id="render-allow-test-voice"> Разрешить тестовый роботизированный голос, если не загружена озвучка</label><audio id="render-free-voice-player" controls playsinline preload="none" hidden style="width:100%;margin:8px 0"></audio>
-                <div class="voice-share-tools"><button type="button" class="ghost-btn" id="render-voice-inbox">↘ Принять из «Поделиться»</button><button type="button" class="ghost-btn" id="render-install-pwa" hidden>＋ Установить Studio на телефон</button></div>
-                <small id="render-voice-share-state">Для передачи с Android установи Studio как приложение. Затем поделись аудиофайлом через меню телефона — Studio примет его автоматически.</small>
+                <div class="voice-share-tools"><button type="button" class="ghost-btn" id="render-voice-inbox">↘ Принять из «Поделиться»</button><button type="button" class="ghost-btn" id="render-voice-handoff">↗ Перенести из «Голосовой»</button><button type="button" class="ghost-btn" id="render-install-pwa" hidden>＋ Установить Studio на телефон</button></div>
+                <small id="render-voice-handoff-status" style="display:block;color:#bbd3bb" aria-live="polite">Одноразовая защищённая ссылка: удобно для передачи WAV и MP3 даже без установки Studio.</small><a id="render-voice-handoff-link" class="ghost-btn" target="_blank" rel="noopener noreferrer" hidden style="display:block;margin:8px 0">↗ Открыть передачу аудио</a>
+<small id="render-voice-share-state">Для передачи с Android установи Studio как приложение. Затем поделись аудиофайлом через меню телефона — Studio примет его автоматически.</small>
                 <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#c5dac6;line-height:1.55"><input type="checkbox" id="render-auto-on-voice"> Когда придёт качественная озвучка из «Голосовой», автоматически собрать MP4, если все кадры готовы</label></div>
               <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><small>MP3 · WAV · M4A · OGG · OPUS · FLAC · AAC · WEBM, до 40 МБ</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Выбрать музыку</button></div>
             </div>
@@ -725,7 +726,7 @@ async function callRender(path,{method='GET',body,contentType}={}){
  return response;
 }
 function createRenderStudio({getModel,persist,flash,status,askCode}){
- let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,importingSharedVoice=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='',freeVoiceURL=null;
+ let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,importingSharedVoice=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='',freeVoiceURL=null,handoff=null,handoffPoll=null;
  const enabled=()=>Boolean(status().render);
  const asrEnabled=()=>Boolean(status().asr);
  const storage=()=>Boolean(status().renderAssets);
@@ -784,6 +785,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-asr-download').disabled=!assets.subtitle||busy;
   const cloudMusic=find('render-music-source')?.querySelector('[value="generated"]');if(cloudMusic)cloudMusic.disabled=Boolean(status().localRender)&&!status().music;
   find('render-voice-upload').disabled=!storage()||busy;
+  find('render-voice-handoff').disabled=!storage()||busy;
   find('render-voice-free').disabled=!storage()||!status().freeVoice||busy||getModel().script.trim().length<40;
   find('render-voice-preview').disabled=!assets.voice||assets.voiceSource!=='espeak-ng'||busy;
   find('render-music-upload').disabled=!storage()||busy;
@@ -921,6 +923,51 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    }catch(error){flash('Бесплатная озвучка: '+error.message);}
    finally{setBusy(false);}
  }
+ function stopHandoff(){
+   clearTimeout(handoffPoll);handoffPoll=null;handoff=null;
+ }
+ async function createHandoff(){
+   if(busy||!storage())return;
+   if(!getAccess())return askCode();
+   const project=id();
+   const popup=window.open('about:blank','_blank');
+   if(popup)popup.opener=null;
+   find('render-voice-handoff-status').textContent='Создаём одноразовую передачу аудио…';
+   try{
+     const response=await callRender('/api/video/voice-handoff/create?'+new URLSearchParams({projectId:project}),{
+      method:'POST',contentType:'application/json',body:'{}'
+     });
+     const data=await response.json();
+     if(project!==id()){if(popup)popup.close();return;}
+     const base=new URL('/voice-handoff.html',location.origin);
+     base.hash=new URLSearchParams({ticket:data.ticket,script:getModel().script.trim().slice(0,5000)}).toString();
+     const direct=base.href;
+     const link=find('render-voice-handoff-link');link.href=direct;link.hidden=false;
+     if(popup)popup.location.href=direct;
+     stopHandoff();
+     handoff={project,previousVersion:assets.voiceUpdatedAt||null,expiresAt:Date.now()+600000};
+     find('render-voice-handoff-status').textContent='Канал создан на 10 минут. Открой «Голосовую» в новой вкладке, озвучь сценарий и передай WAV/MP3. Studio получит голос автоматически.';
+     if(!popup)flash('Браузер заблокировал новую вкладку. Нажми «Открыть передачу аудио».');
+     scheduleHandoffPoll();
+   }catch(error){
+     if(popup)popup.close();
+     find('render-voice-handoff-status').textContent='Не удалось создать передачу: '+String(error.message).slice(0,150);
+   }
+ }
+ function scheduleHandoffPoll(){
+   clearTimeout(handoffPoll);handoffPoll=null;
+   if(!handoff)return;
+   if(Date.now()>handoff.expiresAt){
+    find('render-voice-handoff-status').textContent='Одноразовая ссылка истекла. Для повторной передачи создай новую.';
+    stopHandoff();return;
+   }
+   // Hidden tabs may throttle timers; visibilitychange also refreshes assets.
+   handoffPoll=setTimeout(async()=>{
+    if(!handoff)return;
+    if(!document.hidden&&id()===handoff.project&&!busy)await refresh();
+    scheduleHandoffPoll();
+   },5000);
+ }
  async function importSharedVoice({automatic=false,restoreOnly=false}={}){
   if(importingSharedVoice||busy)return false;
   const inbox=window.__studioVoiceInbox;
@@ -962,6 +1009,16 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    const responses=await Promise.all(requests);
    const data=await Promise.all(responses.map(r=>r.json()));if(id()!==project)return;
    assets=data[0];job=data[1];asrJob=data[2]||null;
+   if(handoff&&handoff.project===project&&assets.voiceUpdatedAt&&assets.voiceUpdatedAt!==handoff.previousVersion){
+     stopHandoff();
+     find('render-voice-handoff-status').textContent='✓ Качественная озвучка успешно получена из «Голосовой».';
+     find('render-voice-handoff-link').hidden=true;
+     flash('Голос получен. Проверяем готовность видеосцен.');
+     const readyToFinish=find('render-auto-on-voice').checked&&assets.voiceSource!=='espeak-ng'
+       &&plan().length>0&&plan().every((_,i)=>assets.clips.includes(getModel().director+'-'+i));
+     if(readyToFinish){await autoSubmit({alreadyApproved:true});return;}
+     // Keep ASR as an explicit action if automatic final montage was not approved.
+   }
    if(!assets.voice&&!importingSharedVoice&&!busy&&getAccess()){
     window.__studioVoiceInbox?.backup(project).then(copy=>{
      if(copy&&id()===project&&!importingSharedVoice&&!busy&&!assets.voice)
@@ -1116,6 +1173,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-voice-preview').addEventListener('click',previewFreeVoice);
   find('render-allow-test-voice').addEventListener('change',showStatus);
   find('render-voice-inbox').addEventListener('click',()=>importSharedVoice());
+  find('render-voice-handoff').addEventListener('click',createHandoff);
   find('render-install-pwa').addEventListener('click',()=>window.__studioVoiceInbox?.install());
   if(window.__studioVoiceInbox?.canInstall)find('render-install-pwa').hidden=false;
   find('render-subtitle-upload').addEventListener('click',()=>upload('subtitle'));
@@ -1132,10 +1190,10 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-music-ducking').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),musicDuckingMode:find('render-music-ducking').value};persist();});
   find('render-voice-master').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),voiceMasterMode:find('render-voice-master').value};persist();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
-  window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
+  window.addEventListener('pagehide',()=>{clearTimeout(handoffPoll);clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-auto-on-voice').checked=false;find('render-preflight-steps').replaceChildren();find('render-preflight-status').textContent='Новый проект: проверь готовность перед монтажом.';find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
+ function reset(){stopHandoff();find('render-voice-handoff-link').hidden=true;find('render-voice-handoff-status').textContent='Одноразовая защищённая ссылка для передачи WAV/MP3 без повторного кода.';clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-auto-on-voice').checked=false;find('render-preflight-steps').replaceChildren();find('render-preflight-status').textContent='Новый проект: проверь готовность перед монтажом.';find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-scene-timing').value=opt.sceneTimingMode==='uniform'?'uniform':'voice';find('render-opening-pace').value=opt.openingPaceMode==='normal'?'normal':'fast';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice,autoSubmit};
 }
