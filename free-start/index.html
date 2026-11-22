@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b1513">
+<meta name="description" content="Бесплатная браузерная сборка вертикальных видео: кадры, озвучка, музыка и SRT. Обработка на твоём устройстве без AI API и сервера.">
+<title>Голосовая Studio · бесплатная сборка</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#08100e;color:#e9f8ef}
+*{box-sizing:border-box} body{margin:0;padding:16px;background:radial-gradient(circle at 13% 0,#1b4032,transparent 39%),#08100e;min-height:100vh}
+main{max-width:990px;margin:auto}
+header{padding:20px 0 13px} h1{font-size:clamp(28px,5vw,47px);margin:8px 0;letter-spacing:-1px}
+p,small{line-height:1.6;color:#bacdbf} h2{font-size:18px;margin:0 0 10px}
+a{color:#a3ffc3} .eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#a5e6b6}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:16px;align-items:start}
+section{padding:17px;background:#12231b;border:1px solid #315443;border-radius:15px;margin:13px 0}
+label{display:block;font-size:12px;color:#d9e9d9;margin:11px 0 5px}
+input,select,textarea{width:100%;border:1px solid #55715b;background:#0a1710;border-radius:9px;color:#e8f9eb;font:inherit;padding:10px}
+textarea{resize:vertical;min-height:85px}
+input[type=file]{font-size:12px}input[type=range]{accent-color:#86e7a3}
+button,.link-button{border:0;border-radius:10px;padding:11px 14px;background:#8ae7a5;color:#07301c;font-weight:750;cursor:pointer;text-align:center}
+button.secondary,.link-button.secondary{background:#1f3c2c;color:#e0f3df;border:1px solid #426d50}
+button:disabled{opacity:.42;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}.row>label{flex:1;min-width:120px}
+.hint{color:#91a995;font-size:11px}
+.badge{display:inline-block;background:#1d3f2e;border:1px solid #4c7d57;color:#c0f6d1;border-radius:100px;padding:6px 12px;font-size:11px}
+.preview{display:flex;align-items:center;justify-content:center;position:relative;background:#050a08;border:1px solid #41614c;border-radius:14px;overflow:hidden;max-width:100%;aspect-ratio:9/16;margin:auto}
+canvas{width:100%;height:100%;object-fit:contain;display:block}
+.previewbox{width:min(100%,270px);margin:auto;position:sticky;top:12px}
+video{width:100%;max-height:470px;background:#000;border-radius:11px}
+#status{white-space:pre-wrap;font-size:12px;min-height:50px;line-height:1.65;color:#c7f2d0}
+#device-list{margin:0;padding-left:20px;color:#bbdec4;font-size:11px;line-height:1.9}
+[hidden]{display:none!important}
+progress{width:100%;height:9px;border:0;border-radius:8px;overflow:hidden;accent-color:#8ae7a5}
+footer{font-size:11px;color:#91a995;margin:25px 0 45px}
+@media(max-width:650px){.layout{grid-template-columns:1fr}.previewbox{position:static;width:185px}.preview{max-height:360px}section{padding:13px}}
+</style>
+<script src="./logic.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">ГОЛОСОВАЯ STUDIO / FREE-FIRST</div>
+<h1>Видеомонтаж без платных AI API</h1>
+<p>Для первых клиентских заказов: загрузи кадры, готовую озвучку и при желании музыку и SRT. Получи вертикальное видео прямо в браузере — исходники не отправляются в облако.</p>
+<div class="row"><span class="badge">0 ₽ за AI API</span><span class="badge">Без аккаунта</span><span class="badge">Локальная обработка</span></div>
+</header>
+<div class="layout">
+<div>
+<section>
+<h2>1. Исходники ролика</h2>
+<label for="images">Изображения в нужном порядке (1–10, JPG/PNG/WebP)</label>
+<input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
+<p class="hint">Каждый кадр не более 8 МБ. Для исторического видео используй свои материалы или лицензированные изображения Wikimedia Commons.</p>
+<label for="voice">Озвучка (WAV/MP3/M4A, обязательна)</label>
+<input id="voice" type="file" accept="audio/*,.wav,.mp3,.m4a" required>
+<label for="music">Музыка (необязательно; только с правом использования)</label>
+<input id="music" type="file" accept="audio/*,.wav,.mp3,.m4a">
+<label for="srt">Субтитры SRT (необязательно)</label>
+<input id="srt" type="file" accept=".srt,text/plain">
+</section>
+<section>
+<h2>2. Параметры монтажа</h2>
+<div class="row">
+<label for="quality">Разрешение
+<select id="quality">
+<option value="540" selected>540 × 960 · легче для телефона</option>
+<option value="720">720 × 1280 · качественнее</option>
+</select></label>
+<label for="fps">Частота кадров
+<select id="fps"><option value="24" selected>24 FPS</option><option value="30">30 FPS</option></select></label>
+</div>
+<label for="music-volume">Фоновая музыка: <strong id="music-volume-label">12%</strong></label>
+<input id="music-volume" type="range" min="0" max="40" step="1" value="12">
+<p class="hint">Длительность определяется по озвучке, до 65 секунд. Для каждого изображения применяются плавный масштаб и движение. Субтитры появляются в указанное время SRT; баннеров и рекламы нет.</p>
+<div class="row">
+<button id="check" class="secondary" type="button">Проверить устройство</button>
+<button id="render" type="button">Создать видео бесплатно</button>
+<button id="stop" type="button" class="secondary" disabled>Остановить</button>
+</div>
+<progress id="progress" max="100" value="0"></progress>
+<p id="status" role="status" aria-live="polite">Файлы остаются на устройстве. После выбора исходников нажми «Создать видео бесплатно».</p>
+</section>
+<section id="output-section" hidden>
+<h2>3. Готовое видео</h2>
+<video id="output-preview" controls playsinline preload="metadata"></video>
+<div class="row">
+<a id="download" class="link-button" download>Скачать готовый ролик</a>
+<button id="convert" class="secondary" type="button" hidden>Дополнительно: конвертировать в MP4 локально</button>
+</div>
+<p id="format-warning" class="hint"></p>
+</section>
+<section>
+<h2>Реальные ограничения</h2>
+<p class="hint">Эта версия не генерирует изображения и озвучку нейросетью: предоставленные кадры и аудио собираются в ролик автоматически. Экспорт MP4 зависит от поддержки браузера. Если браузер создаёт WebM, доступна экспериментальная конвертация через бесплатный FFmpeg.wasm — она может не завершиться на Android с небольшим объёмом памяти.</p>
+<p class="hint">Чтобы получить финальное качество и продать клиенту работу, нужно проверить звук, монтаж, лицензии на изображения и музыку, а также воспроизведение скачанного файла. Не закрывай вкладку и не блокируй экран во время записи. Поддержка реального устройства ещё проверяется.</p>
+</section>
+</div>
+<aside>
+<div class="previewbox">
+<h2>Предпросмотр 9:16</h2>
+<div class="preview"><canvas id="canvas" width="540" height="960" aria-label="Просмотр видео"></canvas></div>
+<section>
+<h2>Совместимость</h2>
+<ul id="device-list"><li>Проверка не запускалась</li></ul>
+<p class="hint">Сборка обрабатывает файлы прямо на телефоне или компьютере. Никакие API-ключи, клиентские платежи или GPU-серверы для этого не используются.</p>
+</section>
+</div>
+</aside>
+</div>
+<footer>© Голосовая Studio. Режим бесплатной локальной сборки — без передачи выбранных файлов на сервер и без обязательной регистрации. Хостинг статической страницы выбирается отдельно.</footer>
+</main>
+</body>
+</html>
