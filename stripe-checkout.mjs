@@ -35,7 +35,8 @@ export function checkoutConfig(env=process.env){
   (!live||env.STUDIO_STRIPE_LIVE_ALLOWED==='1');
  return {
   ready,mode:ready?(live?'live':'test'):'disabled',
-  reason:!enabled?'Stripe Checkout отключён владельцем':
+  reason:env.STUDIO_FREE_ONLY!=='0'?'Studio работает только в бесплатном режиме':
+   !enabled?'Stripe Checkout отключён владельцем':
    !configValid?'Не заданы корректные ключи Stripe и публичный HTTPS адрес':
    live&&env.STUDIO_STRIPE_LIVE_ALLOWED!=='1'?'Live-платежи заблокированы вторым переключателем':'',
   key:ready?key:'',webhookSecret:ready?webhookSecret:'',
