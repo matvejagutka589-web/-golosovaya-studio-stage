@@ -311,23 +311,28 @@ async function convertMp4(){
  if(outputBlob.size>35*1024*1024){
   note('Для локальной MP4-конвертации WebM должен быть не больше 35 МБ. Сократи видео или разрешение.');return;
  }
- if(!confirm('Попробовать бесплатно преобразовать WebM в MP4 локально? Будет загружено около 30–35 МБ библиотек FFmpeg.wasm; на Android обработка может занять много времени или не хватит памяти. Файл не загружается на AI API.'))return;
+ if(!confirm('Попробовать бесплатно преобразовать WebM в MP4 на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
  $('convert').disabled=true;
- let engine=null;
+ let engine=null,wasmURL=null;
  try{
-  note('Загружаем бесплатный FFmpeg.wasm. Никакие исходники не отправляем…');
-  const [{FFmpeg},{toBlobURL}]=await Promise.all([
-   import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js'),
-   import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js')
-  ]);
+  if(!window.__studioFreeWasm?.loadLocalWasm)
+   throw Error('Не загружен локальный модуль FFmpeg.wasm.');
+  note('Проверяем и загружаем части FFmpeg.wasm с этого сайта…');
+  const wasm=await window.__studioFreeWasm.loadLocalWasm({
+   onProgress:p=>note('Подготавливаем бесплатную локальную конвертацию: '+Math.round(p*100)+'%.')
+  });
+  wasmURL=URL.createObjectURL(new Blob([wasm],{type:'application/wasm'}));
+  const moduleURL=new URL('./vendor/ffmpeg/index.js',location.href);
+  if(moduleURL.origin!==location.origin)
+   throw Error('FFmpeg должен размещаться на этом сайте.');
+  const {FFmpeg}=await import(moduleURL.href);
   engine=new FFmpeg();
   engine.on('progress',({progress})=>{
    if(Number.isFinite(progress))note('FFmpeg.wasm · локальное MP4: '+Math.round(capNumber(progress,0,1)*100)+'%.');
   });
-  const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
   await engine.load({
-   coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),
-   wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')
+   coreURL:new URL('./vendor/core/ffmpeg-core.js',location.href).href,
+   wasmURL
   });
   await engine.writeFile('input.webm',new Uint8Array(await outputBlob.arrayBuffer()));
   const code=await engine.exec([
@@ -337,8 +342,9 @@ async function convertMp4(){
   ],200000);
   if(code!==0)throw Error('FFmpeg завершил конвертацию с кодом '+code);
   const output=await engine.readFile('output.mp4');
-  if(!output||output.length<10000)throw Error('Не удалось получить корректный MP4.');
-  // Preserve original WebM until MP4 bytes have been confirmed.
+  if(!output||output.length<10000||core.sniffContainer(output.subarray(0,16))!=='video/mp4')
+   throw Error('FFmpeg не создал корректный MP4.');
+  // The source WebM remains available until MP4 is validated.
   const blob=new Blob([output],{type:'video/mp4'});
   const url=URL.createObjectURL(blob);
   if(outputURL)URL.revokeObjectURL(outputURL);
@@ -346,13 +352,14 @@ async function convertMp4(){
   $('output-preview').src=url;
   $('download').href=url;$('download').download='golosovaya-free-final.mp4';
   $('convert').hidden=true;
-  $('format-warning').textContent='MP4 получен локальным FFmpeg.wasm. Обязательно проверь результат перед сдачей.';
-  note('✓ MP4 готов без платного сервера или AI API.');
+  $('format-warning').textContent='MP4 получен локально через FFmpeg.wasm. Проверь воспроизведение и звук перед сдачей.';
+  note('✓ MP4 готов без платного сервера, GPU или AI API.');
  }catch(error){
-  note('Конвертация в MP4 не удалась: '+String(error?.message||error).slice(0,210)+
-   '. Первоначальный WebM сохранён. Попробуй компьютер или бесплатный локальный видеоредактор.');
+  note('Конвертация в MP4 не удалась: '+String(error?.message||error).slice(0,250)+
+   ' Первоначальный WebM сохранён. На тестовом Railway FFmpeg.wasm может отсутствовать; полная библиотека включается при сборке бесплатного статического сайта.');
  }finally{
   try{engine?.terminate();}catch{}
+  if(wasmURL)URL.revokeObjectURL(wasmURL);
   $('convert').disabled=false;
  }
 }
