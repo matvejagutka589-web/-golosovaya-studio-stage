@@ -4,8 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-person-cutout.js',import.meta.url),'utf8');
-function fakeEnvironment({available=true}={}){
- const trace={imported:0,inference:0,alpha:null};
+function fakeEnvironment({available=true,fallback=false}={}){
+ const trace={imported:0,inference:0,alpha:null,revoked:0};
  const document={
   createElement:()=>({
    width:0,height:0,
@@ -18,7 +18,14 @@ function fakeEnvironment({available=true}={}){
   })
  };
  const window={document,ImageData:class {constructor(data,w,h){this.data=data;this.width=w;this.height=h;}},
-  createImageBitmap:available?async()=>({width:720,height:1280,close(){}}):null,fetch:available?async()=>{}:null};
+  createImageBitmap:available&&!fallback?async()=>({width:720,height:1280,close(){}}):null,fetch:available?async()=>{}:null};
+ if(fallback){
+  window.URL={createObjectURL:()=> 'blob:portrait-android',revokeObjectURL:()=>{trace.revoked++;}};
+  window.Image=class {
+   naturalWidth=540;naturalHeight=960;
+   set src(_url){this.onload();}
+  };
+ }
  const fakeMask=new Float32Array(360*640);
  for(let y=150;y<510;y++)for(let x=130;x<245;x++)fakeMask[y*360+x]=0.92;
  window.__load=async()=>({
@@ -49,11 +56,23 @@ test('MediaPipe only loads when a portrait is explicitly processed',async()=>{
  assert.equal(result.source,'on-device-cpu');
  assert.equal(result.outputWidth,720);
  assert.equal(result.outputHeight,1280);
+ assert.equal(result.originalWidth,720);
+ assert.equal(result.originalHeight,1280);
  assert.equal(result.externalAIRequests,0);
  assert.ok(result.subjectPercent>10&&result.subjectPercent<30);
  assert.equal(result.blob.type,'image/png');
  await engine.cutout({size:3000});
  assert.equal(trace.imported,1,'The tiny model is reused');
+});
+test('Android portrait fallback uses HTMLImageElement without paid inference',async()=>{
+ const {engine,trace}=fakeEnvironment({fallback:true});
+ assert.equal(engine.supported(),true);
+ const result=await engine.cutout({size:3000});
+ assert.equal(result.originalWidth,540);
+ assert.equal(result.originalHeight,960);
+ assert.equal(result.externalAIRequests,0);
+ assert.equal(trace.revoked,1,'Object URL must be released after image decoding');
+ assert.equal(trace.inference,1);
 });
 test('unsupported devices refuse segmentation without model/network calls',async()=>{
  const {engine,trace}=fakeEnvironment({available:false});
