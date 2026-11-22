@@ -20,7 +20,8 @@ No UI button can override this server-side guard.
 | Camera motion & MP4 | FFmpeg | Integrated, 720x1280 at 30 fps |
 | Project snapshots | Railway mounted disk | Integrated |
 | Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
-| AI image | Local FLUX | **Not installed; GPU needed** |
+| AI image (premium) | Local FLUX | **Not installed; GPU worker needed** |
+| AI image (experimental browser) | Janus-Pro-1B ONNX + Transformers.js | **Integrated as opt-in on-device WebGPU mode; real Android inference unverified** |
 | Archival images | Wikimedia Commons public domain / CC0 / CC BY | **Integrated; anonymous Wikimedia API reachable on Railway** |
 | AI character animation | Local Wan | **Not installed; GPU needed** |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
@@ -39,6 +40,32 @@ No UI button can override this server-side guard.
 This pipeline makes **zero metered AI API calls**. It still uses Railway compute
 and persistent storage, which may have infrastructure costs when free quotas
 are exhausted.
+
+## Experimental browser-local AI pictures (Janus-Pro-1B)
+
+The Production page now offers **«Локальный AI-генератор»**:
+1. Check WebGPU and `shader-f16` compatibility, without downloading any model.
+2. Pick a scene and edit its English prompt.
+3. Explicitly accept a model download of approximately **2.4 GB** and high
+   GPU/RAM requirements. The program imports a pinned Transformers.js runtime
+   and the `onnx-community/Janus-Pro-1B-ONNX` model only after permission.
+4. Calls the REAL `MultiModalityCausalLM.generate_images` method locally.
+   Original output is **384x384**, not high-end FLUX; a blurred
+   canvas surround preserves the whole image inside a 720x1280 PNG.
+5. Previews the result and requires another explicit approval before sending
+   the image to the existing authenticated scene upload API. Whisper and FFmpeg
+   then handle the still image with camera movement.
+
+**This is experimental.** A mocked-model test proves the adapter really calls
+`generate_images` and creates the correct scene output; the model has **not
+yet been executed on the owner's Android device**. It may fail to load on
+low-memory devices. No pretend image or paid-provider fallback is presented.
+The underlying ONNX model's card lists MIT, but the upstream DeepSeek card
+also directs users to the DeepSeek Model License; review the relevant terms
+before commercial distribution. Source: Hugging Face model cards.
+
+This is a separate choice alongside the established Commons archive and manual
+uploads. The premium local FLUX model still needs a substantial GPU worker.
 
 ## Wikimedia Commons archive media (no AI key)
 
