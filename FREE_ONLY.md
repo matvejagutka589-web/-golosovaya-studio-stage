@@ -236,7 +236,8 @@ browser pages. On this staging deployment no keys have been added; therefore
 The webhook path is \`POST /api/studio-orders/stripe/webhook\`. Configure
 the Stripe event destination for:
 \`checkout.session.completed\` and
-\`checkout.session.async_payment_succeeded\`.
+\`checkout.session.async_payment_succeeded\`,
+\`charge.refunded\`, and \`charge.dispute.created\`.
 The endpoint verifies the HMAC-SHA256 signature over **raw request bytes**
 and enforces a 300-second timestamp limit. Paid confirmation additionally
 requires \`payment_status=paid\`, \`status=complete\`, the expected
