@@ -9,7 +9,7 @@ const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
  outputMime='',outputReady=false,frameStats=null,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
- sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),shotOptions=new WeakMap(),sceneTransitions=[],activeTimeline=null,fxNodes=[],activeLook='archive',preview=null,previewLoading=false,previewRaf=0,previewGeneration=0,voiceAnalysis=null;
+ sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),shotOptions=new WeakMap(),sceneTransitions=[],activeTimeline=null,fxNodes=[],activeLook='archive',preview=null,previewLoading=false,previewRaf=0,previewGeneration=0,voiceAnalysis=null,sceneAudit=new WeakMap(),auditBusy=false;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -18,7 +18,7 @@ const setBusy=busy=>{
  for(const id of ['images','voice','music','srt','script-text','quality','fps',
    'rhythm','motion','transition','caption-style','duck','music-volume',
    'grade','audio-profile','sfx','audio-aware','auto-direct','auto-render','director-style',
-   'hook-text','preview-build']){
+   'hook-text','preview-build','audit-scenes']){
   $(id).disabled=busy;
  }
 };
@@ -291,6 +291,111 @@ function clearScenePreviews(){
  for(const url of previewUrls)URL.revokeObjectURL(url);
  previewUrls=[];
 }
+// User-approved image preflight runs strictly on the current device.
+// No image analysis server, upload or paid API is used.
+function auditSnapshot(){
+ const entries=selectedFiles.map((file,i)=>({
+  file,index:i+1,result:sceneAudit.get(file)||null
+ }));
+ const duplicates=[];
+ for(let i=0;i<entries.length;i++){
+  const item=entries[i];
+  if(!item.result||item.result.type!=='image')continue;
+  for(let j=0;j<i;j++){
+   const prev=entries[j];
+   if(prev.result?.type==='image'&&core.framesLookDuplicated(item.result,prev.result)){
+    duplicates.push({first:prev.index,second:item.index,file:item.file});
+    break;
+   }
+  }
+ }
+ return {entries,duplicates};
+}
+function showAuditResults(){
+ const {entries,duplicates}=auditSnapshot();
+ const filled=entries.filter(e=>Boolean(e.result));
+ const warned=filled.filter(e=>e.result?.warnings?.length>0);
+ const selectedNames=new Map(duplicates.map(x=>[x.file,x.first]));
+ const target=$('audit-results');target.replaceChildren();
+ $('audit-clear').hidden=filled.length===0;
+ if(!filled.length){
+  $('audit-report').textContent='Проверка ещё не запускалась.';
+  return;
+ }
+ $('audit-report').textContent='Проверено '+filled.length+' из '+entries.length+
+  ' сцен · замечания у '+warned.length+
+  (duplicates.length?' · похожих кадров '+duplicates.length:'')+
+  '. Это технические подсказки, не оценка художественного уровня.';
+ for(const e of entries){
+  if(!e.result)continue;
+  const issues=[...(e.result.warnings||[])];
+  if(selectedNames.has(e.file))
+   issues.push('Визуально напоминает сцену №'+selectedNames.get(e.file)+
+    ': проверь, нужна ли повторная склейка.');
+  if(!issues.length)continue;
+  const item=document.createElement('div');
+  item.className='audit-entry warn';
+  const label=document.createElement('strong');
+  label.textContent='Сцена '+e.index+': '+e.file.name.slice(0,60);
+  item.append(label);
+  for(const issue of issues){
+   const p=document.createElement('p');p.textContent=issue;item.append(p);
+  }
+  target.append(item);
+ }
+ if(!target.children.length){
+  const item=document.createElement('div');item.className='audit-entry ok';
+  item.textContent='Явных технических предупреждений не обнаружено. '+
+   'Проверь кадрирование, факты и права на материалы самостоятельно.';
+  target.append(item);
+ }
+}
+async function inspectImageLocally(file,context){
+ const thumb=await createImageBitmap(file,{resizeWidth:96,resizeHeight:96,resizeQuality:'medium'});
+ try{
+  context.clearRect(0,0,96,96);
+  context.drawImage(thumb,0,0,96,96);
+  const pixels=context.getImageData(0,0,96,96);
+  return {type:'image',...core.analyzeFramePixels(pixels.data,96,96)};
+ }finally{thumb.close();}
+}
+async function auditScenes(){
+ if(recording||auditBusy||previewLoading)return;
+ const files=selectedFiles.slice();
+ if(!files.length){$('audit-report').textContent='Сначала выбери сцены.';return;}
+ auditBusy=true;$('audit-scenes').disabled=true;
+ const panel=$('audit-results');panel.replaceChildren();
+ const canvasSample=document.createElement('canvas');
+ canvasSample.width=canvasSample.height=96;
+ const context=canvasSample.getContext('2d',{willReadFrequently:true});
+ try{
+  for(let i=0;i<files.length;i++){
+   if(recording||files.length!==selectedFiles.length||
+    files.some((file,j)=>file!==selectedFiles[j]))
+    throw Error('Порядок исходников изменился во время проверки.');
+   const file=files[i];
+   $('audit-report').textContent='Проверяем исходники локально: '+(i+1)+' / '+files.length;
+   try{
+    const result=core.isVideoAsset(file)?
+     {type:'video',warnings:[]}:
+     await inspectImageLocally(file,context);
+    sceneAudit.set(file,result);
+   }catch(error){
+    sceneAudit.set(file,{type:'unavailable',warnings:[
+     'Этот файл не удалось проанализировать: '+String(error.message||error).slice(0,80)+
+     '. Проверь вручную в предпросмотре.'
+    ]});
+   }
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  showAuditResults();
+  showSceneOrder();
+ }catch(error){
+  $('audit-report').textContent='Проверка остановлена: '+String(error.message||error);
+ }finally{
+  auditBusy=false;$('audit-scenes').disabled=recording;
+ }
+}
 function showSceneOrder(){
  const target=$('image-order');target.replaceChildren();
  clearScenePreviews();
@@ -390,7 +495,17 @@ function showSceneOrder(){
    [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
    showSceneOrder();
   });
-  row.append(img,title,durationLabel,depthLabel,details,up,down);target.append(row);
+  const result=sceneAudit.get(file);
+  const auditFlag=document.createElement('span');
+  auditFlag.className='scene-audit-flag';
+  if(result?.warnings?.length){
+   auditFlag.textContent='⚠ '+result.warnings.length+' техн. замеч.';
+  }else if(result){
+   auditFlag.textContent=result.type==='video'?'Видеофрагмент — проверь движение':
+    '✓ Автоаудит: без явных замечаний';
+  }else auditFlag.textContent='';
+  row.append(img,title,durationLabel,depthLabel,details,up,down,auditFlag);
+  target.append(row);
  });
 }
 function mediaRecorderFor(stream,quality){
@@ -1048,6 +1163,12 @@ $('auto-render').addEventListener('click',async()=>{
  const ok=await applyAutomaticDirection();
  if(ok&&!recording)await render();
 });
+$('audit-scenes').addEventListener('click',auditScenes);
+$('audit-clear').addEventListener('click',()=>{
+ if(recording||auditBusy)return;
+ sceneAudit=new WeakMap();
+ showSceneOrder();showAuditResults();
+});
 $('render').addEventListener('click',render);
 $('stop').addEventListener('click',stop);
 $('convert').addEventListener('click',convertMp4);
@@ -1058,6 +1179,7 @@ $('images').addEventListener('change',()=>{
  if(recording)return;
  if(preview||previewLoading)stopPreview({notify:true});
  selectedFiles=Array.from($('images').files||[]).slice(0,core.MAX_SCENES);
+ sceneAudit=new WeakMap();showAuditResults();
  if(($('images').files||[]).length>core.MAX_SCENES)
   note('Выбрано слишком много сцен: использованы только первые 30 файлов. Удали лишние или выбери заново.');
  showSceneOrder();
