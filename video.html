@@ -945,8 +945,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
      const link=find('render-voice-handoff-link');link.href=direct;link.hidden=false;
      if(popup)popup.location.href=direct;
      stopHandoff();
-     handoff={project,previousVersion:assets.voiceUpdatedAt||null,expiresAt:Date.now()+600000};
-     find('render-voice-handoff-status').textContent='Канал создан на 10 минут. Открой «Голосовую» в новой вкладке, озвучь сценарий и передай WAV/MP3. Studio получит голос автоматически.';
+     handoff={project,previousVersion:assets.voiceUpdatedAt||null,expiresAt:Date.now()+Math.max(60,Math.min(1800,Number(data.expiresInSeconds)||1800))*1000};
+     find('render-voice-handoff-status').textContent='Канал создан на 30 минут. Открой «Голосовую» в новой вкладке, озвучь сценарий и передай WAV/MP3. Studio получит голос автоматически.';
      if(!popup)flash('Браузер заблокировал новую вкладку. Нажми «Открыть передачу аудио».');
      scheduleHandoffPoll();
    }catch(error){
