@@ -1,6 +1,6 @@
 {
   "name": "golosovaya-free-static",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,10 @@
   "dependencies": {
     "@ffmpeg/ffmpeg": "0.12.15",
     "@ffmpeg/util": "0.12.2",
-    "@ffmpeg/core": "0.12.10"
+    "@ffmpeg/core": "0.12.10",
+    "@mintplex-labs/piper-tts-web": "1.0.3",
+    "onnxruntime-web": "1.18.0",
+    "@diffusionstudio/piper-wasm": "1.0.0",
+    "esbuild": "0.24.2"
   }
 }

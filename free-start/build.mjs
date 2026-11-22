@@ -4,14 +4,14 @@
 // No media is sent to this build; only public open-source JS/WASM is packed.
 import {fileURLToPath} from 'node:url';
 import {join,dirname} from 'node:path';
-import {mkdir,cp,rm,readFile,writeFile,stat} from 'node:fs/promises';
+import {mkdir,cp,rm,readFile,writeFile,stat,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const base=dirname(fileURLToPath(import.meta.url));
 const dest=join(base,'dist');
 const root=join(base,'node_modules','@ffmpeg');
 const CHUNK_BYTES=16*1024*1024,ASSET_LIMIT=25*1024*1024;
-const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers'];
+const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html'];
 const ensure=async p=>{
  const item=await stat(p);
  if(!item.isFile())throw Error('Missing file: '+p);
@@ -53,6 +53,34 @@ export async function buildSite({
  await cp(util,join(target,'vendor','util'),{recursive:true});
  await mkdir(join(target,'vendor','core'),{recursive:true});
  await cp(join(core,'ffmpeg-core.js'),join(target,'vendor','core','ffmpeg-core.js'));
+ // Browser-native Russian Piper TTS (experiment): no GPU, server, or paid API.
+ // Runtime libraries are self-hosted; only the open voice model is downloaded
+ // from Hugging Face by the visitor on first use.
+ const {build}=await import('esbuild');
+ await build({
+  entryPoints:[join(source,'tts-client-entry.js')],
+  outfile:join(target,'tts-client.js'),
+  bundle:true,platform:'browser',format:'esm',target:['es2022'],minify:true,
+  logLevel:'warning'
+ });
+ const voiceRoot=join(source,'node_modules');
+ const ortBase=join(voiceRoot,'onnxruntime-web','dist');
+ const piperBase=join(voiceRoot,'@diffusionstudio','piper-wasm','build');
+ await mkdir(join(target,'vendor','onnx'),{recursive:true});
+ await mkdir(join(target,'vendor','piper'),{recursive:true});
+ const ortWasm=(await readdir(ortBase)).filter(x=>x.endsWith('.wasm'));
+ if(!ortWasm.length)throw Error('Missing onnxruntime-web WASM files.');
+ for(const f of ortWasm){
+  const src=join(ortBase,f);await ensure(src);
+  if((await stat(src)).size>ASSET_LIMIT)throw Error('ONNX WASM exceeds Pages file limit: '+f);
+  await cp(src,join(target,'vendor','onnx',f));
+ }
+ for(const f of ['piper_phonemize.wasm','piper_phonemize.data']){
+  const src=join(piperBase,f);await ensure(src);
+  if((await stat(src)).size>ASSET_LIMIT)throw Error('Piper WASM exceeds Pages file limit: '+f);
+  await cp(src,join(target,'vendor','piper',f));
+ }
+ if((await stat(join(target,'tts-client.js'))).size>ASSET_LIMIT)throw Error('TTS JavaScript is too large for Pages.');
  const wasm=await readFile(join(core,'ffmpeg-core.wasm'));
  if(wasm.length>70*1024*1024)throw Error('Unexpectedly huge FFmpeg WASM package.');
  const parts=splitBuffer(wasm,{chunkSize:chunkBytes});
