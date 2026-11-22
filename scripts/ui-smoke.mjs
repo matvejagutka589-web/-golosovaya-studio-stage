@@ -34,6 +34,8 @@ async function checkPage(file){
  new Function(...props,localAI)(...values);
  const localAIUI=await readFile('free-local-image-ui.js','utf8');
  new Function(...props,localAIUI)(...values);
+ const upscaleUI=await readFile('free-image-upscale.js','utf8');
+ new Function(...props,upscaleUI)(...values);
  const sceneUI=await readFile('free-scene-prompt.js','utf8');
  new Function(...props,sceneUI)(...values);
  const qualityUI=await readFile('free-image-quality.js','utf8');
@@ -69,6 +71,8 @@ async function checkPage(file){
    throw Error(file+' local Janus technical image quality module unavailable');
   if(!window.__studioScenePrompt?.compose)
    throw Error(file+' concise local scene prompt module unavailable');
+  if(!window.__studioImageUpscale?.enhance)
+   throw Error(file+' local optional Swin2SR x2 enhancement unavailable');
   if(!get('local-image-batch-accept').disabled)
    throw Error(file+' unreviewed AI images must not upload');
  }
