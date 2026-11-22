@@ -140,6 +140,10 @@ jobs:
           node --check free-start/client-delivery.mjs
           node --check free-start/order-request.mjs
           node --check free-start/order-client.js
+          node --check free-start/order-admin.js
+          node --check functions/_lib/order-core.mjs
+          node --check functions/api/orders.js
+          node --check functions/api/order-admin.js
           node --check camera-motion.mjs
           node --check parallax-video.mjs
           node --check free-person-cutout.js
@@ -259,6 +263,8 @@ jobs:
           cd free-start
           npm install --ignore-scripts --no-audit --no-fund
           npm run build
+      - name: Verify private Pages KV order inbox, consent and owner authorization
+        run: node --test scripts/pages-order-inbox.test.mjs
       - name: Verify zero-cost client quote drafts and manual share UI
         run: node --test scripts/free-order-request.test.mjs
       - name: Verify client delivery ZIP content, audio CRC and privacy defaults
