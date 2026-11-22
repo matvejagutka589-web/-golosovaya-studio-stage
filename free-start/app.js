@@ -95,54 +95,65 @@ function gradient(){
  top.addColorStop(0,'rgba(0,0,0,0.2)');top.addColorStop(1,'rgba(0,0,0,0)');
  ctx.fillStyle=top;ctx.fillRect(0,0,w,h*0.25);
 }
+// Keep a small LRU-like cache of translucent subtitle panels. Text shaping,
+// word wrapping and shadow painting are far heavier than one transparent blit.
+const captionLayers=new Map();
 function captions(cue){
  if(!cue?.text)return;
  const w=canvas.width,h=canvas.height;
  const clean=String(cue.text).replace(/\s+/g,' ').trim();
  const kinetic=$('caption-style').value==='kinetic';
- ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
- let font=Math.round(w*0.052),lines=[];
- // Responsive fit: keep the whole SRT cue visible when practical.
- for(;font>=Math.round(w*0.034);font-=2){
-  ctx.font='750 '+font+'px system-ui, sans-serif';
-  lines=core.wrapWords(clean,t=>ctx.measureText(t).width,w*0.81,4);
-  if(lines.join(' ')===clean)break;
- }
- if(lines.join(' ')!==clean){
-  lines=lines.slice(0,4);
-  if(lines.length)lines[lines.length-1]=lines[lines.length-1].slice(0,-1)+'…';
- }
- if(lines.length){
-  const space=font*1.27,blockH=lines.length*space+font*0.68;
-  const y=h*0.72-blockH/2;
-  ctx.fillStyle='rgba(0,0,0,0.66)';
-  if(typeof ctx.roundRect==='function'){
-   ctx.beginPath();ctx.roundRect(w*0.056,y,w*0.888,blockH,Math.round(font*0.36));ctx.fill();
-  }else ctx.fillRect(w*0.056,y,w*0.888,blockH);
-  ctx.shadowColor='rgba(0,0,0,0.62)';ctx.shadowBlur=font*0.2;
-  let lineY=y+font*0.65,wordIndex=0;
-  const spaceWidth=ctx.measureText(' ').width;
-  for(const line of lines){
-   if(!kinetic){
-    ctx.fillStyle='#ffffff';ctx.textAlign='center';
-    ctx.fillText(line,w/2,lineY,w*0.82);
-   }else{
-    // Highlight is estimated uniformly within an SRT cue.
-    // Accuracy improves when users provide short word-level SRT cues.
-    const parts=line.split(/\s+/),lineWidth=ctx.measureText(line).width;
-    let x=w/2-lineWidth/2;
-    ctx.textAlign='left';
-    for(const word of parts){
-     ctx.fillStyle=wordIndex===cue.wordIndex?'#d5ff91':'#ffffff';
-     ctx.fillText(word,x,lineY);
-     x+=ctx.measureText(word).width+spaceWidth;
-     wordIndex++;
-    }
-   }
-   lineY+=space;
+ const key=w+'|'+h+'|'+(kinetic?'k':'c')+'|'+cue.wordIndex+'|'+clean;
+ let layer=captionLayers.get(key);
+ const top=Math.floor(h*0.52);
+ if(!layer){
+  layer=document.createElement('canvas');
+  layer.width=w;layer.height=Math.ceil(h*0.40);
+  const target=layer.getContext('2d',{alpha:true});
+  if(!target)throw Error('Не удалось подготовить слой субтитров.');
+  target.textAlign='center';target.textBaseline='middle';
+  let font=Math.round(w*0.052),lines=[];
+  for(;font>=Math.round(w*0.034);font-=2){
+   target.font='750 '+font+'px system-ui, sans-serif';
+   lines=core.wrapWords(clean,t=>target.measureText(t).width,w*0.81,4);
+   if(lines.join(' ')===clean)break;
   }
+  if(lines.join(' ')!==clean){
+   lines=lines.slice(0,4);
+   if(lines.length)lines[lines.length-1]=lines[lines.length-1].slice(0,-1)+'…';
+  }
+  if(lines.length){
+   const space=font*1.27,blockH=lines.length*space+font*0.68;
+   const y=h*0.72-blockH/2-top;
+   target.fillStyle='rgba(0,0,0,0.66)';
+   if(typeof target.roundRect==='function'){
+    target.beginPath();target.roundRect(w*0.056,y,w*0.888,blockH,Math.round(font*0.36));target.fill();
+   }else target.fillRect(w*0.056,y,w*0.888,blockH);
+   target.shadowColor='rgba(0,0,0,0.62)';target.shadowBlur=font*0.2;
+   let lineY=y+font*0.65,wordIndex=0;
+   const spaceWidth=target.measureText(' ').width;
+   for(const line of lines){
+    if(!kinetic){
+     target.fillStyle='#ffffff';target.textAlign='center';
+     target.fillText(line,w/2,lineY,w*0.82);
+    }else{
+     const parts=line.split(/\s+/),lineWidth=target.measureText(line).width;
+     let x=w/2-lineWidth/2;
+     target.textAlign='left';
+     for(const word of parts){
+      target.fillStyle=wordIndex===cue.wordIndex?'#d5ff91':'#ffffff';
+      target.fillText(word,x,lineY);
+      x+=target.measureText(word).width+spaceWidth;
+      wordIndex++;
+     }
+    }
+    lineY+=space;
+   }
+  }
+  captionLayers.set(key,layer);
+  if(captionLayers.size>8)captionLayers.delete(captionLayers.keys().next().value);
  }
- ctx.restore();
+ ctx.drawImage(layer,0,top);
 }
 // Each video clip stays muted: voice and music are mixed through WebAudio.
 // Only the current and dissolving next clip play, limiting CPU and RAM usage.
@@ -306,7 +317,7 @@ function disposeAudio(){
  recorder=null;
  audio?.close?.().catch(()=>{});audio=null;
  wakeLock?.release?.().catch(()=>{});wakeLock=null;
- releaseImages();activeTimeline=null;setBusy(false);
+ captionLayers.clear();releaseImages();activeTimeline=null;setBusy(false);
  if(selectedFiles.length)showSceneOrder();
 }
 async function render(){
@@ -378,11 +389,12 @@ async function render(){
   }
   // Manual requestFrame is supported by Chromium but not every browser.
   // Paint only the selected 24/30 slots; fallback to normal captureStream(fps).
-  let pictureStream=canvas.captureStream(0);
-  let pictureTrack=pictureStream.getVideoTracks()[0];
+  let pictureStream=null,pictureTrack=null;
+  try{pictureStream=canvas.captureStream(0);}catch{/* browser without manual capture */}
+  pictureTrack=pictureStream?.getVideoTracks()[0]||null;
   const manualFrames=Boolean(pictureTrack&&typeof pictureTrack.requestFrame==='function');
   if(!manualFrames){
-   pictureStream.getTracks().forEach(track=>track.stop());
+   pictureStream?.getTracks().forEach(track=>track.stop());
    pictureStream=canvas.captureStream(fps);
    pictureTrack=pictureStream.getVideoTracks()[0];
   }
