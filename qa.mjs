@@ -360,6 +360,20 @@ export async function runStudioBootQA({port,secret}){
   await writeFile(hookVideo,Buffer.from(await hookResponse.arrayBuffer()));
   const hookProbe=await mediaProbe(hookVideo);
   check(Math.abs(Number(hookProbe.format.duration)-hookDuration)<.35,'Hook pacing changed narration length');
+  const lumaAt=async(time)=>{
+    const output=await cmd('ffmpeg',['-hide_banner','-loglevel','error',
+      '-ss',String(time),'-i',hookVideo,'-frames:v','1',
+      '-vf','signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+      '-f','null','-'],16000);
+    const result=Number(/lavfi\\.signalstats\\.YAVG=(\\d+(?:\\.\\d+)?)/.exec(output)?.[1]);
+    check(Number.isFinite(result),'Could not measure visual cuts in finished MP4');
+    return result;
+  };
+  const [openingFrame,secondFrame,thirdFrame]=await Promise.all([
+    lumaAt(.45),lumaAt(1.8),lumaAt(3.4)
+  ]);
+  check(Math.abs(openingFrame-secondFrame)>10,'First visual hook cut did not appear in MP4');
+  check(Math.abs(secondFrame-thirdFrame)>10,'Second visual hook cut did not appear in MP4');
   check(hookProbe.streams.some(v=>v.codec_type==='audio'&&v.codec_name==='aac'),'Opening render lost speech');
   result.checks.push('rapid-hook:first-1.1s+second-2.7s+6-scenes+14s-voice->MP4:PASS');
   console.log(prefix,'rapid hook checked on real MP4, two visual cuts before three seconds, no audio drift');
