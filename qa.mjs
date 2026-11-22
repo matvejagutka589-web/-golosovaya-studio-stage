@@ -351,6 +351,8 @@ export async function runStudioBootQA({port,secret}){
   }
   check(hookStatus.status==='COMPLETED','Rapid opening render did not complete');
   check(hookStatus.sceneTiming?.hookCuts===2,'Expected two actual quick cuts before 3 seconds');
+  check(hookStatus.quality?.openingVisuals?.status==='PASS','Distinct opening images failed duplicate-shot check');
+  check(hookStatus.quality?.checks?.some(c=>c.key==='openingDistinctness'&&c.status==='PASS'),'Opening-shot quality evidence is missing');
   check(hookStatus.sceneTiming?.openingCutTimes?.[1]<3,'Second hook cut must be before third second');
   check(hookStatus.sceneTiming?.openingCutTimes?.[0]<1.5,'First hook cut too late');
   check(['PASS','WARN'].includes(hookStatus.quality?.status),'Hook MP4 failed quality gate');
