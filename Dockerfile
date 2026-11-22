@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core ca-certificates util-linux && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY voice-handoff.mjs studio-preflight.mjs free-commons.mjs free-stack.mjs studio-storage.mjs server.mjs asr.mjs script-align.mjs quality.mjs hook-quality.mjs voice-master.mjs audio-mix.mjs scene-timing.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs pwa-icon.mjs video.html voice-share-sw.js voice-inbox.js free-qwen.js free-archive-plan.js free-commons-ui.js free-local-image.js free-local-image-ui.js voice-handoff.html manifest.webmanifest studio-icon.svg ./
+COPY camera-motion.mjs voice-handoff.mjs studio-preflight.mjs free-commons.mjs free-stack.mjs studio-storage.mjs server.mjs asr.mjs script-align.mjs quality.mjs hook-quality.mjs voice-master.mjs audio-mix.mjs scene-timing.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs pwa-icon.mjs video.html voice-share-sw.js voice-inbox.js free-qwen.js free-archive-plan.js free-commons-ui.js free-local-image.js free-local-image-ui.js voice-handoff.html manifest.webmanifest studio-icon.svg ./
 COPY --from=whisper-build /src/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper-build /opt/studio-asr/ggml-base-q5_1.bin /opt/studio-asr/ggml-base-q5_1.bin
 ENV NODE_ENV=production
