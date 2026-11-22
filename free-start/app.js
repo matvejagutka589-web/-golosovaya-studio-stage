@@ -1,0 +1,316 @@
+// Free Studio: browser-only portrait video montage. Input files stay on the
+// current device. No credential, upload endpoint, AI provider or GPU service.
+(function(){
+'use strict';
+const core=window.__studioFreeBrowserCore;
+const $=id=>document.getElementById(id);
+if(!core){$('status').textContent='Не загружен локальный модуль монтажа.';return;}
+const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
+ musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
+ outputMime='',stopTimer=null,stream=null;
+const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
+const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
+const setBusy=busy=>{
+ recording=busy;$('render').disabled=busy;$('stop').disabled=!busy;
+ $('check').disabled=busy;$('convert').disabled=busy;
+};
+function releaseImages(){
+ for(const item of images)item.close?.();
+ images=[];
+}
+function clearOutput(){
+ if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
+ outputBlob=null;outputMime='';
+ $('output-section').hidden=true;
+ $('output-preview').removeAttribute('src');$('output-preview').load();
+ $('progress').value=0;
+}
+function detect(){
+ const report=[];
+ const ok=(name,supported)=>report.push({name,yes:Boolean(supported)});
+ ok('Canvas / кадры',!!ctx&&typeof canvas.captureStream==='function');
+ ok('Web Audio / звук',Boolean(window.AudioContext||window.webkitAudioContext));
+ ok('MediaRecorder / сохранение видео',typeof window.MediaRecorder==='function');
+ const mime=window.MediaRecorder?core.chooseMime(type=>MediaRecorder.isTypeSupported(type)):null;
+ ok('Видео с поддерживаемым кодеком',Boolean(mime));
+ ok('Скачивание файла',typeof Blob==='function'&&typeof URL.createObjectURL==='function');
+ const ul=$('device-list');ul.replaceChildren();
+ for(const item of report){
+  const li=document.createElement('li');li.textContent=(item.yes?'✓ ':'✕ ')+item.name;ul.append(li);
+ }
+ const mp4=mime&&core.extension(mime)==='mp4';
+ const extra=document.createElement('li');
+ extra.textContent=mp4?'Основной вывод: MP4 (по заявлению браузера)':
+  mime?'Основной вывод: WebM; MP4-конвертация доступна отдельно и экспериментальна.':
+  'В этом браузере кодирование недоступно.';
+ ul.append(extra);
+ return {supported:report.every(x=>x.yes),mime};
+}
+function drawStill(bitmap,index,progress,opacity=1){
+ const w=canvas.width,h=canvas.height;
+ const sourceW=bitmap.width,sourceH=bitmap.height,ratio=w/h;
+ let cropW=sourceW,cropH=sourceH;
+ if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
+ else cropH=sourceW/ratio;
+ const zoom=1.045+0.055*progress;
+ cropW/=zoom;cropH/=zoom;
+ const spareX=sourceW-cropW,spareY=sourceH-cropH;
+ const x=spareX*(index%2===0?0.29+0.39*progress:0.71-0.39*progress);
+ const y=spareY*(index%3===0?0.36+0.24*progress:0.63-0.24*progress);
+ ctx.save();ctx.globalAlpha=opacity;
+ ctx.filter='brightness(0.89) contrast(1.09) saturate(0.88)';
+ ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
+  Math.min(cropW,sourceW),Math.min(cropH,sourceH),0,0,w,h);
+ ctx.restore();
+}
+function gradient(){
+ const h=canvas.height,w=canvas.width;
+ const bottom=ctx.createLinearGradient(0,h*0.55,0,h);
+ bottom.addColorStop(0,'rgba(0,0,0,0)');
+ bottom.addColorStop(1,'rgba(0,0,0,0.43)');
+ ctx.fillStyle=bottom;ctx.fillRect(0,0,w,h);
+ const top=ctx.createLinearGradient(0,0,0,h*0.25);
+ top.addColorStop(0,'rgba(0,0,0,0.2)');top.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=top;ctx.fillRect(0,0,w,h*0.25);
+}
+function captions(text){
+ if(!text)return;
+ const w=canvas.width,h=canvas.height,font=Math.round(w*0.052);
+ ctx.save();
+ ctx.font='700 '+font+'px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ const lines=core.wrapWords(text,t=>ctx.measureText(t).width,w*0.81,3);
+ if(lines.length){
+  const space=font*1.32,blockH=lines.length*space+font*0.6;
+  const y=h*0.82-blockH/2;
+  ctx.fillStyle='rgba(0,0,0,0.59)';
+  ctx.beginPath();ctx.roundRect(w*0.065,y,w*0.87,blockH,Math.round(font*0.33));ctx.fill();
+  ctx.shadowColor='rgba(0,0,0,0.65)';ctx.shadowBlur=font*0.25;
+  ctx.fillStyle='#fff';let lineY=y+font*0.64;
+  for(const line of lines){ctx.fillText(line,w/2,lineY,w*0.82);lineY+=space;}
+ }
+ ctx.restore();
+}
+function renderFrame(at,duration,cues){
+ ctx.fillStyle='#0a120f';ctx.fillRect(0,0,canvas.width,canvas.height);
+ if(!images.length)return;
+ const plan=core.planImages(images.length,duration,Math.min(at,duration));
+ drawStill(images[plan.index],plan.index,plan.progress);
+ if(plan.fade>0&&plan.next!==plan.index)
+  drawStill(images[plan.next],plan.next,0,plan.fade);
+ gradient();captions(core.captionAt(cues,at));
+}
+async function bitmapOf(file){
+ // Decode one at a time and ask browser to downsample before allocation.
+ try{
+  return await createImageBitmap(file,{resizeWidth:900,resizeQuality:'high'});
+ }catch{
+  return await createImageBitmap(file);
+ }
+}
+async function decoded(file,context){
+ try{
+  return await context.decodeAudioData(await file.arrayBuffer());
+ }catch{
+  throw Error('Не получается прочитать '+file.name+'. Используй WAV или MP3.');
+ }
+}
+async function takeWakeLock(){
+ if(!navigator.wakeLock?.request)return null;
+ try{return await navigator.wakeLock.request('screen');}catch{return null;}
+}
+function disposeAudio(){
+ if(raf)cancelAnimationFrame(raf);raf=0;
+ if(stopTimer)clearTimeout(stopTimer);stopTimer=null;
+ try{voiceSource?.stop();}catch{}
+ try{musicSource?.stop();}catch{}
+ voiceSource=null;musicSource=null;
+ try{recorder?.stream?.getTracks().forEach(track=>track.stop());}catch{}
+ stream?.getTracks().forEach(track=>track.stop());stream=null;
+ recorder=null;
+ audio?.close?.().catch(()=>{});audio=null;
+ wakeLock?.release?.().catch(()=>{});wakeLock=null;
+ releaseImages();setBusy(false);
+}
+async function render(){
+ if(recording)return;
+ const support=detect();
+ if(!support.supported){note('Устройство не поддерживает браузерную запись видео со звуком. Нужен Chrome/Edge или другой совместимый браузер.');return;}
+ const photos=Array.from($('images').files||[]),voice=$('voice').files?.[0],
+  music=$('music').files?.[0],srt=$('srt').files?.[0];
+ try{
+  core.safeFiles(photos,{audio:voice});
+  if(music&&(music.size>25*1024*1024||music.size<1000||!music.type.startsWith('audio/')))
+   throw Error('Фоновая музыка должна быть аудиофайлом до 25 МБ.');
+  if(srt&&srt.size>25000)throw Error('SRT не должен превышать 25 КБ.');
+ }catch(error){note(error.message);return;}
+ // Every browser render is an explicit user action.
+ if(!confirm('Собрать ролик на этом устройстве? Изображения, звук и SRT не загружаются в облако. Не блокируй экран и не переключай вкладку во время записи.'))return;
+ cancelled=false;setBusy(true);clearOutput();
+ const quality=$('quality').value==='720'?720:540,fps=$('fps').value==='30'?30:24;
+ canvas.width=quality;canvas.height=quality*16/9;
+ const chunks=[];
+ try{
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  await audio.resume();
+  note('Читаем озвучку локально…');
+  const voiceBuffer=await decoded(voice,audio);
+  const duration=voiceBuffer.duration;
+  core.safeFiles(photos,{audio:voice,seconds:duration});
+  if(!Number.isFinite(duration))throw Error('Не удалось определить длительность озвучки.');
+  note('Открываем изображения…');
+  for(let i=0;i<photos.length;i++){
+   if(cancelled)throw Error('Сборка отменена.');
+   images.push(await bitmapOf(photos[i]));
+   $('progress').value=Math.round(15*(i+1)/photos.length);
+  }
+  const cues=srt?core.parseSrt(await srt.text()):[];
+  const musicBuffer=music?await decoded(music,audio):null;
+  if(cancelled)throw Error('Сборка отменена.');
+  renderFrame(0,duration,cues);
+  const dest=audio.createMediaStreamDestination();
+  voiceSource=audio.createBufferSource();
+  voiceSource.buffer=voiceBuffer;
+  const gainVoice=audio.createGain();gainVoice.gain.value=0.95;
+  voiceSource.connect(gainVoice).connect(dest);
+  if(musicBuffer){
+   musicSource=audio.createBufferSource();musicSource.buffer=musicBuffer;
+   musicSource.loop=true;
+   const gainMusic=audio.createGain();
+   gainMusic.gain.value=capNumber($('music-volume').value,0,40)/100;
+   musicSource.connect(gainMusic).connect(dest);
+  }
+  const pictureStream=canvas.captureStream(fps);
+  stream=new MediaStream([...pictureStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
+  recorder=new MediaRecorder(stream,{
+   mimeType:support.mime,
+   videoBitsPerSecond:quality===720?3800000:2500000,
+   audioBitsPerSecond:128000
+  });
+  const finished=new Promise((resolve,reject)=>{
+   recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+   recorder.onerror=e=>reject(Error('Ошибка кодека: '+(e.error?.message||'MediaRecorder')));
+   recorder.onstop=()=>resolve();
+  });
+  recorder.start(500);
+  const startAt=audio.currentTime+0.2;
+  voiceSource.start(startAt);
+  if(musicSource)musicSource.start(startAt);
+  wakeLock=await takeWakeLock();
+  // MediaRecorder outputs frames from canvas.captureStream; WebAudio is the
+  // timeline clock. Captions/zoom are painted once per animation frame.
+  const tick=()=>{
+   if(cancelled)return;
+   const t=Math.max(0,audio.currentTime-startAt);
+   renderFrame(Math.min(t,duration),duration,cues);
+   $('progress').value=Math.min(98,Math.round(t/duration*100));
+   if(t>=duration+0.12){
+    if(recorder?.state==='recording')recorder.stop();
+   }else{
+    if((Math.round(t*4)%4)===0)note('Сборка на устройстве: '+Math.min(duration,t).toFixed(1)+
+     ' / '+duration.toFixed(1)+' сек. · никаких серверных запросов.');
+    raf=requestAnimationFrame(tick);
+   }
+  };
+  raf=requestAnimationFrame(tick);
+  // Avoid holding the microphone/media recorder forever if mobile browser
+  // throttles requestAnimationFrame or a document is backgrounded.
+  stopTimer=setTimeout(()=>{
+   if(recorder?.state==='recording')recorder.stop();
+  },(duration+3)*1000);
+  await finished;
+  if(cancelled)throw Error('Сборка отменена. Файл не сохранён.');
+  const type=recorder.mimeType||support.mime;
+  const blob=new Blob(chunks,{type});
+  if(blob.size<10000)throw Error('Браузер не записал полноценное видео. Проверь поддержку записи и доступную память.');
+  outputBlob=blob;outputMime=type;
+  outputURL=URL.createObjectURL(blob);
+  $('output-preview').src=outputURL;
+  const ext=core.extension(type);
+  $('download').href=outputURL;
+  $('download').download='golosovaya-free-'+Math.round(Date.now()/1000)+'.'+ext;
+  $('output-section').hidden=false;
+  $('convert').hidden=ext==='mp4';
+  $('format-warning').textContent=ext==='mp4'?
+   'Браузер создал MP4. Перед сдачей клиенту проверь звук и воспроизведение.':
+   'Браузер создал WebM. Если клиенту нужен MP4, попробуй отдельную локальную конвертацию; она может быть тяжёлой для телефона.';
+  $('progress').value=100;
+  note('✓ Видео собрано без платных API. Размер: '+(blob.size/1024/1024).toFixed(1)+
+   ' МБ, формат '+ext.toUpperCase()+'. Проверь результат перед отправкой клиенту.');
+ }catch(error){
+  if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
+  note('Не удалось собрать: '+String(error?.message||error)+
+   '. Исходники не отправлялись на сервер. Попробуй 540×960, меньше кадров или другой браузер.');
+ }finally{disposeAudio();}
+}
+function stop(){
+ if(!recording)return;
+ cancelled=true;
+ if(recorder?.state==='recording')recorder.stop();
+ note('Останавливаем запись. Исходные файлы остаются на устройстве.');
+}
+async function convertMp4(){
+ if(recording||!outputBlob||core.extension(outputMime)==='mp4')return;
+ if(outputBlob.size>35*1024*1024){
+  note('Для локальной MP4-конвертации WebM должен быть не больше 35 МБ. Сократи видео или разрешение.');return;
+ }
+ if(!confirm('Попробовать бесплатно преобразовать WebM в MP4 локально? Будет загружено около 30–35 МБ библиотек FFmpeg.wasm; на Android обработка может занять много времени или не хватит памяти. Файл не загружается на AI API.'))return;
+ $('convert').disabled=true;
+ let engine=null;
+ try{
+  note('Загружаем бесплатный FFmpeg.wasm. Никакие исходники не отправляем…');
+  const [{FFmpeg},{toBlobURL}]=await Promise.all([
+   import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js'),
+   import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js')
+  ]);
+  engine=new FFmpeg();
+  engine.on('progress',({progress})=>{
+   if(Number.isFinite(progress))note('FFmpeg.wasm · локальное MP4: '+Math.round(capNumber(progress,0,1)*100)+'%.');
+  });
+  const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+  await engine.load({
+   coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),
+   wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')
+  });
+  await engine.writeFile('input.webm',new Uint8Array(await outputBlob.arrayBuffer()));
+  const code=await engine.exec([
+   '-i','input.webm','-c:v','libx264','-preset','ultrafast','-crf','27',
+   '-pix_fmt','yuv420p','-c:a','aac','-b:a','112k',
+   '-movflags','+faststart','-y','output.mp4'
+  ],200000);
+  if(code!==0)throw Error('FFmpeg завершил конвертацию с кодом '+code);
+  const output=await engine.readFile('output.mp4');
+  if(!output||output.length<10000)throw Error('Не удалось получить корректный MP4.');
+  // Preserve original WebM until MP4 bytes have been confirmed.
+  const blob=new Blob([output],{type:'video/mp4'});
+  const url=URL.createObjectURL(blob);
+  if(outputURL)URL.revokeObjectURL(outputURL);
+  outputURL=url;outputBlob=blob;outputMime='video/mp4';
+  $('output-preview').src=url;
+  $('download').href=url;$('download').download='golosovaya-free-final.mp4';
+  $('convert').hidden=true;
+  $('format-warning').textContent='MP4 получен локальным FFmpeg.wasm. Обязательно проверь результат перед сдачей.';
+  note('✓ MP4 готов без платного сервера или AI API.');
+ }catch(error){
+  note('Конвертация в MP4 не удалась: '+String(error?.message||error).slice(0,210)+
+   '. Первоначальный WebM сохранён. Попробуй компьютер или бесплатный локальный видеоредактор.');
+ }finally{
+  try{engine?.terminate();}catch{}
+  $('convert').disabled=false;
+ }
+}
+$('check').addEventListener('click',()=>{const r=detect();note(r.supported?
+ 'Запись поддерживается. Итоговый MP4 зависит от кодека браузера; можно пробовать локальный монтаж.':
+ 'Для этой версии нужна поддержка Canvas, Web Audio и MediaRecorder.');});
+$('render').addEventListener('click',render);
+$('stop').addEventListener('click',stop);
+$('convert').addEventListener('click',convertMp4);
+$('music-volume').addEventListener('input',()=>{
+ $('music-volume-label').textContent=$('music-volume').value+'%';
+});
+detect();
+ctx.fillStyle='#0d2218';ctx.fillRect(0,0,canvas.width,canvas.height);
+ctx.font='bold 24px system-ui';ctx.fillStyle='#a0eab8';ctx.textAlign='center';
+ctx.fillText('ГОЛОСОВАЯ',canvas.width/2,canvas.height/2-12);
+ctx.fillText('STUDIO',canvas.width/2,canvas.height/2+28);
+})();
