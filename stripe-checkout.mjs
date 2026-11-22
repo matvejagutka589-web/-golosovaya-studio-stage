@@ -46,6 +46,9 @@ export function publicCheckoutReadiness(config=checkoutConfig()){
   provider:config.ready?'stripe':null,
   environment:config.mode,
   acceptsRealMoney:Boolean(config.acceptsMoney),
+  acceptsMoney:Boolean(config.acceptsMoney),
+  automaticCheckoutConfigured:Boolean(config.ready),
+  autoPaymentVerification:Boolean(config.ready),
   webhookVerificationConfigured:Boolean(config.ready),
   gpuDispatchAuthorized:false,
   reason:config.ready?
