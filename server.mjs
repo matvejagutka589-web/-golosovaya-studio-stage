@@ -513,7 +513,7 @@ const server=http.createServer(async (req,res)=>{
       }
       if(action==='import'&&req.method==='POST'){
         if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy)return fail(res,409,'Сервер занят другой обработкой');
-        if(commonsDay.imports>=45)return fail(res,429,'Дневной лимит архивных кадров исчерпан');
+        if(commonsDay.imports>=20)return fail(res,429,'Дневной лимит архивных кадров исчерпан');
         let body;try{body=JSON.parse((await limitBody(req,3000)).toString('utf8'));}
         catch{return fail(res,400,'Некорректный запрос импорта архива');}
         if(!matchId(body?.projectId))return fail(res,400,'Неверный проект');
@@ -521,9 +521,10 @@ const server=http.createServer(async (req,res)=>{
         if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректный номер сцены');
         const project=store(body.projectId),key=concept+'-'+index,previous=project.clips[key];
         if(previous&&body.replace!==true)return fail(res,409,'На этой сцене уже есть файл. Замена требует подтверждения');
-        if(Object.values(project.clips).filter(c=>c.source==='commons').length>=15&&!previous)return fail(res,429,'Лимит архива на проект — 15 изображений');
+        if(Object.values(project.clips).filter(c=>c.source==='commons').length>=10&&!previous)return fail(res,429,'Лимит архива на проект — 10 изображений');
         commonsBusy=true;commonsDay.imports++;
         let target=null;
+        const oldFormat=project.formats[key];
         try{
           const photo=await resolveCommonsPhoto(body.title);
           const downloaded=await downloadCommonsPhoto(photo);
@@ -536,10 +537,15 @@ const server=http.createServer(async (req,res)=>{
           };
           project.formats[key]=downloaded.extension;
           await persist(project);
-          // Never destroy uploads or already rendered MP4 files on replacement.
+          if(previous?.source==='commons'&&previous.path!==target&&path.dirname(previous.path)===projectRoot(body.projectId))await rm(previous.path,{force:true}).catch(()=>{});
+          // Never destroy uploaded customer files or already rendered MP4 files.
           return json(res,200,{ok:true,scene:key,source:photo.pageUrl,license:photo.license,size:downloaded.bytes.length,externalAIRequests:0});
         }catch(error){
-          if(target)await rm(target,{force:true}).catch(()=>{});
+          if(target){
+            if(previous){project.clips[key]=previous;project.formats[key]=oldFormat;}
+            else{delete project.clips[key];delete project.formats[key];}
+            await rm(target,{force:true}).catch(()=>{});
+          }
           return fail(res,502,'Не удалось импортировать изображение: '+String(error?.message||error).slice(0,170));
         }finally{commonsBusy=false;}
       }
