@@ -120,6 +120,9 @@ try{
     '; Browser errors: '+errors.join(' | ').slice(0,600));
   }
   const uiStatus=await page.locator('#status').innerText();
+  const frameHealth=await page.locator('#frame-health').innerText();
+  if(!/нарисовано/i.test(frameHealth))
+   throw Error('The frame health indicator was not populated: '+frameHealth);
   const compatibilityWarning=await page.locator('#format-warning').innerText();
   const conversionVisible=await page.locator('#convert').isVisible();
   const preview=await page.locator('#output-preview').getAttribute('src');
@@ -141,6 +144,14 @@ try{
    throw Error('Unexpected dimensions '+video.width+'x'+video.height);
   const frames=Number(video.nb_read_frames)||0;
   if(frames<55)throw Error('Too few frames for a 6s clip: '+frames);
+  const encodedSourceFps=Number((frames/Number(probe.format.duration)).toFixed(2));
+  console.log('REAL SOURCE VIDEO FPS '+JSON.stringify({
+   encodedSourceFps,frames,duration:Number(probe.format.duration),
+   requestedFPS:Number(targetFPS),frameHealth
+  }));
+  if(mixed&&encodedSourceFps<21)
+   throw Error('Real mixed-video encoding has excessive frame gaps: '+encodedSourceFps+
+    ' FPS. Requesting 30fps MP4 does not restore missing motion.');
   if(mixed){
    const first=await page.locator('#image-order .scene-item').count();
    if(first!==3)throw Error('Mixed scene order was not preserved');
@@ -212,7 +223,7 @@ try{
   }
   await page.screenshot({path:join(dir,'editor-after-render.png'),fullPage:true});
   const summary={qa:'REAL_BROWSER_RENDER',source:'synthetic images and tones',
-   seconds:probe.format?.duration||null,frames,bytes:size,
+   seconds:probe.format?.duration||null,frames,bytes:size,encodedSourceFps,frameHealth,
    video:{codec:video.codec_name,width:video.width,height:video.height},
    audio:{codec:audio.codec_name},uiStatus,
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
