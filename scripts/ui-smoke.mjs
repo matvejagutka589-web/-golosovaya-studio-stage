@@ -34,6 +34,8 @@ async function checkPage(file){
  new Function(...props,localAI)(...values);
  const localAIUI=await readFile('free-local-image-ui.js','utf8');
  new Function(...props,localAIUI)(...values);
+ const localBatchUI=await readFile('free-image-batch-ui.js','utf8');
+ new Function(...props,localBatchUI)(...values);
  const planner=await readFile('free-archive-plan.js','utf8');
  new Function(...props,planner)(...values);
  const commons=await readFile('free-commons-ui.js','utf8');
@@ -51,6 +53,16 @@ async function checkPage(file){
  const get=id=>document.getElementById(id);
  for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','local-image-check','local-image-generate','local-image-apply','parallax-isolate','parallax-save','parallax-revert','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
+ }
+ if(html.includes('id="local-image-batch-start"')){
+  if(!get('local-image-batch-start').listeners.has('click')||
+     !get('local-image-batch-accept').listeners.has('click')||
+     !get('local-image-batch-stop').listeners.has('click'))
+   throw Error(file+' Janus batch gallery is not wired');
+  if(!window.__studioImageBatch?.start)
+   throw Error(file+' local Janus batch orchestrator unavailable');
+  if(!get('local-image-batch-accept').disabled)
+   throw Error(file+' unreviewed AI images must not upload');
  }
  if(html.includes('id="free-pipeline-start"')){
   if(!get('free-pipeline-start').listeners.has('click'))throw Error(file+' missing one-click free production handler');
