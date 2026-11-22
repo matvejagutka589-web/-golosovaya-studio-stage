@@ -305,7 +305,8 @@ async function prepareLiveQueuedPayment(ledger,label,price=3500){
   amountCents:price,currency:'eur'
  }});
  await ledger.confirmStripe({eventId,orderId:created.id,clientId:invited.clientId,
-  sessionId,amountCents:price,currency:'EUR',mode:'live'});
+  sessionId,amountCents:price,currency:'EUR',mode:'live',
+  paymentIntentId:'pi_'+created.id.slice(4)+'ABCDEF'});
  await ledger.planProduction({
   orderId:created.id,estimatedGpuCostCents:600,maxGpuCostCents:1000,
   ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'
@@ -411,4 +412,86 @@ test('manual and test payments cannot bypass offline GPU queue gate',async t=>{
   orderId:testOrder.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
  }),{statusCode:409});
  assert.equal(ledger.productionQueue().waiting,0);
+});
+
+test('live-paid final MP4 can be delivered only once to owner-approved customer',async t=>{
+ const {ledger,root}=await studio(t);
+ const alice=await prepareLiveQueuedPayment(ledger,'Delivery owner A');
+ const bob=await prepareLiveQueuedPayment(ledger,'Delivery owner B');
+ const waiting=await ledger.enqueueProduction({orderId:alice.orderId,
+  confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'});
+ assert.equal(waiting.position,1);
+ assert.equal(ledger.deliveryTarget({owner:true,orderId:alice.orderId}).alreadyDelivered,false);
+ assert.throws(()=>ledger.deliveryTarget({token:bob.token,orderId:alice.orderId}),{statusCode:404});
+ assert.throws(()=>ledger.deliveryTarget({token:alice.token,orderId:alice.orderId}),{statusCode:404});
+ await assert.rejects(()=>ledger.confirmDelivery({orderId:alice.orderId,bytes:1234,
+  sha256:'a'.repeat(64),width:720,height:1280,codec:'h264',durationSeconds:34
+ }),{statusCode:400});
+ const delivered=await ledger.confirmDelivery({
+  orderId:alice.orderId,bytes:12000,sha256:'f'.repeat(64),
+  width:720,height:1280,codec:'h264',durationSeconds:34
+ });
+ assert.equal(delivered.delivery.ready,true);
+ assert.equal(delivered.delivery.bytes,12000);
+ assert.equal(delivered.production.queue.status,'DELIVERED_MANUALLY');
+ assert.equal(delivered.gpuDispatchAuthorized,false);
+ assert.equal(ledger.productionQueue().waiting,0);
+ assert.equal(ledger.deliveryTarget({token:alice.token,orderId:alice.orderId}).sha256,'f'.repeat(64));
+ await assert.rejects(()=>ledger.confirmDelivery({
+  orderId:alice.orderId,bytes:13000,sha256:'a'.repeat(64),
+  width:720,height:1280,codec:'h264',durationSeconds:34
+ }),{statusCode:409});
+ const restored=await openClientOrders({root,clock:()=>baseTime});
+ assert.equal(restored.listClient(alice.token).orders[0].delivery.ready,true);
+ assert.equal(restored.listClient(bob.token).orders[0].delivery.ready,false);
+});
+test('signed Stripe partial refund stops waiting GPU and revokes client MP4 delivery',async t=>{
+ const {ledger,root}=await studio(t);
+ const alice=await prepareLiveQueuedPayment(ledger,'Refund owner A');
+ const pending=await ledger.enqueueProduction({orderId:alice.orderId,
+  confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'});
+ const intent='pi_'+alice.orderId.slice(4)+'ABCDEF';
+ const bad=ledger.recordAdverseStripe({eventId:'evt_'+('x'.repeat(24)),
+  type:'charge.refunded',paymentIntentId:'pi_'+('q'.repeat(24)),
+  amountCents:400,currency:'EUR',mode:'live',status:'REFUND_REVIEW'});
+ await assert.rejects(()=>bad,{statusCode:409});
+ assert.equal(ledger.productionQueue().waiting,1);
+ const event={
+  eventId:'evt_'+('p'.repeat(24)),type:'charge.refunded',
+  paymentIntentId:intent,amountCents:100,currency:'EUR',
+  mode:'live',status:'REFUND_REVIEW'
+ };
+ const refunded=await ledger.recordAdverseStripe(event);
+ assert.equal(refunded.productionStopped,true);
+ assert.equal(refunded.deliverableAccessRevoked,true);
+ assert.equal(refunded.gpuDispatchAuthorized,false);
+ assert.equal(ledger.productionQueue().waiting,0);
+ const item=ledger.listClient(alice.token).orders[0];
+ assert.equal(item.status,'PAYMENT_REVIEW_REQUIRED');
+ assert.equal(item.paid,false);
+ assert.equal(item.delivery.ready,false);
+ assert.equal(item.production.queue.status,'CANCELLED');
+ assert.throws(()=>ledger.deliveryTarget({token:alice.token,orderId:alice.orderId}),{statusCode:409});
+ assert.equal((await ledger.recordAdverseStripe(event)).replayed,true);
+ await assert.rejects(()=>ledger.enqueueProduction({orderId:alice.orderId,
+  confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'}),{statusCode:409});
+ const restored=await openClientOrders({root,clock:()=>baseTime});
+ assert.equal(restored.listClient(alice.token).orders[0].status,'PAYMENT_REVIEW_REQUIRED');
+ assert.equal(restored.productionQueue().waiting,0);
+});
+test('dispute after MP4 delivery immediately revokes access, even if file persists',async t=>{
+ const {ledger}=await studio(t);
+ const alice=await prepareLiveQueuedPayment(ledger,'Disputed delivery test');
+ await ledger.confirmDelivery({orderId:alice.orderId,bytes:15000,sha256:'d'.repeat(64),
+  width:720,height:1280,codec:'h264',durationSeconds:34});
+ assert.equal(ledger.listClient(alice.token).orders[0].delivery.ready,true);
+ const result=await ledger.recordAdverseStripe({
+  eventId:'evt_'+('z'.repeat(24)),
+  type:'charge.dispute.created',paymentIntentId:'pi_'+alice.orderId.slice(4)+'ABCDEF',
+  amountCents:3500,currency:'EUR',mode:'live',status:'DISPUTE_REVIEW'
+ });
+ assert.equal(result.deliverableAccessRevoked,true);
+ assert.equal(ledger.listClient(alice.token).orders[0].delivery.ready,false);
+ assert.throws(()=>ledger.deliveryTarget({token:alice.token,orderId:alice.orderId}),{statusCode:409});
+ assert.equal(ledger.productionQueue().activeGpuJobs,0);
 });
