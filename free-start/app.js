@@ -18,7 +18,7 @@ const setBusy=busy=>{
  for(const id of ['images','voice','music','srt','script-text','quality','fps',
    'rhythm','motion','transition','caption-style','duck','music-volume',
    'grade','audio-profile','sfx','audio-aware','auto-direct','auto-render','director-style',
-   'hook-text','preview-build','audit-scenes']){
+   'hook-text','preview-build','audit-scenes','auto-mp4']){
   $(id).disabled=busy;
  }
 };
@@ -793,6 +793,7 @@ async function render(){
  if(!support.supported){note('Устройство не поддерживает браузерную запись видео со звуком. Нужен Chrome/Edge или другой совместимый браузер.');return;}
  const photos=selectedFiles.slice(),voice=$('voice').files?.[0],
   music=$('music').files?.[0],srt=$('srt').files?.[0];
+ const wantAutomaticMp4=$('auto-mp4').checked;
  try{
   core.safeFiles(photos,{audio:voice});
   if(music&&(music.size>25*1024*1024||music.size<1000||!music.type.startsWith('audio/')))
@@ -801,7 +802,9 @@ async function render(){
  }catch(error){note(error.message);return;}
  // Every browser render is an explicit user action.
  if(previewLoading){note('Предпросмотр ещё загружается. Повтори экспорт после его подготовки.');return;}
- if(!confirm('Собрать ролик на этом устройстве? Фотографии, видеосцены, звук и SRT останутся локально. Не блокируй экран и не переключай вкладку.'))return;
+ if(!confirm('Собрать ролик на этом устройстве? Фотографии, видеосцены, звук и SRT останутся локально.'+
+  (wantAutomaticMp4?' После записи FFmpeg.wasm попытается автоматически конвертировать видео в H.264/AAC на устройстве (требует памяти).':'')+
+  ' Не блокируй экран и не переключай вкладку.'))return;
  if(preview)stopPreview();
  cancelled=false;wasHidden=false;setBusy(true);clearOutput();
  showSceneOrder();
@@ -1048,6 +1051,11 @@ async function render(){
   note('Не удалось собрать: '+String(error?.message||error)+
    '. Исходники не отправлялись на сервер. Попробуй 540×960, меньше кадров или другой браузер.');
  }finally{disposeAudio();}
+ // The user opted in before capture; never automatically run memory-heavy
+ // FFmpeg on weak phones or when the source recording lost frames.
+ if(wantAutomaticMp4&&outputBlob&&!outputReady&&!frameStats?.underpowered){
+  await convertMp4({automatic:true});
+ }
 }
 function stop(){
  if(!recording)return;
@@ -1055,13 +1063,17 @@ function stop(){
  if(recorder?.state==='recording')recorder.stop();
  note('Останавливаем запись. Исходные файлы остаются на устройстве.');
 }
-async function convertMp4(){
+async function convertMp4({automatic=false}={}){
  if(recording||!outputBlob||outputReady)return;
+ if(automatic&&navigator.deviceMemory&&navigator.deviceMemory<4){
+  note('Исходник сохранён. Автоконвертация пропущена: устройству нужно больше оперативной памяти. Можно попробовать ручной режим.');
+  return;
+ }
  const maxBytes=(navigator.deviceMemory||0)>=8?70*1024*1024:35*1024*1024;
  if(outputBlob.size>maxBytes){
   note('Исходный файл слишком большой для безопасной локальной конвертации. Сократи видео или используй более мощный компьютер.');return;
  }
- if(!confirm('Перекодировать исходник в совместимый MP4 с H.264/AAC на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
+ if(!automatic&&!confirm('Перекодировать исходник в совместимый MP4 с H.264/AAC на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
  $('convert').disabled=true;
  let engine=null,wasmURL=null;
  try{
@@ -1186,7 +1198,7 @@ $('audit-clear').addEventListener('click',()=>{
 });
 $('render').addEventListener('click',render);
 $('stop').addEventListener('click',stop);
-$('convert').addEventListener('click',convertMp4);
+$('convert').addEventListener('click',()=>convertMp4());
 $('music-volume').addEventListener('input',()=>{
  $('music-volume-label').textContent=$('music-volume').value+'%';
 });
