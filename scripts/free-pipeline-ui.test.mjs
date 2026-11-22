@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-pipeline-ui.js',import.meta.url),'utf8');
 function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
- attempts=0,approved=true,found=2,animate=false,cutoutSupported=true,clipFormats={},script='A historically accurate documentary narration about Soviet architecture'}={}){
+ attempts=0,approved=true,found=2,animate=false,cutoutSupported=true,parallaxBlocked='',clipFormats={},script='A historically accurate documentary narration about Soviet architecture'}={}){
  const nodes=new Map(),calls=[],flashes=[],trace={confirms:0,archive:0,auto:0,refresh:0,persist:0,scroll:0,parallax:0,events:[]};
  const el=id=>{
   if(!nodes.has(id))nodes.set(id,{id,checked:false,value:'',disabled:false,textContent:'',
@@ -30,7 +30,7 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
   __studioParallaxUI:{runBatch:async options=>{
    assert.equal(options.alreadyApproved,true);
    trace.parallax++;trace.events.push('parallax');
-   return {done:1,failed:0,skipped:1,blocked:''};
+   return {done:1,failed:0,skipped:1,blocked:parallaxBlocked};
   }}
  };
  const confirm=()=>{trace.confirms++;return approved;};
@@ -156,4 +156,14 @@ test('existing video clips cannot enter a 2.5D cutout batch',async()=>{
  assert.equal(await x.window.__studioAutopilot.prepare(),true);
  assert.equal(x.trace.parallax,0);
  assert.equal(x.trace.auto,1);
+});
+
+test('user pressing Stop during portrait batch cancels downstream music and render',async()=>{
+ const x=app({animate:true,clipFormats:{'0-0':'jpg'},parallaxBlocked:'Остановлено после завершения текущего кадра'});
+ const result=await x.window.__studioAutopilot.prepare();
+ assert.equal(result,false);
+ assert.equal(x.trace.parallax,1);
+ assert.equal(x.trace.auto,0);
+ assert.deepEqual(x.trace.events,['parallax']);
+ assert.match(x.el('free-pipeline-status').textContent,/остановлена/i);
 });
