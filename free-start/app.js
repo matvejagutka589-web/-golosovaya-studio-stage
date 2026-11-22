@@ -8,7 +8,7 @@ if(!core){$('status').textContent='Не загружен локальный мо
 const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
- outputMime='',stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false;
+ outputMime='',outputReady=false,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -21,7 +21,7 @@ function releaseImages(){
 }
 function clearOutput(){
  if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
- outputBlob=null;outputMime='';
+ outputBlob=null;outputMime='';outputReady=false;
  $('output-section').hidden=true;
  $('output-preview').removeAttribute('src');$('output-preview').load();
  $('progress').value=0;
@@ -306,20 +306,38 @@ async function render(){
   const type=core.sniffContainer(header);
   if(!type)throw Error('Браузер вернул видео с неизвестным контейнером. Сохранять непроверенный файл нельзя.');
   const blob=new Blob([recorded],{type});
+  const ext=core.extension(type);
+  const head=await recorded.slice(0,2*1024*1024).arrayBuffer();
+  const tail=type==='video/mp4'&&recorded.size>2*1024*1024?
+   await recorded.slice(-2*1024*1024).arrayBuffer():null;
+  const codec=type==='video/mp4'?core.mp4CodecSummary(
+   new Uint8Array(head),tail?new Uint8Array(tail):null
+  ):null;
+  outputReady=type==='video/mp4'&&codec.standard;
   outputBlob=blob;outputMime=type;
   outputURL=URL.createObjectURL(blob);
   $('output-preview').src=outputURL;
-  const ext=core.extension(type);
   $('download').href=outputURL;
-  $('download').download='golosovaya-free-'+Math.round(Date.now()/1000)+'.'+ext;
+  $('download').download='golosovaya-'+(outputReady?'final':'source')+
+   '-'+Math.round(Date.now()/1000)+'.'+ext;
+  $('download').textContent=outputReady?'Скачать MP4 (H.264 / AAC)':
+   'Скачать исходник (не для сдачи)';
   $('output-section').hidden=false;
-  $('convert').hidden=ext==='mp4';
-  $('format-warning').textContent=ext==='mp4'?
-   'Браузер создал MP4. Перед сдачей клиенту проверь звук и воспроизведение.':
-   'Браузер создал WebM. Если клиенту нужен MP4, попробуй отдельную локальную конвертацию; она может быть тяжёлой для телефона.';
+  $('convert').hidden=outputReady;
+  $('convert').textContent='Получить MP4 H.264 + AAC локально';
+  if(outputReady){
+   $('format-warning').textContent='Проверены кодеки MP4: H.264 + AAC. Просмотри видео и звук перед выдачей.';
+  }else if(codec){
+   $('format-warning').textContent='ВНИМАНИЕ: MP4 содержит '+codec.video.toUpperCase()+
+    ' / '+codec.audio.toUpperCase()+', а не H.264/AAC. Это черновой файл: '+
+    'перекодируй через кнопку ниже или проверь исходник на компьютере. TikTok-совместимость не гарантирована.';
+  }else{
+   $('format-warning').textContent='Это WebM, а не стандартный MP4 для выдачи клиенту. '+
+    'Для совместимости потребуется локальное перекодирование в H.264/AAC.';
+  }
   $('progress').value=100;
-  note('✓ Видео собрано без платных API. Размер: '+(blob.size/1024/1024).toFixed(1)+
-   ' МБ, формат '+ext.toUpperCase()+'. Проверь результат перед отправкой клиенту.');
+  note('✓ Видео записано без платных API ('+(blob.size/1024/1024).toFixed(1)+' МБ). '+
+   (outputReady?'Кодеки H.264/AAC проверены.':'Готов только исходник. Нужен стандартный MP4 H.264/AAC для сдачи.'));
  }catch(error){
   if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
   note('Не удалось собрать: '+String(error?.message||error)+
@@ -333,11 +351,11 @@ function stop(){
  note('Останавливаем запись. Исходные файлы остаются на устройстве.');
 }
 async function convertMp4(){
- if(recording||!outputBlob||core.extension(outputMime)==='mp4')return;
+ if(recording||!outputBlob||outputReady)return;
  if(outputBlob.size>35*1024*1024){
-  note('Для локальной MP4-конвертации WebM должен быть не больше 35 МБ. Сократи видео или разрешение.');return;
+  note('Для локальной MP4-конвертации исходник должен быть не больше 35 МБ. Сократи видео или разрешение.');return;
  }
- if(!confirm('Попробовать бесплатно преобразовать WebM в MP4 на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
+ if(!confirm('Перекодировать исходник в совместимый MP4 с H.264/AAC на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
  $('convert').disabled=true;
  let engine=null,wasmURL=null;
  try{
@@ -360,9 +378,10 @@ async function convertMp4(){
    coreURL:new URL('./vendor/core/ffmpeg-core.js',location.href).href,
    wasmURL
   });
-  await engine.writeFile('input.webm',new Uint8Array(await outputBlob.arrayBuffer()));
+  const inputName=core.extension(outputMime)==='mp4'?'input.mp4':'input.webm';
+  await engine.writeFile(inputName,new Uint8Array(await outputBlob.arrayBuffer()));
   const code=await engine.exec([
-   '-i','input.webm','-c:v','libx264','-preset','superfast','-crf','23',
+   '-i',inputName,'-c:v','libx264','-preset','superfast','-crf','23',
    '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
    '-movflags','+faststart','-y','output.mp4'
   ],200000);
@@ -370,19 +389,27 @@ async function convertMp4(){
   const output=await engine.readFile('output.mp4');
   if(!output||output.length<10000||core.sniffContainer(output.subarray(0,16))!=='video/mp4')
    throw Error('FFmpeg не создал корректный MP4.');
-  // The source WebM remains available until MP4 is validated.
+  const verified=core.mp4CodecSummary(
+   output.subarray(0,Math.min(2*1024*1024,output.length)),
+   output.subarray(Math.max(0,output.length-2*1024*1024))
+  );
+  if(!verified.standard)
+   throw Error('После перекодирования нет проверенных H.264/AAC: '+
+    verified.video+' / '+verified.audio+'. Черновик сохранён.');
+  // Original source remains available unless fully compatible MP4 was created.
   const blob=new Blob([output],{type:'video/mp4'});
   const url=URL.createObjectURL(blob);
   if(outputURL)URL.revokeObjectURL(outputURL);
-  outputURL=url;outputBlob=blob;outputMime='video/mp4';
+  outputURL=url;outputBlob=blob;outputMime='video/mp4';outputReady=true;
   $('output-preview').src=url;
   $('download').href=url;$('download').download='golosovaya-free-final.mp4';
+  $('download').textContent='Скачать MP4 (H.264 / AAC)';
   $('convert').hidden=true;
-  $('format-warning').textContent='MP4 получен локально через FFmpeg.wasm. Проверь воспроизведение и звук перед сдачей.';
+  $('format-warning').textContent='MP4 перекодирован в H.264/AAC (проверено по дорожкам). Проверь воспроизведение и качество перед сдачей.';
   note('✓ MP4 готов без платного сервера, GPU или AI API.');
  }catch(error){
   note('Конвертация в MP4 не удалась: '+String(error?.message||error).slice(0,250)+
-   ' Первоначальный WebM сохранён. На тестовом Railway FFmpeg.wasm может отсутствовать; полная библиотека включается при сборке бесплатного статического сайта.');
+   ' Первоначальный исходник сохранён. На тестовом Railway FFmpeg.wasm может отсутствовать; полная библиотека включается при сборке бесплатного статического сайта.');
  }finally{
   try{engine?.terminate();}catch{}
   if(wasmURL)URL.revokeObjectURL(wasmURL);
