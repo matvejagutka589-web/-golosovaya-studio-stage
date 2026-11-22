@@ -131,7 +131,7 @@ function row(order){
   }));
  }else if(queue?.status==='CANCELLED'){
   container.append(item('small','Ожидание внешнего GPU отменено. Перезапуск требует отдельной проверки.'));
- }else if(order.status==='PAID_STRIPE_CONFIRMED'&&
+ }else if(!queue&&order.status==='PAID_STRIPE_CONFIRMED'&&
   order.production?.status==='AWAITING_FUNDED_GPU_PROVIDER'){
   container.append(button('Добавить в очередь ожидания (без расходов)',async()=>{
    if(!confirm('Поставить заказ в очередь для ВНЕШНЕГО GPU? Никакая видеокарта сейчас не заказывается, вычисления не запускаются, списаний нет.'))return;
@@ -143,6 +143,46 @@ function row(order){
     await refresh();
    }catch(error){note(error.message);}
   }));
+ }
+ if(order.status==='PAYMENT_REVIEW_REQUIRED')
+  container.append(item('p','⚠ Stripe сообщил о возврате/споре. Выдача MP4 и GPU-очередь заблокированы; требуется разбор у провайдера.'));
+ if(order.status==='PAID_STRIPE_CONFIRMED'){
+  if(order.delivery?.ready){
+   container.append(item('p','✓ Финальный MP4 загружен ('+
+    (order.delivery.bytes/1024/1024).toFixed(1)+' МБ). Клиент может скачать его в своём кабинете.'));
+  }else{
+   const select=document.createElement('input');
+   select.type='file';select.accept='video/mp4,.mp4';
+   select.style.cssText='display:block;max-width:100%;font-size:11px;margin:10px 0';
+   const upload=button('Проверить и передать финальный MP4 клиенту',async()=>{
+    const file=select.files?.[0];
+    if(!file){note('Сначала выбери готовый MP4.');return;}
+    if(file.size<4096||file.size>40*1024*1024){
+     note('Требуется MP4 размером от 4 КБ до 40 МБ.');return;
+    }
+    if(!confirm('Ты проверил финальный ролик '+order.title+
+      ' — озвучку, монтаж, права на материалы и соответствие заказу? После загрузки файл станет доступен этому клиенту, замена запрещена. GPU не запускается.'))return;
+    upload.disabled=true;
+    try{
+     const code=getCode();if(!code){showCode();throw Error('Нет кода владельца.');}
+     note('Проверяем финальный MP4 · '+order.id+'…');
+     const url='/api/studio-orders/admin/delivery-upload?'+new URLSearchParams({orderId:order.id});
+     const response=await fetch(url,{
+      method:'POST',cache:'no-store',
+      headers:{'X-Video-Access':code,'X-Studio-Delivery-Review':'OWNER_REVIEWED_FINAL_MP4',
+       'Content-Type':'video/mp4'},
+      body:file
+     });
+     const result=await response.json().catch(()=>({}));
+     if(!response.ok)throw Error(result.error||'Ошибка загрузки: '+response.status);
+     if(result.gpuDispatchAuthorized!==false)throw Error('Неожиданный ответ сервера.');
+     note('✓ Готовый MP4 проверен и передан в личный кабинет клиента без запуска GPU.');
+     await refresh();
+    }catch(error){note('Загрузка MP4: '+String(error.message||error));}
+    finally{upload.disabled=false;}
+   });
+   container.append(item('p','Результат можно передать вручную после монтажа: H.264, 720×1280, аудио, 20–60 FPS, до 40 МБ.'),select,upload);
+  }
  }
  return container;
 }
