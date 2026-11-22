@@ -23,6 +23,7 @@ await mkdir(temp, { recursive:true });
 const projects = new Map();
 let running = false;
 let asrBusy = false;
+let autoBusy = false;
 let imageBusy = false;
 let motionBusy = false;
 const motionQueue=[];
@@ -255,6 +256,30 @@ async function runVoiceRecognition(project,settings){
   }finally{
     asrBusy=false;
   }
+}
+async function autoProduce(proj,opts,settings){
+ const job=proj.job;
+ try{
+  if(opts.subtitles!=='off'&&!proj.files.subtitle){
+   job.status='TRANSCRIBING';job.detail='Whisper создаёт субтитры';job.updatedAt=new Date().toISOString();
+   proj.asrJob={status:'QUEUED',attempts:proj.asrJob.attempts+1,detail:'Ожидает Whisper',updatedAt:new Date().toISOString()};
+   await runVoiceRecognition(proj,{
+    language:settings.language,
+    wordsPerCard:settings.wordsPerCard,
+    alignmentMode:settings.alignmentMode,
+    scriptText:settings.scriptText
+   });
+   if(proj.asrJob.status!=='COMPLETED'||!proj.files.subtitle)
+    throw Error('Whisper: '+String(proj.asrJob.detail||'Не удалось создать субтитры').slice(0,180));
+  }
+  job.status='QUEUED';job.detail='Субтитры готовы; запускаем FFmpeg';
+  job.updatedAt=new Date().toISOString();
+  await render(proj,{...opts,subtitleSource:opts.subtitles==='off'?'auto':'uploaded'});
+ }catch(error){
+  job.status='FAILED';job.detail=String(error?.message||error).slice(0,260);
+  job.updatedAt=new Date().toISOString();
+  console.error('[studio-auto] '+job.detail);
+ }finally{autoBusy=false;}
 }
 async function render(proj,opts) {
   if(running||asrBusy)throw new Error('Renderer busy, retry later');
@@ -615,7 +640,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(['PROCESSING','QUEUED'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
+      if(autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -648,7 +673,7 @@ const server=http.createServer(async (req,res)=>{
       if(!asrAvailable())return fail(res,503,'Локальная модель Whisper не установлена на этом сервере');
       const p=store(projectId);
       if(!p.files.voice)return fail(res,400,'Сначала загрузи озвучку');
-      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
+      if(running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
       if(p.asrJob.attempts>=2)return fail(res,429,'Лимит: два распознавания на проект');
       const body=JSON.parse((await limitBody(req,12000)).toString('utf8')||'{}');
       const language=['ru','en','auto'].includes(body.language)?body.language:'ru';
@@ -667,12 +692,62 @@ const server=http.createServer(async (req,res)=>{
       res.end(data);
       return;
     }
+    if(bodyRoute==='auto-submit'&&req.method==='POST'){
+      // This entire pipeline uses ONLY on-server Whisper and FFmpeg. No billable AI call.
+      if(running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
+        return fail(res,409,'Другой монтаж или распознавание уже выполняется');
+      let body;
+      try{body=JSON.parse((await limitBody(req,18000)).toString('utf8'));}catch{return fail(res,400,'Некорректные настройки автосборки');}
+      if(!body||typeof body!=='object'||Array.isArray(body)||body.projectId!==projectId)
+        return fail(res,400,'Идентификатор проекта не совпадает');
+      const project=store(projectId);
+      if(['QUEUED','PROCESSING','TRANSCRIBING'].includes(project.job.status))return fail(res,409,'Монтаж этого проекта уже выполняется');
+      if(project.job.attempts>=3)return fail(res,429,'Лимит: три сборки на проект');
+      const concept=Number(body.conceptIndex),count=Number(body.sceneCount);
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(count)||count<1||count>10)
+        return fail(res,400,'Неверный номер раскадровки или число сцен');
+      if(!project.files.voice)return fail(res,400,'Сначала передай озвучку');
+      for(let i=0;i<count;i++)if(!project.clips[concept+'-'+i])return fail(res,400,'Отсутствует готовая сцена '+(i+1));
+      const music=body.musicMode==='uploaded'?'uploaded':'none';
+      if(music==='uploaded'&&!project.files.music)return fail(res,400,'Выбрана музыка, но файл не загружен');
+      const subtitles=['simple','top','off'].includes(body.subtitles)?body.subtitles:'simple';
+      const needWhisper=subtitles!=='off'&&!project.files.subtitle;
+      if(needWhisper&&!asrAvailable())return fail(res,503,'Whisper недоступен на сервере');
+      if(needWhisper&&project.asrJob.attempts>=2)return fail(res,429,'Лимит распознавания Whisper исчерпан');
+      const weights=Array.isArray(body.sceneWeights)&&body.sceneWeights.length===count
+       ?body.sceneWeights.map(Number):Array(count).fill(1);
+      if(weights.some(w=>!Number.isFinite(w)||w<0.5||w>4))return fail(res,400,'Неверные длительности сцен');
+      const scriptText=typeof body.script==='string'?body.script.trim().slice(0,5500):'';
+      const opts={
+       projectId,conceptIndex:concept,sceneCount:count,
+       subtitles,subtitleSource:'uploaded',
+       musicMode:music,musicVolume:Math.max(0,Math.min(0.35,Number(body.musicVolume)||0.12)),
+       layoutMode:body.layoutMode==='document'?'document':'cinematic',
+       transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
+       cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
+       sceneWeights:weights,script:scriptText
+      };
+      const settings={
+       language:['ru','en','auto'].includes(body.language)?body.language:'ru',
+       wordsPerCard:Math.max(1,Math.min(5,Number(body.wordsPerCard)||4)),
+       alignmentMode:body.alignmentMode==='script'&&scriptText.length>=12?'script':'whisper',
+       scriptText
+      };
+      autoBusy=true;
+      project.job={status:needWhisper?'TRANSCRIBING':'QUEUED',attempts:project.job.attempts+1,
+       detail:needWhisper?'Автоматически создаём SRT':'Автоматически собираем MP4',
+       updatedAt:new Date().toISOString(),mode:'auto'};
+      setImmediate(()=>autoProduce(project,opts,settings).catch(error=>{
+        autoBusy=false;project.job.status='FAILED';project.job.detail=String(error?.message||error).slice(0,180);
+      }));
+      return json(res,202,project.job);
+    }
     if(bodyRoute==='submit'&&req.method==='POST'){
       const data=await limitBody(req,24000);
       const opts=JSON.parse(data.toString('utf8'));
       if(!matchId(opts.projectId))return fail(res,400,'Invalid project ID');
       const p=store(opts.projectId);
-      if(running||asrBusy||['QUEUED','PROCESSING'].includes(p.job.status))return fail(res,409,'Renderer busy');
+      if(running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status))return fail(res,409,'Renderer busy');
       if(p.job.attempts>=3)return fail(res,429,'Limit: three renders per project');
       const count=Number(opts.sceneCount);
       if(!Number.isInteger(count)||count<1||count>10)return fail(res,400,'Invalid scene count');
