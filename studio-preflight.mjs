@@ -49,11 +49,14 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
  });
  const archives=indices.map(x=>project.clips?.[x]).filter(x=>x?.source==='commons'||x?.source==='parallax'&&x?.originSource==='commons');
  const attribution=archives.filter(x=>x?.attributionRequired||/^CC BY\b/i.test(x?.license||''));
+ const illustrations=indices.map(x=>project.clips?.[x]).filter(x=>x?.source==='user-declared-ai-illustration');
  entries.push({
   id:'rights',ready:true,
-  detail:attribution.length?'Использованы CC BY изображения: перед публикацией добавь авторов и ссылки из списка источников':
-   archives.length?'Архивные материалы добавлены — проверь соответствие фактам':'Учитывай права на все добавленные изображения',
-  requiresAttribution:attribution.length>0
+  detail:(attribution.length?'Использованы CC BY изображения: добавь авторов и ссылки из списка источников. ':archives.length?'Проверь достоверность архивных материалов. ':'')+
+    (illustrations.length?'AI-иллюстрации ('+illustrations.length+'): не выдавай за подлинные фото. Проверь визуальные ошибки и права модели. ':'')+
+    (!archives.length&&!illustrations.length?'Учитывай права на все добавленные изображения':''),
+  requiresAttribution:attribution.length>0,
+  aiIllustrationCount:illustrations.length
  });
  const ready=entries.every(x=>x.ready);
  const blocker=entries.find(x=>!x.ready);
