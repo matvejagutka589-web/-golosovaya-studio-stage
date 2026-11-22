@@ -380,8 +380,12 @@ async function convertMp4(){
   });
   const inputName=core.extension(outputMime)==='mp4'?'input.mp4':'input.webm';
   await engine.writeFile(inputName,new Uint8Array(await outputBlob.arrayBuffer()));
+  // MediaRecorder may label VFR video as 60fps although only ~24 actual
+  // frames/second were painted. Encode at the editor's selected real FPS
+  // instead of inflating MP4 with duplicated frames.
+  const targetFps=$('fps').value==='30'?'30':'24';
   const code=await engine.exec([
-   '-i',inputName,'-c:v','libx264','-preset','superfast','-crf','23',
+   '-i',inputName,'-r',targetFps,'-c:v','libx264','-preset','superfast','-crf','23',
    '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
    '-movflags','+faststart','-y','output.mp4'
   ],200000);
