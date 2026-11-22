@@ -129,6 +129,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 </label>
 <p class="hint">Музыка будет мягко тише, когда голос звучит громче, и вернётся к обычному уровню в паузах. Не нужно вручную расставлять ключевые кадры.</p>
 <input id="music-volume" type="range" min="0" max="40" step="1" value="12">
+<p class="hint">Браузерный монтаж теперь рисует кадры с частотой, ограниченной выбранными 24/30 FPS, и проверяет пропуски. Для слабого телефона используй 540×960 и 24 FPS. Перекодирование не восстанавливает потерянное движение.</p>
 <p class="hint">Длительность всего ролика равна озвучке (4–65 секунд). Для фото работают разные движения камеры; видеосцены сохраняют реальное движение. Переходы и субтитры синхронизируются с индивидуальной шкалой времени. Без баннеров и рекламы.</p>
 <div class="row">
 <button id="check" class="secondary" type="button">Проверить устройство</button>
@@ -136,6 +137,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <button id="stop" type="button" class="secondary" disabled>Остановить</button>
 </div>
 <progress id="progress" max="100" value="0"></progress>
+<p id="frame-health" class="hint" role="status" aria-live="polite">Плавность будет оценена по реально нарисованным кадрам во время записи. Указанные в экспорте 30 FPS не гарантируют отсутствие повторных кадров.</p>
 <p id="status" role="status" aria-live="polite">Файлы остаются на устройстве. После выбора исходников нажми «Создать видео бесплатно».</p>
 </section>
 <section id="output-section" hidden>
