@@ -49,17 +49,32 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .director-panel{border:1px solid #557a60;border-radius:12px;padding:13px;background:linear-gradient(135deg,#173926,#0c1d14)}
 #director-summary{white-space:pre-wrap}
 #timeline-summary{border-left:3px solid #87dca1;background:#0d2116;padding:9px 12px;border-radius:5px;font-size:12px}
+.shot-controls{border:1px solid #3b5c44;border-radius:9px;padding:5px 8px;min-width:112px;font-size:11px}
+.shot-controls summary{cursor:pointer;color:#b5e6c0;white-space:nowrap}
+.shot-controls label{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:11px}
+.shot-controls input[type=range]{width:100px;max-width:100%;padding:0}
+.shot-controls select{width:130px;max-width:100%;font-size:11px;padding:6px}
+.storyboard-panel{border:1px solid #547f62;background:#102a1a}
+.storyboard-layout{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;align-items:start}
+#storyboard-mirror{width:140px;height:auto;aspect-ratio:9/16;border-radius:10px;background:#070e0a;border:1px solid #365140}
+.storyboard-actions{display:grid;gap:8px;min-width:0}
+.storyboard-actions button{font-size:12px;padding:9px 10px}
+.storyboard-actions audio{width:100%;min-width:0}
+.storyboard-actions input[type=range]{width:100%}
+@media(max-width:400px){.storyboard-layout{grid-template-columns:110px minmax(0,1fr)}#storyboard-mirror{width:110px}}
+
 /* On phones scene cards become a readable three-row editing grid instead
    of squeezing all six controls into one narrow horizontal row. */
 @media(max-width:650px){
  .scene-item{display:grid;grid-template-columns:48px minmax(0,1fr) 39px 39px;
-  grid-template-areas:"thumb title up down" "time time time time" "depth depth depth depth";
+  grid-template-areas:"thumb title up down" "time time time time" "depth depth depth depth" "advanced advanced advanced advanced";
   gap:7px;align-items:center;min-width:0}
  .scene-item>img,.scene-item>video{grid-area:thumb}
  .scene-item>span{grid-area:title;line-height:1.3;overflow-wrap:anywhere;min-width:0}
  .scene-item>.scene-time{grid-area:time;display:flex;align-items:center;justify-content:start;width:100%}
  .scene-item>.scene-time input{width:92px;max-width:40%}
  .scene-item>.depth-layer{grid-area:depth;max-width:none;width:100%;min-width:0}
+ .scene-item>.shot-controls{grid-area:advanced;width:100%;}
  .scene-item>.depth-layer input{padding:7px;font-size:11px}
  .scene-item>button:nth-last-child(2){grid-area:up;padding:8px 5px}
  .scene-item>button:last-child{grid-area:down;padding:8px 5px}
@@ -101,6 +116,9 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <input id="music" type="file" accept="audio/*,.wav,.mp3,.m4a">
 <label for="srt">Субтитры SRT (необязательно)</label>
 <input id="srt" type="file" accept=".srt,text/plain">
+<label for="hook-text">Вступительный заголовок — первые 2,25 секунды (необязательно)</label>
+<input id="hook-text" type="text" maxlength="92" placeholder="Например: Почему этот секрет скрывали десятилетиями?">
+<p class="hint">Только твой текст: Studio не придумывает факты и не добавляет заголовок без твоего согласия. Он появится выше обычных субтитров.</p>
 <label for="script-text">Или вставь текст готовой озвучки для автоматических субтитров</label>
 <textarea id="script-text" maxlength="7500" placeholder="Вставь текст, который произносится в аудио. Studio разобьёт его на фразы и приблизительно распределит по длительности ролика."></textarea>
 <p class="hint">Если загружен SRT, он используется вместо текста. Автоматическая разметка по тексту — ориентировочная, без распознавания речи. Проверь попадание слов в тайминг.</p>
@@ -185,6 +203,21 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <input id="audio-aware" type="checkbox" checked style="width:auto">Уточнять примерные тайминги субтитров по паузам в озвучке
 </label>
 <div class="hint">Реальное распознавание слов не выполняется. Точный текст с временными метками нужно загрузить в SRT.</div>
+<section class="storyboard-panel">
+<h3>Предпросмотр до экспорта</h3>
+<p class="hint">Загрузи черновик локально и пролистай сцены до записи MP4. Для видеоклипов при перемотке браузер может кратко декодировать нужный кадр.</p>
+<div class="storyboard-layout">
+<canvas id="storyboard-mirror" width="180" height="320" aria-label="Черновой кадр вертикального ролика"></canvas>
+<div class="storyboard-actions">
+<button id="preview-build" class="secondary" type="button">Создать предпросмотр</button>
+<button id="preview-clear" class="secondary" type="button" hidden>Очистить предпросмотр</button>
+<label for="storyboard-scrub">Момент ролика: <strong id="storyboard-timestamp">0:00 / 0:00</strong></label>
+<input id="storyboard-scrub" type="range" min="0" max="1000" step="20" value="0" disabled>
+<audio id="storyboard-audio" controls preload="metadata" hidden aria-label="Воспроизведение озвучки и синхронный просмотр"></audio>
+<p id="preview-status" class="hint" role="status" aria-live="polite">Предпросмотр ещё не создан.</p>
+</div>
+</div>
+</section>
 <p class="hint">Браузерный монтаж теперь рисует кадры с частотой, ограниченной выбранными 24/30 FPS, и проверяет пропуски. Для слабого телефона используй 540×960 и 24 FPS. Режим 1080p доступен только после отдельного подтверждения риска на мощном устройстве. Перекодирование не восстанавливает потерянное движение.</p>
 <p class="hint">Длительность всего ролика равна озвучке (4–65 секунд). Для фото работают разные движения камеры; видеосцены сохраняют реальное движение. Переходы и субтитры синхронизируются с индивидуальной шкалой времени. Без баннеров и рекламы.</p>
 <div class="row">
