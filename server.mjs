@@ -21,6 +21,7 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
+import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits} from './free-commons.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -55,6 +56,8 @@ const motionQueue=[];
 let motionDay={date:'',used:0};
 const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
 let freeVoiceBusy=false;
+let commonsBusy=false;
+let commonsDay={day:'',searches:0,imports:0};
 let writerBusy = false;
 let writerDay = {date:'',used:0};
 const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
@@ -486,6 +489,61 @@ const server=http.createServer(async (req,res)=>{
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'}});
+    if(pathname.startsWith('/api/video/free/commons/')){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const action=pathname.slice('/api/video/free/commons/'.length);
+      const date=new Date().toISOString().slice(0,10);
+      if(commonsDay.day!==date)commonsDay={day:date,searches:0,imports:0};
+      if(action==='search'&&req.method==='GET'){
+        if(commonsBusy||imageBusy)return fail(res,409,'Подождите окончания предыдущего поиска');
+        if(commonsDay.searches>=30)return fail(res,429,'Дневной лимит поиска архивных кадров исчерпан');
+        const q=url.searchParams.get('q')||'';
+        commonsBusy=true;commonsDay.searches++;
+        try{
+          const items=await searchCommons(q);
+          return json(res,200,{source:'Wikimedia Commons',licenseScope:'public-domain-and-CC0-only',items,externalAIRequests:0});
+        }catch(error){return fail(res,502,'Поиск Wikimedia: '+String(error?.message||error).slice(0,150));}
+        finally{commonsBusy=false;}
+      }
+      if(action==='credits'&&req.method==='GET'){
+        const projectId=url.searchParams.get('projectId');
+        if(!matchId(projectId))return fail(res,400,'Неверный проект');
+        return json(res,200,{projectId,items:commonsCredits(store(projectId).clips)});
+      }
+      if(action==='import'&&req.method==='POST'){
+        if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy)return fail(res,409,'Сервер занят другой обработкой');
+        if(commonsDay.imports>=45)return fail(res,429,'Дневной лимит архивных кадров исчерпан');
+        let body;try{body=JSON.parse((await limitBody(req,3000)).toString('utf8'));}
+        catch{return fail(res,400,'Некорректный запрос импорта архива');}
+        if(!matchId(body?.projectId))return fail(res,400,'Неверный проект');
+        const concept=Number(body.conceptIndex),index=Number(body.sceneIndex);
+        if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректный номер сцены');
+        const project=store(body.projectId),key=concept+'-'+index,previous=project.clips[key];
+        if(previous&&body.replace!==true)return fail(res,409,'На этой сцене уже есть файл. Замена требует подтверждения');
+        if(Object.values(project.clips).filter(c=>c.source==='commons').length>=15&&!previous)return fail(res,429,'Лимит архива на проект — 15 изображений');
+        commonsBusy=true;commonsDay.imports++;
+        let target=null;
+        try{
+          const photo=await resolveCommonsPhoto(body.title);
+          const downloaded=await downloadCommonsPhoto(photo);
+          target=path.join(projectRoot(body.projectId),body.projectId+'-commons-'+randomBytes(8).toString('hex')+'.'+downloaded.extension);
+          await writeFile(target,downloaded.bytes);
+          project.clips[key]={
+            path:target,format:downloaded.extension,source:'commons',
+            sourceTitle:photo.title,sourcePage:photo.pageUrl,license:photo.license,
+            licenseUrl:photo.licenseUrl,creator:photo.creator
+          };
+          project.formats[key]=downloaded.extension;
+          await persist(project);
+          // Never destroy uploads or already rendered MP4 files on replacement.
+          return json(res,200,{ok:true,scene:key,source:photo.pageUrl,license:photo.license,size:downloaded.bytes.length,externalAIRequests:0});
+        }catch(error){
+          if(target)await rm(target,{force:true}).catch(()=>{});
+          return fail(res,502,'Не удалось импортировать изображение: '+String(error?.message||error).slice(0,170));
+        }finally{commonsBusy=false;}
+      }
+      return fail(res,404,'Неизвестный метод архива');
+    }
     if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
@@ -770,7 +828,7 @@ const server=http.createServer(async (req,res)=>{
       let detached=0;
       for(let i=0;i<12;i++){
         const key=concept+'-'+i,clip=project.clips[key];
-        if(clip&&['generated','ai-motion'].includes(clip.source)){
+        if(clip&&['generated','ai-motion','commons'].includes(clip.source)){
           delete project.clips[key];
           delete project.formats[key];
           detached++;
