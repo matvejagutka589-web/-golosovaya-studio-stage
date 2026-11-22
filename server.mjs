@@ -21,6 +21,7 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
+import {BudgetGateError} from './production-budget.mjs';
 import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
@@ -602,6 +603,7 @@ const server=http.createServer(async (req,res)=>{
           switch(action){
            case 'invite':result=await clientOrders.invite(payload);break;
            case 'quote':result=await clientOrders.quote(payload);break;
+           case 'plan':result=await clientOrders.planProduction(payload);break;
            case 'verify':result=await clientOrders.verify(payload);break;
            case 'reject':result=await clientOrders.reject(payload);break;
            case 'revoke':result=await clientOrders.revoke(payload);break;
@@ -632,7 +634,7 @@ const server=http.createServer(async (req,res)=>{
         }
         return json(res,200,result);
       }catch(error){
-        return fail(res,error instanceof OrderError||error instanceof StripeBridgeError?error.statusCode:500,
+        return fail(res,error instanceof OrderError||error instanceof StripeBridgeError||error instanceof BudgetGateError?error.statusCode:500,
          String(error?.message||error).slice(0,200));
       }
     }
