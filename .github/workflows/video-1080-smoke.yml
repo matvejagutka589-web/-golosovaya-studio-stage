@@ -1,4 +1,5 @@
 name: One-time free Studio 1080p delivery quality verification
+# Re-run 1080p preview+export after caching the animated hook title bitmap.
 on:
   workflow_dispatch:
   push:
