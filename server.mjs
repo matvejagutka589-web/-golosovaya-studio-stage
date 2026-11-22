@@ -576,9 +576,9 @@ const server=http.createServer(async (req,res)=>{
           }
         }else{
           switch(action){
-           case 'create':result=await clientOrders.create({token,...payload});break;
-           case 'claim':result=await clientOrders.claim({token,...payload});break;
-           case 'cancel':result=await clientOrders.cancel({token,...payload});break;
+           case 'create':result=await clientOrders.create({...payload,token});break;
+           case 'claim':result=await clientOrders.claim({...payload,token});break;
+           case 'cancel':result=await clientOrders.cancel({...payload,token});break;
            default:return fail(res,404,'Неизвестная операция клиента.');
           }
         }
