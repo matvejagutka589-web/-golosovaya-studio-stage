@@ -24,6 +24,7 @@ const targetFPS=process.env.STUDIO_QA_FPS==='30'?'30':'24';
 const director=process.env.STUDIO_QA_DIRECTOR==='1';
 const foreground=process.env.STUDIO_QA_FOREGROUND==='1';
 const storyboard=process.env.STUDIO_QA_STORYBOARD==='1';
+const sceneAudit=process.env.STUDIO_QA_VISUAL_AUDIT==='1';
 const images=[];
 for(let i=0;i<3;i++){
  const file=join(dir,'source-'+(i+1)+'.png');
@@ -120,6 +121,15 @@ try{
    await page.locator('#image-order .depth-layer input').first().setInputFiles(depthPath);
   }
   await page.locator('#voice').setInputFiles(voice);
+  if(sceneAudit){
+   await page.locator('#audit-scenes').click();
+   await page.waitForFunction(()=>
+    (document.getElementById('audit-report')?.textContent||'').includes('Проверено 3 из 3'),
+    null,{timeout:45000});
+   const summary=await page.locator('#audit-report').innerText();
+   if(!summary.includes('3 из 3'))throw Error('Local source-image audit incomplete: '+summary);
+   await page.screenshot({path:join(dir,'image-audit-before-render.png'),fullPage:true});
+  }
   await page.locator('#music').setInputFiles(music);
   await page.locator('#srt').setInputFiles(srtPath);
   await page.locator('#quality').selectOption(quality);
@@ -296,7 +306,7 @@ try{
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
    autoDirector:director,twoLayerForeground:foreground,
-   storyboardPreview:storyboard,userHookTitle:storyboard,
+   storyboardPreview:storyboard,userHookTitle:storyboard,sceneAudit,
    rhythmPreset:mixed?'dynamic':'hook',manualSceneSeconds:mixed?[1.5,null,1.5]:null,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
