@@ -76,8 +76,12 @@ button.addEventListener('click',async()=>{
   player.src=objectUrl;player.hidden=false;
   output.href=objectUrl;
   output.download=selected==='ru_RU-dmitri-medium'?'golosovaya-dmitri.wav':'golosovaya-denis.wav';
-  output.hidden=false;send.hidden=false;
-  status('Готов один WAV-файл: '+parts.length+' фраз объединены. Можно прослушать, скачать или передать в монтаж.');
+  const view=new DataView(result);
+  const seconds=view.getUint32(40,true)/(view.getUint32(24,true)*2);
+  const montageReady=seconds<=65;
+  output.hidden=false;send.hidden=!montageReady;
+  status('Готов один WAV-файл ('+Math.round(seconds)+' сек), '+parts.length+' фраз объединены. '+
+   (montageReady?'Можно скачать или передать в монтаж.':'Можно скачать WAV. Видеомонтаж сейчас принимает озвучку только до 65 секунд.'));
  }catch(e){
   const stopped=cancelRequested;
   status(stopped?'Генерация остановлена. Неполный WAV не сохранён.':
