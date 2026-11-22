@@ -65,3 +65,29 @@ test('invalid AI answers do not silently become fabricated scripts',async()=>{
  const {writer}=writerFor({body:{script:'abc',title:'bad'}});
  await assert.rejects(writer.generateScript({topic:'Сюжет про известную историю'}),/неполный сценарий/i);
 });
+
+test('Qwen3 produces a device-only visual shot plan with no paid provider',async()=>{
+ const shotPlan={
+  description:'A dramatic documentary visual progression',
+  world:'A coherent period film world with recurring wardrobe and nuanced dramatic lighting.',
+  shots:[
+   'A worried archivist opens a heavy wooden door as the camera tracks slowly from a low angle.',
+   'Two witnesses exchange a shocked look near a dusty window while the lens moves closer.',
+   'A cautious researcher points to a concealed folder as the camera reveals its contents from above.'
+  ]
+ };
+ const {writer,calls}=writerFor({body:shotPlan});
+ const result=await writer.generateShots({topic:'Тайна закрытого архивного зала',
+  script:'Однажды в здании архива заметили странный свет. Люди попытались узнать причину, но ответы оказались неожиданными.',
+  sceneCount:3,style:'cinematic'});
+ assert.equal(result.execution,'device');
+ assert.equal(result.shots.length,3);
+ assert.match(result.shots[0],/camera tracks/);
+ assert.equal(calls.loads,1);
+ assert.equal(calls.inferences,1);
+ assert.ok(calls.prompts[0].messages[1].content.includes('exactly 3'));
+});
+test('Qwen refuses incomplete scene plans rather than silently mismatching visuals',()=>{
+ const {writer}=writerFor();
+ assert.throws(()=>writer.decodeShots(JSON.stringify({shots:['A single shot with camera action.']}),3),/неполную/);
+});
