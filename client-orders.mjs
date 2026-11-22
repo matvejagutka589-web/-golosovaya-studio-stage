@@ -21,7 +21,8 @@ const statusNames=Object.freeze({
  AWAITING_PAYMENT:'Ожидается подтверждение оплаты',
  PAYMENT_CLAIMED:'Клиент сообщил об оплате — НЕ проверено',
  PAID_REVIEWED:'Владелец проверил внешнее поступление',
- PAID_STRIPE_CONFIRMED:'Stripe: оплата подтверждена подписанным webhook',
+ PAID_STRIPE_CONFIRMED:'Stripe live: оплата подтверждена подписанным webhook',
+ STRIPE_TEST_CONFIRMED:'Тестовый платёж Stripe — реальные средства НЕ получены',
  CANCELLED:'Отменено'
 });
 const VERIFIED='EXTERNAL_FUNDS_VERIFIED_MANUALLY';
@@ -34,7 +35,9 @@ function safeOrder(order){
   paymentClaimedAt:order.paymentClaimedAt||null,paidReviewedAt:order.paidReviewedAt||null,
   createdAt:order.createdAt,updatedAt:order.updatedAt,
   paid:Boolean(order.status==='PAID_REVIEWED'||order.status==='PAID_STRIPE_CONFIRMED'),
-  paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':order.status==='PAID_REVIEWED'?'manual':null,
+  paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':
+   order.status==='STRIPE_TEST_CONFIRMED'?'stripe_test':
+   order.status==='PAID_REVIEWED'?'manual':null,
   stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
   production:publicProductionStatus(order),
   gpuDispatchAuthorized:false,studioProjectAccess:false,
@@ -42,8 +45,10 @@ function safeOrder(order){
   note:order.status==='PAID_REVIEWED'
    ?'Ручная проверка владельцем; автоматический запуск GPU по-прежнему выключен.'
    :order.status==='PAID_STRIPE_CONFIRMED'
-    ?'Оплата подтверждена Stripe. Производство/GPU пока не запускаются автоматически.'
-    :'Это заявка, не оплата и не разрешение запускать GPU.'
+    ?'Live-оплата подтверждена Stripe. Производство/GPU пока не запускаются автоматически.'
+    :order.status==='STRIPE_TEST_CONFIRMED'
+     ?'Stripe TEST: деньги не получены. GPU и производство заблокированы.'
+     :'Это заявка, не оплата и не разрешение запускать GPU.'
  };
 }
 function accountFor(state,token){
@@ -286,19 +291,20 @@ export async function openClientOrders({root,clock=time}={}){
    currency!=='EUR'||order.quote?.currency!=='EUR'||
    order.quote?.amountCents!==amountCents)
    error(409,'Stripe webhook не соответствует исходному заказу, получателю или сумме.');
-  if(order.status==='PAID_STRIPE_CONFIRMED'){
+  if(order.status===(mode==='test'?'STRIPE_TEST_CONFIRMED':'PAID_STRIPE_CONFIRMED')){
    draft.stripeEvents.push(eventId);
    return {replayed:true,orderId,alreadyConfirmed:true,gpuDispatchAuthorized:false};
   }
   if(order.status!=='AWAITING_PAYMENT')error(409,'Заказ сменил состояние до подтверждения Stripe.');
-  order.status='PAID_STRIPE_CONFIRMED';order.paidReviewedAt=clock();order.updatedAt=clock();
+  order.status=mode==='test'?'STRIPE_TEST_CONFIRMED':'PAID_STRIPE_CONFIRMED';
+  order.paidReviewedAt=mode==='live'?clock():null;order.updatedAt=clock();
   order.paymentReference=sessionId;
   order.reviewAudit={method:'stripe_signed_webhook',
    eventId,sessionId,verifiedAt:order.updatedAt,
    amountCents,currency,mode};
   draft.stripeEvents.push(eventId);
-  return {orderId,paid:true,replayed:false,
-   autoPaymentVerified:true,gpuDispatchAuthorized:false};
+  return {orderId,paid:mode==='live',testMode:mode==='test',replayed:false,
+   autoPaymentVerified:mode==='live',gpuDispatchAuthorized:false};
  });
 
  return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,planProduction,readiness});
