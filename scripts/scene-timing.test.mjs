@@ -16,7 +16,7 @@ test('detector accepts only interior true silence intervals',()=>{
  const found=parseVoicePauses(log,5);
  assert.equal(found.length,1);
  assert.ok(Math.abs(found[0].midpoint-2.015)<.0001);
- assert.equal(found[0].length,.59);
+ assert.ok(Math.abs(found[0].length-.59)<.00001);
  assert.deepEqual(parseVoicePauses('wrong data',5),[]);
  assert.equal(sceneTimingMode('invalid'),'voice');
  assert.equal(sceneTimingMode('uniform'),'uniform');
