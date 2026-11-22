@@ -7,6 +7,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
+import {deflateSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 
 const dir=resolve(process.env.STUDIO_QA_OUT||join(tmpdir(),'golosovaya-video-qa'));
@@ -18,8 +19,10 @@ const run=(bin,args)=>{
 };
 const colors=['0x263d40','0x655448','0x384055'];
 const mixed=process.env.STUDIO_QA_MIXED==='1';
-const quality=process.env.STUDIO_QA_QUALITY==='720'?'720':'540';
+const quality=['540','720','1080'].includes(process.env.STUDIO_QA_QUALITY)?process.env.STUDIO_QA_QUALITY:'540';
 const targetFPS=process.env.STUDIO_QA_FPS==='30'?'30':'24';
+const director=process.env.STUDIO_QA_DIRECTOR==='1';
+const foreground=process.env.STUDIO_QA_FOREGROUND==='1';
 const images=[];
 for(let i=0;i<3;i++){
  const file=join(dir,'source-'+(i+1)+'.png');
@@ -37,6 +40,39 @@ if(mixed){
   '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p',
   '-movflags','+faststart','-an',clip]);
  images[1]=clip;
+}
+// Self-generated 4-channel PNG with a transparent foreground rectangle,
+// used only to verify actual two-layer composition in the browser.
+let depthPath=null;
+if(foreground){
+ const width=180,height=320,scan=width*4+1,raw=Buffer.alloc(scan*height);
+ for(let y=0;y<height;y++){
+  for(let x=0;x<width;x++){
+   const p=y*scan+1+x*4;
+   const visible=x>48&&x<136&&y>84&&y<250;
+   raw[p]=216;raw[p+1]=173;raw[p+2]=78;raw[p+3]=visible?210:0;
+  }
+ }
+ const crc=bytes=>{
+  let c=0xffffffff;
+  for(const byte of bytes){
+   c^=byte;
+   for(let i=0;i<8;i++)c=c&1?0xedb88320^(c>>>1):c>>>1;
+  }
+  return (c^0xffffffff)>>>0;
+ };
+ const chunk=(tag,data)=>{
+  const t=Buffer.from(tag),size=Buffer.alloc(4),sum=Buffer.alloc(4);
+  size.writeUInt32BE(data.length);sum.writeUInt32BE(crc(Buffer.concat([t,data])));
+  return Buffer.concat([size,t,data,sum]);
+ };
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width,0);ihdr.writeUInt32BE(height,4);
+ ihdr[8]=8;ihdr[9]=6;
+ depthPath=join(dir,'foreground-alpha.png');
+ await writeFile(depthPath,Buffer.concat([
+  Buffer.from([137,80,78,71,13,10,26,10]),
+  chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))
+ ]));
 }
 const voice=join(dir,'synthetic-narration.wav');
 const music=join(dir,'synthetic-background.wav');
@@ -79,6 +115,9 @@ try{
   page.on('dialog',d=>d.accept());
   await page.goto('http://127.0.0.1:18877/index.html',{waitUntil:'load'});
   await page.locator('#images').setInputFiles(images);
+  if(foreground){
+   await page.locator('#image-order .depth-layer input').first().setInputFiles(depthPath);
+  }
   await page.locator('#voice').setInputFiles(voice);
   await page.locator('#music').setInputFiles(music);
   await page.locator('#srt').setInputFiles(srtPath);
@@ -96,7 +135,13 @@ try{
   await page.locator('#motion').selectOption('cinematic');
   await page.locator('#duck').check();
   await page.screenshot({path:join(dir,'editor-before-render.png'),fullPage:true});
-  await page.locator('#render').click();
+  if(director){
+   await page.locator('#director-style').selectOption('modern');
+   await page.locator('#auto-render').click();
+   await page.waitForFunction(()=>
+    (document.querySelector('#director-summary')?.textContent||'').includes('Алгоритмический монтажный план'),
+    null,{timeout:25000});
+  }else await page.locator('#render').click();
   // Capture a real Canvas frame from the app while the recorder is running.
   await page.waitForTimeout(1900);
   await page.locator('#canvas').screenshot({path:join(dir,'canvas-during-render.png')});
@@ -228,6 +273,7 @@ try{
    audio:{codec:audio.codec_name},uiStatus,
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
+   autoDirector:director,twoLayerForeground:foreground,
    rhythmPreset:mixed?'dynamic':'hook',manualSceneSeconds:mixed?[1.5,null,1.5]:null,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
