@@ -11,7 +11,10 @@ test('legacy enabled Cloudflare toggles cannot authorize metered AI',()=>{
  CLOUDFLARE_API_TOKEN:'should-never-be-used'};
  assert.equal(paidAIAllowed(env),false);
  assert.equal(paidAIAllowed({...env,STUDIO_ALLOW_METERED_AI:'0'}),false);
- assert.equal(paidAIAllowed({STUDIO_ALLOW_METERED_AI:'1'}),true);
+ assert.equal(paidAIAllowed({STUDIO_ALLOW_METERED_AI:'1'}),false);
+ assert.equal(paidAIAllowed({STUDIO_FREE_ONLY:'1',STUDIO_ALLOW_METERED_AI:'1'}),false);
+ assert.equal(paidAIAllowed({STUDIO_FREE_ONLY:'0',STUDIO_ALLOW_METERED_AI:'1'}),true);
+ assert.equal(paidAIAllowed({STUDIO_FREE_ONLY:'0',STUDIO_ALLOW_METERED_AI:'0'}),false);
  const registry=freeStackCapabilities({whisper:true,render:true,env});
  assert.equal(registry.freeOnly,true);
  assert.equal(registry.providerApiKeysRequired,false);
