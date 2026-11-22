@@ -4,8 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-image-batch-ui.js',import.meta.url),'utf8');
-function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conflict=false,networkError=false,recommendedBatchSize=null,criticalAt=[]}={}){
- const nodes=new Map(),requests=[],trace={modelDownloads:0,images:0,confirms:0,revoke:0,assets:0,uploaded:0,refresh:0,created:0},
+function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conflict=false,networkError=false,recommendedBatchSize=null,criticalAt=[],upscaleSupported=true,upscaleError=false}={}){
+ const nodes=new Map(),requests=[],trace={modelDownloads:0,images:0,confirms:0,revoke:0,assets:0,uploaded:0,refresh:0,created:0,upscales:0},
   checkedBoxes=[];
  function elt(tag='div'){
   const events={};
@@ -38,6 +38,16 @@ function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conf
     const k=trace.images-1;
     const critical=criticalAt.includes(k);
     return{checked:true,critical,flags:critical?['Почти однотонный кадр']:[],fingerprint:String(k).padStart(64,'0')};
+   }
+  },
+  __studioImageUpscale:{
+   available:()=>upscaleSupported,
+   enhance:async(blob,{onProgress})=>{
+    trace.upscales++;
+    if(upscaleError)throw Error('Simulated Swin2SR GPU failure');
+    onProgress('Refining image');
+    return {blob:{type:'image/png',size:3000},source:'local-upscale',
+     externalAIRequests:0,nativeWidth:768,width:720,height:1280};
    }
   },
   __studioLocalImage:{
@@ -249,4 +259,60 @@ test('reroll requires explicit approval, and stale storyboard is rejected',async
  assert.equal((await y.win.__studioImageBatch.reroll(0)).blocked,'storyboard-changed');
  assert.equal(y.trace.images,4);
  assert.equal(y.trace.uploaded,0);
+});
+
+test('optional local Swin2SR refinements never upload before manual gallery approval',async()=>{
+ const x=setup();
+ await x.win.__studioImageBatch.start();
+ assert.equal(x.trace.upscales,0,'no new model loaded before click');
+ const before=x.trace.created;
+ const result=await x.win.__studioImageBatch.upscale(0);
+ assert.equal(result.enhanced,true);
+ assert.equal(x.trace.upscales,1);
+ assert.equal(x.trace.created,before+1);
+ assert.equal(x.trace.revoke,1,'old URL released after replacement');
+ assert.equal(x.trace.uploaded,0);
+ assert.equal(x.requests.filter(r=>r.url.includes('/upload?')).length,0);
+ assert.equal(x.trace.confirms,2,'batch creation and optional 2x require separate opt-ins');
+ assert.equal(x.node('local-image-batch-gallery').children.length,4);
+});
+test('refinement has a strict two-frames-per-batch cap and is not double-applied',async()=>{
+ const x=setup();
+ await x.win.__studioImageBatch.start();
+ assert.equal((await x.win.__studioImageBatch.upscale(0)).enhanced,true);
+ assert.equal((await x.win.__studioImageBatch.upscale(0)).blocked,'already-upscaled');
+ assert.equal((await x.win.__studioImageBatch.upscale(1)).enhanced,true);
+ assert.equal((await x.win.__studioImageBatch.upscale(2)).blocked,'limit');
+ assert.equal(x.trace.upscales,2);
+ assert.equal(x.trace.uploaded,0);
+});
+test('unsupported on-device upscale never loads the additional model',async()=>{
+ const x=setup({upscaleSupported:false});
+ await x.win.__studioImageBatch.start();
+ const response=await x.win.__studioImageBatch.upscale(0);
+ assert.equal(response.blocked,'device');
+ assert.equal(x.trace.upscales,0);
+ assert.equal(x.trace.confirms,1);
+});
+test('failing super-resolution preserves original draft and allows manual choice',async()=>{
+ const x=setup({upscaleError:true});
+ await x.win.__studioImageBatch.start();
+ const old=x.trace.created;
+ const response=await x.win.__studioImageBatch.upscale(0);
+ assert.equal(response.blocked,'error');
+ assert.equal(x.trace.upscales,1);
+ assert.equal(x.trace.created,old);
+ assert.equal(x.trace.revoke,0);
+ assert.equal(x.node('local-image-batch-gallery').children.length,4);
+ assert.equal(x.checkedBoxes.slice(-4)[0].checked,true);
+});
+test('stale scene cannot be enhanced and no other project receives the result',async()=>{
+ const x=setup();
+ await x.win.__studioImageBatch.start();
+ x.model.concepts[0].scenes[0].prompt='Entirely different scene about a new building';
+ assert.equal((await x.win.__studioImageBatch.upscale(0)).blocked,'storyboard-changed');
+ assert.equal(x.trace.upscales,0);
+ x.model.id='different-project-2026';
+ assert.equal((await x.win.__studioImageBatch.upscale(1)).blocked,'project');
+ assert.equal(x.trace.uploaded,0);
 });
