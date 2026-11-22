@@ -88,11 +88,13 @@ export async function renderProceduralMusic({outputPath,mood='tension',duration=
   // Keep HTTP and authentication responsive during audio synthesis.
   if((n&8191)===8191)await new Promise(resolve=>setImmediate(resolve));
  }
+ let created=false;
  try{
   await writeFile(outputPath,buffer,{flag:'wx',mode:0o600});
+  created=true;
   const result=await stat(outputPath);
   return {engine:'procedural-cpu',composition:'original-algorithmic-instrumental',
    mood:opts.mood,duration:opts.duration,seconds:opts.duration,bytes:result.size,
    sampleRate:rate,channels:2,externalAIRequests:0,requiresApiKey:false};
- }catch(error){await rm(outputPath,{force:true}).catch(()=>{});throw error;}
+ }catch(error){if(created)await rm(outputPath,{force:true}).catch(()=>{});throw error;}
 }
