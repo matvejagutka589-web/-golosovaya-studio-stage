@@ -34,6 +34,8 @@ async function checkPage(file){
  new Function(...props,localAI)(...values);
  const localAIUI=await readFile('free-local-image-ui.js','utf8');
  new Function(...props,localAIUI)(...values);
+ const qualityUI=await readFile('free-image-quality.js','utf8');
+ new Function(...props,qualityUI)(...values);
  const localBatchUI=await readFile('free-image-batch-ui.js','utf8');
  new Function(...props,localBatchUI)(...values);
  const planner=await readFile('free-archive-plan.js','utf8');
@@ -61,6 +63,8 @@ async function checkPage(file){
    throw Error(file+' Janus batch gallery is not wired');
   if(!window.__studioImageBatch?.start)
    throw Error(file+' local Janus batch orchestrator unavailable');
+  if(!window.__studioImageQuality?.inspectPixels)
+   throw Error(file+' local Janus technical image quality module unavailable');
   if(!get('local-image-batch-accept').disabled)
    throw Error(file+' unreviewed AI images must not upload');
  }
