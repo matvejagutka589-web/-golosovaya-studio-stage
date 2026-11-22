@@ -55,8 +55,15 @@ function detect(){
 function drawMedia(item,index,progress,opacity=1){
  const w=canvas.width,h=canvas.height;
  const bitmap=item.kind==='video'?item.video:item.bitmap;
- if(item.kind==='video'&&(item.failed||bitmap.readyState<2))
-  throw Error('Видеосцена '+(index+1)+' не декодировала кадр. Используй MP4 H.264.');
+ if(item.kind==='video'&&(item.failed||bitmap.readyState<2)){
+  item.missed=(item.missed||0)+1;
+  if(item.failed||item.missed>30)
+   throw Error('Видеосцена '+(index+1)+' не декодировалась. Попробуй MP4 H.264.');
+  const previous=images[index-1];
+  if(previous?.kind==='image')return drawMedia(previous,index-1,1,opacity);
+  return;
+ }
+ if(item.kind==='video')item.missed=0;
  const sourceW=item.width,sourceH=item.height,ratio=w/h;
  let cropW=sourceW,cropH=sourceH;
  if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
@@ -144,7 +151,8 @@ function syncVideoPlayback(plan){
   if(item.kind!=='video')continue;
   if(needed.has(i)&&!item.active){
    item.active=true;
-   try{item.video.currentTime=0;}catch{}
+   // The clip starts at zero after loadeddata; assigning currentTime here
+   // can temporarily discard the decoded first frame in Chromium/Android.
    item.video.play().catch(()=>{item.failed=true;});
   }else if(!needed.has(i)&&item.active){
    item.video.pause();item.active=false;
