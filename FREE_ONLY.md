@@ -6,9 +6,18 @@ This is the development implementation, not a commercial production SLA.
 The default is **no metered AI calls**. Existing credentials or legacy flags
 `STUDIO_TEXT_GENERATION_ENABLED`, `STUDIO_IMAGE_GENERATION_ENABLED` and
 `STUDIO_VIDEO_GENERATION_ENABLED` do **not** authorize paid inference.
-Only a deliberate operator override `STUDIO_ALLOW_METERED_AI=1` can re-enable
-those endpoints. Production staging explicitly sets the variable to `0`.
+Two independent operator overrides, `STUDIO_FREE_ONLY=0` **and**
+`STUDIO_ALLOW_METERED_AI=1`, would be required to enable any metered AI.
+By default `STUDIO_FREE_ONLY` is on, even when an old API key remains.
+Stripe Checkout also requires `STUDIO_FREE_ONLY=0`, valid Stripe
+credentials, and its own opt-in switches. The optional external paid GPU
+and client-payment panels are hidden in the current free-only interface.
 No UI button can override this server-side guard.
+
+**Hosting is not guaranteed free:** Railway compute, persistent disk and
+network use may be billable even if no paid AI or payment services run.
+A genuinely no-charge installation requires user-owned hardware or a free
+hosting tier that actually covers the measured workload and usage limits.
 
 ## Verified components and remaining work
 
