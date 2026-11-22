@@ -21,6 +21,7 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
+import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
@@ -38,6 +39,7 @@ const qaTemp=path.join(os.tmpdir(),'golosovaya-studio-qa-'+randomBytes(5).toStri
 await Promise.all([mkdir(temp,{recursive:true}),mkdir(qaTemp,{recursive:true})]);
 // Separate, persisted, invite-only client ledger. No client token can read owner Studio assets.
 const clientOrders=await openClientOrders({root:temp});
+const stripeConfig=checkoutConfig();
 let volumeState=persistentRoot?'initializing':'temporary';
 if(persistentRoot){
  const marker=path.join(temp,'.volume-persistence-proof.json');
@@ -525,6 +527,27 @@ const server=http.createServer(async (req,res)=>{
       });
       res.end(pathname==='/client-orders-portal.js'?clientPortalScript:clientAdminScript);return;
     }
+    if(pathname==='/api/studio-orders/stripe/webhook'){
+      // Stripe sends the signature over raw bytes. Never JSON.parse before
+      // verifying the authenticated HMAC and five-minute timestamp.
+      if(req.method!=='POST')return fail(res,405,'Method not allowed');
+      if(!stripeConfig.ready)return fail(res,503,'Платёжный провайдер не настроен.');
+      if(!/^application\/json(?:;|$)/i.test(String(req.headers['content-type']||'')))
+       return fail(res,415,'Expected application/json');
+      try{
+       const raw=await limitBody(req,65536);
+       const event=verifyStripeWebhook(raw,req.headers['stripe-signature'],
+        stripeConfig.webhookSecret);
+       const paid=paidSessionEvent(event,stripeConfig);
+       if(!paid)return json(res,200,{received:true,ignored:true,gpuDispatchAuthorized:false});
+       const result=await clientOrders.confirmStripe(paid);
+       return json(res,200,{received:true,...result,gpuDispatchAuthorized:false});
+      }catch(error){
+       const code=error instanceof StripeBridgeError||error instanceof OrderError?
+        error.statusCode:500;
+       return fail(res,code,String(error?.message||error).slice(0,200));
+      }
+    }
     if(pathname.startsWith('/api/studio-orders/')){
       // Strict access separation: only owner staging code may reach admin.
       // Bearer customer key can reach ONLY /client/*; it never enters
@@ -542,7 +565,17 @@ const server=http.createServer(async (req,res)=>{
       }
       const action=pathname.slice((admin?'/api/studio-orders/admin/':'/api/studio-orders/client/').length);
       if(req.method==='GET'&&action==='list'){
-        try{return json(res,200,admin?clientOrders.listAdmin():clientOrders.listClient(token));}
+        try{
+          const response=admin?clientOrders.listAdmin():clientOrders.listClient(token);
+          response.readiness={...response.readiness,...publicCheckoutReadiness(stripeConfig),
+           gpuProvisioningConfigured:false,gpuDispatchAuthorized:false};
+          for(const item of response.orders){
+           if(!item.quote)continue;
+           item.quote={...item.quote,checkoutAvailable:Boolean(stripeConfig.ready)&&
+            item.status==='AWAITING_PAYMENT'&&item.paid===false};
+          }
+          return json(res,200,response);
+        }
         catch(error){return fail(res,error instanceof OrderError?error.statusCode:500,
          String(error?.message||error).slice(0,200));}
       }
@@ -577,6 +610,21 @@ const server=http.createServer(async (req,res)=>{
         }else{
           switch(action){
            case 'create':result=await clientOrders.create({...payload,token});break;
+           case 'checkout':{
+            if(!stripeConfig.ready)return fail(res,503,'Stripe Checkout не подключён владельцем.');
+            const target=clientOrders.checkoutTarget({token,orderId:payload.orderId});
+            if(target.existingSession){
+             result={url:target.existingSession.url,mode:target.existingSession.mode,
+              orderId:target.id,existing:true};break;
+            }
+            const session=await createCheckout({
+             order:target,clientId:target.clientId,config:stripeConfig
+            });
+            result=await clientOrders.attachCheckout({
+             token,orderId:target.id,session
+            });
+            break;
+           }
            case 'claim':result=await clientOrders.claim({...payload,token});break;
            case 'cancel':result=await clientOrders.cancel({...payload,token});break;
            default:return fail(res,404,'Неизвестная операция клиента.');
@@ -584,7 +632,7 @@ const server=http.createServer(async (req,res)=>{
         }
         return json(res,200,result);
       }catch(error){
-        return fail(res,error instanceof OrderError?error.statusCode:500,
+        return fail(res,error instanceof OrderError||error instanceof StripeBridgeError?error.statusCode:500,
          String(error?.message||error).slice(0,200));
       }
     }
