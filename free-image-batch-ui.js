@@ -57,7 +57,12 @@ function draw(){
   const help=document.createElement('small');
   help.textContent=draft.prompt.slice(0,115);
   help.style.cssText='overflow-wrap:anywhere;color:#acbda8;font-size:10px;line-height:1.45';
-  card.append(title,img,label,help);
+  const quality=document.createElement('small');
+  quality.style.cssText='font-size:10px;line-height:1.5;color:'+(draft.quality?.critical?'#ffb18e':'#b8d6aa');
+  quality.textContent=draft.quality?.flags?.length
+   ?'⚠ Автопроверка: '+draft.quality.flags.join('; ')
+   :'✓ Технические признаки серьёзного брака не обнаружены. Проверь смысл и детали вручную.';
+  card.append(title,img,label,quality,help);
   area.append(card);
  }
  sync();
@@ -109,10 +114,12 @@ async function start(){
   note('Все сцены заполнены. Janus не перезаписывает готовые фотографии и MP4.');
   return {generated:0,blocked:'all-filled'};
  }
- const indices=missing.slice(0,MAX_BATCH);
+ const budget=Math.max(1,Math.min(MAX_BATCH,Number(caps.recommendedBatchSize)||MAX_BATCH));
+ const indices=missing.slice(0,budget);
  const size='2,4 ГБ';
  if(!confirm('Создать на устройстве '+indices.length+' иллюстративных AI-кадров?'+
     (engine.status?.()!=='ready'?' Браузер может скачать около '+size+' модели.':'')+
+    (caps.warning?' Внимание: '+caps.warning:'')+
     ' Это экспериментальная 384×384 Janus, не фотореалистичный FLUX. Кадры будут показаны перед загрузкой. Дальнейший монтаж не запустится автоматически.'))return {generated:0,blocked:'not-approved'};
  running=true;stop=false;
  const current={project,concept,indices,scenePrompts:indices.map(i=>getPrompt(scenes[i],m.topic))};
@@ -136,9 +143,24 @@ async function start(){
     failed='Модель вернула неподтверждённый или повреждённый результат. Загрузка остановлена.';
     break;
    }
+   // These are technical heuristics on the central AI square, not a fact
+   // check or an aesthetic score. Critical blank/repetitive frames start off
+   // deselected, but the creator can still inspect and choose them manually.
+   let quality;
+   try{
+    quality=await global.__studioImageQuality?.inspectBlob?.(
+     image.blob,drafts.map(x=>({scene:x.index,fingerprint:x.quality?.fingerprint}))
+    );
+   }catch(error){
+    quality={checked:false,critical:false,
+     flags:['Автоматическая проверка недоступна: '+String(error?.message||error).slice(0,80)],
+     fingerprint:null};
+   }
+   if(!quality)quality={checked:false,critical:false,flags:['Оцени качество вручную'],fingerprint:null};
+   if(stop||!isSame(current))break;
    const preview=global.URL.createObjectURL(image.blob);
    urls.push(preview);
-   drafts.push({index,prompt,blob:image.blob,preview,accepted:true});
+   drafts.push({index,prompt,blob:image.blob,preview,quality,accepted:!quality.critical});
    count++;draw();
    // Give the mobile browser a paint opportunity between GPU generations.
    await Promise.resolve();
@@ -146,7 +168,9 @@ async function start(){
  }finally{
   running=false;sync();
   if(count){
+   const risky=drafts.filter(x=>x.quality?.critical).length;
    note('Создано '+count+' AI-иллюстраций.'+
+    (risky?' '+risky+' сомнительных кадров сняты с выделения автоматически.':'')+
     (stop?' Остановлено пользователем.':'')+
     (failed?' Генерация остановилась: '+failed:'')+
     ' Проверь изображения ниже и подтверди выбранные одной кнопкой. Это не подлинные исторические фото.');
@@ -168,7 +192,10 @@ async function accept(){
  const selected=drafts.filter(x=>x.accepted);
  if(!selected.length){note('Отметь хотя бы одно изображение после просмотра.');return {uploaded:0,blocked:'nothing-selected'};}
  if(!getCode()){askCode();return {uploaded:0,blocked:'access'};}
- if(!confirm('Загрузить '+selected.length+' выбранных AI-иллюстраций только в ПУСТЫЕ сцены? Они не являются историческими фотодокументами. Ничего не будет опубликовано автоматически.'))return {uploaded:0,blocked:'not-approved'};
+ const risk=selected.filter(x=>x.quality?.critical).length;
+ if(!confirm('Загрузить '+selected.length+' выбранных AI-иллюстраций только в ПУСТЫЕ сцены?'+
+  (risk?' Среди них '+risk+' кадров с предупреждениями технической проверки — просмотри их особенно внимательно.':'')+
+  ' Они не являются историческими фотодокументами. Ничего не будет опубликовано автоматически.'))return {uploaded:0,blocked:'not-approved'};
  uploading=true;sync();
  let uploaded=0,skipped=0,error='';
  try{
