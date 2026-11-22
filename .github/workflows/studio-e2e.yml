@@ -36,6 +36,8 @@ on:
       - 'free-archive-plan.js'
       - 'free-local-image.js'
       - 'free-local-image-ui.js'
+      - 'free-image-batch-ui.js'
+      - 'scripts/free-image-batch-ui.test.mjs'
       - 'public/free-local-image.js'
       - 'public/free-local-image-ui.js'
       - 'scripts/free-local-image.test.mjs'
@@ -116,6 +118,7 @@ jobs:
           node --check free-archive-plan.js
           node --check free-local-image.js
           node --check free-local-image-ui.js
+          node --check free-image-batch-ui.js
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -151,6 +154,8 @@ jobs:
         run: node --test scripts/free-local-image.test.mjs
       - name: Verify Janus images never upload without user approval or GPU
         run: node --test scripts/local-image-ui-flow.test.mjs
+      - name: Verify four-scene local Janus review gallery and create-only uploads
+        run: node --test scripts/free-image-batch-ui.test.mjs
       - name: Verify tiny CPU MediaPipe portrait cutout with device/mask bounds
         run: node --test scripts/person-cutout.test.mjs
       - name: Verify one-click batch 2.5D on Android, skip existing MP4 and safe stop
@@ -217,6 +222,7 @@ jobs:
           curl -fsS http://127.0.0.1:18777/free-archive-plan.js | grep -F '__studioArchivePlan'
           curl -fsS http://127.0.0.1:18777/free-local-image.js | grep -F '__studioLocalImage'
           curl -fsS http://127.0.0.1:18777/free-local-image-ui.js | grep -F '__studioLocalImageUI'
+          curl -fsS http://127.0.0.1:18777/free-image-batch-ui.js | grep -F '__studioImageBatch'
           curl -fsS http://127.0.0.1:18777/free-person-cutout.js | grep -F '__studioPersonCutout'
           curl -fsS http://127.0.0.1:18777/free-parallax-ui.js | grep -F '__studioParallaxUI'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/parallax-source?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
