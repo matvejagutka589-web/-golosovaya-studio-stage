@@ -24,6 +24,11 @@ on:
       - 'scripts/parallax-batch-ui.test.mjs'
       - 'scripts/camera-motion.test.mjs'
       - 'studio-storage.mjs'
+      - 'client-orders.mjs'
+      - 'client.html'
+      - 'client-orders-portal.js'
+      - 'client-orders-admin-ui.js'
+      - 'scripts/client-orders.test.mjs'
       - 'free-stack.mjs'
       - 'studio-preflight.mjs'
       - 'voice-handoff.mjs'
@@ -120,6 +125,9 @@ jobs:
           node --check free-pipeline-ui.js
           node --check free-topic-ui.js
           node --check studio-storage.mjs
+          node --check client-orders.mjs
+          node --check client-orders-portal.js
+          node --check client-orders-admin-ui.js
           node --check free-stack.mjs
           node --check studio-preflight.mjs
           node --check voice-handoff.mjs
@@ -155,6 +163,8 @@ jobs:
           node --check live-provider-qa.mjs
       - name: Verify project persistence and safe restart recovery (offline)
         run: node --test scripts/studio-storage.test.mjs
+      - name: Verify invite-only client accounts, isolated orders, non-auto payments and GPU firewall
+        run: node --test scripts/client-orders.test.mjs
       - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
         run: node --test scripts/free-qwen.test.mjs
       - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
@@ -242,6 +252,11 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18777/health
+          curl -fsS http://127.0.0.1:18777/client.html | grep -F 'Кабинет клиента'
+          curl -fsS http://127.0.0.1:18777/client-orders-portal.js | grep -F 'studio-client-token'
+          curl -fsS http://127.0.0.1:18777/client-orders-admin-ui.js | grep -F '__studioClientAdmin'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/admin/list')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/client/list')" = 401
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F 'Qwen3-0.6B-q4f16_1-MLC'
           curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
