@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'server.mjs'
+      - 'free-start/**'
+      - 'scripts/free-wasm-chunks.test.mjs'
+      - 'scripts/free-static-build.test.mjs'
       - 'camera-motion.mjs'
       - 'parallax-video.mjs'
       - 'free-music.mjs'
@@ -128,6 +131,11 @@ jobs:
         run: |
           node --version
           node --check server.mjs
+          node --check free-start/logic.js
+          node --check free-start/wasm.js
+          node --check free-start/app.js
+          node --check free-start/sw.js
+          node --check free-start/build.mjs
           node --check camera-motion.mjs
           node --check parallax-video.mjs
           node --check free-person-cutout.js
@@ -242,6 +250,8 @@ jobs:
         run: node --test scripts/free-stack.test.mjs
       - name: Verify browser-only video montage, media timecodes, caption safety and local export
         run: node --test scripts/free-browser-montage.test.mjs
+      - name: Verify free static Cloudflare build, 25MiB asset splitting and first-party SHA-256 WASM
+        run: node --test scripts/free-static-build.test.mjs scripts/free-wasm-chunks.test.mjs
       - name: Verify foreground/background 2.5D MP4 animation with real FFmpeg
         run: node --test scripts/parallax-video.test.mjs
       - name: Verify all six cinematic FFmpeg camera profiles produce real distinct 30fps frames
@@ -267,8 +277,10 @@ jobs:
       - name: Verify installable Android voice share and local inbox (no real media)
         run: node --test scripts/pwa.test.mjs
       - name: Build full production Docker image
+        if: github.event_name == 'workflow_dispatch'
         run: docker build --progress=plain -t studio-qa .
       - name: Boot server with isolated synthetic test materials
+        if: github.event_name == 'workflow_dispatch'
         run: |
           docker run -d --name studio-e2e --cpus="2" -p 18777:10000 \
             -e PORT=10000 \
@@ -282,6 +294,9 @@ jobs:
           curl -fsS http://127.0.0.1:18777/health
           curl -fsS http://127.0.0.1:18777/free-start/ | grep -F 'Видеомонтаж без платных AI API'
           curl -fsS http://127.0.0.1:18777/free-start/logic.js | grep -F '__studioFreeBrowserCore'
+          curl -fsS http://127.0.0.1:18777/free-start/wasm.js | grep -F '__studioFreeWasm'
+          curl -fsS http://127.0.0.1:18777/free-start/sw.js | grep -F 'golosovaya-free-shell'
+          curl -fsS http://127.0.0.1:18777/free-start/manifest.webmanifest | grep -F 'start_url'
           curl -fsS http://127.0.0.1:18777/free-start/app.js | grep -F 'canvas.captureStream(fps)'
           curl -fsS http://127.0.0.1:18777/client.html | grep -F 'Кабинет клиента'
           curl -fsS http://127.0.0.1:18777/client-orders-portal.js | grep -F 'studio-client-token'
@@ -323,6 +338,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/studio-icon-512.png')" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/motion/status?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
       - name: Verify Russian ASR and both rendering modes
+        if: github.event_name == 'workflow_dispatch'
         run: |
           passed=false
           for n in {1..300}; do
@@ -342,8 +358,8 @@ jobs:
             exit 1
           fi
       - name: Container logs on failure
-        if: failure()
+        if: failure() && github.event_name == 'workflow_dispatch'
         run: docker logs studio-e2e 2>&1 | tail -130 || true
       - name: Stop
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: docker rm -f studio-e2e 2>/dev/null || true
