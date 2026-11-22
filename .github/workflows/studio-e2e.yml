@@ -19,6 +19,12 @@ on:
       - 'Dockerfile'
       - '.github/workflows/studio-e2e.yml'
       - 'scripts/ui-smoke.mjs'
+      - 'voice-share-sw.js'
+      - 'voice-inbox.js'
+      - 'manifest.webmanifest'
+      - 'studio-icon.svg'
+      - 'pwa-icon.mjs'
+      - 'scripts/pwa.test.mjs'
       - 'video.html'
       - 'public/index.html'
 permissions:
@@ -42,6 +48,9 @@ jobs:
           node --check writer.mjs
           node --check video-provider.mjs
           node --check video-live-qa.mjs
+          node --check pwa-icon.mjs
+          node --check voice-share-sw.js
+          node --check voice-inbox.js
           node --check live-provider-qa.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
@@ -56,6 +65,8 @@ jobs:
         run: node --test scripts/images.test.mjs
       - name: Test video generation adapter and remote MP4 safeguards (offline, no charges)
         run: node --test scripts/video-provider.test.mjs
+      - name: Verify installable Android voice share and local inbox (no real media)
+        run: node --test scripts/pwa.test.mjs
       - name: Build full production Docker image
         run: docker build --progress=plain -t studio-qa .
       - name: Boot server with isolated synthetic test materials
@@ -70,6 +81,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18777/health
+          curl -fsS http://127.0.0.1:18777/manifest.webmanifest | grep -F '"share_target"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/share-voice')" = 405
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/studio-icon-512.png')" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/motion/status?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
       - name: Verify Russian ASR and both rendering modes
         run: |
