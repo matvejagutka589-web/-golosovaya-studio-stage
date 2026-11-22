@@ -193,3 +193,60 @@ test('technical image QA deselects obvious defects before user review',async()=>
  assert.equal(done.uploaded,2);
  assert.equal(x.trace.uploaded,2);
 });
+
+test('failed first draft can be rerolled locally without any server upload',async()=>{
+ const x=setup({criticalAt:[0]});
+ await x.win.__studioImageBatch.start();
+ const before=x.trace.created;
+ const result=await x.win.__studioImageBatch.reroll(0);
+ assert.equal(result.replaced,true);
+ assert.equal(result.critical,false);
+ assert.equal(x.trace.images,5);
+ assert.equal(x.trace.uploaded,0);
+ assert.equal(x.requests.filter(z=>z.url.includes('/upload?')).length,0);
+ assert.equal(x.trace.created,before+1);
+ assert.equal(x.trace.revoke,1,'replaced local preview must be released');
+ assert.equal(x.node('local-image-batch-gallery').children.length,4);
+});
+test('only two additional Janus generations are permitted for each batch',async()=>{
+ const x=setup();
+ await x.win.__studioImageBatch.start();
+ assert.equal((await x.win.__studioImageBatch.reroll(0)).replaced,true);
+ assert.equal((await x.win.__studioImageBatch.reroll(1)).replaced,true);
+ assert.equal((await x.win.__studioImageBatch.reroll(2)).blocked,'limit');
+ assert.equal(x.trace.images,6);
+ assert.equal(x.trace.uploaded,0);
+});
+test('worse retry is discarded and previously accepted AI draft stays intact',async()=>{
+ const x=setup({criticalAt:[4]});
+ await x.win.__studioImageBatch.start();
+ const prior=x.trace.created;
+ const result=await x.win.__studioImageBatch.reroll(0);
+ assert.equal(result.replaced,false);
+ assert.equal(result.blocked,'quality');
+ assert.equal(x.trace.created,prior);
+ assert.equal(x.trace.revoke,0);
+ assert.equal(x.checkedBoxes.slice(-4)[0].checked,true);
+});
+test('GPU failure on reroll preserves original gallery and selected state',async()=>{
+ const x=setup();
+ await x.win.__studioImageBatch.start();
+ x.win.__studioLocalImage.generate=async()=>{throw Error('Out of GPU memory');};
+ const result=await x.win.__studioImageBatch.reroll(0);
+ assert.equal(result.replaced,false);
+ assert.equal(result.blocked,'generation-error');
+ assert.equal(x.node('local-image-batch-gallery').children.length,4);
+ assert.equal(x.trace.uploaded,0);
+ assert.equal(x.trace.revoke,0);
+});
+test('reroll requires explicit approval, and stale storyboard is rejected',async()=>{
+ const x=setup({confirmResult:false});
+ // First start must be approved, so use another setup for stale check.
+ assert.equal((await x.win.__studioImageBatch.start()).blocked,'not-approved');
+ const y=setup();
+ await y.win.__studioImageBatch.start();
+ y.model.concepts[0].scenes[0].prompt='New scene about an unrelated urban bridge';
+ assert.equal((await y.win.__studioImageBatch.reroll(0)).blocked,'storyboard-changed');
+ assert.equal(y.trace.images,4);
+ assert.equal(y.trace.uploaded,0);
+});
