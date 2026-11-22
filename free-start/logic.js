@@ -57,6 +57,48 @@ function parseSrt(content,{max=100}={}){
  }
  return result.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
+// Transparent offline caption approximation from the client's known script.
+// It does NOT listen to speech or claim word-accurate ASR alignment.
+function approximateCaptions(script,duration,{maxWords=5}={}){
+ if(typeof script!=='string'||script.length>7500)
+  throw Error('Текст сценария не должен превышать 7500 символов.');
+ if(!Number.isFinite(duration)||duration<4||duration>MAX_SECONDS)
+  throw Error('Сначала нужна корректная длительность озвучки.');
+ const clean=script.replace(/<[^>]*>/g,' ').replace(/[{}]/g,'')
+  .replace(/\r\n?/g,'\n').replace(/\s+/g,' ').trim();
+ if(!clean)return [];
+ const tokens=clean.split(' ').filter(Boolean);
+ if(tokens.length>900)throw Error('В тексте слишком много слов для короткого видео.');
+ const groups=[],wordsLimit=Math.max(2,Math.min(8,Math.floor(maxWords)));
+ let group=[];
+ for(const word of tokens){
+  group.push(word);
+  if(group.length>=wordsLimit||(group.length>=3&&/[.!?…:;]$/.test(word))){
+   groups.push(group.join(' '));group=[];
+  }
+ }
+ if(group.length)groups.push(group.join(' '));
+ if(groups.length>95)throw Error('Слишком много сегментов субтитров.');
+ const weights=groups.map(g=>{
+  const count=g.split(' ').length;
+  return Math.max(2.5,count)+(/[.!?…]$/.test(g)?0.75:0);
+ });
+ const sum=weights.reduce((a,b)=>a+b,0);
+ const cues=[],startPad=Math.min(0.12,duration*0.025);
+ const usable=duration-startPad-Math.min(0.18,duration*0.025);
+ let current=startPad;
+ for(let i=0;i<groups.length;i++){
+  const end=i===groups.length-1?startPad+usable:
+   current+usable*weights[i]/sum;
+  cues.push({
+   start:Number(current.toFixed(3)),
+   end:Number(end.toFixed(3)),
+   text:groups[i].slice(0,160)
+  });
+  current=end;
+ }
+ return cues;
+}
 function captionAt(cues,at){
  if(!Array.isArray(cues))return '';
  const item=cues.find(c=>c.start<=at&&at<c.end);
@@ -91,6 +133,6 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 }
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,planImages,
- parseSrt,captionAt,safeFiles,wrapWords
+ parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords
 });
 })(typeof window==='object'?window:globalThis);
