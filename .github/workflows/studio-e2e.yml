@@ -13,6 +13,7 @@ on:
       - 'public/free-parallax-ui.js'
       - 'scripts/parallax-video.test.mjs'
       - 'scripts/person-cutout.test.mjs'
+      - 'scripts/parallax-batch-ui.test.mjs'
       - 'scripts/camera-motion.test.mjs'
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
@@ -140,6 +141,8 @@ jobs:
         run: node --test scripts/local-image-ui-flow.test.mjs
       - name: Verify tiny CPU MediaPipe portrait cutout with device/mask bounds
         run: node --test scripts/person-cutout.test.mjs
+      - name: Verify one-click batch 2.5D on Android, skip existing MP4 and safe stop
+        run: node --test scripts/parallax-batch-ui.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
