@@ -91,6 +91,25 @@ export async function searchCommons(term,{fetchImpl=fetch}={}){
  if(cache.size>36)cache.delete(cache.keys().next().value);
  return items;
 }
+// Read-only one-shot diagnostics used only by explicitly enabled staging QA.
+export async function inspectCommonsSearch(term,{fetchImpl=fetch}={}){
+ const query=validateTerm(term);
+ const result=await wikiRequest({
+  generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'12',...IMAGE_PROPERTIES
+ },fetchImpl);
+ const pages=Array.isArray(result?.query?.pages)?result.query.pages:[];
+ const licenseCounts={};let imageInfo=0,urls=0,geometry=0;
+ for(const page of pages){
+  const info=page?.imageinfo?.[0];
+  if(!info)continue;
+  imageInfo++;
+  const licence=meta(info,'LicenseShortName')||'(missing)';
+  licenseCounts[licence]=(licenseCounts[licence]||0)+1;
+  if(info.thumburl||info.url)urls++;
+  if(Number(info.width)>0&&Number(info.height)>0)geometry++;
+ }
+ return {query,pageCount:pages.length,imageInfo,urls,geometry,licenseCounts,approved:selectCommonsMedia(result).length};
+}
 export async function resolveCommonsPhoto(title,{fetchImpl=fetch}={}){
  if(!validFileName(title))throw Error('Недопустимое имя файла Wikimedia Commons');
  const json=await wikiRequest({titles:title,...IMAGE_PROPERTIES},fetchImpl);
