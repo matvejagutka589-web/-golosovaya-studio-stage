@@ -7,6 +7,8 @@ on:
       - 'server.mjs'
       - 'studio-storage.mjs'
       - 'free-stack.mjs'
+      - 'free-qwen.js'
+      - 'scripts/free-qwen.test.mjs'
       - 'scripts/free-stack.test.mjs'
       - 'scripts/studio-storage.test.mjs'
       - 'quality.mjs'
@@ -60,6 +62,7 @@ jobs:
           node --check server.mjs
           node --check studio-storage.mjs
           node --check free-stack.mjs
+          node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
           node --check voice-master.mjs
@@ -78,6 +81,8 @@ jobs:
           node --check live-provider-qa.mjs
       - name: Verify project persistence and safe restart recovery (offline)
         run: node --test scripts/studio-storage.test.mjs
+      - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
+        run: node --test scripts/free-qwen.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -122,6 +127,8 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18777/health
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
+          curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F 'Qwen3-0.6B-q4f16_1-MLC'
+          curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
           curl -fsS http://127.0.0.1:18777/api/video/capabilities | grep -F '"freeVoice":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/voice?projectId=test-project-123')" = 401
           curl -fsS http://127.0.0.1:18777/manifest.webmanifest | grep -F '"share_target"'
