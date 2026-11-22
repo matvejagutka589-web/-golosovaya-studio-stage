@@ -81,7 +81,7 @@ export async function runStudioBootQA({port,secret}){
   }
   throw Error(route+' exceeded '+limit+'ms, status '+JSON.stringify(last).slice(0,150));
  }
- let result={success:false,asr:'PENDING',cinema:'PENDING',documents:'PENDING',recovery:'PENDING',durationMs:0,transcript:'',checks:[]};
+ let result={success:false,asr:'PENDING',cinema:'PENDING',documents:'PENDING',recovery:'PENDING',auto:'PENDING',durationMs:0,transcript:'',checks:[]};
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
@@ -218,6 +218,64 @@ export async function runStudioBootQA({port,secret}){
   result.recovery='PASS';
   result.checks.push('indexeddb-recovery:reference+2-scenes->FFmpeg-MP4:PASS');
   console.log(prefix,'server restoration of original image keys into MP4 verified, no Cloudflare requests');
+  // True one-call production: new project containing only 2 pictures and voice.
+  // The server itself runs Whisper, creates SRT, applies captions and renders MP4.
+  const quickId='qa-auto-'+Date.now().toString(36)+'-'+randomBytes(5).toString('hex');
+  const quickUpload=async(kind,file,index)=>{
+    const params=new URLSearchParams({projectId:quickId,kind});
+    if(kind==='clip'){params.set('index',String(index));params.set('conceptIndex','0');}
+    return fetch(base+'/api/video/render/upload?'+params,{
+      method:'POST',headers:{...headers,'Content-Type':kind==='clip'?'image/jpeg':'audio/wav'},
+      body:await readFile(file)
+    }).then(parseJson);
+  };
+  await quickUpload('voice',sample.audio);
+  for(const [index,file] of sample.pictures.entries())await quickUpload('clip',file,index);
+  const quickUrl=base+'/api/video/render/auto-submit?projectId='+quickId;
+  const autoData={
+    projectId:quickId,conceptIndex:0,sceneCount:2,
+    script:expectedRussian,subtitles:'simple',language:'ru',wordsPerCard:4,
+    alignmentMode:'script',musicMode:'none',layoutMode:'cinematic',transitionType:'cut',
+    cameraMode:'none',sceneWeights:[1,1]
+  };
+  const noAccess=await fetch(quickUrl,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(autoData)
+  });
+  check(noAccess.status===401,'Auto-produce endpoint is not secured');
+  const unready=await fetch(quickUrl,{
+    method:'POST',headers:{...headers,'Content-Type':'application/json'},
+    body:JSON.stringify({...autoData,sceneCount:3})
+  });
+  check(unready.status===400,'Auto-produce accepts projects with missing scenes');
+  const autoResp=await fetch(quickUrl,{
+    method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(autoData)
+  }).then(parseJson);
+  check(autoResp.mode==='auto'&&autoResp.status==='TRANSCRIBING','Quick pipeline did not start Whisper');
+  const repeat=await fetch(quickUrl,{
+    method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(autoData)
+  });
+  check(repeat.status===409,'Duplicate one-click request not rejected');
+  let quickStatus={};const quickStart=Date.now();
+  while(Date.now()-quickStart<190000){
+    quickStatus=await fetch(base+'/api/video/render/status?projectId='+quickId,{headers}).then(parseJson);
+    if(quickStatus.status==='COMPLETED')break;
+    if(quickStatus.status==='FAILED')throw Error('Auto-render failed: '+quickStatus.detail);
+    await sleep(1100);
+  }
+  check(quickStatus.status==='COMPLETED','Auto-render did not produce MP4');
+  const quickAsr=await fetch(base+'/api/video/render/transcribe-status?projectId='+quickId,{headers}).then(parseJson);
+  check(quickAsr.status==='COMPLETED'&&quickAsr.captionSource==='script','Auto-render Whisper captions not created');
+  const quickAssets=await fetch(base+'/api/video/render/assets?projectId='+quickId,{headers}).then(parseJson);
+  check(quickAssets.subtitle===true,'Auto-render did not retain generated SRT');
+  const quickMp4=await fetch(base+'/api/video/render/file?projectId='+quickId,{headers});
+  check(quickMp4.status===200,'Auto-render file not available');
+  const quickFile=path.join(dir,'auto.mp4');await writeFile(quickFile,Buffer.from(await quickMp4.arrayBuffer()));
+  const quickProbe=await mediaProbe(quickFile);
+  check(quickProbe.streams.some(st=>st.codec_type==='video'&&st.width===720&&st.height===1280),'Auto video resolution incorrect');
+  check(quickProbe.streams.some(st=>st.codec_type==='audio'&&st.codec_name==='aac'),'Auto rendered speech missing');
+  result.auto='PASS';
+  result.checks.push('one-click:WHISPER->SRT->CAPTIONS->720x1280-MP4:PASS');
+  console.log(prefix,'one-click auto-produce verified: images + audio -> Whisper -> captions -> real MP4');
   result.success=true;
  }catch(error){
   result.error=String(error.stack||error).slice(0,1500);
