@@ -1187,6 +1187,11 @@ for(const id of ['voice','srt','rhythm','script-text','audio-aware','quality']){
 }
 $('auto-direct').addEventListener('click',applyAutomaticDirection);
 $('auto-render').addEventListener('click',async()=>{
+ // A true one-click client workflow includes scene QA before the director
+ // chooses the timeline. It only warns; it never silently deletes footage.
+ if(recording||auditBusy)return;
+ if(selectedFiles.length&&selectedFiles.some(file=>!sceneAudit.get(file)))
+  await auditScenes();
  const ok=await applyAutomaticDirection();
  if(ok&&!recording)await render();
 });
