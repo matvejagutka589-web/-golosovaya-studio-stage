@@ -25,6 +25,8 @@ on:
       - 'scripts/camera-motion.test.mjs'
       - 'studio-storage.mjs'
       - 'client-orders.mjs'
+      - 'stripe-checkout.mjs'
+      - 'scripts/stripe-checkout.test.mjs'
       - 'client.html'
       - 'client-orders-portal.js'
       - 'client-orders-admin-ui.js'
@@ -126,6 +128,7 @@ jobs:
           node --check free-topic-ui.js
           node --check studio-storage.mjs
           node --check client-orders.mjs
+          node --check stripe-checkout.mjs
           node --check client-orders-portal.js
           node --check client-orders-admin-ui.js
           node --check free-stack.mjs
@@ -165,6 +168,8 @@ jobs:
         run: node --test scripts/studio-storage.test.mjs
       - name: Verify invite-only client accounts, isolated orders, non-auto payments and GPU firewall
         run: node --test scripts/client-orders.test.mjs
+      - name: Verify Stripe checkout opt-in, HMAC raw webhooks, price matching and no automatic GPU
+        run: node --test scripts/stripe-checkout.test.mjs
       - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
         run: node --test scripts/free-qwen.test.mjs
       - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
@@ -257,6 +262,7 @@ jobs:
           curl -fsS http://127.0.0.1:18777/client-orders-admin-ui.js | grep -F '__studioClientAdmin'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/admin/list')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/client/list')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/studio-orders/stripe/webhook')" = 503
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F 'Qwen3-0.6B-q4f16_1-MLC'
           curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
