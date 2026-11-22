@@ -16,7 +16,12 @@ const setBusy=busy=>{
  $('check').disabled=busy;$('convert').disabled=busy;
 };
 function releaseImages(){
- for(const item of images)item.close?.();
+ for(const item of images){
+  if(item.kind==='video'){
+   try{item.video.pause();item.video.removeAttribute('src');item.video.load();}catch{}
+   URL.revokeObjectURL(item.url);
+  }else item.bitmap?.close?.();
+ }
  images=[];
 }
 function clearOutput(){
@@ -47,22 +52,26 @@ function detect(){
  ul.append(extra);
  return {supported:report.every(x=>x.yes),mime};
 }
-function drawStill(bitmap,index,progress,opacity=1){
+function drawMedia(item,index,progress,opacity=1){
  const w=canvas.width,h=canvas.height;
- const sourceW=bitmap.width,sourceH=bitmap.height,ratio=w/h;
+ const bitmap=item.kind==='video'?item.video:item.bitmap;
+ if(item.kind==='video'&&(item.failed||bitmap.readyState<2))
+  throw Error('Видеосцена '+(index+1)+' не декодировала кадр. Используй MP4 H.264.');
+ const sourceW=item.width,sourceH=item.height,ratio=w/h;
  let cropW=sourceW,cropH=sourceH;
  if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
  else cropH=sourceW/ratio;
  const eased=core.smoothMotion(progress);
  const cinematic=$('motion').value!=='gentle';
- const zoom=cinematic?1.055+0.085*eased:1.025+0.045*eased;
+ const zoom=item.kind==='video'?1.015:
+  cinematic?1.055+0.085*eased:1.025+0.045*eased;
  cropW/=zoom;cropH/=zoom;
  const spareX=sourceW-cropW,spareY=sourceH-cropH;
- const pan=cinematic?0.56:0.28;
+ const pan=item.kind==='video'?0:cinematic?0.56:0.28;
  const x=spareX*(index%2===0?0.5-pan/2+pan*eased:0.5+pan/2-pan*eased);
  const y=spareY*(index%3===0?0.5-pan/3+pan*0.66*eased:0.5+pan/3-pan*0.66*eased);
  ctx.save();ctx.globalAlpha=opacity;
- ctx.filter='brightness(0.89) contrast(1.09) saturate(0.88)';
+ ctx.filter='brightness(0.97) contrast(1.07) saturate(0.94)';
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
   Math.min(cropW,sourceW),Math.min(cropH,sourceH),0,0,w,h);
  ctx.restore();
@@ -110,14 +119,42 @@ function captions(text){
  }
  ctx.restore();
 }
-function renderFrame(at,duration,cues){
+// Each video clip stays muted: voice and music are mixed through WebAudio.
+// Only the current and dissolving next clip play, limiting CPU and RAM usage.
+function syncVideoPlayback(plan){
+ const needed=new Set([plan.index]);
+ if(plan.fade>0&&plan.next!==plan.index)needed.add(plan.next);
+ for(const [i,item] of images.entries()){
+  if(item.kind!=='video')continue;
+  if(needed.has(i)&&!item.active){
+   item.active=true;
+   try{item.video.currentTime=0;}catch{}
+   item.video.play().catch(()=>{item.failed=true;});
+  }else if(!needed.has(i)&&item.active){
+   item.video.pause();item.active=false;
+  }
+ }
+}
+function renderFrame(at,duration,cues,{activate=true}={}){
  ctx.fillStyle='#0a120f';ctx.fillRect(0,0,canvas.width,canvas.height);
  if(!images.length)return;
  const plan=core.planImages(images.length,duration,Math.min(at,duration));
- drawStill(images[plan.index],plan.index,plan.progress);
- if(plan.fade>0&&plan.next!==plan.index)
-  drawStill(images[plan.next],plan.next,0,plan.fade);
- gradient();captions(core.captionAt(cues,at));
+ if(activate)syncVideoPlayback(plan);
+ const transition=$('transition').value;
+ if(plan.fade>0&&plan.next!==plan.index&&transition==='push'){
+  const shift=core.smoothMotion(plan.fade)*canvas.width;
+  ctx.save();ctx.translate(-shift,0);
+  drawMedia(images[plan.index],plan.index,plan.progress);
+  ctx.restore();
+  ctx.save();ctx.translate(canvas.width-shift,0);
+  drawMedia(images[plan.next],plan.next,0);
+  ctx.restore();
+ }else{
+  drawMedia(images[plan.index],plan.index,plan.progress);
+  if(transition==='dissolve'&&plan.fade>0&&plan.next!==plan.index)
+   drawMedia(images[plan.next],plan.next,0,core.smoothMotion(plan.fade));
+ }
+ gradient();captions(core.captionState(cues,at));
 }
 // Explicit scene order matters on phones where media picker order can change.
 function clearScenePreviews(){
@@ -129,11 +166,13 @@ function showSceneOrder(){
  clearScenePreviews();
  selectedFiles.forEach((file,i)=>{
   const row=document.createElement('div');row.className='scene-item';
-  const img=document.createElement('img');
+  const movie=core.isVideoAsset(file);
+  const img=document.createElement(movie?'video':'img');
   const url=URL.createObjectURL(file);previewUrls.push(url);
-  img.src=url;img.alt='Сцена '+(i+1);
+  if(movie){img.muted=true;img.playsInline=true;img.preload='metadata';}
+  img.src=url;img.setAttribute('aria-label','Сцена '+(i+1));
   const title=document.createElement('span');
-  title.textContent=(i+1)+'. '+file.name.slice(0,90);
+  title.textContent=(i+1)+'. '+(movie?'▶ ВИДЕО · ':'ФОТО · ')+file.name.slice(0,80);
   const up=document.createElement('button'),down=document.createElement('button');
   up.type=down.type='button';up.className=down.className='secondary';
   up.textContent='↑';down.textContent='↓';
