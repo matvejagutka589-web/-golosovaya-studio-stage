@@ -22,6 +22,7 @@
   <script src="/free-image-upscale.js"></script>
   <script src="/free-gpu-kit.js"></script>
   <script src="/free-gpu-kit-ui.js"></script>
+  <script src="/client-orders-admin-ui.js"></script>
   <script src="/free-image-batch-ui.js"></script>
   <script src="/free-archive-plan.js"></script>
   <script src="/free-commons-ui.js"></script>
@@ -361,6 +362,25 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <button id="gpu-kit-import-discard" type="button" class="ghost-btn" disabled>Удалить предпросмотр</button>
   </div>
   <small style="font-size:10px;color:#abbcaa;line-height:1.6;display:block;margin-top:10px">Z-Image-Turbo — AI-реконструкция, не исторический фотодокумент. GPU нужен у исполнителя или клиента; клиентская оплата и запуск GPU через сайт пока не подключены.</small>
+</section>
+            <section id="client-admin-panel" style="margin:18px 0;padding:16px;border:1px solid #5e705e;border-radius:14px;background:#10231a">
+<h4 style="margin:0 0 8px">Клиентские заявки · отдельный кабинет</h4>
+<p style="font-size:11px;line-height:1.7;color:#becdbd">Пробный коммерческий контур. Клиент получает свой отдельный ключ для заявок, но не доступ к проектам и файлам владельца. Оплата через сайт и автоматический GPU пока ОТКЛЮЧЕНЫ. Статус «оплачено» может поставить только владелец после реальной внешней сверки средств.</p>
+<div style="display:flex;flex-wrap:wrap;gap:9px;margin:10px 0">
+  <input id="client-admin-label" type="text" placeholder="Название клиента для приглашения" maxlength="80" aria-label="Название клиента" style="flex:1;min-width:190px;background:#0e1a13;color:#edf8e9;border:1px solid #506951;padding:10px;border-radius:9px">
+  <button id="client-admin-create" type="button" class="primary-btn">Выдать индивидуальный ключ</button>
+  <button id="client-admin-refresh" type="button" class="ghost-btn">Обновить заявки</button>
+</div>
+<label for="client-admin-invite-token" style="display:block;font-size:11px;color:#b4cdb8;margin:8px 0 4px">Ключ клиента (показывается только один раз)</label>
+<textarea id="client-admin-invite-token" hidden readonly rows="2" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;background:#0c1a12;color:#d9f7dd;border:1px solid #5a765e;border-radius:7px;padding:8px;overflow-wrap:anywhere"></textarea>
+<div style="display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap">
+  <button id="client-admin-copy" type="button" class="ghost-btn">Скопировать ключ клиента</button>
+  <a id="client-admin-portal-link" href="/client.html" target="_blank" rel="noopener noreferrer" hidden style="font-size:11px;color:#acdfb7">Открыть отдельный кабинет клиента</a>
+</div>
+<p id="client-admin-status" aria-live="polite" role="status" style="font-size:11px;line-height:1.6;color:#c4e7c8"></p>
+<h5 style="margin:12px 0 6px">Клиенты и доступ</h5><div id="client-admin-customers"></div>
+<h5 style="margin:15px 0 6px">Заявки и сверка платежей</h5><div id="client-admin-orders"></div>
+<small style="display:block;margin-top:9px;color:#a4bea9;line-height:1.5">Номер транзакции от клиента не является доказательством оплаты. Подтверждение владельца допустимо только после сверки фактического поступления. GPU не запускается ни при каких статусах заявки.</small>
 </section>
             <section id="commons-panel" style="margin-top:22px;padding:17px;background:#121e17;border:1px solid #364b39;border-radius:13px">
                 <h4 style="margin:0 0 8px">Бесплатные архивные изображения · Wikimedia Commons</h4>
@@ -1549,7 +1569,7 @@ async function probeStudio09(){
  }catch{}
 }
 probeStudio09();
-loadUI();attachListeners();updateFreeQwenState();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();window.__studioCommons?.init({getModel:()=>model,refreshAssets:()=>renderStudio.refresh(),autoAssemble:args=>window.__studioAutopilot?window.__studioAutopilot.afterArchive(args):renderStudio.autoSubmit(args),flash});window.__studioLocalImageUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioImageBatch?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioGpuKitUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioParallaxUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioFreeMusicUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog,persist});window.__studioAutopilot?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),autoSubmit:args=>renderStudio.autoSubmit(args),persist,flash,askCode:showCodeDialog});
+loadUI();attachListeners();updateFreeQwenState();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();window.__studioCommons?.init({getModel:()=>model,refreshAssets:()=>renderStudio.refresh(),autoAssemble:args=>window.__studioAutopilot?window.__studioAutopilot.afterArchive(args):renderStudio.autoSubmit(args),flash});window.__studioLocalImageUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioImageBatch?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioGpuKitUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioClientAdmin?.init({getAccess:()=>getAccess(),askCode:showCodeDialog});window.__studioParallaxUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog});window.__studioFreeMusicUI?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),flash,askCode:showCodeDialog,persist});window.__studioAutopilot?.init({getModel:()=>model,getCode:()=>getAccess(),refreshAssets:()=>renderStudio.refresh(),autoSubmit:args=>renderStudio.autoSubmit(args),persist,flash,askCode:showCodeDialog});
 window.__studioTopicWorkflow?.init({getModel:()=>model,readBrief,listenInput,localDraft,assignScript,buildConcepts,makeScenePrompt,renderConcepts,renderScenes,updateSummary,persist,switchStage,
  refreshAssets:()=>renderStudio.refresh(),autoPrepare:args=>window.__studioAutopilot.prepare(args)});
 detectCapabilities().then(()=>{
