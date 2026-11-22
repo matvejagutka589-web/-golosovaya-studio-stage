@@ -1021,6 +1021,14 @@ server.listen(port,'0.0.0.0',()=>{
   console.log('Studio staging listening on port '+port);
   if(paidAIAllowed())verifyWorkersAiAccess().catch(()=>{});
   else console.log('[studio-free] No metered AI endpoints enabled; CPU TTS, Whisper and FFmpeg available');
+  if(process.env.STUDIO_RUN_COMMONS_QA==='1'){
+    // Read-only, anonymous Wikimedia API smoke test; zero charged AI calls.
+    setTimeout(()=>searchCommons('Berlin railway station').then(items=>{
+      console.log('[studio-commons-live-qa] PASS archive API reachable; reusable PD/CC0 photos: '+items.length);
+    }).catch(error=>{
+      console.error('[studio-commons-live-qa] FAIL '+String(error?.message||error).slice(0,180));
+    }),1700).unref();
+  }
   if(paidAIAllowed()&&process.env.STUDIO_RUN_VIDEO_LIVE_QA==='1'){
     console.log('[studio-video-live-qa] One-shot one-second real model test requested (~$0.06 max model rate)');
     setTimeout(()=>verifyLiveVideo().catch(e=>console.error('[studio-video-live-qa] unexpected '+String(e?.message||e).slice(0,100))),2500).unref();
