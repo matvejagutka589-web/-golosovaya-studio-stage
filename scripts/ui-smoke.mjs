@@ -35,7 +35,7 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
+ for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
@@ -43,6 +43,7 @@ async function checkPage(file){
  if(!window.__studioArchivePlan?.suggestForScenes)throw Error(file+' scene-archive planner was not initialized');
  if(!window.__studioCommons)throw Error(file+' archive gallery was not initialized');
  if(!get('commons-smart-panel').hidden)throw Error(file+' smart archival gallery should start closed');
+ if(!get('render-preflight-status').textContent.includes('Проверим'))throw Error(file+' render preflight panel absent or missing baseline text');
  if(get('commons-auto-render').checked===true)throw Error(file+' archival photos cannot launch FFmpeg without opt-in');
  if(get('render-auto-on-voice').checked===true)throw Error(file+' incoming voice cannot launch FFmpeg without opt-in');
  if(get('render-allow-test-voice').checked===true)throw Error(file+' robotic TTS must NEVER be selected by default');
