@@ -85,6 +85,38 @@ export async function runStudioBootQA({port,secret}){
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  // Secure, one-time Golosovaya -> Studio voice handoff with the owner's
+  // access code confined to the creating browser, never to the voice app.
+  const handoffId='qa-handoff-'+Date.now().toString(36)+'-'+randomBytes(4).toString('hex');
+  const makeTicket=base+'/api/video/voice-handoff/create?projectId='+handoffId;
+  const unauthorized=await fetch(makeTicket,{method:'POST'});
+  check(unauthorized.status===401,'Anonymous user could create owner voice handoff tickets');
+  const issued=await fetch(makeTicket,{method:'POST',headers}).then(parseJson);
+  check(/^[a-f0-9]{64}$/.test(issued.ticket),'Handoff token not 256-bit hex');
+  const deniedCors=await fetch(base+'/api/video/voice-handoff/complete',{
+   method:'OPTIONS',headers:{Origin:'https://evil.example'}
+  });
+  check(deniedCors.status===403,'Voice handoff permitted an untrusted origin');
+  const allowedCors=await fetch(base+'/api/video/voice-handoff/complete',{
+   method:'OPTIONS',headers:{Origin:'https://golosovaya-studio.radiantplover16.chatgpt.site'}
+  });
+  check(allowedCors.status===204,'Original Golosovaya origin not CORS allowed');
+  const audioBytes=await readFile(sample.audio);
+  const transferred=await fetch(base+'/api/video/voice-handoff/complete',{
+   method:'POST',headers:{'X-Voice-Handoff':issued.ticket,'Content-Type':'audio/wav'},
+   body:audioBytes
+  }).then(parseJson);
+  check(transferred.ok&&transferred.voiceReady&&transferred.externalAIRequests===0,
+   'One-time voice handoff did not save audio without paid API');
+  const received=await fetch(base+'/api/video/render/assets?projectId='+handoffId,{headers}).then(parseJson);
+  check(received.voice===true&&received.voiceSource==='uploaded'&&received.voiceUpdatedAt,
+   'The receiving project did not persist the original voice');
+  const replay=await fetch(base+'/api/video/voice-handoff/complete',{
+   method:'POST',headers:{'X-Voice-Handoff':issued.ticket,'Content-Type':'audio/wav'},body:audioBytes
+  });
+  check(replay.status===401,'One-time transfer was replayable');
+  result.checks.push('Golosovaya-handoff:one-time-WAV+origin-filter+persist+replay-block:PASS');
+  console.log(prefix,'Golosovaya voice handoff accepted and persisted a real WAV without API key');
   // Actual zero-API voice route, with authenticated HTTP upload, persistent project
   // state, protected WAV download and independent ffprobe duration verification.
   const freeScript='Когда город погрузился в тишину, люди заметили странный свет. Но объяснение оказалось совсем неожиданным.';
