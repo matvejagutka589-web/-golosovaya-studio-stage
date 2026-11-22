@@ -138,6 +138,8 @@ jobs:
           node --check free-start/build.mjs
           node --check free-start/voice-output.mjs
           node --check free-start/client-delivery.mjs
+          node --check free-start/order-request.mjs
+          node --check free-start/order-client.js
           node --check camera-motion.mjs
           node --check parallax-video.mjs
           node --check free-person-cutout.js
@@ -257,6 +259,8 @@ jobs:
           cd free-start
           npm install --ignore-scripts --no-audit --no-fund
           npm run build
+      - name: Verify zero-cost client quote drafts and manual share UI
+        run: node --test scripts/free-order-request.test.mjs
       - name: Verify client delivery ZIP content, audio CRC and privacy defaults
         run: node --test scripts/free-client-delivery.test.mjs
       - name: Verify long offline TTS PCM WAV assembly and robust text chunking
