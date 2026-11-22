@@ -11,6 +11,7 @@ on:
       - 'free-start/logic.js'
       - 'free-start/index.html'
       - 'scripts/free-mixed-media-video.test.mjs'
+      - 'scripts/scene-rhythm-timeline.test.mjs'
 jobs:
   actual-browser-mp4:
     runs-on: ubuntu-latest
