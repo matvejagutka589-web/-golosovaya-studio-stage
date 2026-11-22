@@ -484,6 +484,7 @@ const freeArchivePlanScript=await readFile(new URL('./free-archive-plan.js',impo
 const freeLocalImageScript=await readFile(new URL('./free-local-image.js',import.meta.url));
 const freeLocalImageUiScript=await readFile(new URL('./free-local-image-ui.js',import.meta.url));
 const freeImageBatchUiScript=await readFile(new URL('./free-image-batch-ui.js',import.meta.url));
+const freeImageQualityScript=await readFile(new URL('./free-image-quality.js',import.meta.url));
 const freePersonCutoutScript=await readFile(new URL('./free-person-cutout.js',import.meta.url));
 const freeParallaxUiScript=await readFile(new URL('./free-parallax-ui.js',import.meta.url));
 const freeMusicUiScript=await readFile(new URL('./free-music-ui.js',import.meta.url));
@@ -634,7 +635,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод архива');
     }
-    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-image-batch-ui.js'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/free-topic-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-image-batch-ui.js'||pathname==='/free-image-quality.js'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/free-topic-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
         '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
@@ -645,6 +646,7 @@ const server=http.createServer(async (req,res)=>{
         '/free-local-image.js':[freeLocalImageScript,'text/javascript; charset=utf-8'],
         '/free-local-image-ui.js':[freeLocalImageUiScript,'text/javascript; charset=utf-8'],
         '/free-image-batch-ui.js':[freeImageBatchUiScript,'text/javascript; charset=utf-8'],
+        '/free-image-quality.js':[freeImageQualityScript,'text/javascript; charset=utf-8'],
         '/free-person-cutout.js':[freePersonCutoutScript,'text/javascript; charset=utf-8'],
         '/free-parallax-ui.js':[freeParallaxUiScript,'text/javascript; charset=utf-8'],
         '/free-music-ui.js':[freeMusicUiScript,'text/javascript; charset=utf-8'],
