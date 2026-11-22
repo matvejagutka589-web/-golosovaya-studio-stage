@@ -159,6 +159,37 @@ function cameraMotion(index,progress,style='cinematic',video=false){
  return {zoom:1.055+0.085*p,panX:0.5+direction*0.56*(p-0.5),
   panY:0.5+vertical*0.37*(p-0.5)};
 }
+// Paint no more than once per requested video-frame slot. The audio clock
+// determines frame times, while the actual browser may still miss frames;
+// therefore this reports *draw requests*, never promises encoded fps.
+function createFramePacer(fps){
+ if(fps!==24&&fps!==30)throw Error('Поддерживаются только 24 или 30 FPS.');
+ let lastSlot=-1,painted=0,skipped=0,lastSeconds=-1;
+ return Object.freeze({
+  shouldPaint(seconds){
+   if(!Number.isFinite(seconds)||seconds<0)return false;
+   const slot=Math.floor(seconds*fps+1e-6);
+   if(slot<=lastSlot)return false;
+   if(lastSlot>=0)skipped+=Math.max(0,slot-lastSlot-1);
+   lastSlot=slot;lastSeconds=seconds;painted++;
+   return true;
+  },
+  metrics(duration){
+   if(!Number.isFinite(duration)||duration<=0)
+    throw Error('Неверная длительность для анализа FPS.');
+   const expected=Math.ceil(duration*fps);
+   const effectiveFps=painted/duration;
+   const unpainted=Math.max(0,expected-painted);
+   return Object.freeze({
+    requestedFps:fps,expectedFrames:expected,paintedFrames:painted,
+    skippedSlots:Math.max(unpainted,skipped),lastSeconds,
+    estimatedDrawFps:Number(effectiveFps.toFixed(2)),
+    estimatedDrawRatio:Number(Math.min(1,painted/expected).toFixed(3)),
+    underpowered:painted<expected*0.8
+   });
+  }
+ });
+}
 function srtTime(part){
  const matched=/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/.exec(String(part).trim());
  if(!matched)return null;
@@ -324,7 +355,7 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 }
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,mp4CodecSummary,planImages,
- buildSceneTimeline,planSceneTimeline,cameraMotion,
+ buildSceneTimeline,planSceneTimeline,cameraMotion,createFramePacer,
  parseSrt,approximateCaptions,captionAt,captionState,safeFiles,isVideoAsset,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
