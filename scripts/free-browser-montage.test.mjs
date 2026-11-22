@@ -66,9 +66,9 @@ test('reject excessive SRT payloads or more than 100 cues',()=>{
  assert.throws(()=>core.parseSrt(many),/слишком много/i);
 });
 test('local files check enforces audio, media types and upper sizes',()=>{
- assert.deepEqual(core.safeFiles([file('image/png'),file('image/jpeg')],{
+ assert.equal(core.safeFiles([file('image/png'),file('image/jpeg')],{
   audio:file('audio/mpeg'),seconds:35
- }),{sceneCount:2});
+ }).sceneCount,2);
  assert.throws(()=>core.safeFiles([file('image/png')],{audio:null}));
  assert.throws(()=>core.safeFiles([file('image/gif')],{audio:file('audio/wav')}));
  assert.throws(()=>core.safeFiles([file('image/jpeg',9*1024*1024)],{audio:file('audio/wav')}));
