@@ -46,6 +46,8 @@ test('interrupted renders and missing outputs are not reported as completed',asy
   await saveProjectState(base,root);
   const interrupted=loadProjectState(id,root);
   assert.equal(interrupted.job.status,'FAILED');
+  await saveProjectState({...base,job:{status:'SPEAKING',attempts:1}},root);
+  assert.equal(loadProjectState(id,root).job.status,'FAILED');
   assert.equal(interrupted.asrJob.status,'FAILED');
   assert.equal(interrupted.motionJobs['0-0'].status,'FAILED');
   await saveProjectState({...base,job:{status:'COMPLETED',attempts:1},output:path.join(root,'not-there.mp4')},root);
