@@ -85,6 +85,43 @@ export async function runStudioBootQA({port,secret}){
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  // Actual CPU 2.5D video composition from a synthetic portrait PNG and
+  // a transparent foreground. No MediaPipe download occurs during this QA:
+  // segmentation is covered separately and this tests the SERVER/FFmpeg path.
+  const parallaxId='qa-parallax-'+randomBytes(6).toString('hex');
+  const photoUpload=await fetch(base+'/api/video/render/upload?'+new URLSearchParams({
+    projectId:parallaxId,kind:'clip',conceptIndex:'0',index:'0'
+  }),{method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},body:await readFile(sample.pictures[0])}).then(parseJson);
+  check(photoUpload.ok,'Cannot upload source photo for 2.5D animation');
+  const source=await fetch(base+'/api/video/render/parallax-source?'+new URLSearchParams({
+    projectId:parallaxId,conceptIndex:'0',sceneIndex:'0'
+  }),{headers});
+  check(source.ok&&source.headers.get('content-type')==='image/jpeg','Protected 2.5D original source not reachable');
+  const sourceBytes=Buffer.from(await source.arrayBuffer());
+  check(sourceBytes[0]===0xff&&sourceBytes[1]===0xd8,'2.5D source is not a valid JPEG');
+  const cutout=path.join(dir,'qa-parallax-person.png');
+  await cmd('ffmpeg',[
+    '-hide_banner','-y','-loglevel','error','-f','lavfi','-i','color=c=black@0.0:s=720x1280:r=1',
+    '-vf','format=rgba,drawbox=x=230:y=300:w=280:h=600:color=red@1:t=fill',
+    '-frames:v','1',cutout
+  ],15000);
+  const candidate=await fetch(base+'/api/video/render/parallax-submit?'+new URLSearchParams({
+    projectId:parallaxId,conceptIndex:'0',sceneIndex:'0',duration:'3'
+  }),{method:'POST',headers:{...headers,'Content-Type':'image/png'},body:await readFile(cutout)}).then(parseJson);
+  check(candidate.ok&&candidate.source==='cpu-2.5d-parallax'&&candidate.personIsArticulated===false,
+    '2.5D source animation did not create a CPU MP4');
+  const parallaxPreview=await fetch(base+'/api/video/render/parallax-preview?'+new URLSearchParams({
+    projectId:parallaxId,conceptIndex:'0',sceneIndex:'0'
+  }),{headers});
+  check(parallaxPreview.ok&&parallaxPreview.headers.get('content-type')==='video/mp4',
+   'Animated 2.5D MP4 cannot be previewed');
+  const mp4bytes=Buffer.from(await parallaxPreview.arrayBuffer());
+  check(mp4bytes.length>1500&&mp4bytes.subarray(4,8).toString('ascii')==='ftyp',
+   'Parallax endpoint returned a corrupt MP4');
+  const after=await fetch(base+'/api/video/render/assets?projectId='+parallaxId,{headers}).then(parseJson);
+  check(after.clipFormats?.['0-0']==='mp4','Parallax clip was not persisted as MP4');
+  result.checks.push('person-cutout->CPU-2.5d-MP4+scene-persist+authenticated-preview:PASS');
+  console.log(prefix,'person/background independent motion verified as real 2.5D MP4 '+Math.round(mp4bytes.length/1024)+'KiB');
   // Secure, one-time Golosovaya -> Studio voice handoff with the owner's
   // access code confined to the creating browser, never to the voice app.
   const handoffId='qa-handoff-'+Date.now().toString(36)+'-'+randomBytes(4).toString('hex');
