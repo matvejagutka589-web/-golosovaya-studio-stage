@@ -5,8 +5,8 @@ import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-pipeline-ui.js',import.meta.url),'utf8');
 function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
- attempts=0,approved=true,found=2,script='A historically accurate documentary narration about Soviet architecture'}={}){
- const nodes=new Map(),calls=[],flashes=[],trace={confirms:0,archive:0,auto:0,refresh:0,persist:0,scroll:0};
+ attempts=0,approved=true,found=2,animate=false,cutoutSupported=true,clipFormats={},script='A historically accurate documentary narration about Soviet architecture'}={}){
+ const nodes=new Map(),calls=[],flashes=[],trace={confirms:0,archive:0,auto:0,refresh:0,persist:0,scroll:0,parallax:0,events:[]};
  const el=id=>{
   if(!nodes.has(id))nodes.set(id,{id,checked:false,value:'',disabled:false,textContent:'',
    listeners:{},addEventListener(t,fn){this.listeners[t]=fn;},
@@ -15,6 +15,7 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
   return nodes.get(id);
  };
  el('free-pipeline-music').checked=true;
+ el('free-pipeline-animate').checked=animate;
  el('free-music-mood').value='tension';
  el('free-music-variant').value='17';
  el('render-music-source').value='none';
@@ -22,9 +23,15 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
  const model={id:'auto-test-project-88',director:0,duration:32,script,
   concepts:[{scenes:[{shot:'old building'},{shot:'archival people'}]}],renderOptions:{}};
  let assets={voice:voice!=='none',voiceSource:voice==='none'?null:voice,music:hasMusic,musicKind:hasMusic?'uploaded':null,
-  clips:ready?['0-0','0-1']:[],clipFormats:{}};
+  clips:ready?['0-0','0-1']:[],clipFormats};
  const window={
-  __studioCommons:{suggestScenes:async()=>{trace.archive++;return {found,missing:2,errors:0};}}
+  __studioCommons:{suggestScenes:async()=>{trace.archive++;return {found,missing:2,errors:0};}},
+  __studioPersonCutout:{supported:()=>cutoutSupported},
+  __studioParallaxUI:{runBatch:async options=>{
+   assert.equal(options.alreadyApproved,true);
+   trace.parallax++;trace.events.push('parallax');
+   return {done:1,failed:0,skipped:1,blocked:''};
+  }}
  };
  const confirm=()=>{trace.confirms++;return approved;};
  const fetch=async(url,options)=>{
@@ -32,6 +39,7 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
   if(String(url).includes('/render/assets?'))return{ok:true,json:async()=>assets};
   if(String(url).includes('/render/status?'))return{ok:true,json:async()=>({status:jobStatus,attempts})};
   if(String(url).includes('/free/music?')){
+   trace.events.push('music');
    assets={...assets,music:true,musicKind:'procedural'};
    return{ok:true,json:async()=>({ok:true,externalAIRequests:0,requiresApiKey:false})};
   }
@@ -41,7 +49,7 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
  window.__studioAutopilot.init({
   getModel:()=>model,getCode:()=> 'owner-secret',
   refreshAssets:async()=>{trace.refresh++;},
-  autoSubmit:async settings=>{trace.auto++;assert.equal(settings.alreadyApproved,true);return true;},
+  autoSubmit:async settings=>{trace.auto++;trace.events.push('auto');assert.equal(settings.alreadyApproved,true);return true;},
   persist:()=>{trace.persist++;},flash:s=>flashes.push(s),askCode:()=>{throw Error('not expected');}
  });
  return{window,model,el,calls,flashes,trace,setAssets:a=>{assets=a}};
@@ -119,4 +127,33 @@ test('refused initial confirmation sends no requests at all',async()=>{
  await x.window.__studioAutopilot.prepare();
  assert.equal(x.calls.length,0);
  assert.equal(x.trace.auto,0);
+});
+
+test('explicit optional portrait animation executes before music and Whisper/FFmpeg with one approval',async()=>{
+ const x=app({animate:true,clipFormats:{'0-0':'jpg','0-1':'mp4'}});
+ assert.equal(await x.window.__studioAutopilot.prepare(),true);
+ assert.equal(x.trace.parallax,1);
+ assert.deepEqual(x.trace.events,['parallax','music','auto']);
+ assert.equal(x.trace.confirms,1);
+ assert.equal(x.trace.auto,1);
+ assert.match(x.el('free-pipeline-status').textContent,/2\.5D: 1 MP4/);
+});
+test('without opt-in no segmentation requests are sent even when photos are present',async()=>{
+ const x=app({animate:false,clipFormats:{'0-0':'jpg','0-1':'jpg'}});
+ await x.window.__studioAutopilot.prepare();
+ assert.equal(x.trace.parallax,0);
+ assert.equal(x.trace.auto,1);
+});
+test('unsupported portrait cutout falls back safely to FFmpeg without generating 2.5D',async()=>{
+ const x=app({animate:true,cutoutSupported:false,clipFormats:{'0-0':'jpg','0-1':'png'}});
+ assert.equal(await x.window.__studioAutopilot.prepare(),true);
+ assert.equal(x.trace.parallax,0);
+ assert.equal(x.trace.auto,1);
+ assert.match(x.el('free-pipeline-status').textContent,/2\.5D недоступна/);
+});
+test('existing video clips cannot enter a 2.5D cutout batch',async()=>{
+ const x=app({animate:true,clipFormats:{'0-0':'mp4','0-1':'mp4'}});
+ assert.equal(await x.window.__studioAutopilot.prepare(),true);
+ assert.equal(x.trace.parallax,0);
+ assert.equal(x.trace.auto,1);
 });
