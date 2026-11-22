@@ -147,6 +147,16 @@ The Production page now has **«Пакетная локальная AI-гене�
   distinct camera angles. It avoids stuffing the entire narration into a
   small text-to-image model; this is **prompt engineering**, not a quality
   guarantee or fact-checking model.
+- An optional **Swin2SR-lightweight x2** step can refine **two chosen
+  Janus drafts per batch**. It uses `Xenova/swin2SR-lightweight-x2-64`
+  (Apache-2.0 weights) directly through Transformers.js on the user's WebGPU,
+  with a separate first-use download and explicit per-frame approval.
+  The central 384×384 generated square is refined toward 768×768 and
+  recomposed into the existing vertical 720×1280 container. This may improve
+  edge/detail appearance; it does **not** add factual accuracy or turn a
+  low-quality composition into high-end photorealism. Failed/worse attempts
+  retain the original draft, and no enhanced frame is uploaded without the
+  regular gallery consent. Real-device Android inference is **unverified**.
 - Each gallery draft can be locally regenerated with an **explicit extra
   confirmation**, up to **two extra GPU generations per batch**. Existing
   previews remain unchanged if the reroll fails or the new result is clearly
