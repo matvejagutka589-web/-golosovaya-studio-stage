@@ -1,18 +1,22 @@
 import {TtsSession} from '@mintplex-labs/piper-tts-web';
+import {MAX_NARRATION_CHARS,normalizeNarration,splitNarration,joinWavBuffers} from './voice-output.mjs';
 const $=id=>document.getElementById(id);
-const button=$('generate'),output=$('download'),player=$('player'),send=$('send-to-editor');
-let session=null,objectUrl=null,loadedVoice=null,lastWav=null,lastText='';
+const button=$('generate'),cancel=$('cancel'),output=$('download'),
+      player=$('player'),send=$('send-to-editor'),voiceSelect=$('voice');
+const supported=new Set(['ru_RU-denis-medium','ru_RU-dmitri-medium']);
+let session=null,loadedVoice=null,objectUrl=null,lastWav=null,lastText='';
+let running=false,cancelRequested=false;
 function status(message){$('status').textContent=String(message||'').slice(0,400);}
 function clearResult(){
- lastWav=null;lastText='';send.hidden=true;
+ lastWav=null;lastText='';send.hidden=true;send.disabled=false;
  if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
  output.hidden=true;output.removeAttribute('href');
  player.pause();player.hidden=true;player.removeAttribute('src');player.load();
 }
-const voiceSelect=$('voice');
-const supported=new Set(['ru_RU-denis-medium','ru_RU-dmitri-medium']);
 function refreshCounter(){
- $('char-counter').textContent=$('text').value.replace(/\s+/g,' ').trim().length+' / 500';
+ const n=normalizeNarration($('text').value).length;
+ $('char-counter').textContent=n+' / '+MAX_NARRATION_CHARS;
+ $('char-counter').style.color=n>MAX_NARRATION_CHARS?'#ffa0a0':'';
 }
 $('text').addEventListener('input',()=>{refreshCounter();clearResult();});
 refreshCounter();
@@ -25,39 +29,65 @@ const paths={
  piperData:new URL('./vendor/piper/piper_phonemize.data',import.meta.url).href,
  piperWasm:new URL('./vendor/piper/piper_phonemize.wasm',import.meta.url).href
 };
+cancel.addEventListener('click',()=>{
+ cancelRequested=true;cancel.disabled=true;
+ status('Останавливаем генерацию после текущей фразы. Неполный файл не будет выдан.');
+});
 button.addEventListener('click',async()=>{
- const text=$('text').value.replace(/\s+/g,' ').trim();
- const selected=voiceSelect.value;
+ if(running)return;
+ const text=normalizeNarration($('text').value),selected=voiceSelect.value;
  if(!supported.has(selected)){status('Неизвестный голос.');return;}
- if(!text){status('Вставь текст для озвучки.');return;}
- if(text.length>500){status('Текст слишком длинный. Максимум 500 символов.');return;}
- clearResult();button.disabled=true;voiceSelect.disabled=true;
+ let parts;
+ try{parts=splitNarration(text);}catch(e){status(String(e?.message||e));return;}
+ clearResult();running=true;cancelRequested=false;
+ button.disabled=true;voiceSelect.disabled=true;$('text').disabled=true;
+ $('mastering').disabled=true;cancel.hidden=false;cancel.disabled=false;
  try{
   if(!session||loadedVoice!==selected){
    TtsSession._instance=null;
-   status('Загружаем русскую модель голоса. Объём загрузки может быть большим — используй Wi-Fi.');
+   status('Загружаем русскую модель. Используй Wi-Fi, не закрывай вкладку.');
    session=await TtsSession.create({
     voiceId:selected,wasmPaths:paths,
     progress:p=>{
-      if(p?.total>0)status('Загрузка голоса: '+Math.floor(100*p.loaded/p.total)+'%.');
-      else status('Загружаем модель русского голоса...');
+     if(p?.total>0)status('Загрузка модели: '+Math.round(100*p.loaded/p.total)+'%.');
+     else status('Загружаем модель русского голоса...');
     }
    });
    loadedVoice=selected;
   }
-  status('Генерация речи на устройстве...');
-  const wav=await session.predict(text);
-  if(!(wav instanceof Blob)||wav.size<128)throw Error('Модель не вернула звуковой файл.');
-  lastWav=wav;lastText=text;
-  objectUrl=URL.createObjectURL(wav);
+  if(cancelRequested)throw Error('Остановлено пользователем.');
+  const buffers=[];
+  for(let i=0;i<parts.length;i++){
+   if(cancelRequested)throw Error('Остановлено пользователем.');
+   status('Генерируем речь локально: фраза '+(i+1)+' из '+parts.length+'.');
+   const wav=await session.predict(parts[i]);
+   if(!(wav instanceof Blob)||wav.size<128)
+    throw Error('Модель не вернула корректный WAV.');
+   buffers.push(await wav.arrayBuffer());
+  }
+  if(cancelRequested)throw Error('Остановлено пользователем.');
+  status('Собираем цельный WAV и выравниваем звук...');
+  const result=joinWavBuffers(buffers,{normalize:$('mastering').checked});
+  const finalWav=new Blob([result],{type:'audio/wav'});
+  if(finalWav.size<128||finalWav.size>35*1024*1024)
+   throw Error('Готовый аудиофайл не прошёл проверку размера.');
+  lastWav=finalWav;lastText=text;
+  objectUrl=URL.createObjectURL(finalWav);
   player.src=objectUrl;player.hidden=false;
-  output.href=objectUrl;send.hidden=false;output.download=selected==='ru_RU-dmitri-medium'?'golosovaya-dmitri.wav':'golosovaya-denis.wav';output.hidden=false;
-  status('WAV готов. Прослушай и скачай файл. Текст и звук не загружались на наш сервер.');
+  output.href=objectUrl;
+  output.download=selected==='ru_RU-dmitri-medium'?'golosovaya-dmitri.wav':'golosovaya-denis.wav';
+  output.hidden=false;send.hidden=false;
+  status('Готов один WAV-файл: '+parts.length+' фраз объединены. Можно прослушать, скачать или передать в монтаж.');
  }catch(e){
-  status('Не удалось создать озвучку: '+String(e?.message||e).slice(0,180)+'. Проверь память, интернет при первом запуске или открой сайт в Chrome.');
-  session=null;loadedVoice=null;
-  TtsSession._instance=null;
- }finally{button.disabled=false;voiceSelect.disabled=false;}
+  const stopped=cancelRequested;
+  status(stopped?'Генерация остановлена. Неполный WAV не сохранён.':
+   'Не удалось создать озвучку: '+String(e?.message||e).slice(0,190)+'. Проверь память телефона и интернет при первой загрузке.');
+  if(!stopped){session=null;loadedVoice=null;TtsSession._instance=null;}
+ }finally{
+  running=false;button.disabled=false;voiceSelect.disabled=false;
+  $('text').disabled=false;$('mastering').disabled=false;
+  cancel.hidden=true;cancel.disabled=false;
+ }
 });
 send.addEventListener('click',async()=>{
  if(!lastWav){status('Сначала создай озвучку.');return;}
