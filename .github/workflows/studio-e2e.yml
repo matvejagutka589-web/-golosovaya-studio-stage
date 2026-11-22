@@ -137,6 +137,7 @@ jobs:
           node --check free-start/sw.js
           node --check free-start/build.mjs
           node --check free-start/voice-output.mjs
+          node --check free-start/client-delivery.mjs
           node --check camera-motion.mjs
           node --check parallax-video.mjs
           node --check free-person-cutout.js
@@ -256,6 +257,8 @@ jobs:
           cd free-start
           npm install --ignore-scripts --no-audit --no-fund
           npm run build
+      - name: Verify client delivery ZIP content, audio CRC and privacy defaults
+        run: node --test scripts/free-client-delivery.test.mjs
       - name: Verify long offline TTS PCM WAV assembly and robust text chunking
         run: node --test scripts/free-voice-output.test.mjs
       - name: Verify free static Cloudflare build, 25MiB asset splitting and first-party SHA-256 WASM
