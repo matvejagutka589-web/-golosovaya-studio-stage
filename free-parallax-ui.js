@@ -4,6 +4,7 @@
 const $=id=>document.getElementById(id);
 let getModel=()=>({}),getCode=()=>'',refresh=async()=>{},flash=()=>{},askCode=()=>{};
 let working=false,pending=null,pendingSlot=null,pendingProject=null,previewUrl=null,videoUrl=null,checking=false;
+let batchMode=false,batchStop=false;
 const scenes=()=>getModel().concepts?.[getModel().director]?.scenes||[];
 function note(text){$('parallax-status').textContent=String(text).slice(0,320);}
 function release(){
@@ -25,6 +26,9 @@ function sync(){
  else if(scenes().length)picker.value='0';
  $('parallax-isolate').disabled=working||!scenes().length||!global.__studioPersonCutout?.supported?.();
  $('parallax-save').disabled=working||!pending||pendingProject!==getModel().id;
+ const batch=$('parallax-batch'),stop=$('parallax-batch-stop');
+ if(batch)batch.disabled=working||!scenes().length||!global.__studioPersonCutout?.supported?.();
+ if(stop)stop.disabled=!batchMode||batchStop;
  if(working)$('parallax-revert').disabled=true;
 }
 async function isolate(){
@@ -120,9 +124,105 @@ async function save(){
  }catch(error){note('2.5D MP4 не создан: '+String(error?.message||error).slice(0,240));}
  finally{working=false;sync();checkOriginal().catch(()=>{});}
 }
+// One confirmation, then sequential local inference and server-side CPU renders.
+ // Existing MP4 clips are always skipped; no generated footage is overwritten.
+async function runBatch(){
+ if(working)return;
+ const model=getModel(),projectId=model.id,conceptIndex=Number(model.director);
+ const count=Math.min(scenes().length,12),duration=Number($('parallax-duration').value);
+ if(!projectId||!Number.isInteger(conceptIndex)||!count)return flash('Сначала создай раскадровку.');
+ if(!getCode())return askCode();
+ if(!global.__studioPersonCutout?.supported?.())return note('Этот браузер не поддерживает выделение людей.');
+ if(!confirm('Автоматически выделить людей и создать 2.5D MP4 во всех подходящих JPG/PNG-сценах ('+count+' максимум)? Готовые MP4 и исходники сохранятся, а неподходящие кадры будут пропущены.'))return;
+ working=true;batchMode=true;batchStop=false;release();sync();
+ let done=0,skipped=0,failed=0,blocked='',firstFailure='';
+ try{
+  const headers={'X-Video-Access':getCode()};
+  const assetsResponse=await fetch('/api/video/render/assets?projectId='+encodeURIComponent(projectId),{
+   headers,cache:'no-store'
+  });
+  if(!assetsResponse.ok)throw Error('Не удалось прочитать кадры проекта ('+assetsResponse.status+')');
+  const assets=await assetsResponse.json(),formats=assets.clipFormats||{};
+  const eligible=[];
+  for(let index=0;index<count;index++){
+   const kind=formats[conceptIndex+'-'+index];
+   if(kind==='jpg'||kind==='png')eligible.push(index);
+   else skipped++;
+  }
+  if(!eligible.length){note('Нет подходящих JPG/PNG: остальные сцены уже MP4 или пусты.');return;}
+  for(const [position,index] of eligible.entries()){
+   if(batchStop){blocked='Остановлено после завершения текущего кадра';break;}
+   if(getModel().id!==projectId||Number(getModel().director)!==conceptIndex){
+    blocked='Проект изменился — безопасно остановлено';break;
+   }
+   const q=new URLSearchParams({projectId,conceptIndex:String(conceptIndex),sceneIndex:String(index),duration:String(duration)});
+   note('2.5D: сцена '+(index+1)+' · '+(position+1)+'/'+eligible.length+' — выделяем человека…');
+   try{
+    const response=await fetch('/api/video/render/parallax-source?'+q,{headers,cache:'no-store'});
+    if(!response.ok)throw Error('Исходный кадр недоступен ('+response.status+')');
+    const photo=await response.blob();
+    const cut=await global.__studioPersonCutout.cutout(photo,{progress:message=>
+     note('Сцена '+(index+1)+': '+String(message).slice(0,230))});
+    if(batchStop){blocked='Остановлено перед отправкой кадра';break;}
+    if(getModel().id!==projectId||Number(getModel().director)!==conceptIndex){
+     blocked='Проект изменился — кадр не отправлен';break;
+    }
+    note('Сцена '+(index+1)+': FFmpeg собирает '+duration+'-секундный MP4…');
+    const saved=await fetch('/api/video/render/parallax-submit?'+q,{
+     method:'POST',headers:{...headers,'Content-Type':'image/png'},body:cut.blob,cache:'no-store'
+    });
+    if(!saved.ok){
+     const problem=await saved.json().catch(()=>({}));
+     if(saved.status===409||saved.status===429){
+      blocked=String(problem.error||'Лимит обработки или сервер занят');break;
+     }
+     throw Error(String(problem.error||'Сервер: '+saved.status));
+    }
+    done++;
+   }catch(error){
+    failed++;
+    const message=String(error?.message||error).slice(0,160);
+    if(!firstFailure)firstFailure='Сцена '+(index+1)+': '+message;
+    // Missing people are a per-photo issue. Missing WASM/model runtime is
+    // global, so do not repeatedly attempt it for all the other scenes.
+    if(/MediaPipe|WASM|WebGL|сегментац|Библиотека|Загружа|runtime/i.test(message)){
+     blocked='Модель недоступна на этом Android/браузере: '+message;break;
+    }
+   }
+  }
+ }catch(error){blocked=String(error?.message||error).slice(0,170);}
+ finally{
+  batchMode=false;working=false;batchStop=false;sync();
+  if(done){await refresh().catch(()=>{});}
+  const summary='Готово: '+done+' MP4, пропущено '+skipped+', ошибок '+failed+'.';
+  note(summary+(blocked?' '+blocked:(firstFailure?' '+firstFailure:'')));
+  if(done)flash('2.5D: '+done+' сцен автоматически анимировано без платных API.');
+  checkOriginal().catch(()=>{});
+ }
+}
+function createBatchButtons(){
+ const anchor=$('parallax-isolate');
+ if(!anchor||$('parallax-batch'))return;
+ const wrap=document.createElement('div');
+ wrap.style.cssText='display:flex;flex-wrap:wrap;gap:9px;margin:10px 0';
+ const batch=document.createElement('button');
+ batch.id='parallax-batch';batch.type='button';batch.className='primary-btn';
+ batch.textContent='✦ Анимировать все JPG/PNG сцены';
+ batch.addEventListener('click',runBatch);
+ const stop=document.createElement('button');
+ stop.id='parallax-batch-stop';stop.type='button';stop.className='ghost-btn';
+ stop.textContent='Остановить после сцены';
+ stop.addEventListener('click',()=>{
+  if(!batchMode)return;
+  batchStop=true;stop.disabled=true;
+  note('Останавливаем пакетную обработку после текущего безопасного шага…');
+ });
+ wrap.append(batch,stop);anchor.insertAdjacentElement('afterend',wrap);
+}
 function reset(){if(working)return;release();$('parallax-revert').disabled=true;note('Загрузи JPG/PNG в сцену и выбери её. Модель не загружается до нажатия кнопки.');sync();}
 function init(options){
  getModel=options.getModel;getCode=options.getCode;refresh=options.refreshAssets;flash=options.flash;askCode=options.askCode;
+ createBatchButtons();
  $('parallax-isolate').addEventListener('click',isolate);
  $('parallax-save').addEventListener('click',save);
  $('parallax-revert').addEventListener('click',revert);
@@ -130,5 +230,5 @@ function init(options){
  sync();checkOriginal().catch(()=>{});
  if(!global.__studioPersonCutout?.supported?.())note('Нет поддержки Canvas/CreateImageBitmap. Этот режим недоступен; FFmpeg-камера и архив работают.');
 }
-global.__studioParallaxUI=Object.freeze({init,sync,reset});
+global.__studioParallaxUI=Object.freeze({init,sync,reset,runBatch});
 })(window);
