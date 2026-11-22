@@ -10,7 +10,7 @@ const MAX_BYTES=4*1024*1024;
 const meta=(info,key)=>String(info?.extmetadata?.[key]?.value??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
 const validFileName=title=>typeof title==='string'&&/^File:[^\\/?#<>\x00-\x1f]{3,165}\.(?:jpg|jpeg|png)$/i.test(title)&&!title.includes('..');
 const publicDomainLicense=license=>/^(?:CC0(?:\s*1\.0)?|Public domain|Public Domain Mark(?:\s*1\.0)?|PDM(?:\s*1\.0)?)$/i.test(license);
-const attributionLicense=license=>/^CC BY (?:2\.0|2\.5|3\.0|4\.0)$/i.test(license);
+const attributionLicense=license=>/^CC BY (?:2\.0|2\.5|3\.0|4\.0)(?: (?:[a-z]{2}(?:-[a-z]{2})?|unported))?$/i.test(license);
 const permittedLicense=license=>publicDomainLicense(license)||attributionLicense(license);
 const safeThumb=url=>{
  try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'&&!u.username&&!u.password&&u.pathname.startsWith('/wikipedia/commons/')?u.href:null;}
