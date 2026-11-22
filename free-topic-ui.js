@@ -56,6 +56,7 @@ async function draft(){
   api.assignScript(result,origin);
   const current=api.getModel();
   current.factsReviewed=false;
+  current.topicTemplateBase=local?null:current.script;
   current.concepts=api.buildConcepts();
   if(!Array.isArray(current.concepts)||current.concepts.length!==3||
    current.concepts.some(c=>!Array.isArray(c.scenes)||c.scenes.length<1||c.scenes.length>10))
@@ -83,6 +84,9 @@ async function approve(){
  if(!verified){
   message('Проверь факты и отметь подтверждение перед запуском конвейера.');
   return false;
+ }
+ if(m.topicTemplateBase&&m.script.trim()===m.topicTemplateBase.trim()){
+  message('Шаблон без ИИ нельзя выдавать за готовую историю. Сначала замени общие фразы фактами из проверенных источников.');return false;
  }
  if(typeof m.script!=='string'||m.script.trim().length<40){
   message('Нужно минимум 40 символов проверенного сценария.');return false;
