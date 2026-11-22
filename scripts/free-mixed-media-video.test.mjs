@@ -19,7 +19,7 @@ test('mixed photo and MP4 video scenes are accepted without changing duration gu
 });
 test('video sizes, media types and resource budgets stop unstable mobile renders',()=>{
  assert.throws(()=>core.safeFiles([movie('big.mp4',26*1024*1024)],{audio:voice}),/25 МБ/);
- assert.throws(()=>core.safeFiles(Array.from({length:7},(_,i)=>movie('v'+i+'.mp4')),{audio:voice}),/6 видеосцен/);
+ assert.throws(()=>core.safeFiles(Array.from({length:9},(_,i)=>movie('v'+i+'.mp4')),{audio:voice}),/8 видеосцен/);
  assert.throws(()=>core.safeFiles([{name:'clip.mov',type:'video/quicktime',size:200000}],{audio:voice}),/Изображения/i);
  assert.throws(()=>core.safeFiles([movie('a.mp4',24*1024*1024),movie('b.mp4',24*1024*1024),movie('c.mp4',24*1024*1024),movie('d.mp4',24*1024*1024),movie('e.mp4',24*1024*1024),photo()],{audio:voice}),/120 МБ/);
  assert.throws(()=>core.safeFiles([photo()],{audio:voice,seconds:66}),/65 секунд/);
