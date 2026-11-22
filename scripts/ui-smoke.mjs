@@ -43,13 +43,14 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','local-image-check','local-image-generate','local-image-apply','parallax-isolate','parallax-save','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
+ for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','local-image-check','local-image-generate','local-image-apply','parallax-isolate','parallax-save','parallax-revert','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-handoff','render-voice-free','render-voice-preview','render-submit','render-preflight-check','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
  if(!window.__studioPersonCutout||!window.__studioParallaxUI)throw Error(file+' free CPU parallax modules unavailable');
  if(!get('parallax-save').disabled)throw Error(file+' unconfirmed foreground PNG cannot start FFmpeg');
+ if(!get('parallax-revert').disabled)throw Error(file+' original-photo rollback must require an existing animation');
  if(!get('parallax-isolate').disabled)throw Error(file+' person segmentation should be unavailable without browser Canvas');
  if(!window.__studioLocalImage||!window.__studioLocalImageUI)throw Error(file+' local Janus image adapter unavailable');
  if(!get('local-image-generate').disabled)throw Error(file+' image generation must be unavailable without compatible WebGPU');
