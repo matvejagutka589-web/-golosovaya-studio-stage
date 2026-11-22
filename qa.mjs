@@ -365,7 +365,7 @@ export async function runStudioBootQA({port,secret}){
       '-ss',String(time),'-i',hookVideo,'-frames:v','1',
       '-vf','signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
       '-f','null','-'],16000);
-    const result=Number(/lavfi\\.signalstats\\.YAVG=(\\d+(?:\\.\\d+)?)/.exec(output)?.[1]);
+    const result=Number(/lavfi\.signalstats\.YAVG=(\d+(?:\.\d+)?)/.exec(output)?.[1]);
     check(Number.isFinite(result),'Could not measure visual cuts in finished MP4');
     return result;
   };
