@@ -74,7 +74,7 @@ require user review.
 ## Safe temporary bridge from original Golosovaya voice site
 
 The Production section now has **«Перенести из „Голосовой“»**. This button
-creates a **single-use, 10-minute, 256-bit voice-transfer ticket**, opens the
+creates a **single-use, 30-minute, 256-bit voice-transfer ticket**, opens the
 mobile `/voice-handoff.html` page and copies the project script into
 the mobile flow. WAV/MP3 can be transferred to Studio without exposing the
 owner's general secret. Once a valid file is received, Studio detects the
