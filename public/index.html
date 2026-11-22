@@ -141,7 +141,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </aside>
 
       <section class="main-column">
-        <div id="banner" class="notice" role="status" aria-live="polite"><span class="notice-icon">✧</span><span id="banner-text">Studio 1.2: FFmpeg собирает MP4, а локальный Whisper создаёт черновой SRT по загруженной озвучке без внешнего API. Остальные ИИ-генераторы пока не подключены. Доступ и лимиты проверяй до платной генерации.</span><button type="button" id="close-banner" aria-label="Скрыть уведомление">×</button></div>
+        <div id="banner" class="notice" role="status" aria-live="polite"><span class="notice-icon">✧</span><span id="banner-text">Studio: автоматический монтаж MP4, Whisper, ИИ-сценарист и генерация визуальных кадров. Доступность ИИ зависит от настроек сервера. Платные генерации запускаются только по подтверждению.</span><button type="button" id="close-banner" aria-label="Скрыть уведомление">×</button></div>
         <div id="stage-brief" class="stage">
           <div class="section-heading"><div><span class="step-label">ШАГ 01 / ИДЕЯ</span><h2>Какой ролик создаём?</h2><p>Начни с одной темы. Мы соберём понятный план производства.</p></div><span class="pill">01 — 07</span></div>
           <div class="field"><label for="topic">Тема видео <span class="required">*</span></label><textarea id="topic" maxlength="750" rows="3" placeholder="Например: почему исчезали целые поезда на старых картах, история заброшенной станции…"></textarea><div class="field-note">Опиши идею своими словами. Исторические и научные факты позже нужно будет проверить.</div></div>
@@ -201,7 +201,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
           <div class="frame-list-heading"><div><h3>Кадры сцен</h3><p>Формат 9:16 · сначала утверди изображения, прежде чем анимировать их.</p></div><button type="button" id="generate-all-frames" class="primary-btn" disabled>✦ Создать все кадры</button></div>
           <div id="frames-progress" class="frames-progress" role="status" aria-live="polite">Изображения ещё не созданы</div>
           <div id="frames-grid" class="frames-grid"></div>
-          <p class="frames-footnote">Кадры сохраняются во временном защищённом хранилище тестового Railway-сервера и автоматически подключаются к FFmpeg. После перезапуска сервера они могут исчезнуть — скачай важные кадры. ИИ-генерация запускается только после подключения Cloudflare Workers AI.</p>
+          <p class="frames-footnote">Кадры сохраняются на защищённом диске Railway и автоматически подключаются к FFmpeg. После перезапуска сервера проект и материалы восстанавливаются. Объём диска ограничен — сохраняй резервную копию JSON и важные изображения.</p>
           <div class="action-row"><button type="button" class="back-btn" data-back="director">← Назад к раскадровке</button><button type="button" class="primary-btn" id="to-motion">Перейти к анимации <span>↗</span></button></div>
         </div>
 
@@ -212,7 +212,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
           <div class="motion-toolbar"><div><h3>Анимация сцен</h3><p>Сначала утверди ключевые кадры на шаге 05. Проверь действия и движение камеры до платной генерации.</p></div><div class="motion-toolbar-buttons"><button type="button" id="motion-refresh">↻ Обновить статусы</button><button type="button" id="motion-batch" disabled>✦ Оживить готовые кадры</button></div></div>
           <div id="motion-notice" class="motion-note" role="status" aria-live="polite">Анимация пока не запущена.</div>
           <div id="motion-grid" class="motion-grid"></div>
-          <p class="frames-footnote">Клипы временно хранятся на защищённом сервере Railway и пропадают после перезапуска. Скачай нужные MP4. Генерация Vidu Q3 Turbo тарифицируется отдельно (около $0,30 за 5 секунд); идентичность персонажей не гарантируется.</p>
+          <p class="frames-footnote">Готовые MP4 сохраняются на постоянном диске Railway и доступны после перезапуска. При заполнении хранилища новые файлы могут не сохраниться — скачивай важные ролики. Генерация Vidu Q3 Turbo оплачивается отдельно, если включена.</p>
           <div class="action-row"><button type="button" class="back-btn" data-back="frames">← К ключевым кадрам</button><button type="button" class="primary-btn" id="motion-to-production">Перейти к продакшену <span>↗</span></button></div>
         </div>
 
@@ -589,7 +589,7 @@ function createMotionStudio({getModel,persist,flash,status,askCode}){
    body.append(label,caption,state,camera,text,actions);card.append(vis,body);root.append(card);
   });
   $('motion-count').textContent=ready+' / '+list.length;
-  $('motion-notice').textContent=available?`Готово видеосцен: ${ready}/${list.length}. В очереди: ${pending}. Готовые MP4 временно хранятся на защищённом сервере и автоматически доступны в FFmpeg.`:status().videoBillingStatus==='insufficient_credits'?'Cloudflare отказал в видеогенерации: недостаточно кредитов AI Gateway. Изображения FLUX.2 можно монтировать через FFmpeg, не оплачивая видео.':'Серверная модель анимации пока выключена. Готовые AI-кадры можно использовать в FFmpeg как изображения.';
+  $('motion-notice').textContent=available?`Готово видеосцен: ${ready}/${list.length}. В очереди: ${pending}. Готовые MP4 сохраняются на защищённом диске Railway и автоматически доступны в FFmpeg.`:status().videoBillingStatus==='insufficient_credits'?'Cloudflare отказал в видеогенерации: недостаточно кредитов AI Gateway. Изображения FLUX.2 можно монтировать через FFmpeg, не оплачивая видео.':'Серверная модель анимации пока выключена. Готовые AI-кадры можно использовать в FFmpeg как изображения.';
   $('motion-batch').disabled=controlsDisabled()||!list.some(sc=>frameReady(m,c,sc));
  }
  function init(){ $('motion-batch').addEventListener('click',submitBatch);$('motion-refresh').addEventListener('click',()=>{refreshStatuses();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedulePoll();else clearTimeout(pollTimer);});window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);for(const url of loaded.values())URL.revokeObjectURL(url);loaded.clear();}); }
@@ -697,6 +697,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  function showStatus(){
   const info=find('render-connection');if(!info)return;
   info.textContent=enabled()?(status().remoteStaging?'● Облачный тестовый сервер FFmpeg подключён · экспорт MP4 доступен':status().localRender?'● Локальный FFmpeg работает · тестовый MP4 можно собрать без облака':'● FFmpeg-сервер подключён · экспорт MP4 доступен'):storage()?'R2 подключён · файлы можно загрузить, но FFmpeg-сервер пока выключен':'Тестовый монтаж ещё не подключён. Нужны отдельный Worker, R2 и FFmpeg-сервис.';
+  if(enabled()&&['initialized','recovered'].includes(status().storage))info.textContent+=' · постоянное хранилище включено';
   info.classList.toggle('online',enabled());
   const voice=find('render-voice-state');voice.textContent=assets.voice?'✓ Озвучка загружена на сервер':'Нет озвучки. Можно выбрать аудио через «Все файлы» (MP3, WAV, M4A, OGG, OPUS, FLAC, AAC и др.).';
   find('render-music-state').textContent=assets.music?'✓ Своя музыка загружена на сервер':'Своя музыка не загружена (необязательно)';
@@ -1132,12 +1133,77 @@ function updateAiLabel(){
  $('refresh-script').disabled=!status.ai;
  $('ai-code-open').hidden=!(status.ai||status.images||status.video||status.music||status.renderAssets);
 }
-async function detectCapabilities(){updateAiLabel();try{const controller=new AbortController();const id=setTimeout(()=>controller.abort(),4500);let r;try{r=await fetch('/api/video/capabilities',{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(id);}if(r.ok){const info=await r.json();status.ai=Boolean(info.ai);status.images=Boolean(info.images);status.imageAuthStatus=String(info.imageAuthStatus||'not_checked');status.video=Boolean(info.video);status.videoBillingStatus=String(info.videoBillingStatus||'off');status.music=Boolean(info.music);status.render=Boolean(info.render);status.renderAssets=Boolean(info.renderAssets);status.localRender=Boolean(info.localRender);status.asr=Boolean(info.asr);if(status.renderAssets)$('banner-text').textContent='Studio 1.4: FFmpeg'+(status.asr?' и Whisper':'')+' работает. '+(status.images?'FLUX.2 для генерации кадров включён. ':'Кадры пока загружаются вручную. ')+(status.ai?'ИИ-сценарист доступен.':'Сценарий пока по шаблону. ')+(status.video?'Видеоанимация доступна.':'Видеоанимация пока не подключена.');frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}catch{}finally{status.checked=true;updateAiLabel();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}
+async function detectCapabilities(){updateAiLabel();try{const controller=new AbortController();const id=setTimeout(()=>controller.abort(),4500);let r;try{r=await fetch('/api/video/capabilities',{signal:controller.signal,cache:'no-store'});}finally{clearTimeout(id);}if(r.ok){const info=await r.json();status.ai=Boolean(info.ai);status.images=Boolean(info.images);status.imageAuthStatus=String(info.imageAuthStatus||'not_checked');status.video=Boolean(info.video);status.videoBillingStatus=String(info.videoBillingStatus||'off');status.music=Boolean(info.music);status.render=Boolean(info.render);status.renderAssets=Boolean(info.renderAssets);status.localRender=Boolean(info.localRender);status.asr=Boolean(info.asr);status.storage=String(info.storage||'temporary');if(status.renderAssets)$('banner-text').textContent='Studio 1.4: FFmpeg'+(status.asr?' и Whisper':'')+' работает. '+(status.images?'FLUX.2 для генерации кадров включён. ':'Кадры пока загружаются вручную. ')+(status.ai?'ИИ-сценарист доступен.':'Сценарий пока по шаблону. ')+(status.video?'Видеоанимация доступна.':'Видеоанимация пока не подключена.')+(['initialized','recovered'].includes(status.storage)?' MP4 и кадры сохраняются на постоянном диске.':'');frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}catch{}finally{status.checked=true;updateAiLabel();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.showStatus();}}
 // JSON import works in the prototype without sending data to a server.
 function cleanFrameRecord(value,projectId,conceptIndex,kind){
   const key=typeof value?.key==='string'?value.key:'';
-  const regex=new RegExp('^gstudio/v03/'+projectId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/'+conceptIndex+'/'+kind+'/[a-f0-9-]{36}\\.(?:png|jpg)$');
-  return regex.test(key)?{key,signature:safeStr(value.signature,32),createdAt:Number(value.createdAt)||Date.now(),refKey:safeStr(value.refKey,260)}:null;
+  const prefix='gstudio/v03/'+projectId+'/';
+  const suffix=key.startsWith(prefix)?key.slice(prefix.length):'';
+  const shape=kind==='ref'?new RegExp('^reference-'+conceptIndex+'-[a-f0-9]{16}
+function initImport(){const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.id='import-project-file';document.body.append(file);const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent='↑ Импорт';b.addEventListener('click',()=>file.click());document.querySelector('.side-actions').append(b);file.addEventListener('change',async()=>{const f=file.files?.[0];if(!f)return;try{if(f.size>300000)throw new Error('Файл слишком большой');const obj=JSON.parse(await f.text());if(obj.version!==1||typeof obj.topic!=='string'||typeof obj.script!=='string'||!Array.isArray(obj.concepts)||obj.concepts.length>3||obj.concepts.some(c=>!c||typeof c!=='object'||!Array.isArray(c.scenes)||c.scenes.length>18||c.scenes.some(sc=>!sc||typeof sc!=='object'||typeof sc.prompt!=='string'||typeof sc.shot!=='string')))throw new Error('Неподдерживаемый формат файла');const valid=defaults();const savedId=/^[a-zA-Z0-9-]{10,80}$/.test(String(obj.id||''))?String(obj.id):makeId();model={...valid,...obj,id:savedId,topic:safeStr(obj.topic,750),script:safeStr(obj.script,5500),title:safeStr(obj.title,120),hook:safeStr(obj.hook,300),step:allowedSteps.has(obj.step)?obj.step:'brief'};model.concepts=JSON.parse(JSON.stringify(obj.concepts)).slice(0,3).map((c,i)=>({...c,reference:cleanFrameRecord(c.reference,savedId,i,'ref'),description:safeStr(c.description,260),world:safeStr(c.world,1700),name:strategies[i].name,label:strategies[i].label,symbol:strategies[i].symbol,scenes:c.scenes.map((sc,j)=>({...sc,id:j+1,shot:safeStr(sc.shot,130),prompt:safeStr(sc.prompt,1900),narration:safeStr(sc.narration,800),seconds:clamp(Number(sc.seconds)||5,1,5),frame:cleanFrameRecord(sc.frame,savedId,i,`scene-${j}`),camera:['slow_push','orbit','pan','handheld','tilt','static'].includes(sc.camera)?sc.camera:'slow_push',motionText:safeStr(sc.motionText,250),motion:sc.motion&&typeof sc.motion==='object'&&['COMPLETED','IN_QUEUE','IN_PROGRESS','SAVING','FAILED'].includes(sc.motion.status)?{status:sc.motion.status,attempts:clamp(Number(sc.motion.attempts)||0,0,3),frameKey:safeStr(sc.motion.frameKey,280),signature:safeStr(sc.motion.signature,16)}:null}))}));musicStudio?.reset();renderStudio?.reset();model.musicJob=null;model.hooks=Array.isArray(obj.hooks)?obj.hooks.slice(0,3).filter(x=>typeof x==='string'):[];model.factCheckNotes=Array.isArray(obj.factCheckNotes)?obj.factCheckNotes.slice(0,6).filter(x=>typeof x==='string'):[];loadUI();persist();flash('Проект восстановлен из JSON');}catch(e){flash('Не удалось импортировать проект: '+e.message);}finally{file.value='';}});}
+async function probeStudio09(){
+ const node=document.getElementById('staging-readiness');if(!node)return;
+ try{
+  const cap=await fetch('/api/video/capabilities',{cache:'no-store'}).then(r=>r.ok?r.json():null);
+  if(!cap?.remoteStaging)return;
+  node.hidden=false;
+  const active=cap.ai||cap.images||cap.video||cap.music;
+  const names=[cap.ai?'сценарист':null,cap.images?'кадры':null,cap.video?'анимация':null,cap.music?'музыка':null].filter(Boolean);
+  node.replaceChildren();
+  const title=document.createElement('strong');title.textContent='Studio 1.4 · удалённый стенд';
+  const authNote=cap.images?(cap.imageAuthStatus==='verified'?' Проверка Cloudflare пройдена.':cap.imageAuthStatus==='unauthorized'?' Cloudflare отклонил токен.':cap.imageAuthStatus==='network_error'||cap.imageAuthStatus==='provider_error'?' Проверка доступа Cloudflare завершилась ошибкой.':' Доступ к Cloudflare проверяется.') : '';
+  node.append(title,document.createTextNode(' · FFmpeg доступен. '+(active?'ИИ-модули: '+names.join(', ')+'.':'ИИ пока не подключён; используй свои видео, фото и озвучку.')+authNote));
+ }catch{}
+}
+probeStudio09();
+loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();
+detectCapabilities().then(()=>{
+ const share=typeof location==='undefined'?null:new URLSearchParams(location.search).get('voiceShare');
+ if(share){
+  history.replaceState(null,'',location.pathname);
+  if(share==='received'){
+   switchStage('production');
+   renderStudio?.importSharedVoice({automatic:true});
+  }else flash('Система Android не передала аудиофайл. Поделись файлом, а не ссылкой.');
+ }else if(model.step==='production')renderStudio?.refresh();
+});
+
+</script>
+</body>
+</html>)
+    :/^scene-[0-9]$/.test(kind)?new RegExp('^scene-'+conceptIndex+'-'+kind.slice(6)+'-[a-f0-9]{16}
+function initImport(){const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.id='import-project-file';document.body.append(file);const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent='↑ Импорт';b.addEventListener('click',()=>file.click());document.querySelector('.side-actions').append(b);file.addEventListener('change',async()=>{const f=file.files?.[0];if(!f)return;try{if(f.size>300000)throw new Error('Файл слишком большой');const obj=JSON.parse(await f.text());if(obj.version!==1||typeof obj.topic!=='string'||typeof obj.script!=='string'||!Array.isArray(obj.concepts)||obj.concepts.length>3||obj.concepts.some(c=>!c||typeof c!=='object'||!Array.isArray(c.scenes)||c.scenes.length>18||c.scenes.some(sc=>!sc||typeof sc!=='object'||typeof sc.prompt!=='string'||typeof sc.shot!=='string')))throw new Error('Неподдерживаемый формат файла');const valid=defaults();const savedId=/^[a-zA-Z0-9-]{10,80}$/.test(String(obj.id||''))?String(obj.id):makeId();model={...valid,...obj,id:savedId,topic:safeStr(obj.topic,750),script:safeStr(obj.script,5500),title:safeStr(obj.title,120),hook:safeStr(obj.hook,300),step:allowedSteps.has(obj.step)?obj.step:'brief'};model.concepts=JSON.parse(JSON.stringify(obj.concepts)).slice(0,3).map((c,i)=>({...c,reference:cleanFrameRecord(c.reference,savedId,i,'ref'),description:safeStr(c.description,260),world:safeStr(c.world,1700),name:strategies[i].name,label:strategies[i].label,symbol:strategies[i].symbol,scenes:c.scenes.map((sc,j)=>({...sc,id:j+1,shot:safeStr(sc.shot,130),prompt:safeStr(sc.prompt,1900),narration:safeStr(sc.narration,800),seconds:clamp(Number(sc.seconds)||5,1,5),frame:cleanFrameRecord(sc.frame,savedId,i,`scene-${j}`),camera:['slow_push','orbit','pan','handheld','tilt','static'].includes(sc.camera)?sc.camera:'slow_push',motionText:safeStr(sc.motionText,250),motion:sc.motion&&typeof sc.motion==='object'&&['COMPLETED','IN_QUEUE','IN_PROGRESS','SAVING','FAILED'].includes(sc.motion.status)?{status:sc.motion.status,attempts:clamp(Number(sc.motion.attempts)||0,0,3),frameKey:safeStr(sc.motion.frameKey,280),signature:safeStr(sc.motion.signature,16)}:null}))}));musicStudio?.reset();renderStudio?.reset();model.musicJob=null;model.hooks=Array.isArray(obj.hooks)?obj.hooks.slice(0,3).filter(x=>typeof x==='string'):[];model.factCheckNotes=Array.isArray(obj.factCheckNotes)?obj.factCheckNotes.slice(0,6).filter(x=>typeof x==='string'):[];loadUI();persist();flash('Проект восстановлен из JSON');}catch(e){flash('Не удалось импортировать проект: '+e.message);}finally{file.value='';}});}
+async function probeStudio09(){
+ const node=document.getElementById('staging-readiness');if(!node)return;
+ try{
+  const cap=await fetch('/api/video/capabilities',{cache:'no-store'}).then(r=>r.ok?r.json():null);
+  if(!cap?.remoteStaging)return;
+  node.hidden=false;
+  const active=cap.ai||cap.images||cap.video||cap.music;
+  const names=[cap.ai?'сценарист':null,cap.images?'кадры':null,cap.video?'анимация':null,cap.music?'музыка':null].filter(Boolean);
+  node.replaceChildren();
+  const title=document.createElement('strong');title.textContent='Studio 1.4 · удалённый стенд';
+  const authNote=cap.images?(cap.imageAuthStatus==='verified'?' Проверка Cloudflare пройдена.':cap.imageAuthStatus==='unauthorized'?' Cloudflare отклонил токен.':cap.imageAuthStatus==='network_error'||cap.imageAuthStatus==='provider_error'?' Проверка доступа Cloudflare завершилась ошибкой.':' Доступ к Cloudflare проверяется.') : '';
+  node.append(title,document.createTextNode(' · FFmpeg доступен. '+(active?'ИИ-модули: '+names.join(', ')+'.':'ИИ пока не подключён; используй свои видео, фото и озвучку.')+authNote));
+ }catch{}
+}
+probeStudio09();
+loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();
+detectCapabilities().then(()=>{
+ const share=typeof location==='undefined'?null:new URLSearchParams(location.search).get('voiceShare');
+ if(share){
+  history.replaceState(null,'',location.pathname);
+  if(share==='received'){
+   switchStage('production');
+   renderStudio?.importSharedVoice({automatic:true});
+  }else flash('Система Android не передала аудиофайл. Поделись файлом, а не ссылкой.');
+ }else if(model.step==='production')renderStudio?.refresh();
+});
+
+</script>
+</body>
+</html>):null;
+  return shape&&shape.test(suffix)?{key,signature:safeStr(value.signature,32),createdAt:Number(value.createdAt)||Date.now(),refKey:safeStr(value.refKey,260)}:null;
 }
 function initImport(){const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.id='import-project-file';document.body.append(file);const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent='↑ Импорт';b.addEventListener('click',()=>file.click());document.querySelector('.side-actions').append(b);file.addEventListener('change',async()=>{const f=file.files?.[0];if(!f)return;try{if(f.size>300000)throw new Error('Файл слишком большой');const obj=JSON.parse(await f.text());if(obj.version!==1||typeof obj.topic!=='string'||typeof obj.script!=='string'||!Array.isArray(obj.concepts)||obj.concepts.length>3||obj.concepts.some(c=>!c||typeof c!=='object'||!Array.isArray(c.scenes)||c.scenes.length>18||c.scenes.some(sc=>!sc||typeof sc!=='object'||typeof sc.prompt!=='string'||typeof sc.shot!=='string')))throw new Error('Неподдерживаемый формат файла');const valid=defaults();const savedId=/^[a-zA-Z0-9-]{10,80}$/.test(String(obj.id||''))?String(obj.id):makeId();model={...valid,...obj,id:savedId,topic:safeStr(obj.topic,750),script:safeStr(obj.script,5500),title:safeStr(obj.title,120),hook:safeStr(obj.hook,300),step:allowedSteps.has(obj.step)?obj.step:'brief'};model.concepts=JSON.parse(JSON.stringify(obj.concepts)).slice(0,3).map((c,i)=>({...c,reference:cleanFrameRecord(c.reference,savedId,i,'ref'),description:safeStr(c.description,260),world:safeStr(c.world,1700),name:strategies[i].name,label:strategies[i].label,symbol:strategies[i].symbol,scenes:c.scenes.map((sc,j)=>({...sc,id:j+1,shot:safeStr(sc.shot,130),prompt:safeStr(sc.prompt,1900),narration:safeStr(sc.narration,800),seconds:clamp(Number(sc.seconds)||5,1,5),frame:cleanFrameRecord(sc.frame,savedId,i,`scene-${j}`),camera:['slow_push','orbit','pan','handheld','tilt','static'].includes(sc.camera)?sc.camera:'slow_push',motionText:safeStr(sc.motionText,250),motion:sc.motion&&typeof sc.motion==='object'&&['COMPLETED','IN_QUEUE','IN_PROGRESS','SAVING','FAILED'].includes(sc.motion.status)?{status:sc.motion.status,attempts:clamp(Number(sc.motion.attempts)||0,0,3),frameKey:safeStr(sc.motion.frameKey,280),signature:safeStr(sc.motion.signature,16)}:null}))}));musicStudio?.reset();renderStudio?.reset();model.musicJob=null;model.hooks=Array.isArray(obj.hooks)?obj.hooks.slice(0,3).filter(x=>typeof x==='string'):[];model.factCheckNotes=Array.isArray(obj.factCheckNotes)?obj.factCheckNotes.slice(0,6).filter(x=>typeof x==='string'):[];loadUI();persist();flash('Проект восстановлен из JSON');}catch(e){flash('Не удалось импортировать проект: '+e.message);}finally{file.value='';}});}
 async function probeStudio09(){
