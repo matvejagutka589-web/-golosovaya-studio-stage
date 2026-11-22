@@ -5,6 +5,7 @@ import {spawn} from 'node:child_process';
 
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
 export function sceneTimingMode(value){return value==='uniform'?'uniform':'voice';}
+export function openingPaceMode(value){return value==='normal'?'normal':'fast';}
 
 export function parseVoicePauses(log,duration,{minGap=.13}={}){
  if(!Number.isFinite(duration)||duration<.5||duration>66)throw Error('Bad narration duration');
@@ -41,7 +42,7 @@ export async function detectNarrationPauses(file,duration){
   });
  });
 }
-export function planSceneTiming({duration,count,weights,transition=0,pauses=[],mode='voice'}){
+export function planSceneTiming({duration,count,weights,transition=0,pauses=[],mode='voice',openingPace='normal'}){
  const seconds=Number(duration),fade=Number(transition);
  if(!Number.isFinite(seconds)||seconds<.5||seconds>66||!Number.isInteger(count)||count<1||count>10)
   throw Error('Invalid scene timing input');
@@ -49,13 +50,29 @@ export function planSceneTiming({duration,count,weights,transition=0,pauses=[],m
  const raw=Array.isArray(weights)&&weights.length===count?weights.map(Number):Array(count).fill(1);
  if(raw.some(w=>!Number.isFinite(w)||w<.5||w>4))throw Error('Invalid scene weights');
  const total=raw.reduce((a,b)=>a+b,0);
+ // Front-load genuine storyboard frames instead of inventing movement in a
+ // still image. Audio, subtitles, and final duration remain untouched.
+ // With fewer than four scenes there is not enough material for rapid cuts.
+ const quickEnabled=openingPaceMode(openingPace)==='fast'
+   && count>=4&&seconds>=Math.max(8,count*.9);
+ const quickCuts=quickEnabled?(count>=5?2:1):0;
+ const quickTargets=quickCuts===2
+  ?[Math.min(1.1,seconds*.12),Math.min(2.7,seconds*.29)]
+  :quickCuts===1?[Math.min(1.25,seconds*.15)]:[];
  const minSegment=Math.min(.5,seconds/(count*2));
  const maxShift=clamp(seconds/count*.46,.38,1.8);
  const boundaries=[];let aligned=0;
  let cumulative=0,last=0;
  for(let i=1;i<count;i++){
   cumulative+=raw[i-1];
-  const target=seconds*cumulative/total;
+  let target=seconds*cumulative/total;
+  if(i<=quickCuts)target=quickTargets[i-1];
+  else if(quickCuts){
+   const openingEnd=boundaries[quickCuts-1];
+   const remainder=raw.slice(quickCuts).reduce((a,b)=>a+b,0);
+   const passed=raw.slice(quickCuts,i).reduce((a,b)=>a+b,0);
+   target=openingEnd+(seconds-openingEnd)*passed/remainder;
+  }
   const min=last+minSegment,max=seconds-(count-i)*minSegment;
   let chosen=clamp(target,min,max);
   if(sceneTimingMode(mode)==='voice'&&Array.isArray(pauses)){
@@ -64,7 +81,8 @@ export function planSceneTiming({duration,count,weights,transition=0,pauses=[],m
     const mid=Number(p.midpoint),length=Number(p.length);
     if(!Number.isFinite(mid)||!Number.isFinite(length)||mid<min||mid>max)continue;
     const distance=Math.abs(mid-target);
-    if(distance>maxShift)continue;
+    // Never let a spoken pause move a 2.7 s hook cut outside the first 3 s.
+    if(distance>(i<=quickCuts?.22:maxShift))continue;
     const score=distance/maxShift-Math.min(.33,length*.27);
     if(score<best){best=score;winner=mid;}
    }
@@ -90,6 +108,8 @@ export function planSceneTiming({duration,count,weights,transition=0,pauses=[],m
   durations:times,cutTimes:boundaries,
   mode:sceneTimingMode(mode)==='voice'?(aligned?'voice-pauses':'weighted-fallback'):'weighted',
   alignedCuts:aligned,totalCuts:count-1,
+  hookCuts:quickCuts,openingCutTimes:boundaries.slice(0,quickCuts),
+  openingPace:quickCuts?'fast':'normal',
   transitionSeconds:fade
  };
 }
