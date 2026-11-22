@@ -134,6 +134,29 @@ animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
 
+## Batch local image drafts (opt-in, experimental)
+
+The Production page now has **«Пакетная локальная AI-генерация»**:
+
+- If the browser reports WebGPU + shader-f16 support, the user may explicitly
+  approve the model load and create **up to four missing scene illustrations
+  in one operation**. No image API key, billable AI inference, or server GPU
+  is used. The model remains experimental and may be too large for Android.
+- The Janus ONNX model generates native **384×384** frames, which the existing
+  output adapter places inside a 720×1280 composition with a blurred backdrop.
+  This is **not** high-end 9:16 generation or FLUX-quality photorealism.
+- The results remain private to the browser until the creator sees the gallery,
+  deselects unsuitable drafts, and explicitly confirms the selected uploads.
+- The backend receives each approved PNG with **ifAbsent=1**, refuses to
+  replace any existing JPG/PNG/MP4 with HTTP 409, and serializes competing
+  create-only writes to a scene. Incomplete operations do not create a clip.
+- Uploaded images are labelled **user-declared AI illustrations** in project
+  metadata; preflight warns not to present them as authentic historical
+  photographs. Images without suitable content are excluded from the montage.
+- Source code and mocked browser tests exist, but **real Android Janus
+  inference has not been verified**. No claim of a reliable smartphone image
+  generation pipeline is made.
+
 ## Experimental browser-local AI pictures (Janus-Pro-1B)
 
 The Production page now offers **«Локальный AI-генератор»**. Its ONNX
