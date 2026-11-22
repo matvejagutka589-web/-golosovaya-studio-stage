@@ -44,6 +44,17 @@ are exhausted.
 
 The Studio production UI now provides search, photo preview, per-scene import,
 batch-fill of missing images, and a downloadable attribution/source manifest.
+
+The new **«Подобрать по сценам»** action searches separately for each missing
+shot. The storyboard contains an editable **archiveQuery** for each scene. A
+local Qwen3 director can suggest English search keywords (where WebGPU works).
+Without the optional query, the system searches by topic; it never asserts
+that a generic image is an accurate reconstruction. Candidate filenames must
+contain query keywords. Suggested images are not imported until the user
+previews their Commons source/license and confirms with **«Применить
+подобранные кадры»**. Unmatched scenes stay empty rather than being silently
+filled with unrelated photographs. Only blank scenes are affected; no upload
+is overwritten and selected files are unique within each proposal set.
 Only photos whose metadata explicitly identifies public domain or CC0 are
 allowed. The backend checks the source metadata again on import and only
 accepts Wikimedia-hosted JPEG/PNG images. This is archival media retrieval,
@@ -84,6 +95,7 @@ until customer accounts, metering, payment fulfillment and isolation exist.
 ## Acceptance tests
 - `node --test scripts/free-stack.test.mjs`
 - `node --test scripts/free-commons.test.mjs`
+- `node --test scripts/free-archive-plan.test.mjs`
 - `node --test scripts/studio-storage.test.mjs`
 - `node scripts/ui-smoke.mjs`
 - The GitHub `studio-e2e.yml` Docker integration suite exercises the real
