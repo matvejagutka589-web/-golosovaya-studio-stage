@@ -8,6 +8,7 @@ import {
 
 const ORDER='ord_'+'a'.repeat(24),CLIENT='client_'+'b'.repeat(24);
 const CONFIG={
+ STUDIO_FREE_ONLY:'0',
  STUDIO_STRIPE_CHECKOUT_ENABLED:'1',
  STUDIO_STRIPE_SECRET_KEY:'sk_test_'+('A'.repeat(32)),
  STUDIO_STRIPE_WEBHOOK_SECRET:'whsec_'+('B'.repeat(32)),
