@@ -33,7 +33,7 @@ test('browser always validates codec and permits transcoding nonstandard MP4',as
  const app=await readFile(new URL('../free-start/app.js',import.meta.url),'utf8');
  assert.match(app,/core\.mp4CodecSummary\(/);
  assert.match(app,/outputReady=type==='video\/mp4'&&codec\.standard/);
- assert.match(app,/\$\('convert'\)\.hidden=outputReady/);
+ assert.match(app,/\$\('convert'\)\.hidden=Boolean\(codec\?\.standard\)/);
  assert.match(app,/inputName=core\.extension\(outputMime\)==='mp4'\?'input\.mp4':'input\.webm'/);
  assert.match(app,/if\(!verified\.standard\)/);
  assert.match(app,/H\.264\/AAC/);
