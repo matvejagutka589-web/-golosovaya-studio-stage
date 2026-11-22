@@ -31,6 +31,7 @@ function publicJob(job,{position=null}={}){
  return {
   id:job.id,orderId:job.orderId,status:job.status,
   createdAt:job.createdAt,cancelledAt:job.cancelledAt||null,
+  deliveredAt:job.deliveredAt||null,
   position:queued(job)?position:null,
   currency:'EUR',estimatedGpuCostCents:job.estimatedGpuCostCents,
   maxGpuCostCents:job.maxGpuCostCents,providerJobId:null,
@@ -38,7 +39,9 @@ function publicJob(job,{position=null}={}){
   externalGpuConnected:false,
   note:queued(job)?
    'Ожидает внешнюю видеокарту, предоставленную исполнителем/клиентом. Денежные средства и GPU здесь не расходуются.':
-   'Запись ожидания отменена. GPU и списания не выполнялись.'
+   job.status==='DELIVERED_MANUALLY'?
+    'Готовый MP4 проверен владельцем и загружен в защищённое хранилище; GPU не запускался автоматически.':
+    'Запись ожидания отменена либо заблокирована по платёжному событию; GPU не запускался.'
  };
 }
 export function queuePosition(jobs,jobId){
