@@ -133,13 +133,36 @@ function captionAt(cues,at){
  const item=cues.find(c=>c.start<=at&&at<c.end);
  return item?.text||'';
 }
+function captionState(cues,at){
+ if(!Array.isArray(cues))return null;
+ const c=cues.find(x=>x.start<=at&&at<x.end);
+ if(!c)return null;
+ const words=String(c.text||'').trim().split(/\s+/).filter(Boolean);
+ const progress=Math.max(0,Math.min(0.9999,(at-c.start)/Math.max(0.01,c.end-c.start)));
+ return {text:c.text,start:c.start,end:c.end,
+  wordIndex:Math.min(words.length-1,Math.floor(progress*words.length))};
+}
+function isVideoAsset(file){
+ return /^video\/(?:mp4|webm)$/i.test(String(file?.type||''));
+}
 function safeFiles(files,{audio,seconds}={}){
  const arr=Array.from(files||[]);
  if(!arr.length||arr.length>MAX_SCENES)throw Error('Выбери от 1 до 10 изображений.');
+ let videoCount=0,total=0;
  for(const f of arr){
-  if(!/^image\/(?:jpeg|png|webp)$/i.test(f.type||'')||f.size<200||f.size>8*1024*1024)
-   throw Error('Каждый кадр должен быть JPG, PNG или WebP не больше 8 МБ.');
+  const movie=isVideoAsset(f);
+  if(movie)videoCount++;
+  if(movie){
+   if(f.size<1000||f.size>25*1024*1024)
+    throw Error('Каждый MP4/WebM-клип должен быть от 1 КБ до 25 МБ.');
+  }else if(!/^image\/(?:jpeg|png|webp)$/i.test(f.type||'')||
+   f.size<200||f.size>8*1024*1024){
+   throw Error('Изображения: JPG/PNG/WebP не больше 8 МБ; видео: MP4/WebM до 25 МБ.');
+  }
+  total+=f.size;
  }
+ if(videoCount>6)throw Error('Для стабильной работы допускается не более 6 видеосцен.');
+ if(total>120*1024*1024)throw Error('Суммарный размер сцен не должен превышать 120 МБ.');
  if(!audio||audio.size<1000||audio.size>35*1024*1024||
   !/^(audio\/|video\/mp4$)/.test(audio.type||''))
   throw Error('Для сборки нужна озвучка WAV/MP3/M4A до 35 МБ.');
@@ -201,6 +224,6 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 }
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,mp4CodecSummary,planImages,
- parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords,musicDuckingEnvelope,smoothMotion
+ parseSrt,approximateCaptions,captionAt,captionState,safeFiles,isVideoAsset,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
