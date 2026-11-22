@@ -252,6 +252,21 @@ button:disabled{opacity:.5;cursor:not-allowed}
             </div>
             <div class="render-scenes-heading"><h4>Сцены для монтажа</h4><small>ИИ-анимация, ключевые кадры или свои MP4/фото</small></div>
             <div id="render-scenes" class="render-scene-grid"></div>
+            <section id="commons-panel" style="margin-top:22px;padding:17px;background:#121e17;border:1px solid #364b39;border-radius:13px">
+                <h4 style="margin:0 0 8px">Бесплатные архивные изображения · Wikimedia Commons</h4>
+                <p style="color:#99ae9e;font-size:11px;line-height:1.7;margin:0 0 14px">Реальные фото и архивные материалы, не AI-картинки. Поиск без API-ключа. Показываются только файлы, отмеченные как public domain или CC0. Уточняй историческую достоверность и права на изображённых людей.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <input id="commons-query" type="search" maxlength="130" aria-label="Поиск архивных фотографий" placeholder="Например: Soviet railway station" style="flex:1;min-width:170px;padding:11px;border:1px solid #526950;border-radius:8px;background:#0e1811;color:#eff7e9">
+                  <button id="commons-search" type="button" class="ghost-btn">⌕ Найти кадры</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+                  <label style="color:#a8b9ab;font-size:11px">Для сцены <select id="commons-scene" style="padding:8px;border-radius:8px;background:#0e1811;color:#edf5ec;border:1px solid #526950"></select></label>
+                  <button id="commons-fill" type="button" class="ghost-btn" disabled>✦ Заполнить пустые сцены</button>
+                  <button id="commons-credits" type="button" class="ghost-btn">⇩ Источники кадров</button>
+                </div>
+                <p id="commons-status" role="status" aria-live="polite" style="font-size:11px;line-height:1.65;color:#a7c5a6;margin:12px 0">Введите тему на русском или английском и нажмите «Найти кадры».</p>
+                <div id="commons-results" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px"></div>
+              </section>
             <div class="render-input-grid">
               <div class="render-media-input"><strong>🎙 Создать субтитры из озвучки</strong>
                 <small id="render-asr-state">Проверяем доступность Whisper на сервере…</small>
