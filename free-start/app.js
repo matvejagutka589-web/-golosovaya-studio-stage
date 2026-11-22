@@ -424,6 +424,44 @@ function disposeAudio(){
  captionLayers.clear();releaseImages();activeTimeline=null;setBusy(false);
  if(selectedFiles.length)showSceneOrder();
 }
+async function applyAutomaticDirection(){
+ if(recording)return;
+ const voice=$('voice').files?.[0];
+ if(!voice||!selectedFiles.length){
+  $('director-summary').textContent='Для монтажного плана нужны исходные сцены и озвучка.';
+  return;
+ }
+ const button=$('auto-direct');button.disabled=true;
+ let ctxAudio=null;
+ try{
+  ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+  const voiceBuffer=await decoded(voice,ctxAudio);
+  const plan=core.suggestDirectorPlan({
+   sceneCount:selectedFiles.length,duration:voiceBuffer.duration,
+   script:$('script-text').value,style:$('director-style').value,
+   videoCount:selectedFiles.filter(core.isVideoAsset).length
+  });
+  for(const [id,value] of Object.entries({
+   rhythm:plan.rhythm,transition:plan.transition,motion:plan.motion,
+   grade:plan.color,'audio-profile':plan.audioProfile,'caption-style':plan.captions
+  }))$(id).value=value;
+  $('sfx').checked=plan.suggestedWhoosh;
+  $('director-summary').textContent=
+   'Алгоритмический монтажный план: '+plan.scenes+' сцен, '+plan.durationSeconds.toFixed(1)+
+   ' сек. · переходы '+plan.transition+' · цвет '+plan.color+
+   ' · склейки: '+plan.cuts.slice(0,15).join(', ')+' с'+
+   (plan.cuts.length>15?' …':'')+
+   '. Рекомендации не являются анализом смысла кадров.';
+  $('timeline-summary').textContent='Ритм '+plan.rhythm+
+   '. Ручные длительности сохраняются. Остаток распределится при сборке.';
+ }catch(error){
+  $('director-summary').textContent='Не удалось подобрать монтаж: '+
+   String(error?.message||error).slice(0,200);
+ }finally{
+  await ctxAudio?.close?.().catch(()=>{});
+  button.disabled=false;
+ }
+}
 async function render(){
  if(recording)return;
  const support=detect();
@@ -639,6 +677,16 @@ async function render(){
    $('format-warning').textContent='Это WebM, а не стандартный MP4 для выдачи клиенту. '+
     'Для совместимости потребуется локальное перекодирование в H.264/AAC.';
   }
+  const qualityAudit=core.videoQualityChecklist({
+   sceneCount:photos.length,duration,fps,width:quality,
+   drawFps:frameStats.estimatedDrawFps,
+   hasSubtitles:cues.length>0,hasMusic:Boolean(musicBuffer),
+   videoCount:photos.filter(core.isVideoAsset).length
+  });
+  $('quality-report').textContent=
+   'Технический контроль: '+(qualityAudit.passed?'без критичных предупреждений':'есть замечания')+
+   '\n'+[...qualityAudit.warnings,...qualityAudit.notes].join('\n')+
+   '\nВнешний вид, права на материалы и точность слов требуют ручной проверки.';
   $('progress').value=100;
   note('✓ Видео записано без платных API ('+(blob.size/1024/1024).toFixed(1)+' МБ). '+
    (outputReady?'Кодеки H.264/AAC проверены.':'Готов только исходник. Нужен стандартный MP4 H.264/AAC для сдачи.'));
@@ -656,8 +704,9 @@ function stop(){
 }
 async function convertMp4(){
  if(recording||!outputBlob||outputReady)return;
- if(outputBlob.size>35*1024*1024){
-  note('Для локальной MP4-конвертации исходник должен быть не больше 35 МБ. Сократи видео или разрешение.');return;
+ const maxBytes=(navigator.deviceMemory||0)>=8?70*1024*1024:35*1024*1024;
+ if(outputBlob.size>maxBytes){
+  note('Исходный файл слишком большой для безопасной локальной конвертации. Сократи видео или используй более мощный компьютер.');return;
  }
  if(!confirm('Перекодировать исходник в совместимый MP4 с H.264/AAC на этом устройстве? FFmpeg.wasm загрузится с этого сайта (~31 МБ) и может потребовать много памяти. На слабом Android возможен сбой. Исходное видео НЕ передаётся на сервер.'))return;
  $('convert').disabled=true;
@@ -731,6 +780,7 @@ async function convertMp4(){
 $('check').addEventListener('click',()=>{const r=detect();note(r.supported?
  'Запись поддерживается. Итоговый MP4 зависит от кодека браузера; можно пробовать локальный монтаж.':
  'Для этой версии нужна поддержка Canvas, Web Audio и MediaRecorder.');});
+$('auto-direct').addEventListener('click',applyAutomaticDirection);
 $('render').addEventListener('click',render);
 $('stop').addEventListener('click',stop);
 $('convert').addEventListener('click',convertMp4);
