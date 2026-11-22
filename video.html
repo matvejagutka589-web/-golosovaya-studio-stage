@@ -1235,8 +1235,11 @@ function updateAiLabel(){
    const unauthorized=status.imageAuthStatus==='unauthorized';
    lbl.textContent=unauthorized?'Cloudflare не принял токен · сценарий по шаблону':'ИИ-кадры включены · сценарист пока по шаблону';
    lbl.className=unauthorized?'ai-chip offline':'ai-chip ready';
+  }else if(window.__studioFreeQwen?.supported?.()){
+   lbl.textContent='Локальная Qwen3 доступна · без платного API';
+   lbl.className='ai-chip ready';
   }else{
-   lbl.textContent=status.checked?'ИИ-сценарист и генерация кадров пока не подключены':'Проверяем AI-соединение…';
+   lbl.textContent=status.checked?'Серверный ИИ отключён · есть бесплатные шаблоны':'Проверяем AI-соединение…';
    lbl.className='ai-chip offline';
   }
   $('make-script').textContent='✦ ИИ-сценарист пока не подключён';
