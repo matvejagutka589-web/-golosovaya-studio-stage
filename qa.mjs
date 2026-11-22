@@ -447,7 +447,7 @@ export async function runStudioBootQA({port,secret}){
     subtitles:'simple',language:'ru',alignmentMode:'script',
     sceneTimingMode:'uniform',openingPaceMode:'normal',voiceMasterMode:'off',
     musicMode:'none',layoutMode:'cinematic',transitionType:'cut',
-    cameraMode:'none',sceneWeights:[1,1]
+    cameraMode:'cinematic',sceneWeights:[1,1]
    })
   }).then(parseJson);
   check(freeStart.status==='SPEAKING','The no-voice auto pipeline did not begin with CPU narration');
