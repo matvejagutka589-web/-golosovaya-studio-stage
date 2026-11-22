@@ -1,0 +1,28 @@
+name: Android voice share offline smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'voice-share-sw.js'
+      - 'voice-inbox.js'
+      - 'pwa-icon.mjs'
+      - 'manifest.webmanifest'
+      - 'studio-icon.svg'
+      - 'scripts/pwa.test.mjs'
+      - '.github/workflows/pwa-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  pwa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check all audio-share modules
+        run: |
+          node --check voice-share-sw.js
+          node --check voice-inbox.js
+          node --check pwa-icon.mjs
+      - name: Test share target, local inbox and icons
+        run: node --test scripts/pwa.test.mjs
