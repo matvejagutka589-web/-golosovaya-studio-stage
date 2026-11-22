@@ -196,13 +196,14 @@ test('only provider-bound, exact-amount Stripe webhook can confirm funds, no GPU
  }
  assert.equal(ledger.listClient(client).orders[0].paid,false);
  const confirmed=await ledger.confirmStripe(paid);
- assert.equal(confirmed.paid,true);
- assert.equal(confirmed.autoPaymentVerified,true);
+ assert.equal(confirmed.paid,false);
+ assert.equal(confirmed.testMode,true);
+ assert.equal(confirmed.autoPaymentVerified,false);
  assert.equal(confirmed.gpuDispatchAuthorized,false);
  const current=ledger.listClient(client).orders[0];
- assert.equal(current.status,'PAID_STRIPE_CONFIRMED');
- assert.equal(current.autoPaymentVerified,true);
- assert.equal(current.paymentSource,'stripe');
+ assert.equal(current.status,'STRIPE_TEST_CONFIRMED');
+ assert.equal(current.autoPaymentVerified,false);
+ assert.equal(current.paymentSource,'stripe_test');
  assert.equal(current.gpuDispatchAuthorized,false);
  const duplicated=await ledger.confirmStripe(paid);
  assert.equal(duplicated.replayed,true);
@@ -212,7 +213,7 @@ test('only provider-bound, exact-amount Stripe webhook can confirm funds, no GPU
  ]);
  assert.ok(parallel.every(x=>x.replayed));
  const afterRestart=await openClientOrders({root,clock:()=>baseTime});
- assert.equal(afterRestart.listClient(client).orders[0].paid,true);
+ assert.equal(afterRestart.listClient(client).orders[0].paid,false);
  assert.equal(afterRestart.listClient(client).orders[0].gpuDispatchAuthorized,false);
  assert.equal(afterRestart.listAdmin().orders[0].reviewAudit.method,'stripe_signed_webhook');
 });
@@ -278,11 +279,14 @@ test('test-mode Stripe payment never lets owner reserve a GPU budget',async t=>{
   id:'cs_test_'+('H'.repeat(25)),url:'https://checkout.stripe.com/c/pay/no-real-charge',
   mode:'test',amountCents:4000,currency:'eur',clientId:invited.clientId,orderId:order.id
  }});
- await ledger.confirmStripe({
+ const testResponse=await ledger.confirmStripe({
   eventId:'evt_'+('J'.repeat(24)),orderId:order.id,clientId:invited.clientId,
   sessionId:'cs_test_'+('H'.repeat(25)),
   amountCents:4000,currency:'EUR',mode:'test'
  });
+ assert.equal(testResponse.paid,false);
+ assert.equal(testResponse.autoPaymentVerified,false);
+ assert.equal(ledger.listClient(invited.token).orders[0].status,'STRIPE_TEST_CONFIRMED');
  await assert.rejects(()=>ledger.planProduction({orderId:order.id,
   maxGpuCostCents:500,estimatedGpuCostCents:400,
   ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'}),{statusCode:409});
