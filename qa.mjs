@@ -101,10 +101,10 @@ export async function runStudioBootQA({port,secret}){
   check(originalMusic.ok===true&&originalMusic.engine==='procedural-cpu'&&
    originalMusic.externalAIRequests===0&&originalMusic.requiresApiKey===false,
    'Original CPU music was not actually generated');
-  const soundtrack=await fetch(base+'/api/video/free/music-file?projectId='+musicId,{headers});
-  check(soundtrack.ok&&soundtrack.headers.get('content-type')==='audio/wav',
+  const musicWavResponse=await fetch(base+'/api/video/free/music-file?projectId='+musicId,{headers});
+  check(musicWavResponse.ok&&musicWavResponse.headers.get('content-type')==='audio/wav',
    'Protected soundtrack preview failed');
-  const wavBytes=Buffer.from(await soundtrack.arrayBuffer());
+  const wavBytes=Buffer.from(await musicWavResponse.arrayBuffer());
   check(wavBytes.toString('ascii',0,4)==='RIFF'&&wavBytes.toString('ascii',8,12)==='WAVE'
    &&wavBytes.length>100000,'Original music preview is not a playable WAV');
   const musicAssets=await fetch(base+'/api/video/render/assets?projectId='+musicId,{headers}).then(parseJson);
