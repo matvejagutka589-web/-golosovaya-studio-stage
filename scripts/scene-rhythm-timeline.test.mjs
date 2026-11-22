@@ -51,7 +51,7 @@ test('invalid seconds fail rather than trim narration, overlap scenes or lose au
  assert.throws(()=>core.buildSceneTimeline(3,6,{seconds:[0.1]}),/0,35/);
  assert.throws(()=>core.buildSceneTimeline(3,6,{rhythm:'unknown'}),/ритм/);
  assert.throws(()=>core.buildSceneTimeline(11,40),/сцен/);
- assert.throws(()=>core.buildSceneTimeline(3,70),/озвучка/);
+ assert.throws(()=>core.buildSceneTimeline(3,70),/озвучка/i);
  assert.throws(()=>core.planSceneTimeline(null,0),/шкалу/);
  assert.throws(()=>core.planSceneTimeline(core.buildSceneTimeline(3,8),-1),/время/);
 });
