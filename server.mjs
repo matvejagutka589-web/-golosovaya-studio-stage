@@ -21,8 +21,9 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
+import {createClientDeliverables,DeliveryError} from './client-deliverables.mjs';
 import {BudgetGateError} from './production-budget.mjs';
-import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,StripeBridgeError} from './stripe-checkout.mjs';
+import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,adverseStripeEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
@@ -40,6 +41,7 @@ const qaTemp=path.join(os.tmpdir(),'golosovaya-studio-qa-'+randomBytes(5).toStri
 await Promise.all([mkdir(temp,{recursive:true}),mkdir(qaTemp,{recursive:true})]);
 // Separate, persisted, invite-only client ledger. No client token can read owner Studio assets.
 const clientOrders=await openClientOrders({root:temp});
+const clientDeliverables=await createClientDeliverables({root:temp});
 const stripeConfig=checkoutConfig();
 let volumeState=persistentRoot?'initializing':'temporary';
 if(persistentRoot){
@@ -540,13 +542,83 @@ const server=http.createServer(async (req,res)=>{
        const event=verifyStripeWebhook(raw,req.headers['stripe-signature'],
         stripeConfig.webhookSecret);
        const paid=paidSessionEvent(event,stripeConfig);
-       if(!paid)return json(res,200,{received:true,ignored:true,gpuDispatchAuthorized:false});
-       const result=await clientOrders.confirmStripe(paid);
-       return json(res,200,{received:true,...result,gpuDispatchAuthorized:false});
+       if(paid){
+        const result=await clientOrders.confirmStripe(paid);
+        return json(res,200,{received:true,...result,gpuDispatchAuthorized:false});
+       }
+       const adverse=adverseStripeEvent(event,stripeConfig);
+       if(adverse){
+        const result=await clientOrders.recordAdverseStripe(adverse);
+        return json(res,200,{received:true,...result,gpuDispatchAuthorized:false});
+       }
+       return json(res,200,{received:true,ignored:true,gpuDispatchAuthorized:false});
       }catch(error){
        const code=error instanceof StripeBridgeError||error instanceof OrderError?
         error.statusCode:500;
        return fail(res,code,String(error?.message||error).slice(0,200));
+      }
+    }
+    if(pathname==='/api/studio-orders/admin/delivery-upload'){
+      if(req.method!=='POST')return fail(res,405,'Метод не разрешён.');
+      if(!authed(req))return fail(res,401,'Требуется код владельца.');
+      if(String(req.headers['x-studio-delivery-review']||'')!=='OWNER_REVIEWED_FINAL_MP4')
+       return fail(res,403,'Требуется явное подтверждение проверки финального MP4 владельцем.');
+      const origin=String(req.headers.origin||'');
+      if(origin){
+       let allowed=false;try{allowed=new URL(origin).host===req.headers.host;}catch{}
+       if(!allowed)return fail(res,403,'Загрузка с внешнего сайта запрещена.');
+      }
+      if(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='video/mp4')
+       return fail(res,415,'Ожидается video/mp4.');
+      const orderId=url.searchParams.get('orderId');
+      try{
+       const expected=clientOrders.deliveryTarget({orderId,owner:true});
+       if(expected.alreadyDelivered)return fail(res,409,'Готовый MP4 уже существует.');
+       if(Number(req.headers['content-length']||0)>40*1024*1024)
+        return fail(res,413,'Максимальный размер результата 40 МБ.');
+       const buffer=await limitBody(req,40*1024*1024);
+       const result=await clientDeliverables.publish({
+        orderId,buffer,expectedSeconds:expected.durationSeconds,
+        preflight:async()=>{
+         const check=clientOrders.deliveryTarget({orderId,owner:true});
+         if(check.alreadyDelivered)throw new DeliveryError(409,'Готовый MP4 уже существует.');
+        },
+        onCommitted:info=>clientOrders.confirmDelivery(info)
+       });
+       return json(res,200,{delivered:true,orderId,sha256:result.sha256,
+        bytes:result.bytes,media:result.verified,
+        gpuDispatchAuthorized:false,gpuSpentCents:0});
+      }catch(error){
+       return fail(res,error instanceof OrderError||error instanceof DeliveryError?
+        error.statusCode:500,String(error?.message||error).slice(0,190));
+      }
+    }
+    if(pathname==='/api/studio-orders/client/delivery'){
+      if(req.method!=='GET')return fail(res,405,'Метод не разрешён.');
+      const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(req.headers.authorization||''));
+      if(!match)return fail(res,401,'Нужен личный ключ клиента.');
+      const orderId=url.searchParams.get('orderId');
+      try{
+       // Tenant ownership and live paid status are checked before any
+       // filesystem or stream operation.
+       const approved=clientOrders.deliveryTarget({token:match[1],orderId});
+       const output=await clientDeliverables.verifiedFile({
+        orderId,expectedHash:approved.sha256,expectedBytes:approved.bytes
+       });
+       // Recheck after digest verification: refund/dispute can arrive while
+       // reading a large media file.
+       clientOrders.deliveryTarget({token:match[1],orderId});
+       res.writeHead(200,{
+        'Content-Type':'video/mp4','Content-Length':output.bytes,
+        'Content-Disposition':'attachment; filename="golosovaya-'+orderId+'.mp4"',
+        'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+        'Referrer-Policy':'no-referrer'
+       });
+       createReadStream(output.file).pipe(res);
+       return;
+      }catch(error){
+       return fail(res,error instanceof OrderError||error instanceof DeliveryError?
+        error.statusCode:500,String(error?.message||error).slice(0,190));
       }
     }
     if(pathname.startsWith('/api/studio-orders/')){
