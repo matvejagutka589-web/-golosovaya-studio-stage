@@ -85,6 +85,65 @@ export async function runStudioBootQA({port,secret}){
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  // Real HTTP E2E for invite-only customer orders; never provision GPU,
+  // charge a card, or give a client the owner's staging project access.
+  const ordersBase=base+'/api/studio-orders';
+  const ownerOrderPost=(action,payload)=>fetch(ordersBase+'/admin/'+action,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  }).then(parseJson);
+  const clientOrderPost=(token,action,payload)=>fetch(ordersBase+'/client/'+action,{
+   method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  const denyAdmin=await fetch(ordersBase+'/admin/list');
+  check(denyAdmin.status===401,'Customer order admin list leaked without owner authentication');
+  const invited=await ownerOrderPost('invite',{label:'Synthetic CI customer '+randomBytes(3).toString('hex')});
+  check(/^[A-Za-z0-9_-]{43}$/.test(invited.token),'No separate 256-bit client login');
+  const secondClient=await ownerOrderPost('invite',{label:'Synthetic CI other '+randomBytes(3).toString('hex')});
+  const orderBody={
+   title:'Synthetic historical railway short',durationSeconds:31,sceneCount:6,
+   brief:'A test screenplay of a station attendant inspecting an unopened package under cinematic lighting.'
+  };
+  const requested=await clientOrderPost(invited.token,'create',orderBody).then(parseJson);
+  check(requested.status==='QUOTE_REQUESTED'&&!requested.paid&&!requested.gpuDispatchAuthorized,
+   'New customer request must not authorize GPU or claim payment');
+  const snoop=await clientOrderPost(secondClient.token,'cancel',{orderId:requested.id});
+  check(snoop.status===404,'Other client could mutate a private order');
+  const price=await ownerOrderPost('quote',{orderId:requested.id,amountCents:1250});
+  check(price.quote.amountCents===1250&&!price.quote.checkoutAvailable,
+   'Quote accidentally enabled payment checkout or changed amount');
+  const claimResult=await clientOrderPost(invited.token,'claim',{
+   orderId:requested.id,reference:'QA-EXTERNAL-TRANSACTION-2026'
+  }).then(parseJson);
+  check(claimResult.status==='PAYMENT_CLAIMED'&&!claimResult.paid&&
+    !claimResult.autoPaymentVerified&&!claimResult.gpuDispatchAuthorized,
+   'Unverified payment claim improperly marked as paid');
+  const cannotAuto=await fetch(ordersBase+'/admin/verify',{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({orderId:requested.id,externalReference:'QA-EXTERNAL-TRANSACTION-2026',
+    confirmation:'client says they paid'})
+  });
+  check(cannotAuto.status===403,'Fake client claim bypassed owner verification');
+  const confirmed=await ownerOrderPost('verify',{
+   orderId:requested.id,externalReference:'QA-EXTERNAL-TRANSACTION-2026',
+   confirmation:'EXTERNAL_FUNDS_VERIFIED_MANUALLY'
+  });
+  check(confirmed.status==='PAID_REVIEWED'&&confirmed.paid===true&&
+   confirmed.gpuDispatchAuthorized===false,'Manual payment state launched GPU');
+  const clientList=await fetch(ordersBase+'/client/list',{
+   headers:{Authorization:'Bearer '+invited.token}
+  }).then(parseJson);
+  check(clientList.orders.length===1&&clientList.orders[0].id===requested.id&&
+   clientList.readiness.gpuDispatchAuthorized===false,'Client orders not isolated');
+  const ownerList=await fetch(ordersBase+'/admin/list',{headers}).then(parseJson);
+  check(!JSON.stringify(ownerList).includes(invited.token),'Owner list leaked bearer token');
+  await ownerOrderPost('revoke',{clientId:invited.clientId});
+  const revoked=await fetch(ordersBase+'/client/list',{
+   headers:{Authorization:'Bearer '+invited.token}
+  });
+  check(revoked.status===403,'Revoked token still grants customer access');
+  result.checks.push('client-orders:owner-only-invite+tenant-isolation+manual-payment+GPU-firewall+revocation:PASS');
   // Verify a genuine local instrumental WAV through the real protected HTTP API.
   // Music is algorithmic, not a remote AI generation or borrowed song.
   const musicId='qa-music-'+randomBytes(6).toString('hex');
