@@ -5,7 +5,7 @@ const API='https://commons.wikimedia.org/w/api.php';
 const USER_AGENT='GolosovayaStudio/0.3 (+https://studio-ffmpeg-production.up.railway.app/video.html)';
 const cache=new Map();
 const CACHE_MS=10*60*1000;
-const MAX_BYTES=8*1024*1024;
+const MAX_BYTES=4*1024*1024;
 
 const meta=(info,key)=>String(info?.extmetadata?.[key]?.value??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
 const validFileName=title=>typeof title==='string'&&/^File:[^\\/?#<>\x00-\x1f]{3,165}\.(?:jpg|jpeg|png)$/i.test(title)&&!title.includes('..');
@@ -107,11 +107,11 @@ export async function downloadCommonsPhoto(item,{fetchImpl=fetch}={}){
   });
   if(!response.ok)throw Error('Не удалось скачать кадр Wikimedia: HTTP '+response.status);
   const length=Number(response.headers?.get?.('content-length')||0);
-  if(length>MAX_BYTES)throw Error('Размер архивного кадра превышает 8 МБ');
+  if(length>MAX_BYTES)throw Error('Размер архивного кадра превышает 4 МБ');
   const chunks=[];let size=0;
   for await(const part of response.body){
    size+=part.byteLength;
-   if(size>MAX_BYTES)throw Error('Размер архивного кадра превышает 8 МБ');
+   if(size>MAX_BYTES)throw Error('Размер архивного кадра превышает 4 МБ');
    chunks.push(Buffer.from(part));
   }
   const bytes=Buffer.concat(chunks);
