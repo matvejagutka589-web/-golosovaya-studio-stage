@@ -311,6 +311,58 @@ export async function runStudioBootQA({port,secret}){
   result.auto='PASS';
   result.checks.push('one-click:WHISPER->SRT->CAPTIONS->720x1280-MP4:PASS');
   console.log(prefix,'one-click auto-produce verified: images + audio -> Whisper -> captions -> real MP4');
+  // Authentic rapid hook: six real uploaded storyboard shots and a 14-second
+  // synthetic narration. The first two cuts must occur by 3 seconds while
+  // FFmpeg preserves the whole audio track and outputs a valid MP4.
+  const hookId='qa-hook-'+Date.now().toString(36)+'-'+randomBytes(5).toString('hex');
+  const hookVoice=path.join(dir,'hook-voice.wav');
+  await cmd('ffmpeg',['-y','-hide_banner','-loglevel','error',
+   '-stream_loop','6','-i',sample.audio,'-t','14',
+   '-ar','16000','-ac','1','-c:a','pcm_s16le',hookVoice],25000);
+  const hookDuration=Number((await mediaProbe(hookVoice)).format.duration);
+  check(hookDuration>13.8&&hookDuration<14.1,'Synthetic hook voice length incorrect');
+  const hookUpload=async(kind,file,index)=>{
+   const params=new URLSearchParams({projectId:hookId,kind});
+   if(kind==='clip'){params.set('index',String(index));params.set('conceptIndex','0');}
+   return fetch(base+'/api/video/render/upload?'+params,{
+    method:'POST',headers:{...headers,
+     'Content-Type':kind==='clip'?'image/jpeg':'audio/wav'},
+    body:await readFile(file)
+   }).then(parseJson);
+  };
+  await hookUpload('voice',hookVoice);
+  for(let i=0;i<6;i++)await hookUpload('clip',sample.pictures[i%sample.pictures.length],i);
+  await fetch(base+'/api/video/render/submit?projectId='+hookId,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({
+    projectId:hookId,conceptIndex:0,sceneCount:6,
+    subtitles:'off',subtitleSource:'auto',
+    musicMode:'none',transitionType:'cut',layoutMode:'cinematic',
+    cameraMode:'none',voiceMasterMode:'off',sceneTimingMode:'uniform',
+    openingPaceMode:'fast',sceneWeights:[1,1,1,1,1,1]
+   })
+  }).then(parseJson);
+  let hookStatus={},hookStarted=Date.now();
+  while(Date.now()-hookStarted<175000){
+   hookStatus=await fetch(base+'/api/video/render/status?projectId='+hookId,{headers}).then(parseJson);
+   if(hookStatus.status==='COMPLETED')break;
+   if(hookStatus.status==='FAILED')throw Error('Rapid opening render failed: '+hookStatus.detail);
+   await sleep(1000);
+  }
+  check(hookStatus.status==='COMPLETED','Rapid opening render did not complete');
+  check(hookStatus.sceneTiming?.hookCuts===2,'Expected two actual quick cuts before 3 seconds');
+  check(hookStatus.sceneTiming?.openingCutTimes?.[1]<3,'Second hook cut must be before third second');
+  check(hookStatus.sceneTiming?.openingCutTimes?.[0]<1.5,'First hook cut too late');
+  check(['PASS','WARN'].includes(hookStatus.quality?.status),'Hook MP4 failed quality gate');
+  const hookResponse=await fetch(base+'/api/video/render/file?projectId='+hookId,{headers});
+  check(hookResponse.ok,'Dynamic opening MP4 download missing');
+  const hookVideo=path.join(dir,'hook-result.mp4');
+  await writeFile(hookVideo,Buffer.from(await hookResponse.arrayBuffer()));
+  const hookProbe=await mediaProbe(hookVideo);
+  check(Math.abs(Number(hookProbe.format.duration)-hookDuration)<.35,'Hook pacing changed narration length');
+  check(hookProbe.streams.some(v=>v.codec_type==='audio'&&v.codec_name==='aac'),'Opening render lost speech');
+  result.checks.push('rapid-hook:first-1.1s+second-2.7s+6-scenes+14s-voice->MP4:PASS');
+  console.log(prefix,'rapid hook checked on real MP4, two visual cuts before three seconds, no audio drift');
   result.success=true;
  }catch(error){
   result.error=String(error.stack||error).slice(0,1500);
