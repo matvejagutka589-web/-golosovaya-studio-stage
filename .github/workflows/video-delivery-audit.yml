@@ -11,6 +11,7 @@ on:
       - 'free-start/logic.js'
       - 'free-start/index.html'
       - 'scripts/free-mixed-media-video.test.mjs'
+      - 'scripts/free-director-pro.test.mjs'
       - 'scripts/scene-rhythm-timeline.test.mjs'
       - 'scripts/free-frame-pacing.test.mjs'
 jobs:
@@ -50,6 +51,8 @@ jobs:
           STUDIO_QA_MIXED: '1'
           STUDIO_QA_QUALITY: '720'
           STUDIO_QA_FPS: '30'
+          STUDIO_QA_DIRECTOR: '1'
+          STUDIO_QA_FOREGROUND: '1'
         run: node scripts/browser-video-qa.mjs
       - name: Preserve actual compatible MP4, screenshots and report
         uses: actions/upload-artifact@v4
