@@ -18,6 +18,7 @@ p{color:#c3d8ca;line-height:1.65;font-size:14px}
 section{padding:20px;margin:16px 0;border:1px solid #385e46;border-radius:18px;background:#13271b}
 label{display:block;margin:15px 0 8px;font-weight:650}
 textarea{width:100%;min-height:140px;resize:vertical;background:#07140e;color:#f1fcf2;border:1px solid #51735a;border-radius:12px;padding:14px;font:inherit;line-height:1.55}
+input[type=text]{width:100%;background:#07140e;color:#f1fcf2;border:1px solid #51735a;border-radius:12px;padding:14px;font:inherit}
 button,.action{display:inline-block;padding:14px 18px;border:none;border-radius:12px;background:#8bea9f;color:#082b16;font-weight:750;font:inherit;text-decoration:none;cursor:pointer}
 button:disabled{opacity:.5;cursor:not-allowed}.action.secondary{background:#274831;color:#d9f4dc}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
@@ -53,6 +54,16 @@ audio{display:block;width:100%;margin:16px 0}
 </div>
 <div id="status" role="status" aria-live="polite">Готово к запуску. Модель загрузится только после нажатия.</div>
 <audio id="player" controls hidden preload="none"></audio>
+<div style="border-top:1px solid #385e46;margin-top:20px;padding-top:12px">
+<h2 style="font-size:19px">Выдача готового заказа</h2>
+<label for="order-name">Название заказа (необязательно, без личных данных клиента)</label>
+<input type="text" id="order-name" maxlength="45" placeholder="Например: ролик про СССР">
+<div class="row">
+<button type="button" id="prepare-package" hidden>Подготовить ZIP с озвучкой и текстом</button>
+<a id="download-package" class="action secondary" hidden download="golosovaya-zakaz.zip">Скачать пакет ZIP</a>
+</div>
+<small id="package-status" role="status" aria-live="polite">ZIP формируется только по твоему нажатию и остаётся на этом устройстве. Внутри: WAV, текст, описание и технические сведения. Это не подтверждение оплаты заказа.</small>
+</div>
 </section>
 <section>
 <h2>Что это за версия</h2>
