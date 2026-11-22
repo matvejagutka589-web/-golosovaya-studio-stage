@@ -484,6 +484,9 @@ async function render(proj,opts) {
   finally{running=false;job.updatedAt=new Date().toISOString();await persist(proj).catch(e=>console.error('[studio-storage] render snapshot: '+String(e?.code||e?.message).slice(0,100)));}
 }
 const html=await readFile(new URL('./video.html',import.meta.url));
+const freeStartPage=await readFile(new URL('./free-start/index.html',import.meta.url));
+const freeStartLogic=await readFile(new URL('./free-start/logic.js',import.meta.url));
+const freeStartApp=await readFile(new URL('./free-start/app.js',import.meta.url));
 const clientPortalPage=await readFile(new URL('./client.html',import.meta.url));
 const clientPortalScript=await readFile(new URL('./client-orders-portal.js',import.meta.url));
 const clientAdminScript=await readFile(new URL('./client-orders-admin-ui.js',import.meta.url));
@@ -515,6 +518,19 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
+    if(req.method==='GET'&&['/free-start','/free-start/','/free-start/index.html',
+      '/free-start/logic.js','/free-start/app.js'].includes(pathname)){
+      const isJS=pathname.endsWith('.js');
+      res.writeHead(200,{
+       'Content-Type':isJS?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
+       'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+       'Referrer-Policy':'no-referrer',
+       'Content-Security-Policy':"default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
+      });
+      res.end(pathname==='/free-start/logic.js'?freeStartLogic:
+       pathname==='/free-start/app.js'?freeStartApp:freeStartPage);
+      return;
+    }
     if(pathname==='/client.html'&&req.method==='GET'){
       res.writeHead(200,{
        'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
