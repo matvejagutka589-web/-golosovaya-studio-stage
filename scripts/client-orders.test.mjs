@@ -233,3 +233,58 @@ test('bogus Stripe binding cannot use a different client or wrong invoice amount
  await assert.rejects(()=>ledger.attachCheckout({token:alice,orderId:created.id,session:{...session,url:'https://evil.example/checkout'}}),{statusCode:409});
  assert.equal(ledger.listClient(alice).orders[0].stripeCheckoutCreated,false);
 });
+
+test('paid live Stripe order can save a capped production budget, never dispatching GPU',async t=>{
+ const {ledger,root}=await studio(t);
+ const invited=await ledger.invite({label:'Budgeted Live Client'});
+ const token=invited.token,clientId=invited.clientId;
+ const order=await ledger.create(request(token));
+ await ledger.quote({orderId:order.id,amountCents:3500});
+ const session={id:'cs_live_'+('Q'.repeat(25)),
+  url:'https://checkout.stripe.com/c/pay/live-test-credentials-not-used',
+  amountCents:3500,currency:'eur',mode:'live',
+  orderId:order.id,clientId};
+ await ledger.attachCheckout({token,orderId:order.id,session});
+ await ledger.confirmStripe({
+  eventId:'evt_'+('R'.repeat(24)),orderId:order.id,clientId,sessionId:session.id,
+  amountCents:3500,currency:'EUR',mode:'live'
+ });
+ assert.equal(ledger.listClient(token).orders[0].production.status,'NOT_PLANNED');
+ await assert.rejects(()=>ledger.planProduction({orderId:order.id,
+  estimatedGpuCostCents:600,maxGpuCostCents:3000,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'}),{statusCode:409});
+ const valid=await ledger.planProduction({orderId:order.id,
+  estimatedGpuCostCents:600,maxGpuCostCents:1000,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'});
+ assert.equal(valid.gpuDispatchAuthorized,false);
+ assert.equal(valid.providerJobId,null);
+ assert.equal(valid.status,'AWAITING_FUNDED_GPU_PROVIDER');
+ assert.equal((await ledger.planProduction({orderId:order.id,
+  estimatedGpuCostCents:600,maxGpuCostCents:1000,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'})).status,'AWAITING_FUNDED_GPU_PROVIDER');
+ await assert.rejects(()=>ledger.planProduction({orderId:order.id,
+  estimatedGpuCostCents:600,maxGpuCostCents:1100,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'}),{statusCode:409});
+ const restored=await openClientOrders({root,clock:()=>baseTime});
+ assert.equal(restored.listClient(token).orders[0].production.gpuDispatchAuthorized,false);
+ assert.equal(restored.listAdmin().orders[0].production.maxGpuCostCents,1000);
+});
+test('test-mode Stripe payment never lets owner reserve a GPU budget',async t=>{
+ const {ledger}=await studio(t);
+ const invited=await ledger.invite({label:'Stripe Test Card'});
+ const order=await ledger.create(request(invited.token));
+ await ledger.quote({orderId:order.id,amountCents:4000});
+ await ledger.attachCheckout({token:invited.token,orderId:order.id,session:{
+  id:'cs_test_'+('H'.repeat(25)),url:'https://checkout.stripe.com/c/pay/no-real-charge',
+  mode:'test',amountCents:4000,currency:'eur',clientId:invited.clientId,orderId:order.id
+ }});
+ await ledger.confirmStripe({
+  eventId:'evt_'+('J'.repeat(24)),orderId:order.id,clientId:invited.clientId,
+  sessionId:'cs_test_'+('H'.repeat(25)),
+  amountCents:4000,currency:'EUR',mode:'test'
+ });
+ await assert.rejects(()=>ledger.planProduction({orderId:order.id,
+  maxGpuCostCents:500,estimatedGpuCostCents:400,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'}),{statusCode:409});
+ assert.equal(ledger.listClient(invited.token).orders[0].production.gpuDispatchAuthorized,false);
+});
