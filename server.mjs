@@ -486,6 +486,7 @@ async function render(proj,opts) {
 const html=await readFile(new URL('./video.html',import.meta.url));
 const freeStartPage=await readFile(new URL('./free-start/index.html',import.meta.url));
 const freeStartLogic=await readFile(new URL('./free-start/logic.js',import.meta.url));
+const freeStartWasm=await readFile(new URL('./free-start/wasm.js',import.meta.url));
 const freeStartApp=await readFile(new URL('./free-start/app.js',import.meta.url));
 const freeStartManifest=await readFile(new URL('./free-start/manifest.webmanifest',import.meta.url));
 const freeStartIcon=await readFile(new URL('./free-start/icon.svg',import.meta.url));
@@ -522,13 +523,14 @@ const server=http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
     if(req.method==='GET'&&['/free-start','/free-start/','/free-start/index.html',
-      '/free-start/logic.js','/free-start/app.js','/free-start/sw.js',
+      '/free-start/logic.js','/free-start/wasm.js','/free-start/app.js','/free-start/sw.js',
       '/free-start/icon.svg','/free-start/manifest.webmanifest'].includes(pathname)){
       const mime=pathname.endsWith('.js')?'text/javascript; charset=utf-8':
        pathname.endsWith('.svg')?'image/svg+xml':
        pathname.endsWith('.webmanifest')?'application/manifest+json':
        'text/html; charset=utf-8';
       const content=pathname==='/free-start/logic.js'?freeStartLogic:
+       pathname==='/free-start/wasm.js'?freeStartWasm:
        pathname==='/free-start/app.js'?freeStartApp:
        pathname==='/free-start/sw.js'?freeStartSw:
        pathname==='/free-start/icon.svg'?freeStartIcon:
@@ -537,7 +539,7 @@ const server=http.createServer(async (req,res)=>{
       res.writeHead(200,{
        'Content-Type':mime,'Cache-Control':'no-store',
        'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-       'Content-Security-Policy':"default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
+       'Content-Security-Policy':"default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
       });
       res.end(content);
       return;
