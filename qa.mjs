@@ -131,6 +131,15 @@ export async function runStudioBootQA({port,secret}){
   });
   check(confirmed.status==='PAID_REVIEWED'&&confirmed.paid===true&&
    confirmed.gpuDispatchAuthorized===false,'Manual payment state launched GPU');
+  // The owner still cannot schedule GPU from manually marked funds.
+  const manualGpuPlan=await fetch(ordersBase+'/admin/plan',{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({
+    orderId:requested.id,maxGpuCostCents:300,
+    estimatedGpuCostCents:200,ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'
+   })
+  });
+  check(manualGpuPlan.status===409,'Manual payment incorrectly unlocked GPU budget planning');
   const clientList=await fetch(ordersBase+'/client/list',{
    headers:{Authorization:'Bearer '+invited.token}
   }).then(parseJson);
