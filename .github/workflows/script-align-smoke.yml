@@ -1,0 +1,24 @@
+name: Speech pause & script alignment smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'script-align.mjs'
+      - 'asr.mjs'
+      - 'scripts/script-align.test.mjs'
+      - '.github/workflows/script-align-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  alignment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate alignment and Whisper modules
+        run: |
+          node --check script-align.mjs
+          node --check asr.mjs
+      - name: Test pause-aware word timing and trust thresholds
+        run: node --test scripts/script-align.test.mjs
