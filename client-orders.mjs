@@ -35,7 +35,8 @@ function safeOrder(order){
   paid:Boolean(order.status==='PAID_REVIEWED'||order.status==='PAID_STRIPE_CONFIRMED'),
   paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':order.status==='PAID_REVIEWED'?'manual':null,
   stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
-  gpuDispatchAuthorized:false,studioProjectAccess:false,autoPaymentVerified:false,
+  gpuDispatchAuthorized:false,studioProjectAccess:false,
+  autoPaymentVerified:order.status==='PAID_STRIPE_CONFIRMED',
   note:order.status==='PAID_REVIEWED'
    ?'Ручная проверка владельцем; автоматический запуск GPU по-прежнему выключен.'
    :order.status==='PAID_STRIPE_CONFIRMED'
