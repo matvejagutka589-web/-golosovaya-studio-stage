@@ -546,13 +546,14 @@ const server=http.createServer(async (req,res)=>{
           await writeFile(target,bytes);
           const duration=await secondsOf(target);
           if(!Number.isFinite(duration)||duration<0.5||duration>300)throw Error('Неверная длительность аудио (0,5–300 сек.)');
-          const previous=project.files.voice,priorSource=project.voiceSource;
+          const previous=project.files.voice,priorSource=project.voiceSource,previousTime=project.voiceUpdatedAt;
           project.files.voice=target;project.voiceSource='uploaded';project.voiceUpdatedAt=new Date().toISOString();
           delete project.files.subtitle;project.subtitleOrigin=null;
           project.asrJob={status:'EMPTY',attempts:0};
           try{await persist(project);}
-          catch(error){project.files.voice=previous;project.voiceSource=priorSource;throw error;}
+          catch(error){project.files.voice=previous;project.voiceSource=priorSource;project.voiceUpdatedAt=previousTime;throw error;}
           voiceHandoffs.finish(ticket);
+          if(previous&&previous!==target&&previous.includes('-handoff-')&&path.dirname(previous)===projectRoot(pending.projectId))await rm(previous,{force:true}).catch(()=>{});
           return json(res,200,{ok:true,voiceReady:true,projectId:pending.projectId,
             duration:Number(duration.toFixed(2)),format,externalAIRequests:0});
         }catch(error){
