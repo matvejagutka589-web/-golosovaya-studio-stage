@@ -14,6 +14,7 @@ import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
+import {checkOpeningVisuals} from './hook-quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
@@ -322,6 +323,8 @@ async function render(proj,opts) {
       openingPace:hookEligible?openingPaceMode(opts.openingPaceMode):'normal'
     });
     const sceneTimes=schedule.durations;
+    const openingVisuals=schedule.hookCuts>=2
+      ?await checkOpeningVisuals(clips.slice(0,3)):null;
     job.sceneTiming={
       mode:schedule.mode,alignedCuts:schedule.alignedCuts,totalCuts:schedule.totalCuts,
       cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes,
@@ -407,6 +410,17 @@ async function render(proj,opts) {
       file:output,voiceFile:proj.files.voice,expectedDuration:duration,
       subtitleFile:hasCaptions?subtitleFile:null
     });
+    if(openingVisuals){
+      quality.openingVisuals=openingVisuals;
+      if(openingVisuals.status==='WARN'){
+        quality.warnings.push(openingVisuals.detail+' — быстрые склейки могут быть незаметны');
+        quality.checks.push({key:'openingDistinctness',status:'WARN',detail:openingVisuals.detail});
+        if(quality.status==='PASS')quality.status='WARN';
+      }else{
+        quality.checks.push({key:'openingDistinctness',status:openingVisuals.status,
+          detail:openingVisuals.detail||openingVisuals.reason||''});
+      }
+    }
     job.quality=quality;
     job.quality.voiceMode=job.voiceMasterMode;
     job.quality.voiceDescription=voiceModeDescription(job.voiceMasterMode);
