@@ -21,7 +21,7 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
-import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits} from './free-commons.mjs';
+import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -1023,12 +1023,19 @@ server.listen(port,'0.0.0.0',()=>{
   if(paidAIAllowed())verifyWorkersAiAccess().catch(()=>{});
   else console.log('[studio-free] No metered AI endpoints enabled; CPU TTS, Whisper and FFmpeg available');
   if(process.env.STUDIO_RUN_COMMONS_QA==='1'){
-    // Read-only, anonymous Wikimedia API smoke test; zero charged AI calls.
-    setTimeout(()=>searchCommons('Berlin railway station').then(items=>{
-      console.log('[studio-commons-live-qa] PASS archive API reachable; reusable PD/CC0/CC-BY photos: '+items.length);
-    }).catch(error=>{
-      console.error('[studio-commons-live-qa] FAIL '+String(error?.message||error).slice(0,180));
-    }),1700).unref();
+    // Two read-only Wikimedia requests for debugging sparse historical results.
+    setTimeout(async()=>{
+      try{
+        const control=await searchCommons('NASA Apollo');
+        const diagnostics=await inspectCommonsSearch('Berlin railway station');
+        console.log('[studio-commons-live-qa] PASS Wikimedia API; NASA public-domain/control approved='+control.length+
+          '; Berlin raw pages='+diagnostics.pageCount+' withImageInfo='+diagnostics.imageInfo+
+          ' validURLs='+diagnostics.urls+' geometry='+diagnostics.geometry+
+          ' approved='+diagnostics.approved+' licenses='+JSON.stringify(diagnostics.licenseCounts).slice(0,550));
+      }catch(error){
+        console.error('[studio-commons-live-qa] FAIL '+String(error?.message||error).slice(0,180));
+      }
+    },1700).unref();
   }
   if(paidAIAllowed()&&process.env.STUDIO_RUN_VIDEO_LIVE_QA==='1'){
     console.log('[studio-video-live-qa] One-shot one-second real model test requested (~$0.06 max model rate)');
