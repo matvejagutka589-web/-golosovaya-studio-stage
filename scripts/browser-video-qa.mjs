@@ -81,6 +81,8 @@ try{
   await page.locator('#canvas').screenshot({path:join(dir,'canvas-during-render.png')});
   await page.locator('#output-section:not([hidden])').waitFor({timeout:80000});
   const uiStatus=await page.locator('#status').innerText();
+  const compatibilityWarning=await page.locator('#format-warning').innerText();
+  const conversionVisible=await page.locator('#convert').isVisible();
   const preview=await page.locator('#output-preview').getAttribute('src');
   if(!preview?.startsWith('blob:'))throw Error('No playable video blob URL');
   const name=await page.locator('#download').getAttribute('download');
@@ -99,6 +101,14 @@ try{
   if(video.width!==540||video.height!==960)throw Error('Unexpected dimensions '+video.width+'x'+video.height);
   const frames=Number(video.nb_read_frames)||0;
   if(frames<55)throw Error('Too few frames for a 6s clip: '+frames);
+  const isStandardMp4=name.endsWith('.mp4')&&video.codec_name==='h264'&&audio.codec_name==='aac';
+  if(name.endsWith('.mp4')&&!isStandardMp4){
+   if(!/ВНИМАНИЕ/.test(compatibilityWarning)||!conversionVisible)
+    throw Error('Nonstandard MP4 codecs were presented as deliverable! '+compatibilityWarning);
+   if(!/не для сдачи/.test(await page.locator('#download').innerText()))
+    throw Error('Nonstandard MP4 download is not labeled as a draft.');
+  }
+  if(isStandardMp4&&conversionVisible)throw Error('Compliant MP4 should not require recoding.');
   const size=Number(probe.format?.size);
   if(size<20000)throw Error('File implausibly small: '+size);
   for(const [name,time] of [['frame-early.png','1.0'],['frame-middle.png','3.0'],['frame-late.png','5.1']]){
@@ -109,7 +119,9 @@ try{
   const summary={qa:'REAL_BROWSER_RENDER',source:'synthetic images and tones',
    seconds:probe.format?.duration||null,frames,bytes:size,
    video:{codec:video.codec_name,width:video.width,height:video.height},
-   audio:{codec:audio.codec_name},uiStatus,jsErrors:errors.slice(0,10),
+   audio:{codec:audio.codec_name},uiStatus,
+   deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,
+   jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
   await writeFile(join(dir,'qa.json'),JSON.stringify(summary,null,2)+'\n');
   console.log('ACTUAL STUDIO BROWSER VIDEO RENDER '+JSON.stringify(summary));
