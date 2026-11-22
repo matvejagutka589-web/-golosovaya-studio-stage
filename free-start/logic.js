@@ -124,7 +124,8 @@ function planSceneTimeline(timeline,at,transition=0.36){
   throw Error('Недопустимая продолжительность перехода.');
  const segments=timeline.segments;
  const t=Math.max(0,Math.min(at,timeline.duration));
- const index=Math.max(0,segments.findIndex(s=>t<s.end));
+ const located=segments.findIndex(s=>t<s.end);
+ const index=located<0?segments.length-1:located;
  const current=segments[index],next=segments[index+1];
  const progress=Math.max(0,Math.min(1,(t-current.start)/current.length));
  const fadeLen=next?Math.min(transition,current.length*0.3,next.length*0.3):0;
