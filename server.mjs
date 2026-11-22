@@ -487,6 +487,9 @@ const html=await readFile(new URL('./video.html',import.meta.url));
 const freeStartPage=await readFile(new URL('./free-start/index.html',import.meta.url));
 const freeStartLogic=await readFile(new URL('./free-start/logic.js',import.meta.url));
 const freeStartApp=await readFile(new URL('./free-start/app.js',import.meta.url));
+const freeStartManifest=await readFile(new URL('./free-start/manifest.webmanifest',import.meta.url));
+const freeStartIcon=await readFile(new URL('./free-start/icon.svg',import.meta.url));
+const freeStartSw=await readFile(new URL('./free-start/sw.js',import.meta.url));
 const clientPortalPage=await readFile(new URL('./client.html',import.meta.url));
 const clientPortalScript=await readFile(new URL('./client-orders-portal.js',import.meta.url));
 const clientAdminScript=await readFile(new URL('./client-orders-admin-ui.js',import.meta.url));
@@ -519,16 +522,24 @@ const server=http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
     if(req.method==='GET'&&['/free-start','/free-start/','/free-start/index.html',
-      '/free-start/logic.js','/free-start/app.js'].includes(pathname)){
-      const isJS=pathname.endsWith('.js');
+      '/free-start/logic.js','/free-start/app.js','/free-start/sw.js',
+      '/free-start/icon.svg','/free-start/manifest.webmanifest'].includes(pathname)){
+      const mime=pathname.endsWith('.js')?'text/javascript; charset=utf-8':
+       pathname.endsWith('.svg')?'image/svg+xml':
+       pathname.endsWith('.webmanifest')?'application/manifest+json':
+       'text/html; charset=utf-8';
+      const content=pathname==='/free-start/logic.js'?freeStartLogic:
+       pathname==='/free-start/app.js'?freeStartApp:
+       pathname==='/free-start/sw.js'?freeStartSw:
+       pathname==='/free-start/icon.svg'?freeStartIcon:
+       pathname==='/free-start/manifest.webmanifest'?freeStartManifest:
+       freeStartPage;
       res.writeHead(200,{
-       'Content-Type':isJS?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
-       'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-       'Referrer-Policy':'no-referrer',
-       'Content-Security-Policy':"default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
+       'Content-Type':mime,'Cache-Control':'no-store',
+       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+       'Content-Security-Policy':"default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
       });
-      res.end(pathname==='/free-start/logic.js'?freeStartLogic:
-       pathname==='/free-start/app.js'?freeStartApp:freeStartPage);
+      res.end(content);
       return;
     }
     if(pathname==='/client.html'&&req.method==='GET'){
