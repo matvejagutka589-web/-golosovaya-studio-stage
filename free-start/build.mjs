@@ -11,7 +11,7 @@ const base=dirname(fileURLToPath(import.meta.url));
 const dest=join(base,'dist');
 const root=join(base,'node_modules','@ffmpeg');
 const CHUNK_BYTES=16*1024*1024,ASSET_LIMIT=25*1024*1024;
-const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html'];
+const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html','voice-transfer.js'];
 const ensure=async p=>{
  const item=await stat(p);
  if(!item.isFile())throw Error('Missing file: '+p);
