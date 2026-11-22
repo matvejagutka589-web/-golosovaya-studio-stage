@@ -71,6 +71,32 @@ subsequently expanded to standard CC BY with mandatory credits and bounded
 second-page searches. Non-copyright restrictions and historical accuracy still
 require user review.
 
+## Safe temporary bridge from original Golosovaya voice site
+
+The Production section now has **«Перенести из „Голосовой“»**. This button
+creates a **single-use, 10-minute, 256-bit voice-transfer ticket**, opens the
+mobile `/voice-handoff.html` page and copies the project script into
+the mobile flow. WAV/MP3 can be transferred to Studio without exposing the
+owner's general secret. Once a valid file is received, Studio detects the
+project's changed `voiceUpdatedAt` and may automatically submit FFmpeg only
+if the user explicitly enabled that option and all scenes exist.
+
+This ticket protocol has a strict, explicit origin allowlist for the
+original published Golosovaya website. Both CORS and one-use replay denial
+are covered in `scripts/voice-handoff.test.mjs` and `qa.mjs`. The receiver
+rejects non-audio blobs, oversize files and submissions while render/ASR
+jobs are running.
+
+The archived original app source confirms that high-quality output is
+available at `makeWav(audio)` immediately after audio mastering. A ready
+integration module and a precise three-step patch have been added in
+`integrations/`. **The main published voice app is not controlled by
+this GitHub/Railway connection, so this module is not deployed there yet**.
+Until the main site can be updated, the live bridge still requires selecting
+the voice audio once on its mobile transfer page. It does not replace the
+original synthesizer or claim that two separate websites can share local
+storage automatically.
+
 ## Existing Голосовая voice handoff
 
 The "Открыть Голосовую" button opens the previously published main voice app
@@ -114,6 +140,8 @@ technical readiness, not copyright compliance or factual correctness.
 - `GET /api/video/free/engines`: exact statuses for each engine
 
 ## Owner-code-protected endpoints
+- `POST /api/video/voice-handoff/create?projectId=...`: one-time audio ticket
+- `POST /api/video/voice-handoff/complete`: one-use WAV/MP3 upload without owner code, using X-Voice-Handoff
 - `GET /api/video/render/preflight?projectId=...&conceptIndex=0&sceneCount=8`: read-only verified render readiness
 - `GET /api/video/free/commons/search?q=...`: PD, CC0 and CC BY archive search with credits
 - `POST /api/video/free/commons/import`: licensed photo into a scene
