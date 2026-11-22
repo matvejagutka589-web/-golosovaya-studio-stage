@@ -181,10 +181,13 @@ test('technical image QA deselects obvious defects before user review',async()=>
  const x=setup({criticalAt:[1,3]});
  const outcome=await x.win.__studioImageBatch.start();
  assert.equal(outcome.generated,4);
- assert.equal(x.checkedBoxes[0].checked,true);
- assert.equal(x.checkedBoxes[1].checked,false);
- assert.equal(x.checkedBoxes[2].checked,true);
- assert.equal(x.checkedBoxes[3].checked,false);
+ // draw() rebuilds the gallery after each generated image. Only the
+ // last four checkbox instances are attached to the current visible cards.
+ const visibleChecks=x.checkedBoxes.slice(-4);
+ assert.equal(visibleChecks[0].checked,true);
+ assert.equal(visibleChecks[1].checked,false);
+ assert.equal(visibleChecks[2].checked,true);
+ assert.equal(visibleChecks[3].checked,false);
  assert.match(x.node('local-image-batch-status').textContent,/2 сомнительных/);
  const done=await x.win.__studioImageBatch.accept();
  assert.equal(done.uploaded,2);
