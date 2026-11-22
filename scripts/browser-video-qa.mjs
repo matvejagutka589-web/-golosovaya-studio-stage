@@ -149,7 +149,7 @@ try{
    encodedSourceFps,frames,duration:Number(probe.format.duration),
    requestedFPS:Number(targetFPS),frameHealth
   }));
-  if(mixed&&encodedSourceFps<21)
+  if(mixed&&encodedSourceFps<25)
    throw Error('Real mixed-video encoding has excessive frame gaps: '+encodedSourceFps+
     ' FPS. Requesting 30fps MP4 does not restore missing motion.');
   if(mixed){
