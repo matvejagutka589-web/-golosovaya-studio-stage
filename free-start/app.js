@@ -33,7 +33,7 @@ function detect(){
  ok('Web Audio / звук',Boolean(window.AudioContext||window.webkitAudioContext));
  ok('MediaRecorder / сохранение видео',typeof window.MediaRecorder==='function');
  const mime=window.MediaRecorder?core.chooseMime(type=>MediaRecorder.isTypeSupported(type)):null;
- ok('Видео с поддерживаемым кодеком',Boolean(mime));
+ ok('Видео с поддерживаемым кодеком',Boolean(mime)||typeof window.MediaRecorder==='function');
  ok('Скачивание файла',typeof Blob==='function'&&typeof URL.createObjectURL==='function');
  const ul=$('device-list');ul.replaceChildren();
  for(const item of report){
@@ -43,7 +43,7 @@ function detect(){
  const extra=document.createElement('li');
  extra.textContent=mp4?'Основной вывод: MP4 (по заявлению браузера)':
   mime?'Основной вывод: WebM; MP4-конвертация доступна отдельно и экспериментальна.':
-  'В этом браузере кодирование недоступно.';
+  'Кодек определится во время записи. При ошибке попробуй другой браузер.';
  ul.append(extra);
  return {supported:report.every(x=>x.yes),mime};
 }
@@ -182,6 +182,7 @@ function disposeAudio(){
  audio?.close?.().catch(()=>{});audio=null;
  wakeLock?.release?.().catch(()=>{});wakeLock=null;
  releaseImages();setBusy(false);
+ if(selectedFiles.length)showSceneOrder();
 }
 async function render(){
  if(recording)return;
@@ -378,6 +379,12 @@ document.addEventListener('visibilitychange',()=>{
  }
 });
 window.addEventListener('pagehide',clearScenePreviews);
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+ });
+}
+
 detect();
 ctx.fillStyle='#0d2218';ctx.fillRect(0,0,canvas.width,canvas.height);
 ctx.font='bold 24px system-ui';ctx.fillStyle='#a0eab8';ctx.textAlign='center';
