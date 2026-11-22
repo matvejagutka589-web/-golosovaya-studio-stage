@@ -33,6 +33,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .voice-share-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .voice-share-tools .ghost-btn{font-size:11px;flex:1 1 160px;white-space:normal}
 #render-voice-share-state{display:block;max-width:480px;margin-top:10px;color:#b8d6ad;line-height:1.65}
+.render-quality{display:grid;gap:6px;margin:10px 0 12px;color:var(--ink)}
+.render-quality strong{font-size:12px}
+.render-quality small{color:var(--muted);line-height:1.55;font-size:11px;display:block}
 </style>
   <style>
 /* Studio 0.3: image generation stage, isolated from voice editor */
@@ -270,7 +273,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
             </div>
             <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
             <div class="render-actions"><button type="button" id="render-auto" class="primary-btn" disabled>⚡ Автосборка: SRT + MP4</button><button type="button" id="render-submit" class="ghost-btn" disabled>Ручная сборка MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
-            <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
+            <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><div id="render-quality" class="render-quality" aria-live="polite"></div><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
           </div>
           <div class="export-panel"><h3>Скачать материалы проекта</h3><p>Здесь уже работают экспорт сценария, полный пакет промптов и резервная копия проекта.</p><div class="exports"><button type="button" class="export-button" id="export-text"><span>TXT</span><strong>Сценарий + сцены</strong><small>Текст и промпты</small></button><button type="button" class="export-button" id="export-json"><span>JSON</span><strong>Проект целиком</strong><small>Резервная копия</small></button><button type="button" class="export-button" id="transfer-voice"><span>↗</span><strong>В озвучку</strong><small>Открыть редактор голоса</small></button></div></div>
@@ -673,7 +676,7 @@ window.__createMusicStudio=createMusicStudio;
 // Independent Studio 0.6 render UI. Heavy MP4 work happens on the private FFmpeg server.
 const find = id => document.getElementById(id);
 const getAccess = () => sessionStorage.getItem('golosovaya-video-access-code')||'';
-const activeRenderStates=new Set(['SUBMITTING','TRANSCRIBING','QUEUED','PROCESSING','UPLOADING','NEEDS_REVIEW']);
+const activeRenderStates=new Set(['SUBMITTING','TRANSCRIBING','QUEUED','PROCESSING','CHECKING','UPLOADING','NEEDS_REVIEW']);
 async function callRender(path,{method='GET',body,contentType}={}){
  const headers={'X-Video-Access':getAccess()};if(contentType)headers['Content-Type']=contentType;
  const response=await fetch(path,{method,headers,body,cache:'no-store'});
@@ -730,8 +733,28 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    btn.addEventListener('click',()=>upload('clip',i));element.append(left,timing,btn);scenes.append(element);
   }
   const state=find('render-state'),download=find('render-download'),watch=find('render-watch');
-  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',TRANSCRIBING:'Whisper создаёт субтитры для автосборки…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',UPLOADING:'Готовое видео загружается в R2',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
+  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',TRANSCRIBING:'Whisper создаёт субтитры для автосборки…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',CHECKING:'Проверяем звук, длительность, видео и субтитры…',UPLOADING:'Завершается экспорт',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
   state.textContent=(states[job?.status]||states.EMPTY)+(job?.detail?' · '+job.detail:'');
+  const qnode=find('render-quality');
+  if(qnode){
+   qnode.replaceChildren();
+   const quality=job?.quality;
+   if(quality){
+    const heading=document.createElement('strong');
+    heading.textContent=quality.status==='FAIL'?'✕ Контроль качества: ошибка':quality.status==='WARN'?'⚠ Проверка качества: есть замечания':'✓ Проверка качества пройдена';
+    qnode.append(heading);
+    for(const issue of [...(quality.critical||[]),...(quality.warnings||[])].slice(0,5)){
+     const item=document.createElement('small');item.textContent='• '+issue;qnode.append(item);
+    }
+    if(quality.status==='PASS'){
+     const check=document.createElement('small');
+     check.textContent='Подтверждены формат 9:16, 30 FPS, наличие звука, длительность и отсутствие долгих чёрных кадров.';
+     qnode.append(check);
+    }
+   }else if(job?.status==='CHECKING'){
+    const item=document.createElement('small');item.textContent='Проверка готового MP4 выполняется на сервере…';qnode.append(item);
+   }
+  }
   find('render-attempts').textContent=job?.attempts?`Попытки монтажа: ${job.attempts} / 3`:'До 3 монтажей в закрытом тесте';
   find('render-auto').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
   find('render-submit').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
