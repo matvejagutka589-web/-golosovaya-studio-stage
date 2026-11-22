@@ -38,6 +38,8 @@ on:
       - 'free-local-image-ui.js'
       - 'free-image-batch-ui.js'
       - 'free-image-quality.js'
+      - 'free-scene-prompt.js'
+      - 'scripts/free-scene-prompt.test.mjs'
       - 'scripts/free-image-quality.test.mjs'
       - 'scripts/free-image-batch-ui.test.mjs'
       - 'public/free-local-image.js'
@@ -122,6 +124,7 @@ jobs:
           node --check free-local-image-ui.js
           node --check free-image-batch-ui.js
           node --check free-image-quality.js
+          node --check free-scene-prompt.js
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -159,6 +162,8 @@ jobs:
         run: node --test scripts/local-image-ui-flow.test.mjs
       - name: Verify local AI image technical quality and perceptual duplicate checks
         run: node --test scripts/free-image-quality.test.mjs
+      - name: Verify concise storyboard image prompts and distinct camera framing
+        run: node --test scripts/free-scene-prompt.test.mjs
       - name: Verify four-scene local Janus review gallery and create-only uploads
         run: node --test scripts/free-image-batch-ui.test.mjs
       - name: Verify tiny CPU MediaPipe portrait cutout with device/mask bounds
@@ -229,6 +234,7 @@ jobs:
           curl -fsS http://127.0.0.1:18777/free-local-image-ui.js | grep -F '__studioLocalImageUI'
           curl -fsS http://127.0.0.1:18777/free-image-batch-ui.js | grep -F '__studioImageBatch'
           curl -fsS http://127.0.0.1:18777/free-image-quality.js | grep -F '__studioImageQuality'
+          curl -fsS http://127.0.0.1:18777/free-scene-prompt.js | grep -F '__studioScenePrompt'
           curl -fsS http://127.0.0.1:18777/free-person-cutout.js | grep -F '__studioPersonCutout'
           curl -fsS http://127.0.0.1:18777/free-parallax-ui.js | grep -F '__studioParallaxUI'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/parallax-source?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
