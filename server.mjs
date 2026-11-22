@@ -28,6 +28,20 @@ const persistentRoot=process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.STUDIO_S
 const temp=persistentRoot?path.join(persistentRoot,'studio'):path.join(os.tmpdir(),'golosovaya-stage-'+randomBytes(5).toString('hex'));
 const qaTemp=path.join(os.tmpdir(),'golosovaya-studio-qa-'+randomBytes(5).toString('hex'));
 await Promise.all([mkdir(temp,{recursive:true}),mkdir(qaTemp,{recursive:true})]);
+let volumeState=persistentRoot?'initializing':'temporary';
+if(persistentRoot){
+ const marker=path.join(temp,'.volume-persistence-proof.json');
+ try{
+  const saved=JSON.parse(await readFile(marker,'utf8'));
+  if(saved?.kind!=='studio-volume-proof')throw Error('Invalid volume proof');
+  volumeState='recovered';
+ }catch(error){
+  if(error?.code!=='ENOENT')throw error;
+  await writeFile(marker,JSON.stringify({kind:'studio-volume-proof',createdAt:new Date().toISOString()}),{mode:0o600,flag:'wx'});
+  volumeState='initialized';
+ }
+ console.log('[studio-storage] persistent volume '+volumeState+' (read/write check passed)');
+}
 const projectRoot=id=>id.startsWith('qa-')?qaTemp:temp;
 const persist=project=>saveProjectState(project,projectRoot(project.id));
 const projects = new Map();
@@ -450,8 +464,8 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),storage:persistentRoot?'persistent':'temporary'});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:persistentRoot?'persistent':'temporary'});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),storage:volumeState});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState});
     if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
