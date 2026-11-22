@@ -38,6 +38,10 @@ on:
       - 'client-orders-admin-ui.js'
       - 'scripts/client-orders.test.mjs'
       - 'free-stack.mjs'
+      - 'free-start/index.html'
+      - 'free-start/logic.js'
+      - 'free-start/app.js'
+      - 'scripts/free-browser-montage.test.mjs'
       - 'studio-preflight.mjs'
       - 'voice-handoff.mjs'
       - 'voice-handoff.html'
@@ -141,6 +145,8 @@ jobs:
           node --check client-orders-portal.js
           node --check client-orders-admin-ui.js
           node --check free-stack.mjs
+          node --check free-start/logic.js
+          node --check free-start/app.js
           node --check studio-preflight.mjs
           node --check voice-handoff.mjs
           node --check integrations/golosovaya-voice-transfer.js
@@ -234,6 +240,8 @@ jobs:
           ffmpeg -version | head -1
       - name: Verify zero-paid API firewall and real offline Russian WAV synthesis
         run: node --test scripts/free-stack.test.mjs
+      - name: Verify browser-only video montage, media timecodes, caption safety and local export
+        run: node --test scripts/free-browser-montage.test.mjs
       - name: Verify foreground/background 2.5D MP4 animation with real FFmpeg
         run: node --test scripts/parallax-video.test.mjs
       - name: Verify all six cinematic FFmpeg camera profiles produce real distinct 30fps frames
@@ -272,6 +280,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:18777/health
+          curl -fsS http://127.0.0.1:18777/free-start/ | grep -F 'Видеомонтаж без платных AI API'
+          curl -fsS http://127.0.0.1:18777/free-start/logic.js | grep -F '__studioFreeBrowserCore'
+          curl -fsS http://127.0.0.1:18777/free-start/app.js | grep -F 'canvas.captureStream(fps)'
           curl -fsS http://127.0.0.1:18777/client.html | grep -F 'Кабинет клиента'
           curl -fsS http://127.0.0.1:18777/client-orders-portal.js | grep -F 'studio-client-token'
           curl -fsS http://127.0.0.1:18777/client-orders-admin-ui.js | grep -F '__studioClientAdmin'
