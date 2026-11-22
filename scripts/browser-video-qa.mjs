@@ -1,0 +1,117 @@
+// Real Chromium end-to-end test for free-start: actual media files,
+// real canvas+WebAudio+MediaRecorder render, then ffprobe and PNG frames.
+// Uses only generated, synthetic fixtures; it does NOT claim aesthetic QA
+// of client photos or a real Android GPU/codec.
+import {spawn,spawnSync} from 'node:child_process';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const dir=resolve(process.env.STUDIO_QA_OUT||join(tmpdir(),'golosovaya-video-qa'));
+await mkdir(dir,{recursive:true});
+const run=(bin,args)=>{
+ const r=spawnSync(bin,args,{encoding:'utf8',timeout:60000});
+ if(r.status!==0)throw Error(bin+' failed: '+r.stderr?.slice(-2000));
+ return r.stdout;
+};
+const colors=['0x263d40','0x655448','0x384055'];
+const images=[];
+for(let i=0;i<3;i++){
+ const file=join(dir,'source-'+(i+1)+'.png');
+ // Produce legitimate large 9:16 PNGs with distinct, visible scenes.
+ run('ffmpeg',['-hide_banner','-loglevel','error','-y',
+  '-f','lavfi','-i','color=c='+colors[i]+':s=900x1600:r=1:d=1',
+  '-vf',"drawbox=x=110:y=240:w=650:h=960:color=white@0.09:t=fill,drawbox=x=170:y=570:w=520:h=370:color=black@0.12:t=fill",
+  '-frames:v','1','-update','1',file]);
+ images.push(file);
+}
+const voice=join(dir,'synthetic-narration.wav');
+const music=join(dir,'synthetic-background.wav');
+run('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
+ 'sine=frequency=190:sample_rate=22050:duration=6','-af','volume=0.45',
+ '-ac','1','-c:a','pcm_s16le',voice]);
+run('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
+ 'sine=frequency=440:sample_rate=22050:duration=6','-af','volume=0.22',
+ '-ac','1','-c:a','pcm_s16le',music]);
+const srtPath=join(dir,'narration.srt');
+await writeFile(srtPath,
+ '1\n00:00:00,200 --> 00:00:02,600\nПЕРВЫЙ КАДР — ДОКУМЕНТАЛЬНАЯ ИСТОРИЯ\n\n'+
+ '2\n00:00:02,700 --> 00:00:04,400\nВТОРАЯ СЦЕНА МЕНЯЕТ РАКУРС\n\n'+
+ '3\n00:00:04,500 --> 00:00:05,900\nФИНАЛЬНОЕ ПРЕДЛОЖЕНИЕ\n');
+const playwrightPath=process.env.PLAYWRIGHT_MODULE;
+if(!playwrightPath)throw Error('PLAYWRIGHT_MODULE is required');
+const {chromium}=await import(pathToFileURL(playwrightPath).href);
+const server=spawn('python3',['-m','http.server','18877','--directory','free-start'],{
+ cwd:process.cwd(),stdio:'ignore'
+});
+try{
+ let alive=false;
+ for(let i=0;i<40;i++){
+  try{const r=await fetch('http://127.0.0.1:18877/index.html');if(r.ok){alive=true;break;}}
+  catch{/* still starting */}
+  await new Promise(res=>setTimeout(res,300));
+ }
+ if(!alive)throw Error('Static Studio server unavailable');
+ const browser=await chromium.launch({headless:true,args:[
+  '--no-sandbox','--autoplay-policy=no-user-gesture-required',
+  '--use-fake-device-for-media-stream','--disable-features=AudioServiceOutOfProcess'
+ ]});
+ try{
+  const page=await browser.newPage({viewport:{width:428,height:900},
+   acceptDownloads:true,permissions:[]});
+  const errors=[];
+  page.on('pageerror',e=>errors.push('JS '+e.message));
+  page.on('console',m=>{if(m.type()==='error')errors.push('CONSOLE '+m.text());});
+  page.on('dialog',d=>d.accept());
+  await page.goto('http://127.0.0.1:18877/index.html',{waitUntil:'load'});
+  await page.locator('#images').setInputFiles(images);
+  await page.locator('#voice').setInputFiles(voice);
+  await page.locator('#music').setInputFiles(music);
+  await page.locator('#srt').setInputFiles(srtPath);
+  await page.locator('#quality').selectOption('540');
+  await page.locator('#fps').selectOption('24');
+  await page.locator('#motion').selectOption('cinematic');
+  await page.locator('#duck').check();
+  await page.screenshot({path:join(dir,'editor-before-render.png'),fullPage:true});
+  await page.locator('#render').click();
+  // Capture a real Canvas frame from the app while the recorder is running.
+  await page.waitForTimeout(1900);
+  await page.locator('#canvas').screenshot({path:join(dir,'canvas-during-render.png')});
+  await page.locator('#output-section:not([hidden])').waitFor({timeout:80000});
+  const uiStatus=await page.locator('#status').innerText();
+  const preview=await page.locator('#output-preview').getAttribute('src');
+  if(!preview?.startsWith('blob:'))throw Error('No playable video blob URL');
+  const name=await page.locator('#download').getAttribute('download');
+  if(!/\.(mp4|webm)$/.test(name||''))throw Error('No video download extension: '+name);
+  const downloadWait=page.waitForEvent('download');
+  await page.locator('#download').click();
+  const download=await downloadWait;
+  const file=join(dir,'actual-render.'+name.split('.').pop());
+  await download.saveAs(file);
+  const probe=JSON.parse(run('ffprobe',['-v','error',
+   '-show_entries','format=duration,size:stream=index,codec_type,codec_name,width,height,nb_read_frames',
+   '-count_frames','-of','json',file]));
+  const video=probe.streams?.find(s=>s.codec_type==='video');
+  const audio=probe.streams?.find(s=>s.codec_type==='audio');
+  if(!video||!audio)throw Error('Video and audio streams both required');
+  if(video.width!==540||video.height!==960)throw Error('Unexpected dimensions '+video.width+'x'+video.height);
+  const frames=Number(video.nb_read_frames)||0;
+  if(frames<55)throw Error('Too few frames for a 6s clip: '+frames);
+  const size=Number(probe.format?.size);
+  if(size<20000)throw Error('File implausibly small: '+size);
+  for(const [name,time] of [['frame-early.png','1.0'],['frame-middle.png','3.0'],['frame-late.png','5.1']]){
+   run('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',time,
+    '-i',file,'-frames:v','1','-update','1',join(dir,name)]);
+  }
+  await page.screenshot({path:join(dir,'editor-after-render.png'),fullPage:true});
+  const summary={qa:'REAL_BROWSER_RENDER',source:'synthetic images and tones',
+   seconds:probe.format?.duration||null,frames,bytes:size,
+   video:{codec:video.codec_name,width:video.width,height:video.height},
+   audio:{codec:audio.codec_name},uiStatus,jsErrors:errors.slice(0,10),
+   file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
+  await writeFile(join(dir,'qa.json'),JSON.stringify(summary,null,2)+'\n');
+  console.log('ACTUAL STUDIO BROWSER VIDEO RENDER '+JSON.stringify(summary));
+  if(errors.length)throw Error('Browser errors: '+errors.join(' | ').slice(0,500));
+ }finally{await browser.close();}
+}finally{server.kill('SIGTERM');}
