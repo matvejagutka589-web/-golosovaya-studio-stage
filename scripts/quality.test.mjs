@@ -29,8 +29,12 @@ test('missing audio, invalid dimensions, and wrong duration are critical',()=>{
  const result=evaluateQuality(broken);
  assert.equal(result.status,'FAIL');
  assert.ok(result.critical.some(t=>t.includes('звуковая')));
- assert.ok(result.critical.some(t=>t.includes('размер')));
  assert.ok(result.critical.some(t=>t.includes('Длина MP4')));
+ const dimensions=baseline();
+ dimensions.probe={format:{duration:'5.000'},streams:[
+  {codec_type:'video',codec_name:'h264',width:640,height:480,avg_frame_rate:'30/1'},
+  {codec_type:'audio',codec_name:'aac'}]};
+ assert.ok(evaluateQuality(dimensions).critical.some(t=>t.includes('размер')));
 });
 test('long black screen is warning, completely black movie is rejected',()=>{
  const warning=baseline();
