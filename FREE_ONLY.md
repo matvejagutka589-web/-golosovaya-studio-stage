@@ -27,7 +27,7 @@ No UI button can override this server-side guard.
 | AI character animation | Local Wan | **Not installed; GPU needed** |
 | Original instrumental background | Built-in procedural CPU WAV composer | **Integrated:** four moods, 12–65s, no AI provider; not equivalent to AI-composed orchestral music |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
-| Payments and account separation | — | **Not implemented** |
+| Client access + order requests | Individual invite-only bearer keys, isolated order ledger | **Integrated staging:** customer portal, owner quotes and manual external payment review; no automatic charging or GPU dispatch |
 
 ## One-topic quick flow and opt-in scene animation
 
@@ -133,6 +133,42 @@ move people, change their poses or regenerate 3D geometry. True AI video
 animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
+
+## Invite-only customer portal and unpaid-order firewall
+
+The owner Studio Production screen now includes a **Client orders** section.
+An owner-authenticated button creates a 256-bit random client key; it is
+shown **once** and only the SHA-256 hash is stored on the Railway volume.
+Keys can be revoked. The customer uses the standalone
+\`/client.html\` portal with a separate key held in tab sessionStorage.
+It does **not** grant the owner's staging access code or access to any
+\`/api/video/*\` project, voice, media, download, or rendering routes.
+
+Customers can create and track up to five unclosed video requests each,
+with bounded topic descriptions, lengths and scene counts. The owner can
+propose a EUR price. A client can report an **external** transaction
+reference but it is explicitly NOT payment confirmation. Only an
+owner-authenticated action can mark an externally reconciled payment as
+reviewed; owner must verify that funds were actually received before doing
+so. An error or duplicate transaction reference is not automatically
+trusted. The customer can cancel an unpaid request, but not erase an
+already claimed/reviewed payment.
+
+All order writes are serialized and saved atomically in a private
+permissions-0600 JSON file on the persistent volume; malformed ledger
+data prevents startup rather than resetting records. Unit and real
+HTTP integration tests check customer isolation, revocation, concurrency,
+funds claim vs verified status, and the GPU hard stop.
+
+**Important: no live payment provider, checkout, invoice payment link,
+bank transfer details, automatic verification, customer GPU provisioning
+or GPU dispatch is configured.** All order statuses retain
+\`gpuDispatchAuthorized: false\`. This is an isolated intake and safety
+foundation, **not a paid subscription SaaS or fully automatic business**.
+Connecting a real payment service will require a provider account, an
+authenticated webhook and verified capture of payment to make the flow
+automatic. Those credentials are not invented and will not be embedded
+in browser code. Railway hosting/storage remain potentially billable.
 
 ## Bring-your-own-GPU Z-Image-Turbo pack (high-quality optional path)
 
