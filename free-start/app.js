@@ -298,6 +298,7 @@ function showSceneOrder(){
   durationInput.addEventListener('input',()=>{
    const v=durationInput.value.trim();
    if(v)sceneSeconds.set(file,v);else sceneSeconds.delete(file);
+   if(preview)stopPreview({notify:true});
    $('timeline-summary').textContent='Секунды изменены. Studio проверит их сумму по озвучке при запуске.';
   });
   durationLabel.append(durationInput);
@@ -348,6 +349,7 @@ function showSceneOrder(){
     note('Передний план должен быть прозрачным PNG до 6 МБ.');return;
    }
    depthFiles.set(file,mask);
+   if(preview)stopPreview({notify:true});
    $('director-summary').textContent='Подключён PNG-передний план для сцены '+(i+1)+'. Проверяй визуальное совмещение.';
   });
   depthLabel.append(depthInput);
@@ -363,10 +365,12 @@ function showSceneOrder(){
   up.setAttribute('aria-label','Сдвинуть сцену '+(i+1)+' вверх');
   down.setAttribute('aria-label','Сдвинуть сцену '+(i+1)+' вниз');
   up.addEventListener('click',()=>{if(recording)return;
+   if(preview)stopPreview({notify:true});
    [selectedFiles[i-1],selectedFiles[i]]=[selectedFiles[i],selectedFiles[i-1]];
    showSceneOrder();
   });
   down.addEventListener('click',()=>{if(recording)return;
+   if(preview)stopPreview({notify:true});
    [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
    showSceneOrder();
   });
@@ -651,7 +655,9 @@ async function render(){
   if(srt&&srt.size>25000)throw Error('SRT не должен превышать 25 КБ.');
  }catch(error){note(error.message);return;}
  // Every browser render is an explicit user action.
+ if(previewLoading){note('Предпросмотр ещё загружается. Повтори экспорт после его подготовки.');return;}
  if(!confirm('Собрать ролик на этом устройстве? Фотографии, видеосцены, звук и SRT останутся локально. Не блокируй экран и не переключай вкладку.'))return;
+ if(preview)stopPreview();
  cancelled=false;wasHidden=false;setBusy(true);clearOutput();
  showSceneOrder();
  const quality=['540','720','1080'].includes($('quality').value)?
@@ -674,6 +680,7 @@ async function render(){
   await audio.resume();
   note('Читаем озвучку локально…');
   const voiceBuffer=await decoded(voice,audio);
+  voiceAnalysis=core.analyzeVoiceSignal(voiceBuffer);
   const duration=voiceBuffer.duration;
   core.safeFiles(photos,{audio:voice,seconds:duration});
   activeTimeline=core.buildSceneTimeline(photos.length,duration,{
@@ -714,7 +721,9 @@ async function render(){
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
   voiceSource.buffer=voiceBuffer;
-  const gainVoice=audio.createGain();gainVoice.gain.value=0.88;
+  const gainVoice=audio.createGain();
+  gainVoice.gain.value=$('audio-profile').value==='raw'?0.88:
+   Math.max(0.65,Math.min(1.32,voiceAnalysis?.recommendedGain||0.88));
   const voiceProfile=$('audio-profile').value;
   if(voiceProfile==='raw')voiceSource.connect(gainVoice).connect(dest);
   else{
@@ -864,8 +873,12 @@ async function render(){
    hasSubtitles:cues.length>0,hasMusic:Boolean(musicBuffer),
    videoCount:photos.filter(core.isVideoAsset).length
   });
+  if(voiceAnalysis?.clipping)qualityAudit.warnings.push(
+   'В исходной озвучке заметны клиппированные пики. Эквалайзер их не исправляет.');
+  if(voiceAnalysis?.silence)qualityAudit.warnings.push(
+   'Озвучка очень тихая или почти беззвучная. Проверь исходник.');
   $('quality-report').textContent=
-   'Технический контроль: '+(qualityAudit.passed?'без критичных предупреждений':'есть замечания')+
+   'Технический контроль: '+(qualityAudit.warnings.length===0?'без критичных предупреждений':'есть замечания')+
    '\n'+[...qualityAudit.warnings,...qualityAudit.notes].join('\n')+
    '\nВнешний вид, права на материалы и точность слов требуют ручной проверки.';
   $('progress').value=100;
