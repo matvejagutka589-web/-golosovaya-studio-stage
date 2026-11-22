@@ -39,7 +39,7 @@ progress{width:100%;height:9px;border:0;border-radius:8px;overflow:hidden;accent
 footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .scene-order{display:grid;gap:7px;margin:10px 0}
 .scene-item{display:flex;gap:10px;align-items:center;background:#0b1912;border:1px solid #3b5c44;border-radius:10px;padding:7px}
-.scene-item img{width:43px;height:59px;object-fit:cover;border-radius:5px;background:#06110a}
+.scene-item img,.scene-item video{width:43px;height:59px;object-fit:cover;border-radius:5px;background:#06110a;flex:none}
 .scene-item span{font-size:11px;flex:1;min-width:0;overflow-wrap:anywhere}
 .scene-item button{padding:8px 10px;min-width:35px}
 @media(max-width:650px){.layout{grid-template-columns:1fr}.previewbox{position:static;width:185px}.preview{max-height:360px}section{padding:13px}}
@@ -63,11 +63,11 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <div>
 <section>
 <h2>1. Исходники ролика</h2>
-<label for="images">Изображения в нужном порядке (1–10, JPG/PNG/WebP)</label>
-<input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
-<p class="hint">Каждый кадр не более 8 МБ. Для исторического видео используй свои материалы или лицензированные изображения Wikimedia Commons.</p>
+<label for="images">Сцены в нужном порядке (1–10 фото или коротких MP4/WebM)</label>
+<input id="images" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.mp4,.webm" multiple required>
+<p class="hint">Фото до 8 МБ, видеоклип до 25 МБ, не более 6 клипов и 120 МБ всего. Видео воспроизводятся без оригинального звука — для него используй поле «Озвучка». Избегай файлов с DRM; на телефоне проверь кодеки. Используй только материалы с нужными правами.</p>
 <div id="image-order" class="scene-order" aria-live="polite"></div>
-<p class="hint">Проверь очерёдность: на телефоне файлы могут быть выбраны не в хронологическом порядке. Переставь стрелками ↑ ↓.</p>
+<p class="hint">Видеофрагменты проигрываются в своём временном окне: длинные обрезаются, короткие повторяются. Проверь очерёдность и переставь сцены стрелками ↑ ↓.</p>
 <label for="voice">Озвучка (WAV/MP3/M4A, обязательна)</label>
 <input id="voice" type="file" accept="audio/*,.wav,.mp3,.m4a" required>
 <div class="row"><a class="link-button secondary" href="./voice.html">Создать озвучку</a><button type="button" id="voice-transfer-retry" class="secondary">Подставить озвучку из студии</button></div>
@@ -79,7 +79,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <label for="script-text">Или вставь текст готовой озвучки для автоматических субтитров</label>
 <textarea id="script-text" maxlength="7500" placeholder="Вставь текст, который произносится в аудио. Studio разобьёт его на фразы и приблизительно распределит по длительности ролика."></textarea>
 <p class="hint">Если загружен SRT, он используется вместо текста. Автоматическая разметка по тексту — ориентировочная, без распознавания речи. Проверь попадание слов в тайминг.</p>
-<p class="hint">Субтитры показываются выше нижних кнопок TikTok. Для точных таймингов подготовь SRT — по одному тексту сайт не умеет определить реальные моменты произнесения слов.</p>
+<p class="hint">Субтитры размещены выше кнопок TikTok. В режиме акцента слова подсвечиваются равномерно по времени каждого SRT-фрагмента — это не распознавание речи. Для действительно точного выделения нужны короткие SRT-фрагменты с реальными таймкодами.</p>
 </section>
 <section>
 <h2>2. Параметры монтажа</h2>
@@ -95,7 +95,18 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <select id="motion">
 <option value="cinematic" selected>Кинематографичное</option>
 <option value="gentle">Мягкое (для портретов)</option>
-</select></label></label>
+</select></label>
+<label for="transition">Переходы
+<select id="transition">
+<option value="dissolve" selected>Плавное растворение</option>
+<option value="push">Динамический сдвиг</option>
+<option value="cut">Резкая склейка</option>
+</select></label>
+<label for="caption-style">Стиль субтитров
+<select id="caption-style">
+<option value="kinetic" selected>Акцент на словах</option>
+<option value="classic">Классические</option>
+</select></label>
 </div>
 <label for="music-volume">Фоновая музыка: <strong id="music-volume-label">12%</strong></label>
 <label style="display:flex;align-items:center;gap:9px;font-size:13px">
@@ -124,7 +135,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 </section>
 <section>
 <h2>Реальные ограничения</h2>
-<p class="hint">Это монтаж из статичных изображений, а не генерация движущихся людей: нейросетевая озвучка доступна отдельно, и предоставленные кадры и аудио собираются в ролик автоматически. Автоматическая разметка субтитров по тексту не является распознаванием речи. Экспорт MP4 зависит от поддержки браузера. Если браузер создаёт WebM, доступна экспериментальная конвертация через бесплатный FFmpeg.wasm — она может не завершиться на Android с небольшим объёмом памяти.</p>
+<p class="hint">Редактор принимает фотографии и готовые MP4/WebM-сцены, но сам не генерирует людей в движении. Нейросетевая озвучка доступна отдельно. Материалы и аудио собираются локально в ролик. Автоматическая разметка субтитров по тексту не является распознаванием речи. Экспорт MP4 зависит от поддержки браузера. Если браузер создаёт WebM, доступна экспериментальная конвертация через бесплатный FFmpeg.wasm — она может не завершиться на Android с небольшим объёмом памяти.</p>
 <p class="hint">Чтобы получить финальное качество и продать клиенту работу, нужно проверить звук, монтаж, лицензии на изображения и музыку, а также воспроизведение скачанного файла. Не закрывай вкладку и не блокируй экран во время записи. Поддержка реального устройства ещё проверяется.</p>
 </section>
 </div>
