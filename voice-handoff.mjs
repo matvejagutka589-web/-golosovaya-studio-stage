@@ -2,7 +2,7 @@
 // Studio session; receiving a voice WAV/MP3 does not require exposing the owner code.
 // In-memory state is deliberate: restart invalidates all unused tickets.
 import {randomBytes} from 'node:crypto';
-export const VOICE_HANDOFF_TTL_MS=10*60*1000;
+export const VOICE_HANDOFF_TTL_MS=30*60*1000;
 const safeProject=id=>typeof id==='string'&&/^[\w-]{10,80}$/.test(id);
 const tokenValid=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 export function createVoiceHandoffRegistry({clock=Date.now,random=()=>randomBytes(32).toString('hex'),maxTickets=20}={}){
