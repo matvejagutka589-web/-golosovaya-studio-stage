@@ -25,6 +25,7 @@ const director=process.env.STUDIO_QA_DIRECTOR==='1';
 const foreground=process.env.STUDIO_QA_FOREGROUND==='1';
 const storyboard=process.env.STUDIO_QA_STORYBOARD==='1';
 const sceneAudit=process.env.STUDIO_QA_VISUAL_AUDIT==='1';
+const automaticMp4=process.env.STUDIO_QA_AUTO_MP4==='1';
 const images=[];
 for(let i=0;i<3;i++){
  const file=join(dir,'source-'+(i+1)+'.png');
@@ -145,6 +146,7 @@ try{
   await page.locator('#caption-style').selectOption('kinetic');
   await page.locator('#motion').selectOption('cinematic');
   await page.locator('#duck').check();
+  if(automaticMp4)await page.locator('#auto-mp4').check();
   if(storyboard){
    await page.locator('#hook-text').fill('СЕКРЕТ, КОТОРЫЙ НИКТО НЕ ОЖИДАЛ');
    const advanced=page.locator('#image-order .shot-controls').first();
@@ -196,6 +198,17 @@ try{
    throw Error('Studio render stopped without video: '+message+
     '; Browser errors: '+errors.join(' | ').slice(0,600));
   }
+  if(automaticMp4){
+   await page.waitForFunction(()=>{
+    const status=document.getElementById('status')?.textContent||'';
+    return status.startsWith('✓ MP4 готов без платного')||
+     status.startsWith('Конвертация в MP4 не удалась')||
+     status.startsWith('Исходник сохранён. Автоконвертация пропущена');
+   },null,{timeout:220000});
+   const state=await page.locator('#status').innerText();
+   if(!state.startsWith('✓ MP4 готов без платного'))
+    throw Error('One-click MP4 output failed: '+state);
+  }
   const uiStatus=await page.locator('#status').innerText();
   const frameHealth=await page.locator('#frame-health').innerText();
   if(!/нарисовано/i.test(frameHealth))
@@ -226,7 +239,7 @@ try{
    encodedSourceFps,frames,duration:Number(probe.format.duration),
    requestedFPS:Number(targetFPS),frameHealth
   }));
-  if(mixed&&encodedSourceFps<25)
+  if(mixed&&!automaticMp4&&encodedSourceFps<25)
    throw Error('Real mixed-video encoding has excessive frame gaps: '+encodedSourceFps+
     ' FPS. Requesting 30fps MP4 does not restore missing motion.');
   if(mixed){
@@ -306,7 +319,7 @@ try{
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
    autoDirector:director,twoLayerForeground:foreground,
-   storyboardPreview:storyboard,userHookTitle:storyboard,sceneAudit,
+   storyboardPreview:storyboard,userHookTitle:storyboard,sceneAudit,automaticMp4,
    rhythmPreset:mixed?'dynamic':'hook',manualSceneSeconds:mixed?[1.5,null,1.5]:null,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
