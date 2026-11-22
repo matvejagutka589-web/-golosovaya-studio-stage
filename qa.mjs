@@ -143,6 +143,20 @@ export async function runStudioBootQA({port,secret}){
   check(originalImage.ok&&Buffer.from(await originalImage.arrayBuffer()).equals(firstImage),
    'Existing scene changed following rejected duplicate upload');
   result.checks.push('local-ai-create-only:lock+409+provenance+no-overwrite:PASS');
+  // Two simultaneous create-only uploads must not both succeed. The
+  // per-scene lock prevents an old browser assets snapshot from creating a
+  // race with a manual upload or another device.
+  const raceId='qa-createonly-race-'+randomBytes(6).toString('hex');
+  const raceUrl=base+'/api/video/render/upload?'+new URLSearchParams({
+   projectId:raceId,kind:'clip',conceptIndex:'0',index:'0',ifAbsent:'1'
+  });
+  const raceResponses=await Promise.all([0,1].map(()=>fetch(raceUrl,{
+   method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},body:firstImage
+  })));
+  const raceStatuses=raceResponses.map(r=>r.status).sort((a,b)=>a-b);
+  check(raceStatuses[0]===200&&raceStatuses[1]===409,
+   'Concurrent browser AI uploads did not preserve exclusive scene ownership');
+  result.checks.push('local-ai-create-only:concurrent-200+409:PASS');
   // Actual CPU 2.5D video composition from a synthetic portrait PNG and
   // a transparent foreground. No MediaPipe download occurs during this QA:
   // segmentation is covered separately and this tests the SERVER/FFmpeg path.
