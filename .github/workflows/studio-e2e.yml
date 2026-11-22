@@ -16,6 +16,11 @@ on:
       - 'free-commons.mjs'
       - 'free-commons-ui.js'
       - 'free-archive-plan.js'
+      - 'free-local-image.js'
+      - 'free-local-image-ui.js'
+      - 'public/free-local-image.js'
+      - 'public/free-local-image-ui.js'
+      - 'scripts/free-local-image.test.mjs'
       - 'scripts/free-archive-plan.test.mjs'
       - 'scripts/archive-ui-flow.test.mjs'
       - 'public/free-archive-plan.js'
@@ -82,6 +87,8 @@ jobs:
           node --check free-commons.mjs
           node --check free-commons-ui.js
           node --check free-archive-plan.js
+          node --check free-local-image.js
+          node --check free-local-image-ui.js
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -113,6 +120,8 @@ jobs:
         run: node --test scripts/studio-preflight.test.mjs
       - name: Verify one-time original Golosovaya audio transfer and exact CORS origin policy
         run: node --test scripts/voice-handoff.test.mjs
+      - name: Verify local Janus image generation API, 9:16 PNG and unsupported-device fallback
+        run: node --test scripts/free-local-image.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -161,6 +170,8 @@ jobs:
           curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
           curl -fsS http://127.0.0.1:18777/free-commons-ui.js | grep -F '__studioCommons'
           curl -fsS http://127.0.0.1:18777/free-archive-plan.js | grep -F '__studioArchivePlan'
+          curl -fsS http://127.0.0.1:18777/free-local-image.js | grep -F '__studioLocalImage'
+          curl -fsS http://127.0.0.1:18777/free-local-image-ui.js | grep -F '__studioLocalImageUI'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/free/commons/search?q=railway')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/commons/import')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/preflight?projectId=test-project-123&conceptIndex=0&sceneCount=2')" = 401
