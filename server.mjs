@@ -565,6 +565,9 @@ const server=http.createServer(async (req,res)=>{
         token=match[1];
       }
       const action=pathname.slice((admin?'/api/studio-orders/admin/':'/api/studio-orders/client/').length);
+      if(req.method==='GET'&&admin&&action==='queue'){
+       return json(res,200,clientOrders.productionQueue());
+      }
       if(req.method==='GET'&&action==='list'){
         try{
           const response=admin?clientOrders.listAdmin():clientOrders.listClient(token);
@@ -604,6 +607,9 @@ const server=http.createServer(async (req,res)=>{
            case 'invite':result=await clientOrders.invite(payload);break;
            case 'quote':result=await clientOrders.quote(payload);break;
            case 'plan':result=await clientOrders.planProduction(payload);break;
+           case 'enqueue':result=await clientOrders.enqueueProduction(payload);break;
+           case 'cancel-queue':result=await clientOrders.cancelProduction(payload);break;
+           case 'ticket':result=clientOrders.productionTicket(payload);break;
            case 'verify':result=await clientOrders.verify(payload);break;
            case 'reject':result=await clientOrders.reject(payload);break;
            case 'revoke':result=await clientOrders.revoke(payload);break;
