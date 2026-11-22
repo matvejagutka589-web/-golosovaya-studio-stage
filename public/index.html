@@ -4,9 +4,12 @@
 <meta name="robots" content="noindex, nofollow">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1110">
+  <meta name="theme-color" content="#152b20">
   <meta name="description" content="Голосовая Studio — создавай видео по сценарию: сценарий, озвучка, визуальный стиль и режиссёрская раскадровка в одном месте.">
-  <title>Голосовая Studio 1.4 — кадры FLUX.2 + монтаж FFmpeg</title>
+  <title>Голосовая Studio — AI-видео, озвучка и FFmpeg</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/studio-icon.svg" type="image/svg+xml">
+  <script src="/voice-inbox.js"></script>
   
   <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
@@ -28,6 +31,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 /* Studio 0.9 cloud readiness indicator; only displayed when staging API is configured. */
 .staging-readiness{margin:0 0 18px;padding:12px 15px;border-radius:14px;border:1px solid rgba(125,180,151,.27);background:rgba(24,68,57,.16);color:#a6d9ba;font-size:13px;line-height:1.5}.staging-readiness strong{color:#d9f3e0}
 
+.voice-share-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.voice-share-tools .ghost-btn{font-size:11px;flex:1 1 160px;white-space:normal}
+#render-voice-share-state{display:block;max-width:480px;margin-top:10px;color:#b8d6ad;line-height:1.65}
 </style>
   <style>
 /* Studio 0.3: image generation stage, isolated from voice editor */
@@ -230,7 +236,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 · 30 FPS · H.264 / AAC с музыкой и субтитрами.</p></div></div>
             <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
             <div class="render-input-grid">
-              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button></div>
+              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button>
+                <div class="voice-share-tools"><button type="button" class="ghost-btn" id="render-voice-inbox">↘ Принять из «Поделиться»</button><button type="button" class="ghost-btn" id="render-install-pwa" hidden>＋ Установить Studio на телефон</button></div>
+                <small id="render-voice-share-state">Для передачи с Android установи Studio как приложение. Затем поделись аудиофайлом через меню телефона — Studio примет его автоматически.</small></div>
               <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><small>MP3 · WAV · M4A · OGG · OPUS · FLAC · AAC · WEBM, до 40 МБ</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Выбрать музыку</button></div>
             </div>
             <div class="render-scenes-heading"><h4>Сцены для монтажа</h4><small>ИИ-анимация, ключевые кадры или свои MP4/фото</small></div>
