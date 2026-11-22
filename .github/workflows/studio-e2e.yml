@@ -8,6 +8,7 @@ on:
       - 'free-start/**'
       - 'functions/**'
       - 'scripts/pages-order-inbox.test.mjs'
+      - 'scripts/public-orders-readiness.mjs'
       - 'scripts/free-order-request.test.mjs'
       - '.github/workflows/studio-e2e.yml'
       - 'scripts/free-wasm-chunks.test.mjs'
@@ -301,6 +302,9 @@ jobs:
         run: node --test scripts/video-provider.test.mjs
       - name: Verify installable Android voice share and local inbox (no real media)
         run: node --test scripts/pwa.test.mjs
+      - name: Verify live Cloudflare Pages order inbox (GET only, no credentials)
+        continue-on-error: true
+        run: node scripts/public-orders-readiness.mjs
       - name: Build full production Docker image
         if: github.event_name == 'workflow_dispatch'
         run: docker build --progress=plain -t studio-qa .
