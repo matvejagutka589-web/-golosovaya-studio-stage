@@ -29,7 +29,7 @@ function sync(){
  const batch=$('parallax-batch'),stop=$('parallax-batch-stop');
  if(batch)batch.disabled=working||!scenes().length||!global.__studioPersonCutout?.supported?.();
  if(stop)stop.disabled=!batchMode||batchStop;
- if(working)$('parallax-revert').disabled=true;
+ if(working||!getCode())$('parallax-revert').disabled=true;
 }
 async function isolate(){
  if(working)return;
@@ -217,12 +217,15 @@ function createBatchButtons(){
   batchStop=true;stop.disabled=true;
   note('Останавливаем пакетную обработку после текущего безопасного шага…');
  });
- wrap.append(batch,stop);anchor.insertAdjacentElement('afterend',wrap);
+ wrap.append(batch,stop);
+ if(typeof anchor.insertAdjacentElement==='function')anchor.insertAdjacentElement('afterend',wrap);
+ else anchor.parentNode?.append?.(wrap);
 }
 function reset(){if(working)return;release();$('parallax-revert').disabled=true;note('Загрузи JPG/PNG в сцену и выбери её. Модель не загружается до нажатия кнопки.');sync();}
 function init(options){
  getModel=options.getModel;getCode=options.getCode;refresh=options.refreshAssets;flash=options.flash;askCode=options.askCode;
  createBatchButtons();
+ $('parallax-revert').disabled=true;
  $('parallax-isolate').addEventListener('click',isolate);
  $('parallax-save').addEventListener('click',save);
  $('parallax-revert').addEventListener('click',revert);
