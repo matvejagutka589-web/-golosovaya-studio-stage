@@ -484,6 +484,8 @@ const voiceInboxScript=await readFile(new URL('./voice-inbox.js',import.meta.url
 const freeQwenScript=await readFile(new URL('./free-qwen.js',import.meta.url));
 const freeCommonsUiScript=await readFile(new URL('./free-commons-ui.js',import.meta.url));
 const freeArchivePlanScript=await readFile(new URL('./free-archive-plan.js',import.meta.url));
+const freeLocalImageScript=await readFile(new URL('./free-local-image.js',import.meta.url));
+const freeLocalImageUiScript=await readFile(new URL('./free-local-image-ui.js',import.meta.url));
 const voiceHandoffPage=await readFile(new URL('./voice-handoff.html',import.meta.url));
 const appManifest=await readFile(new URL('./manifest.webmanifest',import.meta.url));
 const appVectorIcon=await readFile(new URL('./studio-icon.svg',import.meta.url));
@@ -566,7 +568,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
-    if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'}});
+    if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'},browserImage:{engine:'onnx-community/Janus-Pro-1B-ONNX',status:'experimental-unverified-on-device',requiresApiKey:false,execution:'client-WebGPU',downloadGBApprox:2.4,sourceResolution:'384x384'}});
     if(pathname.startsWith('/api/video/free/commons/')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const action=pathname.slice('/api/video/free/commons/'.length);
@@ -629,7 +631,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод архива');
     }
-    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
         '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
@@ -637,6 +639,8 @@ const server=http.createServer(async (req,res)=>{
         '/free-qwen.js':[freeQwenScript,'text/javascript; charset=utf-8'],
         '/free-commons-ui.js':[freeCommonsUiScript,'text/javascript; charset=utf-8'],
         '/free-archive-plan.js':[freeArchivePlanScript,'text/javascript; charset=utf-8'],
+        '/free-local-image.js':[freeLocalImageScript,'text/javascript; charset=utf-8'],
+        '/free-local-image-ui.js':[freeLocalImageUiScript,'text/javascript; charset=utf-8'],
         '/studio-icon.svg':[appVectorIcon,'image/svg+xml'],
         '/studio-icon-192.png':[png192,'image/png'],
         '/studio-icon-512.png':[png512,'image/png']
