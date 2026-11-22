@@ -120,7 +120,20 @@ export async function runStudioBootQA({port,secret}){
    'Parallax endpoint returned a corrupt MP4');
   const after=await fetch(base+'/api/video/render/assets?projectId='+parallaxId,{headers}).then(parseJson);
   check(after.clipFormats?.['0-0']==='mp4','Parallax clip was not persisted as MP4');
-  result.checks.push('person-cutout->CPU-2.5d-MP4+scene-persist+authenticated-preview:PASS');
+  const plxQ=new URLSearchParams({projectId:parallaxId,conceptIndex:'0',sceneIndex:'0'});
+  const animatedStatus=await fetch(base+'/api/video/render/parallax-status?'+plxQ,{headers}).then(parseJson);
+  check(animatedStatus.isParallax&&animatedStatus.hasOriginal,'2.5D original image was not preserved');
+  const restoredClip=await fetch(base+'/api/video/render/parallax-revert?'+plxQ,{method:'POST',headers}).then(parseJson);
+  check(restoredClip.ok&&restoredClip.restoredFormat==='jpg','2.5D rollback to original image failed');
+  const postRollback=await fetch(base+'/api/video/render/assets?projectId='+parallaxId,{headers}).then(parseJson);
+  check(postRollback.clipFormats?.['0-0']==='jpg','Original JPG was not restored in the scene');
+  const secondTake=await fetch(base+'/api/video/render/parallax-submit?'+new URLSearchParams({
+    projectId:parallaxId,conceptIndex:'0',sceneIndex:'0',duration:'3'
+  }),{method:'POST',headers:{...headers,'Content-Type':'image/png'},body:await readFile(cutout)}).then(parseJson);
+  check(secondTake.ok&&secondTake.source==='cpu-2.5d-parallax',
+    '2.5D animation cannot be repeated after restoring the original photo');
+  result.checks.push('person-cutout->CPU-2.5d-MP4+rollback+retake+original-persist:PASS');
+
   console.log(prefix,'person/background independent motion verified as real 2.5D MP4 '+Math.round(mp4bytes.length/1024)+'KiB');
   // Secure, one-time Golosovaya -> Studio voice handoff with the owner's
   // access code confined to the creating browser, never to the voice app.
