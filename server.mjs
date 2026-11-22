@@ -20,6 +20,7 @@ import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
+import {openClientOrders,OrderError} from './client-orders.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
@@ -35,6 +36,8 @@ const persistentRoot=process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.STUDIO_S
 const temp=persistentRoot?path.join(persistentRoot,'studio'):path.join(os.tmpdir(),'golosovaya-stage-'+randomBytes(5).toString('hex'));
 const qaTemp=path.join(os.tmpdir(),'golosovaya-studio-qa-'+randomBytes(5).toString('hex'));
 await Promise.all([mkdir(temp,{recursive:true}),mkdir(qaTemp,{recursive:true})]);
+// Separate, persisted, invite-only client ledger. No client token can read owner Studio assets.
+const clientOrders=await openClientOrders({root:temp});
 let volumeState=persistentRoot?'initializing':'temporary';
 if(persistentRoot){
  const marker=path.join(temp,'.volume-persistence-proof.json');
@@ -476,6 +479,9 @@ async function render(proj,opts) {
   finally{running=false;job.updatedAt=new Date().toISOString();await persist(proj).catch(e=>console.error('[studio-storage] render snapshot: '+String(e?.code||e?.message).slice(0,100)));}
 }
 const html=await readFile(new URL('./video.html',import.meta.url));
+const clientPortalPage=await readFile(new URL('./client.html',import.meta.url));
+const clientPortalScript=await readFile(new URL('./client-orders-portal.js',import.meta.url));
+const clientAdminScript=await readFile(new URL('./client-orders-admin-ui.js',import.meta.url));
 const shareWorker=await readFile(new URL('./voice-share-sw.js',import.meta.url));
 const voiceInboxScript=await readFile(new URL('./voice-inbox.js',import.meta.url));
 const freeQwenScript=await readFile(new URL('./free-qwen.js',import.meta.url));
@@ -504,6 +510,84 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
+    if(pathname==='/client.html'&&req.method==='GET'){
+      res.writeHead(200,{
+       'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+       'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      });
+      res.end(clientPortalPage);return;
+    }
+    if(req.method==='GET'&&(pathname==='/client-orders-portal.js'||pathname==='/client-orders-admin-ui.js')){
+      res.writeHead(200,{
+       'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store',
+       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'
+      });
+      res.end(pathname==='/client-orders-portal.js'?clientPortalScript:clientAdminScript);return;
+    }
+    if(pathname.startsWith('/api/studio-orders/')){
+      // Strict access separation: only owner staging code may reach admin.
+      // Bearer customer key can reach ONLY /client/*; it never enters
+      // the existing /api/video/* model or rendering/project routes.
+      const admin=pathname.startsWith('/api/studio-orders/admin/');
+      const client=pathname.startsWith('/api/studio-orders/client/');
+      if(!admin&&!client)return fail(res,404,'Неизвестная операция заявки.');
+      if(admin&&!authed(req))return fail(res,401,'Требуется код владельца.');
+      let token='';
+      if(client){
+        const bearer=String(req.headers.authorization||'');
+        const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(bearer);
+        if(!match)return fail(res,401,'Требуется индивидуальный ключ клиента.');
+        token=match[1];
+      }
+      const action=pathname.slice((admin?'/api/studio-orders/admin/':'/api/studio-orders/client/').length);
+      if(req.method==='GET'&&action==='list'){
+        try{return json(res,200,admin?clientOrders.listAdmin():clientOrders.listClient(token));}
+        catch(error){return fail(res,error instanceof OrderError?error.statusCode:500,
+         String(error?.message||error).slice(0,200));}
+      }
+      if(req.method!=='POST')return fail(res,405,'Метод не разрешён.');
+      // Reject cross-site mutations and all simple HTML form content types.
+      const origin=String(req.headers.origin||'');
+      if(origin){
+        let same=false;
+        try{same=new URL(origin).host===req.headers.host;}catch{}
+        if(!same)return fail(res,403,'Внешний сайт не может изменять заявки.');
+      }
+      if(!/^application\/json(?:;|$)/i.test(String(req.headers['content-type']||'')))
+        return fail(res,415,'Требуется application/json.');
+      let payload;
+      try{
+        const raw=await limitBody(req,4096);
+        payload=JSON.parse(raw.toString('utf8'));
+        if(!payload||typeof payload!=='object'||Array.isArray(payload))
+          throw Error('Invalid JSON object');
+      }catch{return fail(res,400,'Нужен корректный JSON до 4 КБ.');}
+      try{
+        let result;
+        if(admin){
+          switch(action){
+           case 'invite':result=await clientOrders.invite(payload);break;
+           case 'quote':result=await clientOrders.quote(payload);break;
+           case 'verify':result=await clientOrders.verify(payload);break;
+           case 'reject':result=await clientOrders.reject(payload);break;
+           case 'revoke':result=await clientOrders.revoke(payload);break;
+           default:return fail(res,404,'Неизвестная операция владельца.');
+          }
+        }else{
+          switch(action){
+           case 'create':result=await clientOrders.create({token,...payload});break;
+           case 'claim':result=await clientOrders.claim({token,...payload});break;
+           case 'cancel':result=await clientOrders.cancel({token,...payload});break;
+           default:return fail(res,404,'Неизвестная операция клиента.');
+          }
+        }
+        return json(res,200,result);
+      }catch(error){
+        return fail(res,error instanceof OrderError?error.statusCode:500,
+         String(error?.message||error).slice(0,200));
+      }
+    }
     if(pathname==='/voice-handoff.html'&&req.method==='GET'){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
       res.end(voiceHandoffPage);return;
