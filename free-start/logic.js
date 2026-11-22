@@ -23,6 +23,27 @@ function sniffContainer(bytes){
   return 'video/mp4';
  return null;
 }
+// Guard against valid MP4 containers with nonstandard VP9/Opus tracks.
+function mp4CodecSummary(first,last){
+ const data=[first,last].filter(x=>x&&typeof x.length==='number'),found=new Set();
+ const tag=(bytes,p)=>String.fromCharCode(bytes[p],bytes[p+1],bytes[p+2],bytes[p+3]);
+ const u32=(b,p)=>((b[p]*0x1000000)+(b[p+1]<<16)+(b[p+2]<<8)+b[p+3])>>>0;
+ for(const bytes of data){
+  for(let p=4;p+20<=bytes.length;p++){
+   if(tag(bytes,p)!=='stsd')continue;
+   const size=u32(bytes,p-4),count=u32(bytes,p+8),entry=u32(bytes,p+12);
+   const codec=tag(bytes,p+16);
+   if(size<24||size>1048576||count<1||count>32||entry<8||entry>size-16)continue;
+   if(['avc1','avc3','vp09','hvc1','hev1','mp4a','Opus','mp4v','av01'].includes(codec))
+    found.add(codec);
+  }
+ }
+ const video=found.has('avc1')||found.has('avc3')?'h264':
+  found.has('vp09')?'vp9':found.has('hvc1')||found.has('hev1')?'hevc':
+  found.has('av01')?'av1':found.has('mp4v')?'mpeg4':'unknown';
+ const audio=found.has('mp4a')?'aac':found.has('Opus')?'opus':'unknown';
+ return {video,audio,standard:video==='h264'&&audio==='aac'};
+}
 function planImages(count,duration,at,transition=0.36){
  if(!Number.isInteger(count)||count<1||count>MAX_SCENES)
   throw Error('Нужно от 1 до 10 изображений.');
@@ -179,7 +200,7 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
  return lines;
 }
 root.__studioFreeBrowserCore=Object.freeze({
- MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,planImages,
+ MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,mp4CodecSummary,planImages,
  parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
