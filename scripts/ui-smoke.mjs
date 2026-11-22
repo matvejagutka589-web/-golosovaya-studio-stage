@@ -34,6 +34,8 @@ async function checkPage(file){
  new Function(...props,localAI)(...values);
  const localAIUI=await readFile('free-local-image-ui.js','utf8');
  new Function(...props,localAIUI)(...values);
+ const clientAdminUI=await readFile('client-orders-admin-ui.js','utf8');
+ new Function(...props,clientAdminUI)(...values);
  const gpuKit=await readFile('free-gpu-kit.js','utf8');
  new Function(...props,gpuKit)(...values);
  const gpuKitUI=await readFile('free-gpu-kit-ui.js','utf8');
@@ -79,6 +81,13 @@ async function checkPage(file){
    throw Error(file+' local optional Swin2SR x2 enhancement unavailable');
   if(!get('local-image-batch-accept').disabled)
    throw Error(file+' unreviewed AI images must not upload');
+ }
+ if(html.includes('id="client-admin-create"')){
+  if(!get('client-admin-create').listeners.has('click')||
+     !get('client-admin-refresh').listeners.has('click'))
+   throw Error(file+' client admin invite/orders buttons not wired');
+  if(!window.__studioClientAdmin?.refresh)
+   throw Error(file+' owner client-order admin module unavailable');
  }
  if(html.includes('id="gpu-kit-export"')){
   if(!get('gpu-kit-export').listeners.has('click')||
