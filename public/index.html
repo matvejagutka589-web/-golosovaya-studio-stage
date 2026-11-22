@@ -901,11 +901,11 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    });
    const imported=await uploadFile('voice',null,file,{shared:!!pending});
    if(imported){
-    flash('Озвучка передана в Studio. Начинаем создавать субтитры.');
+    flash('Озвучка из «Голосовой» получена. Проверяем готовность кадров.');
     const canAutoComplete=find('render-auto-on-voice').checked
      &&assets.voice&&assets.voiceSource!=='espeak-ng'
      &&plan().length>0&&plan().every((_,i)=>assets.clips.includes(getModel().director+'-'+i));
-    if(canAutoComplete)await autoSubmit({alreadyApproved:true});
+    if(canAutoComplete){flash('Кадры и озвучка готовы. Автоматически запускаем субтитры и MP4.');await autoSubmit({alreadyApproved:true});}
     else if(asrEnabled())await startAsr({automatic:true});
    }
    return imported;
@@ -1093,7 +1093,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
+ function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-auto-on-voice').checked=false;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-scene-timing').value=opt.sceneTimingMode==='uniform'?'uniform':'voice';find('render-opening-pace').value=opt.openingPaceMode==='normal'?'normal':'fast';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice,autoSubmit};
 }
