@@ -53,7 +53,8 @@ try{
   await new Promise(res=>setTimeout(res,300));
  }
  if(!alive)throw Error('Static Studio server unavailable');
- const browser=await chromium.launch({headless:true,args:[
+ const browser=await chromium.launch({headless:true,
+  ...(process.env.STUDIO_CHROME_PATH?{executablePath:process.env.STUDIO_CHROME_PATH}:{}),args:[
   '--no-sandbox','--autoplay-policy=no-user-gesture-required',
   '--use-fake-device-for-media-stream','--disable-features=AudioServiceOutOfProcess'
  ]});
