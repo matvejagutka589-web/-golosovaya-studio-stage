@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {crc32,getWavDuration,safeOrderName,createZip,makeClientPackage}
  from '../free-start/client-delivery.mjs';
 const decoder=new TextDecoder();
@@ -90,4 +91,18 @@ test('missing WAV, unknown voice, long transcript reject before delivery',async(
  await assert.rejects(()=>makeClientPackage({wav,script:'Есть текст',voiceId:'no-voice'}),/голос/);
  await assert.rejects(()=>makeClientPackage({wav,script:'  ',voiceId:'ru_RU-denis-medium'}),/Текст/);
  await assert.rejects(()=>makeClientPackage({wav,script:'А'.repeat(2501),voiceId:'ru_RU-denis-medium'}),/Текст/);
+});
+
+test('client export UI exists and is connected to browser TTS bundle',async()=>{
+ const html=await readFile(new URL('../free-start/voice.html',import.meta.url),'utf8');
+ const js=await readFile(new URL('../free-start/tts-client-entry.js',import.meta.url),'utf8');
+ assert.match(html,/id="order-name"/);
+ assert.match(html,/id="prepare-package"/);
+ assert.match(html,/id="download-package"/);
+ assert.match(html,/оплату заказа/);
+ assert.match(js,/import \{makeClientPackage\} from '\.\/client-delivery\.mjs'/);
+ assert.match(js,/prepare\.addEventListener\('click'/);
+ assert.match(js,/lastWav=finalWav/);
+ assert.match(js,/zipLink\.href=zipURL/);
+ assert.match(js,/clearPackage\(\);prepare\.hidden=true/);
 });
