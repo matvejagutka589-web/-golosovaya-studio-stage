@@ -23,6 +23,7 @@ import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
+import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -57,6 +58,8 @@ const motionQueue=[];
 let motionDay={date:'',used:0};
 const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
 let freeVoiceBusy=false;
+const voiceHandoffs=createVoiceHandoffRegistry();
+let voiceTransferBusy=false;
 let commonsBusy=false;
 let commonsDay={day:'',searches:0,imports:0};
 let writerBusy = false;
@@ -481,6 +484,7 @@ const voiceInboxScript=await readFile(new URL('./voice-inbox.js',import.meta.url
 const freeQwenScript=await readFile(new URL('./free-qwen.js',import.meta.url));
 const freeCommonsUiScript=await readFile(new URL('./free-commons-ui.js',import.meta.url));
 const freeArchivePlanScript=await readFile(new URL('./free-archive-plan.js',import.meta.url));
+const voiceHandoffPage=await readFile(new URL('./voice-handoff.html',import.meta.url));
 const appManifest=await readFile(new URL('./manifest.webmanifest',import.meta.url));
 const appVectorIcon=await readFile(new URL('./studio-icon.svg',import.meta.url));
 const png192=createPwaIcon(192),png512=createPwaIcon(512);
@@ -489,6 +493,76 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
+    if(pathname==='/voice-handoff.html'&&req.method==='GET'){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+      res.end(voiceHandoffPage);return;
+    }
+    if(pathname.startsWith('/api/video/voice-handoff/')){
+      const action=pathname.slice('/api/video/voice-handoff/'.length);
+      const origin=String(req.headers.origin||'');
+      if(action==='complete'&&req.method==='OPTIONS'){
+        if(!studioVoiceOriginAllowed(origin,'https://studio-ffmpeg-production.up.railway.app'))return fail(res,403,'Недоверенный сайт');
+        res.writeHead(204,{
+         'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS',
+         'Access-Control-Allow-Headers':'Content-Type, X-Voice-Handoff',
+         'Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'
+        });res.end();return;
+      }
+      if(action==='create'&&req.method==='POST'){
+        if(!authed(req))return fail(res,401,'Неверный код доступа');
+        const id=url.searchParams.get('projectId');
+        if(!matchId(id))return fail(res,400,'Неверный идентификатор проекта');
+        let item;
+        try{item=voiceHandoffs.issue(id);}catch(error){return fail(res,429,error.message);}
+        return json(res,200,{ticket:item.token,expiresAt:new Date(item.expiresAt).toISOString(),
+          expiresInSeconds:item.expiresInSeconds,uploadPage:'/voice-handoff.html#ticket='+item.token,
+          projectId:id,externalAIRequests:0,requiresProviderApiKey:false});
+      }
+      if(action==='complete'&&req.method==='POST'){
+        // Cross-origin is restricted to the original published voice app.
+        // Standalone browser transfer on this origin has no Origin header.
+        if(origin&&!studioVoiceOriginAllowed(origin,'https://studio-ffmpeg-production.up.railway.app'))
+          return fail(res,403,'Сайт отправителя не разрешён');
+        if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}
+        const ticket=String(req.headers['x-voice-handoff']||'');
+        if(voiceTransferBusy||running||autoBusy||asrBusy||freeVoiceBusy||motionBusy||imageBusy)
+          return fail(res,409,'Сервер занят. Передача голоса пока невозможна');
+        const pending=voiceHandoffs.reserve(ticket);
+        if(!pending)return fail(res,401,'Ссылка истекла, использована или недействительна');
+        const max=40*1024*1024;
+        const size=Number(req.headers['content-length']||0);
+        if(size>max){voiceHandoffs.release(ticket);return fail(res,413,'Аудиофайл больше 40 МБ');}
+        voiceTransferBusy=true;
+        let target=null;
+        try{
+          const project=store(pending.projectId);
+          if(['QUEUED','PROCESSING','TRANSCRIBING','SPEAKING'].includes(project.job.status))
+            throw Error('Монтаж проекта ещё выполняется');
+          const bytes=await limitBody(req,max);
+          if(bytes.length<80)throw Error('Аудиофайл пуст');
+          const format=extFor('voice',String(req.headers['content-type']||''),bytes);
+          if(!format)throw Error('Неизвестный формат аудио: нужны WAV, MP3, M4A, OGG, FLAC и другие поддерживаемые файлы');
+          target=path.join(projectRoot(pending.projectId),pending.projectId+'-handoff-'+randomBytes(7).toString('hex')+'.'+format);
+          await writeFile(target,bytes);
+          const duration=await secondsOf(target);
+          if(!Number.isFinite(duration)||duration<0.5||duration>300)throw Error('Неверная длительность аудио (0,5–300 сек.)');
+          const previous=project.files.voice,priorSource=project.voiceSource;
+          project.files.voice=target;project.voiceSource='uploaded';
+          delete project.files.subtitle;project.subtitleOrigin=null;
+          project.asrJob={status:'EMPTY',attempts:0};
+          try{await persist(project);}
+          catch(error){project.files.voice=previous;project.voiceSource=priorSource;throw error;}
+          voiceHandoffs.finish(ticket);
+          return json(res,200,{ok:true,voiceReady:true,projectId:pending.projectId,
+            duration:Number(duration.toFixed(2)),format,externalAIRequests:0});
+        }catch(error){
+          if(target)await rm(target,{force:true}).catch(()=>{});
+          voiceHandoffs.release(ticket);
+          return fail(res,422,'Передача голоса: '+String(error?.message||error).slice(0,170));
+        }finally{voiceTransferBusy=false;}
+      }
+      return fail(res,404,'Неизвестная операция передачи голоса');
+    }
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'}});
