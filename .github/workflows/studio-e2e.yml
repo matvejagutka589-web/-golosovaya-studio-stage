@@ -50,6 +50,7 @@ on:
       - 'free-start/logic.js'
       - 'free-start/app.js'
       - 'scripts/free-browser-montage.test.mjs'
+      - 'scripts/free-mixed-media-video.test.mjs'
       - 'scripts/free-montage-quality.test.mjs'
       - 'scripts/free-mp4-codecs.test.mjs'
       - 'scripts/browser-video-qa.mjs'
@@ -267,6 +268,8 @@ jobs:
         run: node --test scripts/free-stack.test.mjs
       - name: Verify browser-only video montage, media timecodes, caption safety and local export
         run: node --test scripts/free-browser-montage.test.mjs
+      - name: Verify real clip scenes, media budgets and kinetic captions
+        run: node --test scripts/free-mixed-media-video.test.mjs
       - name: Verify cinematic easing, dynamic music ducking and caption safe zone
         run: node --test scripts/free-montage-quality.test.mjs
       - name: Verify real MP4 codec safety against Chromium VP9 and Opus tracks
