@@ -681,7 +681,7 @@ async function callRender(path,{method='GET',body,contentType}={}){
  return response;
 }
 function createRenderStudio({getModel,persist,flash,status,askCode}){
- let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='';
+ let assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}},job=null,asrJob=null,busy=false,importingSharedVoice=false,pollTimer=null,asrTimer=null,previewURL=null,previewKey='';
  const enabled=()=>Boolean(status().render);
  const asrEnabled=()=>Boolean(status().asr);
  const storage=()=>Boolean(status().renderAssets);
@@ -747,24 +747,70 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   input.click();
  });}
  async function upload(kind,index){
-  if(busy||!storage())return;if(!getAccess())return askCode();
+  if(busy||!storage())return;
+  if(!getAccess())return askCode();
   const file=await filePicker(kind==='clip'?'.mp4,.jpg,.jpeg,.png,video/mp4,image/jpeg,image/png':'');
   if(!file)return;
+  await uploadFile(kind,index,file);
+ }
+ async function uploadFile(kind,index,file,{shared=false}={}){
+  if(busy||!storage()||!file)return false;
+  if(!getAccess()){askCode();return false;}
   const photo=kind==='clip'&&/\.(png|jpe?g)$/i.test(file.name);
   const max=kind==='subtitle'?.5:photo?12:kind==='clip'?(status().remoteStaging?24:42):40;
-  if(kind==='subtitle'&&!/\.(srt)$/i.test(file.name))return flash('Выбери файл субтитров .srt');
-  if(file.size<(kind==='subtitle'?15:80)||file.size>max*1024*1024)return flash(`Размер файла: от 80 байт до ${max} МБ`);
-  if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name))return flash('Выбери MP4, JPG или PNG');
+  if(kind==='subtitle'&&!/\.srt$/i.test(file.name)){flash('Выбери файл субтитров .srt');return false;}
+  if(file.size<(kind==='subtitle'?15:80)||file.size>max*1024*1024){flash('Размер файла должен быть меньше '+max+' МБ');return false;}
+  if(kind==='clip'&&!/\.(mp4|jpe?g|png)$/i.test(file.name)){flash('Выбери MP4, JPG или PNG');return false;}
   setBusy(true);
   const project=id(),qs=new URLSearchParams({projectId:project,kind});
   if(kind==='clip'){qs.set('index',String(index));qs.set('conceptIndex',String(getModel().director));}
   try{
-   const reply=await callRender('/api/video/render/upload?'+qs,{method:'POST',body:file,contentType:kind==='subtitle'?'text/plain':kind==='clip'?(photo?(file.name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'):'video/mp4'):file.type||'application/octet-stream'});
-   await reply.json();if(id()!==project)return;
-   flash('Файл загружен в защищённое хранилище проекта: '+file.name);
+   const reply=await callRender('/api/video/render/upload?'+qs,{
+    method:'POST',body:file,
+    contentType:kind==='subtitle'?'text/plain':kind==='clip'?(photo?(file.name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'):'video/mp4'):file.type||'application/octet-stream'
+   });
+   await reply.json();
+   if(id()!==project)return false;
+   if(kind==='voice'){
+    const inbox=window.__studioVoiceInbox;
+    const backedUp=shared?await inbox?.promote(project):await inbox?.remember(project,file);
+    find('render-voice-share-state').textContent=backedUp
+     ?'✓ Озвучка сохранена в проекте и резервной копии этого телефона.'
+     :'✓ Озвучка на сервере, но локальная резервная копия не создана.';
+   }
+   flash('Файл принят: '+file.name);
    await refresh();
-  }catch(e){flash('Не удалось загрузить файл: '+e.message);}
+   return true;
+  }catch(e){flash('Не удалось передать аудио: '+e.message);return false;}
   finally{setBusy(false);}
+ }
+ async function importSharedVoice({automatic=false,restoreOnly=false}={}){
+  if(importingSharedVoice||busy)return false;
+  const inbox=window.__studioVoiceInbox;
+  if(!inbox)return false;
+  const project=id();
+  importingSharedVoice=true;
+  try{
+   const pending=restoreOnly?null:await inbox.pending();
+   const saved=!pending?await inbox.backup(project):null;
+   const entry=pending||saved;
+   if(!entry){
+    if(!automatic)flash('Входящих файлов пока нет. На Android выбери аудио → Поделиться → Голосовая Studio.');
+    return false;
+   }
+   if(!getAccess()){if(automatic||!restoreOnly)askCode();return false;}
+   if(assets.voice&&!pending)return false;
+   const file=new File([entry.blob],entry.filename||'golosovaya-voice.wav',{
+    type:entry.type||entry.blob.type||'application/octet-stream'
+   });
+   const imported=await uploadFile('voice',null,file,{shared:!!pending});
+   if(imported){
+    flash('Озвучка передана в Studio. Начинаем создавать субтитры.');
+    if(asrEnabled())await startAsr({automatic:true});
+   }
+   return imported;
+  }catch(error){flash('Входящая озвучка: '+String(error.message||error).slice(0,180));return false;}
+  finally{importingSharedVoice=false;}
  }
  async function refresh(){
   if(!storage()||!getAccess()){showStatus();return;}
@@ -775,6 +821,12 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    const responses=await Promise.all(requests);
    const data=await Promise.all(responses.map(r=>r.json()));if(id()!==project)return;
    assets=data[0];job=data[1];asrJob=data[2]||null;
+   if(!assets.voice&&!importingSharedVoice&&!busy&&getAccess()){
+    window.__studioVoiceInbox?.backup(project).then(copy=>{
+     if(copy&&id()===project&&!importingSharedVoice&&!busy&&!assets.voice)
+      importSharedVoice({automatic:true,restoreOnly:true});
+    }).catch(()=>{});
+   }
    if(asrJob?.status==='COMPLETED'&&assets.subtitle&&assets.subtitleOrigin==='whisper'){
      find('render-subtitles').checked=true;
      find('render-subtitle-source').value='uploaded';
@@ -787,11 +839,12 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    asrTimer=setTimeout(refresh,4500);
  }
  function schedule(){clearTimeout(pollTimer);pollTimer=null;if(!storage()||document.hidden||getModel().step!=='production'||!activeRenderStates.has(job?.status)||job?.status==='NEEDS_REVIEW')return;pollTimer=setTimeout(()=>refresh(),6500);}
- async function startAsr(){
+ async function startAsr(options={}){
+  const automatic=Boolean(options?.automatic);
   if(!asrEnabled()||busy)return;
   if(!getAccess())return askCode();
   if(!assets.voice)return flash('Сначала загрузи озвучку');
-  if(!confirm('Распознать загруженную озвучку локальным Whisper? Доступно до 2 попыток на проект.'))return;
+  if(!automatic&&!confirm('Распознать загруженную озвучку локальным Whisper? Доступно до 2 попыток на проект.'))return;
   setBusy(true);
   try{
     const result=await callRender(path('transcribe'),{method:'POST',contentType:'application/json',body:JSON.stringify({
@@ -862,6 +915,9 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  }
  function init(){
   find('render-voice-upload').addEventListener('click',()=>upload('voice'));
+  find('render-voice-inbox').addEventListener('click',()=>importSharedVoice());
+  find('render-install-pwa').addEventListener('click',()=>window.__studioVoiceInbox?.install());
+  if(window.__studioVoiceInbox?.canInstall)find('render-install-pwa').hidden=false;
   find('render-subtitle-upload').addEventListener('click',()=>upload('subtitle'));
   find('render-asr-start').addEventListener('click',startAsr);
   find('render-asr-download').addEventListener('click',downloadAsr);
@@ -877,7 +933,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
  }
  function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-volume-value').textContent=find('render-music-volume').value+'%';}
- return {init,showStatus,refresh,reset,hydrateOptions};
+ return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice};
 }
 
 window.__createRenderStudio=createRenderStudio;
@@ -965,7 +1021,7 @@ function renderStyle(){document.querySelectorAll('[data-style]').forEach(b=>{b.c
 function loadUI(){ $('topic').value=model.topic;$('duration').value=String(model.duration);$('voice').value=model.voice;$('genre').value=model.genre;$('pace').value=model.pace;$('script-title').value=model.title;$('script-body').value=model.script;$('hook').value=model.hook;$('script-origin').textContent=model.scriptOrigin||'ЧЕРНОВИК';$('board-mode').textContent='ПЛАН СЦЕН';renderHooks();renderFactChecks();renderStyle();renderConcepts();renderScenes();frameStudio?.render();motionStudio?.render();musicStudio?.render();renderStudio?.hydrateOptions();renderStudio?.showStatus();updateMusic();syncScriptStats();updateSummary();switchStage(model.step);}
 function attachListeners(){for(const id of ['topic','duration','voice','genre','pace'])$(id).addEventListener('input',readBrief);for(const id of ['script-title','script-body','hook'])$(id).addEventListener('input',listenInput);$('make-script').addEventListener('click',()=>createScript());$('make-template').addEventListener('click',makeTemplate);$('ai-code-open').addEventListener('click',showCodeDialog);$('ai-code-save').addEventListener('click',saveCode);$('ai-code-close').addEventListener('click',()=>{$('ai-code-dialog').close();});$('refresh-script').addEventListener('click',()=>createScript(true));$('send-to-voice').addEventListener('click',sendToVoice);$('transfer-voice').addEventListener('click',sendToVoice);$('to-style').addEventListener('click',()=>{listenInput();if(model.script.trim().length<40){flash('Напиши сценарий минимум из 40 символов');return;}switchStage('style');});document.querySelectorAll('[data-style]').forEach(b=>b.addEventListener('click',()=>{model.style=b.dataset.style;model.concepts=[];renderStyle();updateSummary();persist();}));$('to-director').addEventListener('click',createBoards);$('to-motion').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}motionStudio?.render();switchStage('motion');motionStudio?.refreshStatuses();});$('to-frames').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}frameStudio?.render();switchStage('frames');});$('motion-to-production').addEventListener('click',()=>{if(!model.concepts.length){flash('Сначала создай раскадровку');return;}$('production-script').textContent=model.title||'Подготовлен';$('production-voice').textContent=model.voice;$('production-scenes').textContent=(model.concepts[model.director]?.scenes?.length||0)+' сцен';updateMusic();switchStage('production');musicStudio?.render();musicStudio?.refresh();renderStudio?.showStatus();renderStudio?.refresh();});document.querySelectorAll('[data-music]').forEach(b=>b.addEventListener('click',()=>{model.music=b.dataset.music;updateMusic({reset:true});musicStudio?.render();}));$('visual-bible').addEventListener('input',()=>{const c=model.concepts[model.director];if(c){c.world=$('visual-bible').value;persist();frameStudio?.render();}});$('music-prompt').addEventListener('input',()=>{model.musicPrompt=$('music-prompt').value;model.musicPromptSource='manual';persist();musicStudio?.render();});$('export-json').addEventListener('click',exportJson);$('export-text').addEventListener('click',exportTxt);$('copy-project').addEventListener('click',exportJson);$('restart-flow').addEventListener('click',()=>{$('reset-modal').showModal();});$('new-project').addEventListener('click',()=>{$('reset-modal').showModal();});$('reset-modal').addEventListener('close',()=>{if($('reset-modal').returnValue==='confirm')newProject();});$('close-banner').addEventListener('click',()=>{$('banner').hidden=true;});document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>switchStage(b.dataset.back)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const to=b.dataset.go;if(to==='director'&&!model.concepts.length){flash('Сначала выбери стиль и создай раскадровки');return;}if(['frames','motion','production'].includes(to)&&!model.concepts.length){flash('Сначала создай раскадровки');return;}if(!['brief','script'].includes(to)&&model.script.trim().length<40){flash('Сначала создай сценарий');return;}if(to==='frames')frameStudio?.render();if(to==='motion')motionStudio?.render();switchStage(to);if(to==='motion')motionStudio?.refreshStatuses();if(to==='production'){updateMusic();musicStudio?.refresh();renderStudio?.showStatus();renderStudio?.refresh();}}));}
 function showCodeDialog(){if(!status.ai&&!status.images&&!status.video&&!status.music&&!status.renderAssets){flash('Сначала подключи AI binding на сервере');return;}$('ai-code-value').value='';$('ai-code-dialog').showModal();$('ai-code-value').focus();}
-function saveCode(){const code=$('ai-code-value').value.trim();if(code.length<10){flash('Код доступа слишком короткий');return;}sessionStorage.setItem('golosovaya-video-access-code',code);$('ai-code-dialog').close();flash('Код сохранён только на время этой сессии.');updateAiLabel();frameStudio?.render();musicStudio?.refresh();renderStudio?.refresh();}
+function saveCode(){const code=$('ai-code-value').value.trim();if(code.length<10){flash('Код доступа слишком короткий');return;}sessionStorage.setItem('golosovaya-video-access-code',code);$('ai-code-dialog').close();flash('Код сохранён только на время этой сессии.');updateAiLabel();frameStudio?.render();musicStudio?.refresh();renderStudio?.refresh().then(()=>renderStudio?.importSharedVoice({automatic:true}));}
 function updateAiLabel(){
  const lbl=$('ai-status');
  if(status.ai){
@@ -1012,7 +1068,17 @@ async function probeStudio09(){
  }catch{}
 }
 probeStudio09();
-loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();detectCapabilities();
+loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();
+detectCapabilities().then(()=>{
+ const share=new URLSearchParams(location.search).get('voiceShare');
+ if(share){
+  history.replaceState(null,'',location.pathname);
+  if(share==='received'){
+   switchStage('production');
+   renderStudio?.importSharedVoice({automatic:true});
+  }else flash('Система Android не передала аудиофайл. Поделись файлом, а не ссылкой.');
+ }else if(model.step==='production')renderStudio?.refresh();
+});
 
 </script>
 </body>
