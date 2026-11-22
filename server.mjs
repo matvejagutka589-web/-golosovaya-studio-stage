@@ -290,6 +290,20 @@ async function runVoiceRecognition(project,settings){
 async function autoProduce(proj,opts,settings){
  const job=proj.job;
  try{
+  if(settings.generateFreeVoice&&!proj.files.voice){
+   job.status='SPEAKING';job.detail='Создаём бесплатную локальную озвучку';
+   job.updatedAt=new Date().toISOString();
+   const voiceFile=path.join(projectRoot(proj.id),proj.id+'-auto-voice-'+randomBytes(6).toString('hex')+'.wav');
+   try{
+    await synthesizeOfflineVoice({text:settings.scriptText,output:voiceFile});
+    const voiceDuration=await secondsOf(voiceFile);
+    if(!Number.isFinite(voiceDuration)||voiceDuration<1||voiceDuration>65)throw Error('Длительность озвучки должна быть 1–65 секунд');
+    proj.files.voice=voiceFile;proj.voiceSource='espeak-ng';
+    delete proj.files.subtitle;proj.subtitleOrigin=null;
+    proj.asrJob={status:'EMPTY',attempts:0};
+    await persist(proj);
+   }catch(error){await rm(voiceFile,{force:true}).catch(()=>{});throw error;}
+  }
   if(opts.subtitles!=='off'&&!proj.files.subtitle){
    job.status='TRANSCRIBING';job.detail='Whisper создаёт субтитры';job.updatedAt=new Date().toISOString();
    proj.asrJob={status:'QUEUED',attempts:proj.asrJob.attempts+1,detail:'Ожидает Whisper',updatedAt:new Date().toISOString()};
@@ -840,7 +854,12 @@ const server=http.createServer(async (req,res)=>{
       const concept=Number(body.conceptIndex),count=Number(body.sceneCount);
       if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(count)||count<1||count>10)
         return fail(res,400,'Неверный номер раскадровки или число сцен');
-      if(!project.files.voice)return fail(res,400,'Сначала передай озвучку');
+      const autoFreeVoice=!project.files.voice&&body.generateFreeVoice===true;
+      if(!project.files.voice&&!autoFreeVoice)return fail(res,400,'Сначала передай озвучку или включи бесплатную озвучку сценария');
+      if(autoFreeVoice&&!offlineVoiceAvailable())return fail(res,503,'Бесплатный движок голоса не установлен');
+      if(autoFreeVoice){
+       try{normalizeNarration(body.script);}catch(error){return fail(res,400,error.message);}
+      }
       for(let i=0;i<count;i++)if(!project.clips[concept+'-'+i])return fail(res,400,'Отсутствует готовая сцена '+(i+1));
       const music=body.musicMode==='uploaded'?'uploaded':'none';
       if(music==='uploaded'&&!project.files.music)return fail(res,400,'Выбрана музыка, но файл не загружен');
@@ -869,11 +888,11 @@ const server=http.createServer(async (req,res)=>{
        language:['ru','en','auto'].includes(body.language)?body.language:'ru',
        wordsPerCard:Math.max(1,Math.min(5,Number(body.wordsPerCard)||4)),
        alignmentMode:body.alignmentMode==='script'&&scriptText.length>=12?'script':'whisper',
-       scriptText
+       scriptText,generateFreeVoice:autoFreeVoice
       };
       autoBusy=true;
-      project.job={status:needWhisper?'TRANSCRIBING':'QUEUED',attempts:project.job.attempts+1,
-       detail:needWhisper?'Автоматически создаём SRT':'Автоматически собираем MP4',
+      project.job={status:autoFreeVoice?'SPEAKING':needWhisper?'TRANSCRIBING':'QUEUED',attempts:project.job.attempts+1,
+       detail:autoFreeVoice?'Бесплатная локальная озвучка':needWhisper?'Автоматически создаём SRT':'Автоматически собираем MP4',
        updatedAt:new Date().toISOString(),mode:'auto'};
       await persist(project);
       setImmediate(()=>autoProduce(project,opts,settings).catch(error=>{
