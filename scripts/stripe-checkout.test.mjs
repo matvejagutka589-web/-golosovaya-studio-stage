@@ -33,6 +33,17 @@ function sign(e,{secret=cfg().webhookSecret,now=Math.floor(Date.now()/1000)}={})
  const digest=createHmac('sha256',secret).update(String(now)+'.').update(raw).digest('hex');
  return {raw,header:'t='+now+',v1='+digest,now};
 }
+test('free-only default prevents checkout even when all Stripe credentials and live switches are present',()=>{
+ const configured={...CONFIG,STUDIO_STRIPE_SECRET_KEY:'sk_live_'+('C'.repeat(32)),
+  STUDIO_STRIPE_LIVE_ALLOWED:'1'};
+ const free=checkoutConfig({...configured,STUDIO_FREE_ONLY:'1'});
+ const withoutFlag={...configured};delete withoutFlag.STUDIO_FREE_ONLY;
+ assert.equal(free.ready,false);
+ assert.equal(free.acceptsMoney,false);
+ assert.equal(checkoutConfig(withoutFlag).ready,false);
+ assert.equal(publicCheckoutReadiness(free).checkoutAvailable,false);
+ assert.equal(publicCheckoutReadiness(free).gpuDispatchAuthorized,false);
+});
 test('Stripe disabled with no credentials and requires independent live-allowed switch',()=>{
  assert.equal(checkoutConfig({}).ready,false);
  assert.equal(publicCheckoutReadiness(checkoutConfig({})).gpuDispatchAuthorized,false);
