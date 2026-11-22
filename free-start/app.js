@@ -8,7 +8,7 @@ if(!core){$('status').textContent='Не загружен локальный мо
 const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
- outputMime='',outputReady=false,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
+ outputMime='',outputReady=false,frameStats=null,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
  sceneSeconds=new WeakMap(),activeTimeline=null;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
@@ -31,7 +31,8 @@ function releaseImages(){
 }
 function clearOutput(){
  if(outputURL){URL.revokeObjectURL(outputURL);outputURL=null;}
- outputBlob=null;outputMime='';outputReady=false;
+ outputBlob=null;outputMime='';outputReady=false;frameStats=null;
+ $('frame-health').textContent='Оценка плавности начнётся после записи. Итоговый кодек проверяется отдельно.';
  $('output-section').hidden=true;
  $('output-preview').removeAttribute('src');$('output-preview').load();
  $('progress').value=0;
@@ -79,7 +80,7 @@ function drawMedia(item,index,progress,opacity=1){
  const x=spareX*camera.panX;
  const y=spareY*camera.panY;
  ctx.save();ctx.globalAlpha=opacity;
- ctx.filter='brightness(0.97) contrast(1.07) saturate(0.94)';
+ // Skip per-frame CSS filtering: it is costly at 720×1280 and lowers mobile FPS.
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
   Math.min(cropW,sourceW),Math.min(cropH,sourceH),0,0,w,h);
  ctx.restore();
@@ -375,7 +376,17 @@ async function render(){
    duckNode.gain.value=1;
    musicSource.connect(gainMusic).connect(duckNode).connect(dest);
   }
-  const pictureStream=canvas.captureStream(fps);
+  // Manual requestFrame is supported by Chromium but not every browser.
+  // Paint only the selected 24/30 slots; fallback to normal captureStream(fps).
+  let pictureStream=canvas.captureStream(0);
+  let pictureTrack=pictureStream.getVideoTracks()[0];
+  const manualFrames=Boolean(pictureTrack&&typeof pictureTrack.requestFrame==='function');
+  if(!manualFrames){
+   pictureStream.getTracks().forEach(track=>track.stop());
+   pictureStream=canvas.captureStream(fps);
+   pictureTrack=pictureStream.getVideoTracks()[0];
+  }
+  const framePacer=core.createFramePacer(fps);
   stream=new MediaStream([...pictureStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
   recorder=mediaRecorderFor(stream,quality);
   const finished=new Promise((resolve,reject)=>{
@@ -396,23 +407,30 @@ async function render(){
   if(musicSource)musicSource.start(startAt);
   // WebAudio drives the clock. Mixed scenes may still drop frames if the
   // device is under load, so failures invalidate the video output.
-  let frameError=null;
+  let frameError=null,lastNotice=-1;
   const tick=()=>{
    if(cancelled)return;
    const t=Math.max(0,audio.currentTime-startAt);
-   try{renderFrame(Math.min(t,duration),activeTimeline,cues);}catch(e){
-    frameError=e;cancelled=true;
-    if(recorder?.state==='recording')recorder.stop();
-    return;
+   if(framePacer.shouldPaint(Math.min(t,duration))){
+    try{
+     renderFrame(Math.min(t,duration),activeTimeline,cues);
+     if(manualFrames)pictureTrack.requestFrame();
+    }catch(e){
+     frameError=e;cancelled=true;
+     if(recorder?.state==='recording')recorder.stop();
+     return;
+    }
    }
-   $('progress').value=Math.min(98,Math.round(t/duration*100));
+   const notice=Math.floor(t*2);
+   if(notice>lastNotice){
+    lastNotice=notice;
+    $('progress').value=Math.min(98,Math.round(t/duration*100));
+    note('Сборка на устройстве: '+Math.min(duration,t).toFixed(1)+
+     ' / '+duration.toFixed(1)+' сек. · только локальная обработка.');
+   }
    if(t>=duration+0.12){
     if(recorder?.state==='recording')recorder.stop();
-   }else{
-    if((Math.round(t*4)%4)===0)note('Сборка на устройстве: '+Math.min(duration,t).toFixed(1)+
-     ' / '+duration.toFixed(1)+' сек. · никаких серверных запросов.');
-    raf=requestAnimationFrame(tick);
-   }
+   }else raf=requestAnimationFrame(tick);
   };
   raf=requestAnimationFrame(tick);
   // Avoid holding the microphone/media recorder forever if mobile browser
@@ -424,6 +442,15 @@ async function render(){
   if(frameError)throw frameError;
   if(cancelled)throw Error('Сборка отменена. Файл не сохранён.');
   if(wasHidden)throw Error('Вкладка была свёрнута во время монтажа. Запись могла потерять кадры — собери снова, не выключая экран.');
+  frameStats=framePacer.metrics(duration);
+  $('frame-health').textContent=frameStats.underpowered?
+   'Осторожно: нарисовано '+frameStats.paintedFrames+' из '+frameStats.expectedFrames+
+   ' запланированных кадров (~'+frameStats.estimatedDrawFps+
+   ' FPS). Возможно дёргание. Попробуй 540×960, 24 FPS.':
+   'Нарисовано '+frameStats.paintedFrames+' из '+frameStats.expectedFrames+
+   ' плановых кадров (~'+frameStats.estimatedDrawFps+
+   ' FPS). В итоговом файле реальная частота может быть ниже.'+
+   (manualFrames?' Ручной захват кадров.':' Автоматический захват.');
   const claimedType=recorder.mimeType||support.mime;
   const recorded=new Blob(chunks,{type:claimedType});
   if(recorded.size<10000)throw Error('Браузер не записал полноценное видео. Проверь поддержку записи и доступную память.');
@@ -438,7 +465,7 @@ async function render(){
   const codec=type==='video/mp4'?core.mp4CodecSummary(
    new Uint8Array(head),tail?new Uint8Array(tail):null
   ):null;
-  outputReady=type==='video/mp4'&&codec.standard;
+  outputReady=type==='video/mp4'&&codec.standard&&!frameStats.underpowered;
   outputBlob=blob;outputMime=type;
   outputURL=URL.createObjectURL(blob);
   $('output-preview').src=outputURL;
@@ -448,10 +475,12 @@ async function render(){
   $('download').textContent=outputReady?'Скачать MP4 (H.264 / AAC)':
    'Скачать исходник (не для сдачи)';
   $('output-section').hidden=false;
-  $('convert').hidden=outputReady;
+  $('convert').hidden=Boolean(codec?.standard);
   $('convert').textContent='Получить MP4 H.264 + AAC локально';
   if(outputReady){
    $('format-warning').textContent='Проверены кодеки MP4: H.264 + AAC. Просмотри видео и звук перед выдачей.';
+  }else if(codec?.standard&&frameStats.underpowered){
+   $('format-warning').textContent='H.264/AAC есть, но исходная запись недостаточно плавная. Это черновик, перекодирование не возвращает потерянные кадры.';
   }else if(codec){
    $('format-warning').textContent='ВНИМАНИЕ: MP4 содержит '+codec.video.toUpperCase()+
     ' / '+codec.audio.toUpperCase()+', а не H.264/AAC. Это черновой файл: '+
@@ -529,13 +558,16 @@ async function convertMp4(){
   const blob=new Blob([output],{type:'video/mp4'});
   const url=URL.createObjectURL(blob);
   if(outputURL)URL.revokeObjectURL(outputURL);
-  outputURL=url;outputBlob=blob;outputMime='video/mp4';outputReady=true;
+  outputURL=url;outputBlob=blob;outputMime='video/mp4';outputReady=!frameStats?.underpowered;
   $('output-preview').src=url;
   $('download').href=url;$('download').download='golosovaya-free-final.mp4';
-  $('download').textContent='Скачать MP4 (H.264 / AAC)';
+  $('download').textContent=outputReady?'Скачать MP4 (H.264 / AAC)':'Скачать MP4-черновик (недостаточно плавный)';
   $('convert').hidden=true;
-  $('format-warning').textContent='MP4 перекодирован в H.264/AAC (проверено по дорожкам). Проверь воспроизведение и качество перед сдачей.';
-  note('✓ MP4 готов без платного сервера, GPU или AI API.');
+  $('format-warning').textContent='MP4 перекодирован в H.264/AAC (проверено по дорожкам). '+
+   (outputReady?'Проверь воспроизведение и качество перед сдачей.':
+    'Исходник содержал пропуски кадров — это черновик, не для клиента.');
+  note(outputReady?'✓ MP4 готов без платного сервера, GPU или AI API.':
+   'MP4 готов, но исходник не прошёл проверку плавности. Выбери 540×960, 24 FPS и повтори.');
  }catch(error){
   note('Конвертация в MP4 не удалась: '+String(error?.message||error).slice(0,250)+
    ' Первоначальный исходник сохранён. На тестовом Railway FFmpeg.wasm может отсутствовать; полная библиотека включается при сборке бесплатного статического сайта.');
