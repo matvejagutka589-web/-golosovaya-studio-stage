@@ -271,6 +271,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
               <label>Переходы между сценами<select id="render-transition-type"><option value="cut">Прямые склейки</option><option value="fade" selected>Мягкое растворение</option><option value="smoothleft">Плавный сдвиг</option></select></label>
               <label>Положение субтитров<select id="render-caption-position"><option value="simple">Снизу, с тёмной подложкой</option><option value="top">Сверху, с тёмной подложкой</option></select></label><label>Движение камеры на фото<select id="render-camera-mode"><option value="push">Плавное приближение</option><option value="pan">Плавная панорама</option><option value="none">Без движения</option></select></label>
               <label>Обработка озвучки<select id="render-voice-master"><option value="balanced" selected>Мягкая очистка шума + ровная громкость</option><option value="gentle">Только ровная громкость · сохранить тембр</option><option value="off">Без обработки · оригинальная запись</option></select></label>
+              <label>Приглушение музыки<select id="render-music-ducking"><option value="auto" selected>Автоматически во время речи</option><option value="off">Выключено · постоянная громкость</option></select></label>
               <label class="render-volume">Громкость музыки · <span id="render-volume-value">16%</span><input type="range" id="render-music-volume" min="0" max="40" value="16"></label>
             </div>
             <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
@@ -745,7 +746,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
     const heading=document.createElement('strong');
     heading.textContent=quality.status==='FAIL'?'✕ Контроль качества: ошибка':quality.status==='WARN'?'⚠ Проверка качества: есть замечания':'✓ Проверка качества пройдена';
     qnode.append(heading);
-    if(quality.voiceDescription){const voice=document.createElement('small');voice.textContent='Озвучка: '+quality.voiceDescription;qnode.append(voice);}
+    if(quality.voiceDescription){const voice=document.createElement('small');voice.textContent='Озвучка: '+quality.voiceDescription;qnode.append(voice);}if(quality.musicDucking){const m=document.createElement('small');m.textContent='Музыка: '+quality.musicDucking;qnode.append(m);}
     for(const issue of [...(quality.critical||[]),...(quality.warnings||[])].slice(0,5)){
      const item=document.createElement('small');item.textContent='• '+issue;qnode.append(item);
     }
@@ -938,7 +939,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
     cameraMode:find('render-camera-mode').value,
     sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),
     musicMode,
-    musicVolume:Number(find('render-music-volume').value)/100,voiceMasterMode:find('render-voice-master').value
+    musicVolume:Number(find('render-music-volume').value)/100,musicDuckingMode:find('render-music-ducking').value,voiceMasterMode:find('render-voice-master').value
    };
    const response=await callRender(path('auto-submit'),{
     method:'POST',body:JSON.stringify(data),contentType:'application/json'
@@ -977,8 +978,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   if(musicMode==='generated'&&m.musicJob?.status!=='COMPLETED')return flash('Сначала сгенерируй музыку и дождись готовности');
   if(find('render-subtitles').checked&&find('render-subtitle-source').value==='uploaded'&&!assets.subtitle)return flash('Сначала загрузи готовый файл SRT с таймкодами');
   if(!confirm('Собрать ролик в MP4? Монтаж использует ресурсы отдельного сервера. Это '+((job?.attempts||0)+1)+'-я попытка из 3.'))return;
-  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?find('render-caption-position').value:'off',subtitleSource:find('render-subtitle-source').value,transitionType:find('render-transition-type').value,layoutMode:find('render-layout-mode').value,cameraMode:find('render-camera-mode').value,sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),musicMode,musicVolume:Number(find('render-music-volume').value)/100,voiceMasterMode:find('render-voice-master').value,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
-  m.renderOptions={...m.renderOptions,subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume,cameraMode:options.cameraMode,sceneWeights:options.sceneWeights,transitionType:options.transitionType,subtitleSource:options.subtitleSource,layoutMode:options.layoutMode,voiceMasterMode:options.voiceMasterMode};persist();
+  const options={projectId:m.id,conceptIndex:m.director,sceneCount:scenes.length,script:m.script.trim(),subtitles:find('render-subtitles').checked?find('render-caption-position').value:'off',subtitleSource:find('render-subtitle-source').value,transitionType:find('render-transition-type').value,layoutMode:find('render-layout-mode').value,cameraMode:find('render-camera-mode').value,sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),musicMode,musicVolume:Number(find('render-music-volume').value)/100,musicDuckingMode:find('render-music-ducking').value,voiceMasterMode:find('render-voice-master').value,quality:'720p',frameKeys:scenes.map(s=>s.frame?.key||null)};
+  m.renderOptions={...m.renderOptions,subtitles:options.subtitles,musicMode,musicVolume:options.musicVolume,cameraMode:options.cameraMode,sceneWeights:options.sceneWeights,transitionType:options.transitionType,subtitleSource:options.subtitleSource,layoutMode:options.layoutMode,voiceMasterMode:options.voiceMasterMode,musicDuckingMode:options.musicDuckingMode};persist();
   setBusy(true);
   try{
    const r=await callRender('/api/video/render/submit',{method:'POST',contentType:'application/json',body:JSON.stringify(options)});
@@ -1009,13 +1010,14 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-watch').addEventListener('click',()=>mp4(false));
   find('render-download').addEventListener('click',()=>mp4(true));
   find('render-music-volume').addEventListener('input',()=>{find('render-volume-value').textContent=find('render-music-volume').value+'%';});
+  find('render-music-ducking').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),musicDuckingMode:find('render-music-ducking').value};persist();});
   find('render-voice-master').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),voiceMasterMode:find('render-voice-master').value};persist();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);});
   showStatus();
  }
  function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;previewKey='';showStatus();}
- function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
+ function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice};
 }
 
