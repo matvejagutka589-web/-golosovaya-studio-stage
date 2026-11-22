@@ -69,8 +69,10 @@ function row(order){
  }
  if(order.status==='PAID_REVIEWED')
   container.append(item('small','Отмечено только после ручной проверки владельцем. GPU-запуск не разрешён.'));
- if(order.status==='PAID_STRIPE_CONFIRMED'){
-  container.append(item('small','✓ Подтверждено подписанным Stripe webhook; GPU-запуск всё ещё заблокирован.'));
+ if(order.status==='PAID_STRIPE_CONFIRMED'||order.status==='STRIPE_TEST_CONFIRMED'){
+  container.append(item('small',order.status==='STRIPE_TEST_CONFIRMED'?
+   'Только Stripe TEST — реального поступления денег нет; GPU недоступен.':
+   '✓ Подтверждено подписанным LIVE Stripe webhook; GPU-запуск всё ещё заблокирован.'));
   if(order.reviewAudit?.mode==='test'){
    container.append(item('p','ТЕСТОВАЯ оплата: бюджет GPU нельзя резервировать как для реального заказа.'));
   }else if(order.production?.status==='AWAITING_FUNDED_GPU_PROVIDER'){
