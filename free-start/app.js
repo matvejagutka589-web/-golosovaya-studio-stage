@@ -507,6 +507,7 @@ function showSceneOrder(){
   row.append(img,title,durationLabel,depthLabel,details,up,down,auditFlag);
   target.append(row);
  });
+ showAuditResults();
 }
 function mediaRecorderFor(stream,quality){
  const bitrate=quality===1080?9500000:quality===720?5200000:3200000;
@@ -1021,6 +1022,20 @@ async function render(){
    'В исходной озвучке заметны клиппированные пики. Эквалайзер их не исправляет.');
   if(voiceAnalysis?.silence)qualityAudit.warnings.push(
    'Озвучка очень тихая или почти беззвучная. Проверь исходник.');
+  const audited=photos.map(f=>sceneAudit.get(f)).filter(Boolean);
+  const perceptual=auditSnapshot();
+  if(audited.length>0){
+   if(audited.length<photos.length)qualityAudit.notes.push(
+    'Часть исходников не прошла предварительную проверку. Запусти аудит всех сцен.');
+   const flagged=audited.filter(record=>record.warnings?.length).length;
+   if(flagged)qualityAudit.warnings.push(
+    'У '+flagged+' исходных сцен есть замечания по яркости, контрасту или деталям.');
+   if(perceptual.duplicates.length)qualityAudit.warnings.push(
+    'Обнаружены '+perceptual.duplicates.length+
+    ' потенциально повторяющихся изображения. Проверь необходимость повторов.');
+  }else qualityAudit.notes.push(
+   'Кадры не проверялись на возможные повторы и проблемы яркости. '+
+   'Рекомендуется отдельная проверка исходных сцен.');
   $('quality-report').textContent=
    'Технический контроль: '+(qualityAudit.warnings.length===0?'без критичных предупреждений':'есть замечания')+
    '\n'+[...qualityAudit.warnings,...qualityAudit.notes].join('\n')+
