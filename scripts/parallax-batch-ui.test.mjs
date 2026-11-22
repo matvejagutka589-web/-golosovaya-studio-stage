@@ -66,7 +66,9 @@ test('batch mode does not load the model or submit an MP4 before explicit click'
 
 test('one click sequentially animates only JPG/PNG, never overwriting MP4',async()=>{
  const x=start();
- await x.registry.get('parallax-batch').events.click();
+ const summary=await x.window.__studioParallaxUI.runBatch();
+ assert.equal(summary.done,2);
+ assert.equal(summary.skipped,1);
  const uploaded=x.calls.filter(c=>c.url.includes('parallax-submit'));
  assert.equal(uploaded.length,2);
  assert.equal(x.counts.segment,2);
@@ -91,6 +93,25 @@ test('stop button interrupts before the next scene without canceling current FFm
 test('refused confirmation never runs inference or uploads content',async()=>{
  const x=start({allow:false});
  await x.window.__studioParallaxUI.runBatch();
+ assert.equal(x.counts.segment,0);
+ assert.equal(x.calls.filter(c=>c.url.includes('parallax-submit')).length,0);
+});
+
+test('explicitly pre-approved pipeline may run one batch without double confirmation',async()=>{
+ const x=start({allow:false,formats:{'0-0':'jpg','0-1':'mp4','0-2':'png'}});
+ const summary=await x.window.__studioParallaxUI.runBatch({alreadyApproved:true});
+ assert.equal(x.counts.confirms,0,'Pipeline already obtained separate explicit opt-in');
+ assert.equal(summary.done,2);
+ assert.equal(summary.skipped,1);
+ assert.equal(summary.failed,0);
+ assert.equal(x.calls.filter(c=>c.url.includes('parallax-submit')).length,2);
+});
+test('video-only assets cannot be replaced by automatic 2.5D',async()=>{
+ const x=start({formats:{'0-0':'mp4','0-1':'mp4','0-2':'mp4'}});
+ const summary=await x.window.__studioParallaxUI.runBatch({alreadyApproved:true});
+ assert.equal(summary.done,0);
+ assert.equal(summary.skipped,3);
+ assert.equal(summary.blocked,'no-eligible');
  assert.equal(x.counts.segment,0);
  assert.equal(x.calls.filter(c=>c.url.includes('parallax-submit')).length,0);
 });
