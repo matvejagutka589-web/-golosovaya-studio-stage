@@ -6,6 +6,8 @@ on:
     paths:
       - 'server.mjs'
       - 'quality.mjs'
+      - 'hook-quality.mjs'
+      - 'scripts/hook-quality.test.mjs'
       - 'voice-master.mjs'
       - 'audio-mix.mjs'
       - 'scene-timing.mjs'
@@ -53,6 +55,7 @@ jobs:
           node --version
           node --check server.mjs
           node --check quality.mjs
+          node --check hook-quality.mjs
           node --check voice-master.mjs
           node --check audio-mix.mjs
           node --check scene-timing.mjs
@@ -80,6 +83,8 @@ jobs:
         run: node --test scripts/audio-mix.test.mjs
       - name: Test safe voice mastering on actual audio (no charges)
         run: node --test scripts/voice-master.test.mjs
+      - name: Test first three opening shots for visual near-duplicates (offline)
+        run: node --test scripts/hook-quality.test.mjs
       - name: Test MP4 quality inspection with real synthetic FFmpeg output (no charges)
         run: node --test scripts/quality.test.mjs
       - name: Test exact-script pause timing and Whisper anchor safeguards (offline)
