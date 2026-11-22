@@ -242,9 +242,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <div class="render-heading"><div class="render-heading-icon">▣</div><div><h3>Финальный монтаж · MP4</h3><p>Загрузи озвучку из «Голосовой», проверь кадры и видеосцены и собери ролик в 720×1280 · 30 FPS · H.264 / AAC с музыкой и субтитрами.</p></div></div>
             <div id="render-connection" class="render-connection" role="status">Проверяем FFmpeg-сервер…</div>
             <div class="render-input-grid">
-              <div class="render-media-input"><strong>🎙 Озвучка · обязательно</strong><small id="render-voice-state">Пока не загружена</small><small>На Android выбери «Файлы» или «Все файлы», затем нужную папку. До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button>
-                <div class="voice-share-tools"><button type="button" class="primary-btn" id="render-voice-free" disabled>⚡ Озвучить сценарий бесплатно</button><button type="button" class="ghost-btn" id="render-voice-preview" disabled>▶ Прослушать</button></div>
-                <small>Без API-ключа: локальный espeak-ng. Это проверочная роботизированная озвучка, НЕ клонированный голос и НЕ финальное качество.</small><audio id="render-free-voice-player" controls playsinline preload="none" hidden style="width:100%;margin:8px 0"></audio>
+              <div class="render-media-input"><strong>🎙 Озвучка из «Голосовой» или свой голос · рекомендуется</strong><small id="render-voice-state">Пока не загружена</small><small>Лучшее качество: готовая озвучка из основной «Голосовой». На Android передай файл через «Поделиться» в Studio или выбери в «Файлах». До 40 МБ.</small><button type="button" class="ghost-btn" id="render-voice-upload" disabled>↑ Выбрать аудиофайл</button>
+                <div class="voice-share-tools"><button type="button" class="primary-btn" id="render-voice-free" disabled>⚙ Тестовый роботизированный голос</button><button type="button" class="ghost-btn" id="render-voice-preview" disabled>▶ Прослушать</button></div>
+                <small>Тестовый голос espeak-ng — только для проверки монтажа. Для итоговых роликов используй хорошую озвучку основной «Голосовой».</small>
+                <label style="display:flex;align-items:center;gap:9px;font-size:11px;color:#aabcaf;line-height:1.55"><input type="checkbox" id="render-allow-test-voice"> Разрешить тестовый роботизированный голос, если не загружена озвучка</label><audio id="render-free-voice-player" controls playsinline preload="none" hidden style="width:100%;margin:8px 0"></audio>
                 <div class="voice-share-tools"><button type="button" class="ghost-btn" id="render-voice-inbox">↘ Принять из «Поделиться»</button><button type="button" class="ghost-btn" id="render-install-pwa" hidden>＋ Установить Studio на телефон</button></div>
                 <small id="render-voice-share-state">Для передачи с Android установи Studio как приложение. Затем поделись аудиофайлом через меню телефона — Studio примет его автоматически.</small></div>
               <div class="render-media-input"><strong>♫ Музыка · по желанию</strong><small id="render-music-state">Можно использовать созданный трек или загрузить свой</small><small>MP3 · WAV · M4A · OGG · OPUS · FLAC · AAC · WEBM, до 40 МБ</small><button type="button" class="ghost-btn" id="render-music-upload" disabled>↑ Выбрать музыку</button></div>
@@ -769,7 +770,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    }
   }
   find('render-attempts').textContent=job?.attempts?`Попытки монтажа: ${job.attempts} / 3`:'До 3 монтажей в закрытом тесте';
-  const canFreeVoice=Boolean(status().freeVoice)&&getModel().script.trim().length>=40&&getModel().script.trim().length<=1400;
+  const canFreeVoice=Boolean(status().freeVoice)&&find('render-allow-test-voice').checked&&getModel().script.trim().length>=40&&getModel().script.trim().length<=1400;
   find('render-auto').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||(!assets.voice&&!canFreeVoice)||!plan().length;
   find('render-auto').textContent=!assets.voice&&canFreeVoice?'⚡ Автосборка: голос + SRT + MP4':'⚡ Автосборка: SRT + MP4';
   find('render-submit').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
@@ -943,8 +944,8 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   if(busy||!enabled())return;
   if(!getAccess())return askCode();
   const m=getModel(),project=m.id,scenes=plan();
-  const generateFreeVoice=!assets.voice&&Boolean(status().freeVoice)&&m.script.trim().length>=40&&m.script.trim().length<=1400;
-  if(!assets.voice&&!generateFreeVoice)return flash('Загрузи голос или введи сценарий 40–1400 символов для бесплатной озвучки.');
+  const generateFreeVoice=!assets.voice&&Boolean(status().freeVoice)&&find('render-allow-test-voice').checked&&m.script.trim().length>=40&&m.script.trim().length<=1400;
+  if(!assets.voice&&!generateFreeVoice)return flash('Сначала передай озвучку из «Голосовой». Для технического теста можно отдельно разрешить роботизированный голос.');
   if(!scenes.length)return flash('Сначала создай раскадровку с готовыми кадрами');
   if(activeRenderStates.has(job?.status)||job?.attempts>=3)return flash('Дождись окончания монтажа или достигнут лимит попыток');
   if(!confirm('Собрать ролик автоматически? '+(generateFreeVoice?'Сначала создадим бесплатную тестовую озвучку, затем ':'')+'Studio проверит кадры, создаст SRT через Whisper и соберёт MP4. Платные модели не запускаются.'))return;
@@ -1043,6 +1044,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-voice-upload').addEventListener('click',()=>upload('voice'));
   find('render-voice-free').addEventListener('click',generateFreeVoice);
   find('render-voice-preview').addEventListener('click',previewFreeVoice);
+  find('render-allow-test-voice').addEventListener('change',showStatus);
   find('render-voice-inbox').addEventListener('click',()=>importSharedVoice());
   find('render-install-pwa').addEventListener('click',()=>window.__studioVoiceInbox?.install());
   if(window.__studioVoiceInbox?.canInstall)find('render-install-pwa').hidden=false;
@@ -1062,7 +1064,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
- function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
+ function reset(){clearTimeout(pollTimer);clearTimeout(asrTimer);assets={voice:false,music:false,subtitle:false,clips:[],clipFormats:{}};job=null;asrJob=null;if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);freeVoiceURL=null;find('render-allow-test-voice').checked=false;find('render-free-voice-player').hidden=true;find('render-free-voice-player').removeAttribute('src');previewURL=null;previewKey='';showStatus();}
  function hydrateOptions(){const opt=getModel().renderOptions||{};find('render-subtitles').checked=['simple','top'].includes(opt.subtitles);find('render-caption-position').value=opt.subtitles==='top'?'top':'simple';find('render-subtitle-source').value=opt.subtitleSource==='uploaded'?'uploaded':'auto';find('render-transition-type').value=['cut','fade','smoothleft'].includes(opt.transitionType)?opt.transitionType:'fade';find('render-scene-timing').value=opt.sceneTimingMode==='uniform'?'uniform':'voice';find('render-opening-pace').value=opt.openingPaceMode==='normal'?'normal':'fast';find('render-layout-mode').value=opt.layoutMode==='document'?'document':'cinematic';find('render-camera-mode').value=['push','pan','none'].includes(opt.cameraMode)?opt.cameraMode:'push';find('render-music-source').value=['none','uploaded','generated'].includes(opt.musicMode)?opt.musicMode:'none';find('render-music-volume').value=String(Math.round((opt.musicVolume??0.16)*100));find('render-voice-master').value=['balanced','gentle','off'].includes(opt.voiceMasterMode)?opt.voiceMasterMode:'balanced';find('render-music-ducking').value=opt.musicDuckingMode==='off'?'off':'auto';find('render-volume-value').textContent=find('render-music-volume').value+'%';}
  return {init,showStatus,refresh,reset,hydrateOptions,importSharedVoice};
 }
