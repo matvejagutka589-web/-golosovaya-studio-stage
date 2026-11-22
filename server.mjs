@@ -13,6 +13,7 @@ import {writerConfigured, generateScript, generateStoryboards} from './writer.mj
 import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
+import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -358,6 +359,11 @@ async function render(proj,opts) {
   finally{running=false;job.updatedAt=new Date().toISOString();}
 }
 const html=await readFile(new URL('./video.html',import.meta.url));
+const shareWorker=await readFile(new URL('./voice-share-sw.js',import.meta.url));
+const voiceInboxScript=await readFile(new URL('./voice-inbox.js',import.meta.url));
+const appManifest=await readFile(new URL('./manifest.webmanifest',import.meta.url));
+const appVectorIcon=await readFile(new URL('./studio-icon.svg',import.meta.url));
+const png192=createPwaIcon(192),png512=createPwaIcon(512);
 const home=Buffer.from('<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/video.html"><a href="/video.html">Открыть Голосовая Studio</a></html>');
 const server=http.createServer(async (req,res)=>{
   try{
@@ -365,6 +371,26 @@ const server=http.createServer(async (req,res)=>{
     const pathname=url.pathname;
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured()});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable()});
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+      const list={
+        '/manifest.webmanifest':[appManifest,'application/manifest+json'],
+        '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
+        '/voice-inbox.js':[voiceInboxScript,'text/javascript; charset=utf-8'],
+        '/studio-icon.svg':[appVectorIcon,'image/svg+xml'],
+        '/studio-icon-192.png':[png192,'image/png'],
+        '/studio-icon-512.png':[png512,'image/png']
+      };
+      const [data,type]=list[pathname];
+      res.writeHead(200,{
+        'Content-Type':type,'Content-Length':data.length,'Cache-Control':'no-store',
+        'X-Content-Type-Options':'nosniff','Service-Worker-Allowed':'/',
+        'Cross-Origin-Resource-Policy':'same-origin'
+      });
+      res.end(data);return;
+    }
+    // Android share data is accepted by the installed same-origin service worker.
+    // Never let a public unauthenticated POST upload private voice audio.
+    if(pathname==='/share-voice'&&req.method==='POST')return fail(res,405,'Установи Голосовая Studio как приложение и используй меню Поделиться');
     if(req.method==='GET' && (pathname==='/'||pathname==='/index.html'||pathname==='/video.html')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'"});res.end(pathname==='/video.html'?html:home);return;
     }
