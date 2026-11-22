@@ -48,7 +48,7 @@ test('browser montage actually uses ducking, safe-zone subtitles and quality enc
  assert.match(app,/duckNode\.gain\.setValueAtTime/);
  assert.match(app,/core\.cameraMotion\(index,progress/);
  assert.match(app,/const y=h\*0\.72-blockH\/2/);
- assert.match(app,/bitrate=quality===720\?5200000:3200000/);
+ assert.match(app,/bitrate=quality===1080\?9500000:quality===720\?5200000:3200000/);
  assert.match(app,/'-preset','superfast','-crf','23'/);
  assert.ok(app.indexOf('recorder.start(500)')<app.indexOf('const startAt=audio.currentTime+0.2'),
   'voice scheduling must start AFTER the recorder is recording');
