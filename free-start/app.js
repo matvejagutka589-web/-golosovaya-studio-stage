@@ -85,15 +85,20 @@ function drawMedia(item,index,progress,opacity=1){
   Math.min(cropW,sourceW),Math.min(cropH,sourceH),0,0,w,h);
  ctx.restore();
 }
+let gradientCache=null;
 function gradient(){
  const h=canvas.height,w=canvas.width;
- const bottom=ctx.createLinearGradient(0,h*0.55,0,h);
- bottom.addColorStop(0,'rgba(0,0,0,0)');
- bottom.addColorStop(1,'rgba(0,0,0,0.43)');
- ctx.fillStyle=bottom;ctx.fillRect(0,0,w,h);
- const top=ctx.createLinearGradient(0,0,0,h*0.25);
- top.addColorStop(0,'rgba(0,0,0,0.2)');top.addColorStop(1,'rgba(0,0,0,0)');
- ctx.fillStyle=top;ctx.fillRect(0,0,w,h*0.25);
+ if(!gradientCache||gradientCache.w!==w||gradientCache.h!==h){
+  const bottom=ctx.createLinearGradient(0,h*0.55,0,h);
+  bottom.addColorStop(0,'rgba(0,0,0,0)');
+  bottom.addColorStop(1,'rgba(0,0,0,0.43)');
+  const top=ctx.createLinearGradient(0,0,0,h*0.25);
+  top.addColorStop(0,'rgba(0,0,0,0.2)');
+  top.addColorStop(1,'rgba(0,0,0,0)');
+  gradientCache={w,h,bottom,top};
+ }
+ ctx.fillStyle=gradientCache.bottom;ctx.fillRect(0,h*0.55,w,h*0.45);
+ ctx.fillStyle=gradientCache.top;ctx.fillRect(0,0,w,h*0.25);
 }
 // Keep a small LRU-like cache of translucent subtitle panels. Text shaping,
 // word wrapping and shadow painting are far heavier than one transparent blit.
@@ -572,7 +577,8 @@ async function convertMp4(){
   if(outputURL)URL.revokeObjectURL(outputURL);
   outputURL=url;outputBlob=blob;outputMime='video/mp4';outputReady=!frameStats?.underpowered;
   $('output-preview').src=url;
-  $('download').href=url;$('download').download='golosovaya-free-final.mp4';
+  $('download').href=url;
+  $('download').download=outputReady?'golosovaya-free-final.mp4':'golosovaya-unsteady-draft.mp4';
   $('download').textContent=outputReady?'Скачать MP4 (H.264 / AAC)':'Скачать MP4-черновик (недостаточно плавный)';
   $('convert').hidden=true;
   $('format-warning').textContent='MP4 перекодирован в H.264/AAC (проверено по дорожкам). '+
