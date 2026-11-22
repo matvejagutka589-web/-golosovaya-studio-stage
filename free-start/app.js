@@ -797,7 +797,7 @@ $('images').addEventListener('change',()=>{
  if(recording)return;
  selectedFiles=Array.from($('images').files||[]).slice(0,core.MAX_SCENES);
  if(($('images').files||[]).length>core.MAX_SCENES)
-  note('Выбрано слишком много сцен. Используй максимум 10 файлов.');
+  note('Выбрано слишком много сцен: использованы только первые 30 файлов. Удали лишние или выбери заново.');
  showSceneOrder();
 });
 document.addEventListener('visibilitychange',()=>{
