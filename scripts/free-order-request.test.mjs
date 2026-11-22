@@ -75,7 +75,10 @@ test('static order UI and share controls wired without server submission',async(
  assert.match(client,/navigator\.share/);
  assert.match(client,/navigator\.clipboard/);
  assert.match(client,/buildClientRequest\(formData\(\)/);
- assert.doesNotMatch(client,/\bfetch\s*\(/);
+ // Server submission is now an explicit, separate button after consent.
+ assert.match(client,/fetch\('\/api\/orders'/);
+ assert.match(client,/storageConsent:true/);
+ assert.match(client,/\$\('submit-server'\)\.addEventListener\('click'/);
  assert.match(index,/href="\.\/order\.html"/);
  assert.match(voiceHtml,/href="\.\/order\.html"/);
  assert.ok(SERVICES.voice&&SERVICES.edit&&SERVICES.full);
