@@ -40,6 +40,11 @@ on:
       - 'free-image-quality.js'
       - 'free-scene-prompt.js'
       - 'free-image-upscale.js'
+      - 'free-gpu-kit.js'
+      - 'free-gpu-kit-ui.js'
+      - 'gpu-zimage-runner.py'
+      - 'scripts/free-gpu-kit.test.mjs'
+      - 'scripts/free-gpu-kit-ui.test.mjs'
       - 'scripts/free-image-upscale.test.mjs'
       - 'scripts/free-scene-prompt.test.mjs'
       - 'scripts/free-image-quality.test.mjs'
@@ -128,6 +133,9 @@ jobs:
           node --check free-image-quality.js
           node --check free-scene-prompt.js
           node --check free-image-upscale.js
+          node --check free-gpu-kit.js
+          node --check free-gpu-kit-ui.js
+          python3 -m py_compile gpu-zimage-runner.py
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -169,6 +177,10 @@ jobs:
         run: node --test scripts/free-scene-prompt.test.mjs
       - name: Verify optional local Swin2SR x2 image enhancement, no AI provider
         run: node --test scripts/free-image-upscale.test.mjs
+      - name: Verify standalone zero-billing Z-Image GPU package ZIP and manifest
+        run: node --test scripts/free-gpu-kit.test.mjs
+      - name: Verify human-reviewed GPU PNG import, project validation and collision safeguards
+        run: node --test scripts/free-gpu-kit-ui.test.mjs
       - name: Verify four-scene local Janus review gallery and create-only uploads
         run: node --test scripts/free-image-batch-ui.test.mjs
       - name: Verify tiny CPU MediaPipe portrait cutout with device/mask bounds
@@ -241,6 +253,9 @@ jobs:
           curl -fsS http://127.0.0.1:18777/free-image-quality.js | grep -F '__studioImageQuality'
           curl -fsS http://127.0.0.1:18777/free-scene-prompt.js | grep -F '__studioScenePrompt'
           curl -fsS http://127.0.0.1:18777/free-image-upscale.js | grep -F '__studioImageUpscale'
+          curl -fsS http://127.0.0.1:18777/free-gpu-kit.js | grep -F '__studioGpuKit'
+          curl -fsS http://127.0.0.1:18777/free-gpu-kit-ui.js | grep -F '__studioGpuKitUI'
+          curl -fsS http://127.0.0.1:18777/gpu-zimage-runner.py | grep -F 'ZImagePipeline'
           curl -fsS http://127.0.0.1:18777/free-person-cutout.js | grep -F '__studioPersonCutout'
           curl -fsS http://127.0.0.1:18777/free-parallax-ui.js | grep -F '__studioParallaxUI'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/render/parallax-source?projectId=test-project-123&conceptIndex=0&sceneIndex=0')" = 401
