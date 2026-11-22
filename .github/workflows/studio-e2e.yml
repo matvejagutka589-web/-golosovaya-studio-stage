@@ -9,6 +9,9 @@ on:
       - 'free-stack.mjs'
       - 'free-commons.mjs'
       - 'free-commons-ui.js'
+      - 'free-archive-plan.js'
+      - 'scripts/free-archive-plan.test.mjs'
+      - 'public/free-archive-plan.js'
       - 'scripts/free-commons.test.mjs'
       - 'public/free-commons-ui.js'
       - 'free-qwen.js'
@@ -68,6 +71,7 @@ jobs:
           node --check free-stack.mjs
           node --check free-commons.mjs
           node --check free-commons-ui.js
+          node --check free-archive-plan.js
           node --check free-qwen.js
           node --check quality.mjs
           node --check hook-quality.mjs
@@ -91,6 +95,8 @@ jobs:
         run: node --test scripts/free-qwen.test.mjs
       - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
         run: node --test scripts/free-commons.test.mjs
+      - name: Verify per-scene archival visual selection and duplication protection
+        run: node --test scripts/free-archive-plan.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
@@ -138,6 +144,7 @@ jobs:
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F 'Qwen3-0.6B-q4f16_1-MLC'
           curl -fsS http://127.0.0.1:18777/free-qwen.js | grep -F 'CreateMLCEngine'
           curl -fsS http://127.0.0.1:18777/free-commons-ui.js | grep -F '__studioCommons'
+          curl -fsS http://127.0.0.1:18777/free-archive-plan.js | grep -F '__studioArchivePlan'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/video/free/commons/search?q=railway')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/video/free/commons/import')" = 401
           curl -fsS http://127.0.0.1:18777/api/video/capabilities | grep -F '"freeVoice":true'
