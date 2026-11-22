@@ -7,6 +7,10 @@ on:
       - '.github/workflows/video-delivery-audit.yml'
       - 'scripts/browser-video-qa.mjs'
       - 'free-start/build.mjs'
+      - 'free-start/app.js'
+      - 'free-start/logic.js'
+      - 'free-start/index.html'
+      - 'scripts/free-mixed-media-video.test.mjs'
 jobs:
   actual-browser-mp4:
     runs-on: ubuntu-latest
@@ -41,6 +45,9 @@ jobs:
           STUDIO_QA_OUT: /tmp/studio-browser-mp4-delivery
           STUDIO_QA_STATIC_DIR: free-start/dist
           STUDIO_QA_CONVERT: '1'
+          STUDIO_QA_MIXED: '1'
+          STUDIO_QA_QUALITY: '720'
+          STUDIO_QA_FPS: '30'
         run: node scripts/browser-video-qa.mjs
       - name: Preserve actual compatible MP4, screenshots and report
         uses: actions/upload-artifact@v4
