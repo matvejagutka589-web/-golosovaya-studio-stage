@@ -77,6 +77,8 @@ test('real preview, video seek, subject focus and user-authored hook use the fin
  assert.match(app,/core\.focalCrop\(/);
  assert.match(app,/core\.transitionAt\(/);
  assert.match(app,/core\.hookState\(/);
+ assert.match(app,/let hookLayerCache=null/);
+ assert.match(app,/ctx\.drawImage\(layer,-layer\.width\/2,-layer\.height\/2\)/);
  assert.match(app,/shotOptions=new WeakMap/);
  assert.match(app,/voiceAnalysis=core\.analyzeVoiceSignal/);
  assert.match(app,/stopPreview\(\);\s*cancelled=false/);
