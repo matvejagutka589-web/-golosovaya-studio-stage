@@ -99,7 +99,7 @@ test('client export UI exists and is connected to browser TTS bundle',async()=>{
  assert.match(html,/id="order-name"/);
  assert.match(html,/id="prepare-package"/);
  assert.match(html,/id="download-package"/);
- assert.match(html,/оплату заказа/);
+ assert.match(html,/оплаты заказа/);
  assert.match(js,/import \{makeClientPackage\} from '\.\/client-delivery\.mjs'/);
  assert.match(js,/prepare\.addEventListener\('click'/);
  assert.match(js,/lastWav=finalWav/);
