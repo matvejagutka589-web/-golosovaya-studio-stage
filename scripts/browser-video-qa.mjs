@@ -93,7 +93,25 @@ try{
   // Capture a real Canvas frame from the app while the recorder is running.
   await page.waitForTimeout(1900);
   await page.locator('#canvas').screenshot({path:join(dir,'canvas-during-render.png')});
-  await page.locator('#output-section:not([hidden])').waitFor({timeout:80000});
+  try{
+   await page.waitForFunction(()=>{
+    const output=document.getElementById('output-section');
+    const status=document.getElementById('status')?.textContent||'';
+    return output?.hidden===false||status.startsWith('Не удалось собрать')||
+     status.startsWith('Сборка отменена');
+   },null,{timeout:80000});
+  }catch(e){
+   const message=await page.locator('#status').innerText();
+   await page.screenshot({path:join(dir,'editor-render-failure.png'),fullPage:true});
+   throw Error('Timed out waiting for mixed render. Studio status: '+message+
+    '; Browser errors: '+errors.join(' | ').slice(0,500));
+  }
+  if(await page.locator('#output-section').isHidden()){
+   const message=await page.locator('#status').innerText();
+   await page.screenshot({path:join(dir,'editor-render-failure.png'),fullPage:true});
+   throw Error('Studio render stopped without video: '+message+
+    '; Browser errors: '+errors.join(' | ').slice(0,600));
+  }
   const uiStatus=await page.locator('#status').innerText();
   const compatibilityWarning=await page.locator('#format-warning').innerText();
   const conversionVisible=await page.locator('#convert').isVisible();
