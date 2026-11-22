@@ -5,7 +5,7 @@ import {CAMERA_MODES,cameraFilter} from '../camera-motion.mjs';
 test('all free camera modes are validated and safe',()=>{
  assert.deepEqual(CAMERA_MODES,['none','push','pan','cinematic']);
  assert.equal(cameraFilter('none',0,20),'');
- assert.throws(()=>cameraFilter('cinematic',0,1),/длину/);
+ assert.throws(()=>cameraFilter('cinematic',0,1),/длин/);
  assert.throws(()=>cameraFilter('premium',0,20),/Неизвестный/);
 });
 test('cinematic scenes receive six different safe image motion patterns',()=>{
