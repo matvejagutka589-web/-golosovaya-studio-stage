@@ -20,6 +20,7 @@ import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
+import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -53,6 +54,7 @@ let motionBusy = false;
 const motionQueue=[];
 let motionDay={date:'',used:0};
 const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
+let freeVoiceBusy=false;
 let writerBusy = false;
 let writerDay = {date:'',used:0};
 const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
@@ -61,6 +63,7 @@ let imageApiStatus='not_checked';
 // Check the owner token through a read-only Cloudflare endpoint.
 // This verifies authorization without running or billing an image model.
 async function verifyWorkersAiAccess(){
+  if(!paidAIAllowed()){imageApiStatus='disabled_free_only';return;}
   if(!imagesConfigured()){imageApiStatus='not_configured';return;}
   imageApiStatus='checking';
   const controller=new AbortController();
@@ -115,6 +118,7 @@ async function processMotionQueue(){
   const {project,job,scene,concept,index,prompt,frameKey}=motionQueue.shift();
   job.status='IN_PROGRESS';job.updatedAt=new Date().toISOString();
   try{
+   if(!paidAIAllowed())throw Error('Платная видеоанимация отключена');
    const result=await callVideoProvider({referenceFile:scene.path,prompt});
    job.status='SAVING';job.updatedAt=new Date().toISOString();
    const bytes=await downloadVideo(result.url);
@@ -464,8 +468,9 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:writerConfigured(),render:true,asr:asrAvailable(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),storage:volumeState});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:writerConfigured(),images:imagesConfigured(),imageAuthStatus:imageApiStatus,video:videoConfigured(),videoModel:VIDEO_MODEL,videoEstimatedCostUsd:VIDEO_ESTIMATED_COST_USD,videoBillingStatus:process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable()});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
+    if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,freeStackCapabilities({render:true,whisper:asrAvailable()}));
     if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
@@ -553,6 +558,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(pathname==='/api/video/image-generate'&&req.method==='POST'){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
+      if(!paidAIAllowed())return fail(res,503,'Платные AI API отключены: используем только бесплатные движки');
       if(!imagesConfigured())return fail(res,503,'Генерация кадров пока выключена: нужен серверный доступ Cloudflare Workers AI');
       if(imageBusy||asrBusy||running||motionBusy||motionQueue.length)return fail(res,409,'Другой монтаж или генерация уже выполняется');
       const raw=await limitBody(req,16000);
@@ -619,6 +625,7 @@ const server=http.createServer(async (req,res)=>{
 
     if(req.method==='POST'&&(pathname==='/api/video/script'||pathname==='/api/video/storyboards')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
+      if(!paidAIAllowed())return fail(res,503,'Платные AI API отключены. Локальная Qwen ещё не установлена');
       if(!writerConfigured())return fail(res,503,'ИИ-сценарист пока не включён на сервере');
       if(writerBusy||imageBusy||asrBusy||running)return fail(res,409,'Другой ИИ-запрос уже выполняется');
       const date=new Date().toISOString().slice(0,10);
@@ -643,6 +650,7 @@ const server=http.createServer(async (req,res)=>{
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const action=pathname.slice('/api/video/motion/'.length);
       if(action==='submit'&&req.method==='POST'){
+        if(!paidAIAllowed())return fail(res,503,'Платная видеоанимация отключена. Локальная Wan ещё не установлена');
         if(!videoConfigured())return fail(res,503,'Видеомодель не включена на сервере');
         if(imageBusy||running||asrBusy||writerBusy)return fail(res,409,'Другая обработка выполняется');
         let body;
@@ -688,7 +696,33 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод анимации');
     }
-    if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available. AI providers are not connected.');
+    if(pathname==='/api/video/free/voice'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const projectId=url.searchParams.get('projectId');
+      if(!matchId(projectId))return fail(res,400,'Неверный идентификатор проекта');
+      if(!offlineVoiceAvailable())return fail(res,503,'Бесплатный CPU-движок espeak-ng не установлен');
+      if(freeVoiceBusy||running||autoBusy||asrBusy||motionBusy)return fail(res,409,'Сервер занят другой обработкой');
+      let data;
+      try{data=JSON.parse((await limitBody(req,5500)).toString('utf8'));}
+      catch{return fail(res,400,'Неверный текст для озвучки');}
+      let script;
+      try{script=normalizeNarration(data?.script);}catch(error){return fail(res,400,error.message);}
+      const project=store(projectId);
+      const target=path.join(projectRoot(projectId),projectId+'-offline-voice.wav');
+      freeVoiceBusy=true;
+      try{
+        const info=await synthesizeOfflineVoice({text:script,output:target,rate:148});
+        const duration=await secondsOf(target);
+        if(!Number.isFinite(duration)||duration<1||duration>65)throw Error('Длительность тестового голоса вне диапазона 1–65 секунд');
+        project.files.voice=target;project.voiceSource='espeak-ng';
+        delete project.files.subtitle;project.subtitleOrigin=null;
+        project.asrJob={status:'EMPTY',attempts:0};
+        await persist(project);
+        return json(res,200,{ok:true,engine:info.engine,quality:info.quality,duration:Number(duration.toFixed(2)),externalAIRequests:0,voiceReady:true});
+      }catch(error){return fail(res,422,String(error.message||error).slice(0,180));}
+      finally{freeVoiceBusy=false;}
+    }
+    if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
     const projectId=url.searchParams.get('projectId');
     const bodyRoute=pathname.slice('/api/video/render/'.length);
@@ -713,7 +747,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
+      if(freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -726,6 +760,7 @@ const server=http.createServer(async (req,res)=>{
       else {
         proj.files[kind]=target;
         if(kind==='voice'){
+          proj.voiceSource='uploaded';
           delete proj.files.subtitle;
           proj.subtitleOrigin=null;
           proj.asrJob={status:'EMPTY',attempts:0};
@@ -736,7 +771,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
@@ -857,12 +892,13 @@ const server=http.createServer(async (req,res)=>{
 });
 server.listen(port,'0.0.0.0',()=>{
   console.log('Studio staging listening on port '+port);
-  verifyWorkersAiAccess().catch(()=>{});
-  if(process.env.STUDIO_RUN_VIDEO_LIVE_QA==='1'){
+  if(paidAIAllowed())verifyWorkersAiAccess().catch(()=>{});
+  else console.log('[studio-free] No metered AI endpoints enabled; CPU TTS, Whisper and FFmpeg available');
+  if(paidAIAllowed()&&process.env.STUDIO_RUN_VIDEO_LIVE_QA==='1'){
     console.log('[studio-video-live-qa] One-shot one-second real model test requested (~$0.06 max model rate)');
     setTimeout(()=>verifyLiveVideo().catch(e=>console.error('[studio-video-live-qa] unexpected '+String(e?.message||e).slice(0,100))),2500).unref();
   }
-  if(process.env.STUDIO_RUN_LIVE_PROVIDER_QA==='1'){
+  if(paidAIAllowed()&&process.env.STUDIO_RUN_LIVE_PROVIDER_QA==='1'){
     console.log('[studio-live-qa] One-time provider smoke requested (up to 2 text + 2 image requests)');
     setTimeout(()=>runLiveProviderQA().catch(e=>console.error('[studio-live-qa] unexpected failure '+String(e?.message||e).slice(0,130))),1800).unref();
   }
