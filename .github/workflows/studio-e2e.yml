@@ -26,6 +26,8 @@ on:
       - 'studio-storage.mjs'
       - 'client-orders.mjs'
       - 'stripe-checkout.mjs'
+      - 'production-budget.mjs'
+      - 'scripts/production-budget.test.mjs'
       - 'scripts/stripe-checkout.test.mjs'
       - 'client.html'
       - 'client-orders-portal.js'
@@ -129,6 +131,7 @@ jobs:
           node --check studio-storage.mjs
           node --check client-orders.mjs
           node --check stripe-checkout.mjs
+          node --check production-budget.mjs
           node --check client-orders-portal.js
           node --check client-orders-admin-ui.js
           node --check free-stack.mjs
@@ -170,6 +173,8 @@ jobs:
         run: node --test scripts/client-orders.test.mjs
       - name: Verify Stripe checkout opt-in, HMAC raw webhooks, price matching and no automatic GPU
         run: node --test scripts/stripe-checkout.test.mjs
+      - name: Verify paid-live-only GPU budget planner never allocates spend
+        run: node --test scripts/production-budget.test.mjs
       - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
         run: node --test scripts/free-qwen.test.mjs
       - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
