@@ -12,22 +12,15 @@ export function parallaxArgs({originalPath,foregroundPath,outputPath,duration=4}
  // Original photo is softened/darkened behind the foreground. Its silhouette
  // will still be faintly present: this is a stylized poster-like parallax,
  // not a generative reconstruction of occluded image regions.
- const filter=[
-  '[0:v]scale=760:1350:force_original_aspect_ratio=increase',
-  'crop=720:1280:20:35',
-  'boxblur=luma_radius=12:luma_power=1',
-  'eq=brightness=-0.09:saturation=0.78',
-  'format=yuv420p[bg];',
-  '[1:v]scale=720:1280,format=rgba[fg];',
-  "[bg][fg]overlay=x='7*sin(2*PI*t/"+duration+")':y='5*sin(2*PI*t/2.1)':eval=frame:shortest=1,",
-  'format=yuv420p[out]'
- ].join(',');
- // Remove commas mistakenly inserted around FFmpeg chain labels. Construct
- // using joins for readability, then normalize exact filter-link delimiters.
- const complex=filter.replace(',crop=',',crop=')
-  .replace(',format=yuv420p[bg];,',' ,format=yuv420p[bg];') // no-op placeholder, see below
-  .replace(';,',';')
-  .replace(';,',';');
+ const complex=
+  '[0:v]scale=760:1350:force_original_aspect_ratio=increase,'+
+  'crop=720:1280:20:35,'+
+  'boxblur=luma_radius=12:luma_power=1,'+
+  'eq=brightness=-0.09:saturation=0.78,'+
+  'format=yuv420p[bg];'+
+  '[1:v]scale=720:1280,format=rgba[fg];'+
+  "[bg][fg]overlay=x='7*sin(2*PI*t/"+duration+")':y='5*sin(2*PI*t/2.1)':eval=frame:shortest=1,"+
+  'format=yuv420p[out]';
  return [
   '-hide_banner','-y','-nostdin','-loglevel','error',
   '-loop','1','-framerate','30','-t',String(duration),'-i',originalPath,
