@@ -38,10 +38,10 @@ audio{display:block;width:100%;margin:16px 0}
 </header>
 <section>
 <label for="voice">Голос</label>
-<div id="voice">Денис · русский · Piper Medium (CC0, без клонирования)</div>
+<select id="voice" aria-label="Выбор голоса" style="width:100%;padding:13px;border-radius:10px;background:#07140e;color:#e9f8ef;border:1px solid #51735a"><option value="ru_RU-denis-medium">Денис (русский)</option><option value="ru_RU-dmitri-medium">Дмитрий (русский)</option></select>
 <label for="text">Текст для озвучки</label>
 <textarea id="text" maxlength="500" spellcheck="true" placeholder="Введи текст. Даже если вставишь его с абзацами, озвучка будет одним цельным фрагментом.">Однажды он исчез, и никто не знал, куда пропал.</textarea>
-<small>До 500 символов за один фрагмент. Переводы строк автоматически объединяются. Модель занимает десятки мегабайт и может долго загружаться на мобильном интернете.</small>
+<small id="char-counter">0 / 500</small><p><small>Каждый голос скачивается отдельно при первом использовании.</small></p><small>До 500 символов за один фрагмент. Переводы строк автоматически объединяются. Модель занимает десятки мегабайт и может долго загружаться на мобильном интернете.</small>
 <div class="row">
 <button type="button" id="generate">Сгенерировать WAV бесплатно</button>
 <a id="download" class="action secondary" hidden download="golosovaya-denis-ru.wav">Скачать WAV</a>
@@ -53,7 +53,7 @@ audio{display:block;width:100%;margin:16px 0}
 <h2>Что это за версия</h2>
 <p>Это первая бесплатная нейросетевая озвучка на русском. <strong>Она ещё не умеет клонировать голос по образцу.</strong> Качество и скорость на Android пока не подтверждены; для сложных задач может потребоваться браузер Chrome и свободная память.</p>
 <p>После сохранения WAV его можно выбрать в <a href="./index.html">разделе «Озвучка» видеоредактора</a>. Клиентские аккаунты и платежи ещё не подключены.</p>
-<small>Модель: Piper «denis» (CC0), runtime: @mintplex-labs/piper-tts-web (MIT). Скачивание модели — с Hugging Face. Исходники клиента не отправляются в платные ИИ API.</small>
+<small>Модели: Piper «denis» и «dmitri»; карточки указывают CC0 для обучающих данных, однако коммерческие права на итоговые модели требуют отдельной проверки. Runtime: @mintplex-labs/piper-tts-web (MIT). Скачивание модели — с Hugging Face. Исходники клиента не отправляются в платные ИИ API.</small>
 </section>
 </main>
 </body>
