@@ -35,7 +35,7 @@ async function draft(){
  try{
   const client=global.__studioFreeQwen;
   const local=Boolean(client?.supported?.());
-  let result,origin;
+  let result,origin,localShots=null,shotWarning='';
   if(local){
    result=await client.generateScript({
     topic,duration,genre:m.genre,pace:m.pace,
@@ -44,6 +44,23 @@ async function draft(){
    if(!result||result.execution!=='device'||result.source!=='ai')
     throw Error('Локальная модель не подтвердила выполнение без внешнего AI API.');
    origin='ИИ · локальная Qwen3 · проверь факты';
+   // Reuse the local model for a scene-specific storyboard, if supported.
+   // An invalid second response falls back safely to deterministic camera shots.
+   if(typeof client.generateShots==='function'){
+    try{
+     const count=Math.max(3,Math.min(10,Math.ceil(duration/5)));
+     message('Qwen3 подбирает действия и архивные поисковые запросы для '+count+' сцен…');
+     const generated=await client.generateShots({
+      topic,script:result.script,sceneCount:count,style:m.style||'cinematic',
+      onProgress:text=>{if(own===revision)message(String(text||'Создаём раскадровку локально…'));}
+     });
+     if(generated?.execution!=='device'||!Array.isArray(generated.shots)||generated.shots.length!==count)
+      throw Error('Нет подтверждённой локальной раскадровки');
+     localShots=generated;
+    }catch(error){
+     shotWarning=' Локальная раскадровка недоступна: использованы стандартные ракурсы.';
+    }
+   }
   }else{
    result=api.localDraft();
    origin='Шаблон · без ИИ · требуется переписать';
@@ -58,6 +75,19 @@ async function draft(){
   current.factsReviewed=false;
   current.topicTemplateBase=local?null:current.script;
   current.concepts=api.buildConcepts();
+  if(localShots&&Array.isArray(current.concepts?.[0]?.scenes)&&
+   current.concepts[0].scenes.length===localShots.shots.length){
+   const first=current.concepts[0];
+   first.description=String(localShots.description||first.description).slice(0,260);
+   first.world=String(localShots.world||first.world).slice(0,1700);
+   for(let i=0;i<first.scenes.length;i++){
+    const scene=first.scenes[i];
+    scene.shot=String(localShots.shots[i]).slice(0,220);
+    scene.archiveQuery=String(localShots.archiveQueries?.[i]||'').slice(0,120);
+    if(typeof api.makeScenePrompt==='function')
+     scene.prompt=api.makeScenePrompt({shot:scene.shot,narration:scene.narration,index:0,i});
+   }
+  }
   if(!Array.isArray(current.concepts)||current.concepts.length!==3||
    current.concepts.some(c=>!Array.isArray(c.scenes)||c.scenes.length<1||c.scenes.length>10))
     throw Error('План сцен превышает возможности бесплатного монтажа.');
@@ -69,7 +99,7 @@ async function draft(){
   api.switchStage('script');
   const chk=$('topic-facts-reviewed');if(chk)chk.checked=false;
   message(local
-   ?'✓ Локальная Qwen3 подготовила сценарий и три раскадровки. Проверь все факты и только затем подтверди текст ниже.'
+   ?'✓ Локальная Qwen3 подготовила сценарий и три раскадровки. Проверь все факты и затем подтверди текст ниже.'+shotWarning
    :'✓ Подготовлен черновой шаблон и три раскадровки. Это НЕ достоверный сценарий: допиши факты и проверь источники перед продолжением.');
   return true;
  }catch(error){
