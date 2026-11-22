@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {
  checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,
- paidSessionEvent,StripeBridgeError
+ paidSessionEvent,adverseStripeEvent,StripeBridgeError
 } from '../stripe-checkout.mjs';
 
 const ORDER='ord_'+'a'.repeat(24),CLIENT='client_'+'b'.repeat(24);
@@ -138,4 +138,50 @@ test('webhook signature valid but not-paid session can never authorize productio
  const signed=sign(payload);
  const verified=verifyStripeWebhook(signed.raw,signed.header,cfg().webhookSecret);
  assert.throws(()=>paidSessionEvent(verified,cfg()),{statusCode:409});
+});
+
+test('signed Stripe charge refund and disputes bind original PaymentIntent and freeze production',()=>{
+ const stripeConfig=cfg();
+ const original='pi_'+('m'.repeat(24));
+ const refunded={id:'evt_'+('q'.repeat(24)),object:'event',livemode:false,
+  type:'charge.refunded',data:{object:{
+   object:'charge',id:'ch_'+('z'.repeat(24)),currency:'eur',
+   payment_intent:original,amount:2500,amount_refunded:800,refunded:false
+  }}};
+ const signed=sign(refunded);
+ const parsed=verifyStripeWebhook(signed.raw,signed.header,stripeConfig.webhookSecret);
+ const output=adverseStripeEvent(parsed,stripeConfig);
+ assert.equal(output.paymentIntentId,original);
+ assert.equal(output.status,'REFUND_REVIEW');
+ assert.equal(output.amountCents,800,'partial refunds must also stop unexecuted GPU jobs');
+ assert.equal(output.mode,'test');
+ const disputed={id:'evt_'+('s'.repeat(24)),object:'event',livemode:false,
+  type:'charge.dispute.created',data:{object:{
+   object:'dispute',id:'dp_'+('t'.repeat(24)),
+   currency:'eur',amount:1900,payment_intent:original
+  }}};
+ const dispute=adverseStripeEvent(disputed,stripeConfig);
+ assert.equal(dispute.status,'DISPUTE_REVIEW');
+ assert.equal(dispute.amountCents,1900);
+ assert.equal(adverseStripeEvent(event('customer.created'),stripeConfig),null);
+});
+test('refund/dispute event rejects missing original intent, bogus currency and mismatched mode',()=>{
+ for(const payload of [
+  {object:'charge',currency:'usd',payment_intent:'pi_'+('x'.repeat(24)),amount_refunded:120},
+  {object:'charge',currency:'eur',payment_intent:null,amount_refunded:120},
+  {object:'charge',currency:'eur',payment_intent:'pi_'+('x'.repeat(24)),amount_refunded:0},
+  {object:'dispute',currency:'eur',payment_intent:'pi_'+('x'.repeat(24)),amount:100}
+ ]){
+  const isDispute=payload.object==='dispute';
+  const ev={id:'evt_'+('v'.repeat(24)),object:'event',livemode:false,
+   type:isDispute?'charge.dispute.created':'charge.refunded',
+   data:{object:payload}};
+  if(isDispute) {
+   const out=adverseStripeEvent(ev,cfg());assert.equal(out.status,'DISPUTE_REVIEW');
+  }else assert.throws(()=>adverseStripeEvent(ev,cfg()),StripeBridgeError);
+ }
+ const ev={id:'evt_'+('e'.repeat(24)),object:'event',livemode:true,
+  type:'charge.refunded',data:{object:{object:'charge',currency:'eur',
+   payment_intent:'pi_'+('x'.repeat(24)),amount_refunded:120}}};
+ assert.throws(()=>adverseStripeEvent(ev,cfg()),{statusCode:409});
 });
