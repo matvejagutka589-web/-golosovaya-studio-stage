@@ -232,6 +232,7 @@ async function credits(){
 }
 function reset(){
  resetSuggestions();
+ if(byId('commons-auto-render'))byId('commons-auto-render').checked=false;
  items=[];assets={clips:[]};
  byId('commons-query').value='';byId('commons-results').replaceChildren();
  status('Введите тему на русском или английском и нажмите «Найти кадры».');
