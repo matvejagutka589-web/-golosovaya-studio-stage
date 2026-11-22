@@ -121,9 +121,13 @@ try{
     throw Error('Incompatible recording cannot be transcoded using site UI.');
    if(!isStandardMp4){
     await page.locator('#convert').click();
-    await page.waitForFunction(()=>document.querySelector('#format-warning')?.textContent?.includes('H.264/AAC')||
-      document.querySelector('#status')?.textContent?.includes('Конвертация в MP4 не удалась'),
-      null,{timeout:220000});
+    await page.waitForFunction(()=>{
+     const warning=document.querySelector('#format-warning')?.textContent||'';
+     const status=document.querySelector('#status')?.textContent||'';
+     const convert=document.querySelector('#convert');
+     return ((convert?.hidden===true)&&warning.startsWith('MP4 перекодирован'))||
+      status.startsWith('Конвертация в MP4 не удалась');
+    },null,{timeout:220000});
     const state=await page.locator('#status').innerText();
     if(/Конвертация в MP4 не удалась/.test(state))
      throw Error('Real browser FFmpeg.wasm conversion failed: '+state);
