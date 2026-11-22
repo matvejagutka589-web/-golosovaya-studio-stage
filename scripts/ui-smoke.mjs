@@ -36,6 +36,8 @@ async function checkPage(file){
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
+ if(get('render-allow-test-voice').checked===true)throw Error(file+' robotic TTS must NEVER be selected by default');
+ if(get('render-auto').disabled!==true)throw Error(file+' auto montage must require real uploaded audio or consent to robotic TTS');
  if(get('make-free-script').disabled!==true)throw Error(file+' free browser Qwen must remain disabled when mock has no WebGPU');
  if(!get('free-qwen-state').textContent.includes('WebGPU'))throw Error(file+' free Qwen compatibility notice missing');
  if(!get('render-asr-state').textContent.includes('Whisper')&&!get('render-asr-state').textContent.includes('распознаванию')){
