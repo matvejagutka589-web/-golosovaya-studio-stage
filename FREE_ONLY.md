@@ -134,6 +134,45 @@ animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
 
+## Private completed-video delivery and Stripe adverse events
+
+There is a private MP4 handoff for owner-completed (including externally
+completed) customer projects. **The owner**, authenticated with the staging
+secret and explicit review header, selects one finished MP4 in Studio.
+The upload is limited to 40 MB and validated by actual local ffprobe:
+H.264, 720×1280, embedded audio, 20–60 FPS, and duration within 12 seconds
+of the quoted video. Files are stored with restrictive permissions in a
+private per-order folder on the Railway volume, not under static web routes.
+Atomic hard links prohibit accidental overwrite, and SHA-256 is persisted
+in the isolated order ledger. If the ledger mutation fails, the tentative
+artifact is removed; simultaneous uploads are serialized per order.
+
+Only the original customer can download their final MP4, using their
+individual Bearer key. Each download rechecks client ownership, exact
+**live paid Stripe** status, existence, size, SHA-256 integrity and any
+subsequent payment restriction. A refund or dispute blocks the download
+even if a file remains on disk. Test-mode Stripe and manually marked
+off-platform payments are intentionally not sufficient for delivery
+in this early commercial security design. No customer can browse another
+customer's files, use the owner Studio project API, or replace an MP4.
+
+Signed Stripe events for charge.refunded and charge.dispute.created are
+also accepted. The event is matched to the PaymentIntent recorded from the
+original signed paid Checkout Session (with consistent test/live mode);
+partial refunds trigger the same safety freeze as full refunds.
+The payment moves to PAYMENT_REVIEW_REQUIRED; any waiting offline GPU
+queue entry is cancelled, and a completed MP4 becomes inaccessible.
+Replay events are idempotent. **No automatic refunds, Stripe disputes
+responses, monetary transfers or GPU cancellation calls happen here.**
+PaymentIntent IDs missing from legacy orders require manual reconciliation
+rather than guessed matching. A recovery/refund dispute workflow must be
+implemented and legally verified before commercial launch.
+
+This is a manual upload and secure delivery step: it is **not** proof that
+the externally generated images or a completely automatic full video
+pipeline have been produced. It does not provision or pay for a GPU, and
+it cannot guarantee the absence of Railway hosting/storage charges.
+
 ## Offline GPU work queue — owner-controlled, zero auto-spend
 
 The Studio owner dashboard now has an **external GPU waiting queue**
