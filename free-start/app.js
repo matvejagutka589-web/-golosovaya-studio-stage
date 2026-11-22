@@ -8,7 +8,8 @@ if(!core){$('status').textContent='Не загружен локальный мо
 const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
- outputMime='',outputReady=false,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false;
+ outputMime='',outputReady=false,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
+ sceneSeconds=new WeakMap(),activeTimeline=null;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -68,15 +69,11 @@ function drawMedia(item,index,progress,opacity=1){
  let cropW=sourceW,cropH=sourceH;
  if(sourceW/sourceH>ratio)cropW=sourceH*ratio;
  else cropH=sourceW/ratio;
- const eased=core.smoothMotion(progress);
- const cinematic=$('motion').value!=='gentle';
- const zoom=item.kind==='video'?1.015:
-  cinematic?1.055+0.085*eased:1.025+0.045*eased;
- cropW/=zoom;cropH/=zoom;
+ const camera=core.cameraMotion(index,progress,$('motion').value,item.kind==='video');
+ cropW/=camera.zoom;cropH/=camera.zoom;
  const spareX=sourceW-cropW,spareY=sourceH-cropH;
- const pan=item.kind==='video'?0:cinematic?0.56:0.28;
- const x=spareX*(index%2===0?0.5-pan/2+pan*eased:0.5+pan/2-pan*eased);
- const y=spareY*(index%3===0?0.5-pan/3+pan*0.66*eased:0.5+pan/3-pan*0.66*eased);
+ const x=spareX*camera.panX;
+ const y=spareY*camera.panY;
  ctx.save();ctx.globalAlpha=opacity;
  ctx.filter='brightness(0.97) contrast(1.07) saturate(0.94)';
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
@@ -144,9 +141,9 @@ function captions(cue){
 }
 // Each video clip stays muted: voice and music are mixed through WebAudio.
 // Only the current and dissolving next clip play, limiting CPU and RAM usage.
-function syncVideoPlayback(plan){
+function syncVideoPlayback(plan,allowPreRoll=true){
  const needed=new Set([plan.index]);
- if(plan.fade>0&&plan.next!==plan.index)needed.add(plan.next);
+ if(allowPreRoll&&plan.fade>0&&plan.next!==plan.index)needed.add(plan.next);
  for(const [i,item] of images.entries()){
   if(item.kind!=='video')continue;
   if(needed.has(i)&&!item.active){
@@ -159,12 +156,12 @@ function syncVideoPlayback(plan){
   }
  }
 }
-function renderFrame(at,duration,cues,{activate=true}={}){
+function renderFrame(at,timeline,cues,{activate=true}={}){
  ctx.fillStyle='#0a120f';ctx.fillRect(0,0,canvas.width,canvas.height);
  if(!images.length)return;
- const plan=core.planImages(images.length,duration,Math.min(at,duration));
- if(activate)syncVideoPlayback(plan);
+ const plan=core.planSceneTimeline(timeline,Math.min(at,timeline.duration));
  const transition=$('transition').value;
+ if(activate)syncVideoPlayback(plan,transition!=='cut');
  if(plan.fade>0&&plan.next!==plan.index&&transition==='push'){
   const shift=core.smoothMotion(plan.fade)*canvas.width;
   ctx.save();ctx.translate(-shift,0);
@@ -197,6 +194,20 @@ function showSceneOrder(){
   img.src=url;img.setAttribute('aria-label','Сцена '+(i+1));
   const title=document.createElement('span');
   title.textContent=(i+1)+'. '+(movie?'▶ ВИДЕО · ':'ФОТО · ')+file.name.slice(0,80);
+  const durationLabel=document.createElement('label');
+  durationLabel.className='scene-time';durationLabel.textContent='Сек.';
+  const durationInput=document.createElement('input');
+  durationInput.type='number';durationInput.min='0.35';durationInput.max='65';
+  durationInput.step='0.05';durationInput.placeholder='авто';durationInput.inputMode='decimal';
+  durationInput.disabled=recording;
+  durationInput.setAttribute('aria-label','Длительность сцены '+(i+1)+' в секундах');
+  durationInput.value=sceneSeconds.get(file)||'';
+  durationInput.addEventListener('input',()=>{
+   const v=durationInput.value.trim();
+   if(v)sceneSeconds.set(file,v);else sceneSeconds.delete(file);
+   $('timeline-summary').textContent='Секунды изменены. Studio проверит их сумму по озвучке при запуске.';
+  });
+  durationLabel.append(durationInput);
   const up=document.createElement('button'),down=document.createElement('button');
   up.type=down.type='button';up.className=down.className='secondary';
   up.textContent='↑';down.textContent='↓';
@@ -212,7 +223,7 @@ function showSceneOrder(){
    [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
    showSceneOrder();
   });
-  row.append(img,title,up,down);target.append(row);
+  row.append(img,title,durationLabel,up,down);target.append(row);
  });
 }
 function mediaRecorderFor(stream,quality){
@@ -290,7 +301,7 @@ function disposeAudio(){
  recorder=null;
  audio?.close?.().catch(()=>{});audio=null;
  wakeLock?.release?.().catch(()=>{});wakeLock=null;
- releaseImages();setBusy(false);
+ releaseImages();activeTimeline=null;setBusy(false);
  if(selectedFiles.length)showSceneOrder();
 }
 async function render(){
@@ -319,6 +330,13 @@ async function render(){
   const voiceBuffer=await decoded(voice,audio);
   const duration=voiceBuffer.duration;
   core.safeFiles(photos,{audio:voice,seconds:duration});
+  activeTimeline=core.buildSceneTimeline(photos.length,duration,{
+   rhythm:$('rhythm').value,
+   seconds:photos.map(file=>sceneSeconds.get(file)||null)
+  });
+  $('timeline-summary').textContent='Сцены: '+
+   activeTimeline.segments.map(s=>(s.index+1)+': '+s.length.toFixed(2)+' с').join(' · ')+
+   ' · всего '+duration.toFixed(2)+' с';
   if(!Number.isFinite(duration))throw Error('Не удалось определить длительность озвучки.');
   note('Подготавливаем фотографии и видеосцены локально…');
   for(let i=0;i<photos.length;i++){
@@ -336,7 +354,7 @@ async function render(){
    script?core.approximateCaptions(script,duration):[];
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
-  renderFrame(0,duration,cues,{activate:false});
+  renderFrame(0,activeTimeline,cues,{activate:false});
   let duckNode=null,duckCurve=null;
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
@@ -378,7 +396,7 @@ async function render(){
   const tick=()=>{
    if(cancelled)return;
    const t=Math.max(0,audio.currentTime-startAt);
-   try{renderFrame(Math.min(t,duration),duration,cues);}catch(e){
+   try{renderFrame(Math.min(t,duration),activeTimeline,cues);}catch(e){
     frameError=e;cancelled=true;
     if(recorder?.state==='recording')recorder.stop();
     return;
