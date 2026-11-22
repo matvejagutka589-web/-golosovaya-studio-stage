@@ -1,0 +1,235 @@
+// Batch Janus-Pro drafts generated on user's browser WebGPU. Up to four
+// images per opt-in batch; nothing is uploaded without gallery review.
+// No AI API: browser model library + local processor are the only inference.
+(function(global){
+'use strict';
+const $=id=>document.getElementById(id);
+const MAX_BATCH=4;
+let getModel=()=>({}),getCode=()=>'',askCode=()=>{},refreshAssets=async()=>{},flash=()=>{};
+let running=false,uploading=false,stop=false,session=null,drafts=[],urls=[];
+function note(message){
+ const el=$('local-image-batch-status');
+ if(el)el.textContent=String(message||'').slice(0,430);
+}
+function isSame(sessionToCheck=session){
+ const m=getModel();
+ return Boolean(sessionToCheck&&m.id===sessionToCheck.project&&
+  Number(m.director)===sessionToCheck.concept);
+}
+function sync(){
+ const start=$('local-image-batch-start'),accept=$('local-image-batch-accept'),stopBtn=$('local-image-batch-stop');
+ if(start)start.disabled=running||uploading||drafts.length>0;
+ if(accept)accept.disabled=running||uploading||!drafts.some(x=>x.accepted);
+ if(stopBtn)stopBtn.disabled=!running||stop;
+ const clear=$('local-image-batch-clear');
+ if(clear)clear.disabled=running||uploading||!drafts.length;
+}
+function releaseDrafts(){
+ for(const url of urls)global.URL?.revokeObjectURL?.(url);
+ urls=[];
+ drafts=[];session=null;
+ const area=$('local-image-batch-gallery');
+ area?.replaceChildren?.();
+ sync();
+}
+function draw(){
+ const area=$('local-image-batch-gallery');
+ if(!area)return;
+ area.replaceChildren();
+ for(const draft of drafts){
+  const card=document.createElement('div');
+  card.style.cssText='padding:9px;border:1px solid #506c50;border-radius:10px;display:flex;flex-direction:column;gap:7px;background:#14231a';
+  const title=document.createElement('strong');
+  title.textContent='Сцена '+(draft.index+1)+' · AI-реконструкция';
+  title.style.cssText='font-size:11px;line-height:1.5';
+  const img=document.createElement('img');
+  img.src=draft.preview;img.alt='Иллюстративная AI-реконструкция сцены '+(draft.index+1);
+  img.loading='lazy';
+  img.style.cssText='width:100%;height:205px;object-fit:contain;background:#091710;border-radius:7px';
+  const label=document.createElement('label');
+  label.style.cssText='display:flex;align-items:flex-start;gap:7px;font-size:11px;line-height:1.5';
+  const check=document.createElement('input');
+  check.type='checkbox';check.checked=draft.accepted;
+  check.addEventListener('change',()=>{draft.accepted=check.checked;sync();});
+  const words=document.createElement('span');
+  words.textContent='Использовать после просмотра (не подлинное архивное фото)';
+  label.append(check,words);
+  const help=document.createElement('small');
+  help.textContent=draft.prompt.slice(0,115);
+  help.style.cssText='overflow-wrap:anywhere;color:#acbda8;font-size:10px;line-height:1.45';
+  card.append(title,img,label,help);
+  area.append(card);
+ }
+ sync();
+}
+function getPrompt(scene,topic){
+ const raw=String(scene?.prompt||scene?.shot||'').replace(/\s+/g,' ').trim().slice(0,450);
+ if(raw.length>=15)return raw;
+ return ('Cinematic documentary illustration, atmospheric environment, '+String(topic||'').replace(/\s+/g,' ').slice(0,220)).slice(0,450);
+}
+async function assets(project){
+ const res=await fetch('/api/video/render/assets?'+new URLSearchParams({projectId:project}),{
+  headers:{'X-Video-Access':getCode()},cache:'no-store'
+ });
+ const result=await res.json().catch(()=>({}));
+ if(!res.ok)throw Error(result.error||'Не удалось проверить существующие сцены ('+res.status+')');
+ return result;
+}
+async function start(){
+ if(running||uploading)return {generated:0,blocked:'busy'};
+ if(drafts.length){
+  note('Вначале утверди или сбрось предыдущую подборку.');return {generated:0,blocked:'pending-review'};
+ }
+ const m=getModel(),project=m.id,concept=Number(m.director),scenes=m.concepts?.[concept]?.scenes||[];
+ if(!project||!Number.isInteger(concept)||concept<0||concept>2||!scenes.length){
+  note('Сначала создай раскадровку.');return {generated:0,blocked:'no-storyboard'};
+ }
+ if(!getCode()){askCode();return {generated:0,blocked:'access'};}
+ const engine=global.__studioLocalImage;
+ if(!engine?.generate||!engine?.compatible){
+  note('Модуль Janus не найден. Для материалов можно использовать архив Commons.');return {generated:0,blocked:'engine'};
+ }
+ let caps;
+ try{caps=await engine.compatible();}
+ catch(error){note('Проверка WebGPU: '+String(error?.message||error));return {generated:0,blocked:'device'};}
+ if(!caps?.supported){
+  note('На этом устройстве Janus не запустится: '+String(caps?.reason||'WebGPU недоступен'));
+  return {generated:0,blocked:'incompatible'};
+ }
+ const allowed=Math.min(scenes.length,10);
+ let occupied;
+ try{
+  const available=await assets(project);
+  if(getModel().id!==project||Number(getModel().director)!==concept)
+   throw Error('Проект изменился до начала генерации');
+  occupied=new Set(available.clips||[]);
+ }catch(error){note(String(error?.message||error));return {generated:0,blocked:'assets'};}
+ const missing=Array.from({length:allowed},(_,i)=>i).filter(i=>!occupied.has(concept+'-'+i));
+ if(!missing.length){
+  note('Все сцены заполнены. Janus не перезаписывает готовые фотографии и MP4.');
+  return {generated:0,blocked:'all-filled'};
+ }
+ const indices=missing.slice(0,MAX_BATCH);
+ const size='2,4 ГБ';
+ if(!confirm('Создать на устройстве '+indices.length+' иллюстративных AI-кадров?'+
+    (engine.status?.()!=='ready'?' Браузер может скачать около '+size+' модели.':'')+
+    ' Это экспериментальная 384×384 Janus, не фотореалистичный FLUX. Кадры будут показаны перед загрузкой. Дальнейший монтаж не запустится автоматически.'))return {generated:0,blocked:'not-approved'};
+ running=true;stop=false;
+ const current={project,concept,indices,scenePrompts:indices.map(i=>getPrompt(scenes[i],m.topic))};
+ session=current;sync();
+ let count=0,failed=null;
+ try{
+  for(let pos=0;pos<indices.length;pos++){
+   if(stop||!isSame(current))break;
+   const index=indices[pos],prompt=current.scenePrompts[pos];
+   note('Janus · '+(pos+1)+'/'+indices.length+' · готовим сцену '+(index+1)+'. Не закрывай вкладку…');
+   let image;
+   try{
+    image=await engine.generate({
+     prompt,
+     onProgress:p=>{if(isSame(current)&&!stop)note('Сцена '+(index+1)+': '+String(p).slice(0,330));}
+    });
+   }catch(error){failed=String(error?.message||error).slice(0,220);break;}
+   if(stop||!isSame(current))break;
+   if(image?.source!=='local-ai'||image.externalAIRequests!==0||
+      image.blob?.type!=='image/png'||image.blob.size<300||image.blob.size>24*1024*1024){
+    failed='Модель вернула неподтверждённый или повреждённый результат. Загрузка остановлена.';
+    break;
+   }
+   const preview=global.URL.createObjectURL(image.blob);
+   urls.push(preview);
+   drafts.push({index,prompt,blob:image.blob,preview,accepted:true});
+   count++;draw();
+   // Give the mobile browser a paint opportunity between GPU generations.
+   await Promise.resolve();
+  }
+ }finally{
+  running=false;sync();
+  if(count){
+   note('Создано '+count+' AI-иллюстраций.'+
+    (stop?' Остановлено пользователем.':'')+
+    (failed?' Генерация остановилась: '+failed:'')+
+    ' Проверь изображения ниже и подтверди выбранные одной кнопкой. Это не подлинные исторические фото.');
+  }else{
+   releaseDrafts();
+   note(stop?'Создание остановлено, файлы на сервер не отправлены':
+    'Кадры не созданы. '+(failed||'Проверь проект и память устройства.'));
+  }
+ }
+ return {generated:count,blocked:failed|| (stop?'stopped':null),awaitingReview:count>0};
+}
+async function accept(){
+ if(running||uploading||!drafts.length||!session)return {uploaded:0,blocked:'nothing-to-review'};
+ const current=session;
+ if(!isSame(current)){
+  note('Проект изменился. Нельзя отправлять AI-кадры в другой проект.');
+  return {uploaded:0,blocked:'project-switch'};
+ }
+ const selected=drafts.filter(x=>x.accepted);
+ if(!selected.length){note('Отметь хотя бы одно изображение после просмотра.');return {uploaded:0,blocked:'nothing-selected'};}
+ if(!getCode()){askCode();return {uploaded:0,blocked:'access'};}
+ if(!confirm('Загрузить '+selected.length+' выбранных AI-иллюстраций только в ПУСТЫЕ сцены? Они не являются историческими фотодокументами. Ничего не будет опубликовано автоматически.'))return {uploaded:0,blocked:'not-approved'};
+ uploading=true;sync();
+ let uploaded=0,skipped=0,error='';
+ try{
+  const latest=await assets(current.project);
+  const occupied=new Set(latest.clips||[]);
+  for(const item of selected){
+   if(!isSame(current)){error='Проект изменился. Оставшиеся кадры не отправлены.';break;}
+   const scene=getModel().concepts?.[current.concept]?.scenes?.[item.index];
+   if(!scene||getPrompt(scene,getModel().topic)!==item.prompt){
+    error='Раскадровка изменилась. Оставшиеся кадры не отправлены.';break;
+   }
+   const key=current.concept+'-'+item.index;
+   if(occupied.has(key)){skipped++;continue;}
+   note('Загружаем проверенный AI-кадр в сцену '+(item.index+1)+'…');
+   const query=new URLSearchParams({
+    projectId:current.project,kind:'clip',conceptIndex:String(current.concept),
+    index:String(item.index),ifAbsent:'1'
+   });
+   try{
+    const response=await fetch('/api/video/render/upload?'+query,{
+     method:'POST',
+     headers:{'X-Video-Access':getCode(),'Content-Type':'image/png'},
+     body:item.blob,cache:'no-store'
+    });
+    const result=await response.json().catch(()=>({}));
+    if(response.status===409){skipped++;occupied.add(key);continue;}
+    if(!response.ok)throw Error(result.error||'Сервер: '+response.status);
+    uploaded++;occupied.add(key);
+   }catch(problem){error=String(problem?.message||problem).slice(0,200);break;}
+  }
+  if(uploaded)await refreshAssets();
+  note('AI-кадры: загружено '+uploaded+', пропущено '+skipped+
+   (error?'. Остановлено: '+error:'.')+
+   ' Проверь сюжет и визуальные ошибки перед финальным MP4.');
+  if(uploaded)flash('Добавлено '+uploaded+' локальных AI-кадров, без платных запросов.');
+ }catch(problem){error=String(problem?.message||problem).slice(0,200);note('Загрузка AI-кадров: '+error);}
+ finally{uploading=false;releaseDrafts();}
+ return {uploaded,skipped,error};
+}
+function stopAfterFrame(){
+ if(!running)return;
+ stop=true;sync();
+ note('Останавливаем пакет после текущего кадра. Ничего не загружается на сервер.');
+}
+function clear({confirmClear=true}={}){
+ if(running||uploading)return false;
+ if(drafts.length&&confirmClear&&!confirm('Удалить неприменённые локальные AI-черновики из памяти браузера? Серверные материалы сохранятся.'))return false;
+ releaseDrafts();
+ note('Пакет сброшен. Существующие кадры и MP4 проекта не изменены.');
+ return true;
+}
+function reset(){if(!running&&!uploading)clear({confirmClear:false});}
+function init(options){
+ getModel=options.getModel;getCode=options.getCode;askCode=options.askCode;
+ refreshAssets=options.refreshAssets;flash=options.flash;
+ $('local-image-batch-start')?.addEventListener('click',start);
+ $('local-image-batch-stop')?.addEventListener('click',stopAfterFrame);
+ $('local-image-batch-accept')?.addEventListener('click',accept);
+ $('local-image-batch-clear')?.addEventListener('click',()=>clear());
+ sync();
+ note('До четырёх AI-черновиков за запуск. Сначала посмотреть, затем подтвердить загрузку.');
+}
+global.__studioImageBatch=Object.freeze({init,start,accept,clear,reset,sync,stopAfterFrame});
+})(window);
