@@ -1,0 +1,25 @@
+name: Audio-driven scene timing smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scene-timing.mjs'
+      - 'scripts/scene-timing.test.mjs'
+      - '.github/workflows/scene-timing-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate timeline planner
+        run: node --check scene-timing.mjs
+      - name: Install FFmpeg for synthetic pause test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - name: Verify pause detection, xfade timing and no time drift
+        run: node --test scripts/scene-timing.test.mjs
