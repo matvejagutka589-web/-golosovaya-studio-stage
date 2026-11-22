@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {openClientOrders,OrderError} from '../client-orders.mjs';
+
+const baseTime='2026-11-22T16:00:00.000Z';
+async function studio(t){
+ const root=await mkdtemp(path.join(os.tmpdir(),'studio-orders-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ return {root,ledger:await openClientOrders({root,clock:()=>baseTime})};
+}
+const request=(token)=>({
+ token,title:'Secrets of the abandoned station',
+ brief:'Documentary story about a retired rail worker, his hidden records and atmospheric archival scenes.',
+ durationSeconds:36,sceneCount:7
+});
+test('client registry starts disabled for payment and GPU and has no external provider calls',async t=>{
+ const {ledger}=await studio(t),readiness=ledger.readiness();
+ assert.equal(readiness.inviteOnly,true);
+ assert.equal(readiness.automaticCheckoutConfigured,false);
+ assert.equal(readiness.acceptsMoney,false);
+ assert.equal(readiness.autoPaymentVerification,false);
+ assert.equal(readiness.gpuProvisioningConfigured,false);
+ assert.equal(readiness.gpuDispatchAuthorized,false);
+ assert.deepEqual(ledger.listAdmin().orders,[]);
+});
+test('owner issues a unique 256-bit customer access key stored only as a hash',async t=>{
+ const {ledger,root}=await studio(t);
+ const invitation=await ledger.invite({label:'Customer One'});
+ assert.match(invitation.token,/^[A-Za-z0-9_-]{43}$/);
+ assert.match(invitation.clientId,/^client_[a-f0-9]{24}$/);
+ const saved=await readFile(path.join(root,'studio-client-orders-v1.json'),'utf8');
+ assert.ok(!saved.includes(invitation.token),'bearer key must never be in persisted JSON');
+ assert.ok(!JSON.stringify(ledger.listAdmin()).includes(invitation.token),'owner list must not repeat secret');
+ assert.equal(ledger.listClient(invitation.token).client.label,'Customer One');
+ const file=await stat(path.join(root,'studio-client-orders-v1.json'));
+ assert.equal(file.mode&0o077,0,'order ledger is private to the service account');
+ await assert.rejects(()=>Promise.resolve().then(()=>ledger.listClient('invalid-key')),OrderError);
+});
+test('two customers cannot read, modify, or cancel each other orders',async t=>{
+ const {ledger}=await studio(t);
+ const one=(await ledger.invite({label:'Company Alpha'})).token;
+ const two=(await ledger.invite({label:'Company Beta'})).token;
+ const saved=await ledger.create(request(one));
+ assert.equal(ledger.listClient(one).orders.length,1);
+ assert.equal(ledger.listClient(two).orders.length,0);
+ await assert.rejects(()=>ledger.claim({token:two,orderId:saved.id,reference:'REF-2026-ABC'}),{statusCode:404});
+ await assert.rejects(()=>ledger.cancel({token:two,orderId:saved.id}),{statusCode:404});
+ assert.equal(ledger.listClient(one).orders[0].status,'QUOTE_REQUESTED');
+});
+test('owners can quote but clients cannot forge paid state with their own input',async t=>{
+ const {ledger}=await studio(t);
+ const token=(await ledger.invite({label:'Studio Client'})).token;
+ const created=await ledger.create(request(token));
+ assert.equal(created.paid,false);
+ assert.equal(created.quote,null);
+ const quoted=await ledger.quote({orderId:created.id,amountCents:1950});
+ assert.equal(quoted.status,'AWAITING_PAYMENT');
+ assert.equal(quoted.quote.amountCents,1950);
+ assert.equal(quoted.quote.checkoutAvailable,false);
+ assert.equal(quoted.quote.paymentLink,null);
+ await assert.rejects(()=>ledger.claim({token,orderId:created.id,reference:'x'}),{statusCode:400});
+ const submitted=await ledger.claim({token,orderId:created.id,reference:'TXN-CLIENT-2026'});
+ assert.equal(submitted.status,'PAYMENT_CLAIMED');
+ assert.equal(submitted.paid,false);
+ assert.equal(submitted.gpuDispatchAuthorized,false);
+ assert.equal(submitted.autoPaymentVerified,false);
+ await assert.rejects(()=>ledger.quote({orderId:created.id,amountCents:5000}),{statusCode:409});
+ await assert.rejects(()=>ledger.verify({
+  orderId:created.id,externalReference:'TXN-CLIENT-2026',confirmation:'client said it was paid'
+ }),{statusCode:403});
+ await assert.rejects(()=>ledger.verify({
+  orderId:created.id,externalReference:'DIFFERENT',confirmation:'EXTERNAL_FUNDS_VERIFIED_MANUALLY'
+ }),{statusCode:409});
+ assert.equal(ledger.listClient(token).orders[0].status,'PAYMENT_CLAIMED');
+ const paid=await ledger.verify({
+  orderId:created.id,externalReference:'TXN-CLIENT-2026',
+  confirmation:'EXTERNAL_FUNDS_VERIFIED_MANUALLY'
+ });
+ assert.equal(paid.status,'PAID_REVIEWED');
+ assert.equal(paid.paid,true);
+ assert.equal(paid.gpuDispatchAuthorized,false,'manual reconciliation must never execute GPU');
+ assert.equal(ledger.listAdmin().orders[0].reviewAudit.method,'manual_owner_review');
+});
+test('fraudulent or incorrect payment claims can be rejected without marking funds received',async t=>{
+ const {ledger}=await studio(t),token=(await ledger.invite({label:'Client Beta'})).token;
+ const order=await ledger.create(request(token));
+ await ledger.quote({orderId:order.id,amountCents:3100});
+ await ledger.claim({token,orderId:order.id,reference:'TR-TEST-111'});
+ await assert.rejects(()=>ledger.reject({orderId:order.id,reason:'no'}),{statusCode:400});
+ const result=await ledger.reject({orderId:order.id,reason:'External transaction not found'});
+ assert.equal(result.status,'AWAITING_PAYMENT');
+ assert.equal(result.paid,false);
+ assert.equal(result.paymentReference,null);
+ assert.equal(result.gpuDispatchAuthorized,false);
+});
+test('client can cancel unsigned quote only, not bypass disputed payment review',async t=>{
+ const {ledger}=await studio(t),token=(await ledger.invite({label:'Client Gamma'})).token;
+ const first=await ledger.create(request(token));
+ assert.equal((await ledger.cancel({token,orderId:first.id})).status,'CANCELLED');
+ await assert.rejects(()=>ledger.quote({orderId:first.id,amountCents:1000}),{statusCode:409});
+ const second=await ledger.create(request(token));
+ await ledger.quote({orderId:second.id,amountCents:1000});
+ await ledger.claim({token,orderId:second.id,reference:'TXN-2026-GAMMA'});
+ await assert.rejects(()=>ledger.cancel({token,orderId:second.id}),{statusCode:409});
+});
+test('revoked keys cannot access accounts or submit new orders, and token cannot be recovered',async t=>{
+ const {ledger}=await studio(t);
+ const invite=await ledger.invite({label:'Revoke Test'});
+ const id=invite.clientId;
+ await ledger.revoke({clientId:id});
+ assert.equal(ledger.listAdmin().clients[0].enabled,false);
+ await assert.rejects(()=>ledger.create(request(invite.token)),{statusCode:403});
+ assert.throws(()=>ledger.listClient(invite.token),{statusCode:403});
+ assert.equal(ledger.listAdmin().clients[0].token,undefined);
+});
+test('serialized concurrent writes survive restart without losing claims or accounts',async t=>{
+ const {ledger,root}=await studio(t),token=(await ledger.invite({label:'Parallel Orders'})).token;
+ const many=await Promise.all(Array.from({length:5},()=>ledger.create(request(token))));
+ assert.equal(new Set(many.map(x=>x.id)).size,5);
+ await assert.rejects(()=>ledger.create(request(token)),{statusCode:429});
+ const resumed=await openClientOrders({root,clock:()=>baseTime});
+ const items=resumed.listClient(token).orders;
+ assert.equal(items.length,5);
+ assert.ok(items.every(x=>x.status==='QUOTE_REQUESTED'));
+ assert.equal(resumed.listAdmin().clients.length,1);
+ assert.equal(resumed.readiness().gpuDispatchAuthorized,false);
+});
+test('corrupt stored billing data prevents startup instead of silently resetting balances',async t=>{
+ const {root}=await studio(t);
+ await writeFile(path.join(root,'studio-client-orders-v1.json'),'{"version":99,"clients":[]}');
+ await assert.rejects(()=>openClientOrders({root}),/Unsupported client-order ledger version/);
+});
+test('input and pricing bounds forbid unbounded disk or implausible invoices',async t=>{
+ const {ledger}=await studio(t);
+ const client=(await ledger.invite({label:'Validation Test'})).token;
+ await assert.rejects(()=>ledger.create({...request(client),sceneCount:200}),{statusCode:400});
+ await assert.rejects(()=>ledger.create({...request(client),durationSeconds:999}),{statusCode:400});
+ await assert.rejects(()=>ledger.create({...request(client),title:'a'}),{statusCode:400});
+ const order=await ledger.create(request(client));
+ await assert.rejects(()=>ledger.quote({orderId:order.id,amountCents:0}),{statusCode:400});
+ await assert.rejects(()=>ledger.quote({orderId:order.id,amountCents:1.5}),{statusCode:400});
+});
