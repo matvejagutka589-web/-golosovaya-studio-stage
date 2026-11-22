@@ -42,6 +42,7 @@ jobs:
           STUDIO_QA_FPS: '30'
           STUDIO_QA_DIRECTOR: '1'
           STUDIO_QA_FOREGROUND: '1'
+          STUDIO_QA_STORYBOARD: '1'
         run: node scripts/browser-video-qa.mjs
       - name: Preserve actual video, screenshots and QA
         if: always()
