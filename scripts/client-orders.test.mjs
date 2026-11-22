@@ -292,3 +292,123 @@ test('test-mode Stripe payment never lets owner reserve a GPU budget',async t=>{
   ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'}),{statusCode:409});
  assert.equal(ledger.listClient(invited.token).orders[0].production.gpuDispatchAuthorized,false);
 });
+
+async function prepareLiveQueuedPayment(ledger,label,price=3500){
+ const invited=await ledger.invite({label});
+ const created=await ledger.create(request(invited.token));
+ await ledger.quote({orderId:created.id,amountCents:price});
+ const sessionId='cs_live_'+('K'.repeat(13))+created.id.slice(4,16);
+ const eventId='evt_'+created.id.slice(4)+('F'.repeat(10));
+ await ledger.attachCheckout({token:invited.token,orderId:created.id,session:{
+  id:sessionId,mode:'live',orderId:created.id,clientId:invited.clientId,
+  url:'https://checkout.stripe.com/c/pay/synthetic-live-unit-no-real-payment',
+  amountCents:price,currency:'eur'
+ }});
+ await ledger.confirmStripe({eventId,orderId:created.id,clientId:invited.clientId,
+  sessionId,amountCents:price,currency:'EUR',mode:'live'});
+ await ledger.planProduction({
+  orderId:created.id,estimatedGpuCostCents:600,maxGpuCostCents:1000,
+  ownerConfirmation:'GPU_BUDGET_REVIEWED_NO_SPEND'
+ });
+ return {...invited,orderId:created.id};
+}
+test('live-paid budget queues exactly once, persists after restart with no GPU execution',async t=>{
+ const {ledger,root}=await studio(t);
+ const first=await prepareLiveQueuedPayment(ledger,'First queued client');
+ const second=await prepareLiveQueuedPayment(ledger,'Second queued client');
+ const a=await ledger.enqueueProduction({
+  orderId:first.orderId,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ });
+ assert.equal(a.status,'WAITING_EXTERNAL_GPU');
+ assert.equal(a.position,1);
+ assert.equal(a.gpuDispatchAuthorized,false);
+ assert.equal(a.ownerGpuSpendAuthorized,false);
+ assert.equal(a.providerJobId,null);
+ const b=await ledger.enqueueProduction({
+  orderId:second.orderId,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ });
+ assert.equal(b.position,2);
+ const again=await Promise.all(Array.from({length:4},()=>ledger.enqueueProduction({
+  orderId:first.orderId,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ })));
+ assert.ok(again.every(x=>x.id===a.id&&x.position===1));
+ assert.equal(ledger.productionQueue().jobs.length,2);
+ assert.equal(ledger.productionQueue().waiting,2);
+ assert.equal(ledger.productionQueue().totalGpuSpendCents,0);
+ assert.equal(ledger.productionQueue().readyToDispatch,0);
+ const clientOne=ledger.listClient(first.token).orders[0];
+ const clientTwo=ledger.listClient(second.token).orders[0];
+ assert.equal(clientOne.production.queue.id,a.id);
+ assert.equal(clientOne.production.queue.position,1);
+ assert.equal(clientTwo.production.queue.position,2);
+ assert.ok(!JSON.stringify(clientOne).includes(second.orderId));
+ const saved=await readFile(path.join(root,'studio-client-orders-v1.json'),'utf8');
+ assert.ok(!saved.includes(first.token)&&!saved.includes(second.token));
+ const restored=await openClientOrders({root,clock:()=>baseTime});
+ assert.equal(restored.productionQueue().waiting,2);
+ assert.equal(restored.listClient(first.token).orders[0].production.queue.id,a.id);
+ assert.equal(restored.listClient(second.token).orders[0].production.queue.position,2);
+ assert.equal(restored.readiness().queueDispatchEnabled,false);
+});
+test('offline work ticket requires queued live paid order and never includes private bearer keys',async t=>{
+ const {ledger}=await studio(t);
+ const first=await prepareLiveQueuedPayment(ledger,'One secure handoff');
+ assert.throws(()=>ledger.productionTicket({orderId:first.orderId}),{statusCode:409});
+ await assert.rejects(()=>ledger.enqueueProduction({
+  orderId:first.orderId,confirmation:'BUY_GPU_NOW'
+ }),{statusCode:403});
+ const job=await ledger.enqueueProduction({orderId:first.orderId,
+  confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'});
+ const ticket=ledger.productionTicket({orderId:first.orderId});
+ assert.equal(ticket.workId,job.id);
+ assert.equal(ticket.queuePosition,1);
+ assert.equal(ticket.executable,false);
+ assert.equal(ticket.gpuDispatchAuthorized,false);
+ assert.equal(ticket.budget.reservedCents,0);
+ assert.equal(ticket.budget.maxGpuCostCents,1000);
+ const output=JSON.stringify(ticket);
+ assert.ok(!output.includes(first.token));
+ for(const marker of ['whsec_', 'sk_live_', 'Authorization', 'tokenHash',
+  'serviceAccountToken', 'stripeCheckout'])assert.ok(!output.includes(marker));
+ const removed=await ledger.cancelProduction({orderId:first.orderId,
+  reason:'Dedicated customer GPU is not funded'});
+ assert.equal(removed.status,'CANCELLED');
+ assert.equal(removed.gpuDispatchAuthorized,false);
+ assert.equal(ledger.productionQueue().waiting,0);
+ assert.throws(()=>ledger.productionTicket({orderId:first.orderId}),{statusCode:409});
+ await assert.rejects(()=>ledger.enqueueProduction({orderId:first.orderId,
+  confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'}),{statusCode:409});
+});
+test('manual and test payments cannot bypass offline GPU queue gate',async t=>{
+ const {ledger}=await studio(t);
+ const client=(await ledger.invite({label:'Unpaid queue user'})).token;
+ const created=await ledger.create(request(client));
+ await assert.rejects(()=>ledger.enqueueProduction({
+  orderId:created.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ }),{statusCode:409});
+ await ledger.quote({orderId:created.id,amountCents:3500});
+ await ledger.claim({token:client,orderId:created.id,reference:'CLAIM-ONLY-12345'});
+ await ledger.verify({orderId:created.id,externalReference:'CLAIM-ONLY-12345',
+  confirmation:'EXTERNAL_FUNDS_VERIFIED_MANUALLY'});
+ await assert.rejects(()=>ledger.enqueueProduction({
+  orderId:created.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ }),{statusCode:409});
+ const another=await ledger.invite({label:'Stripe test user'});
+ const testOrder=await ledger.create(request(another.token));
+ await ledger.quote({orderId:testOrder.id,amountCents:3500});
+ const sessionId='cs_test_'+('U'.repeat(24));
+ await ledger.attachCheckout({token:another.token,orderId:testOrder.id,session:{
+  id:sessionId,clientId:another.clientId,orderId:testOrder.id,
+  amountCents:3500,currency:'eur',mode:'test',
+  url:'https://checkout.stripe.com/c/pay/no-money-test'
+ }});
+ await ledger.confirmStripe({
+  eventId:'evt_'+('H'.repeat(24)),
+  orderId:testOrder.id,clientId:another.clientId,sessionId,
+  amountCents:3500,currency:'EUR',mode:'test'
+ });
+ await assert.rejects(()=>ledger.enqueueProduction({
+  orderId:testOrder.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'
+ }),{statusCode:409});
+ assert.equal(ledger.productionQueue().waiting,0);
+});
