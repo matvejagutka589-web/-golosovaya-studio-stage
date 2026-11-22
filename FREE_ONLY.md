@@ -134,6 +134,45 @@ animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
 
+## Offline GPU work queue — owner-controlled, zero auto-spend
+
+The Studio owner dashboard now has an **external GPU waiting queue**
+(not a worker or GPU provisioner). A job can be placed into this queue
+only if ALL of these already exist on the same order:
+
+- The Stripe live-mode webhook was cryptographically verified and the
+  payment was marked as actually received. Test cards and manual
+  owner-reviewed claims cannot be queued.
+- The owner has recorded a cost estimate and maximum GPU allowance,
+  with the allowance no more than 65% of the paid gross amount
+  and **no provider spend or job ID**.
+- The owner clicks a separate explicit **"queue only, no spend"** approval.
+
+Jobs are persistent, FIFO even for identical timestamps, idempotent
+under simultaneous owner clicks, limited to 25 active jobs total and
+3 per customer. Customer tokens can see only their own queue status
+and position, not other client briefs or GPU work packages.
+The owner can cancel a waiting entry (this does **not** refund any
+payment). The queue item retains providerJobId=null,
+gpuDispatchAuthorized=false and spent budget 0 at all times.
+
+An owner-authenticated action downloads an **offline handoff JSON**
+containing the paid order's customer-provided title, brief, requested
+scene count, model name and cost ceiling. It includes no Stripe keys,
+customer bearer tokens or server access secrets. The ticket is
+**not executable** and does not instruct or trigger Railway to start
+Diffusers, a third-party GPU, or any payable AI request. This is
+an operational handoff for a future externally funded GPU worker.
+Do not share the handoff with anyone not authorized to view the
+customer brief.
+
+**Still missing**: actual paid GPU provider/account, verified source
+of client-funded GPU credits, worker auth, model inference execution,
+delivery artifacts, callback validation, refund/dispute handling,
+and automatic deadline/cost enforcement. The queue is NOT a running
+end-to-end commercial production service. Hosting/storage on
+Railway can still have costs regardless of this queue.
+
 ## Optional server-verified Stripe Checkout (disabled in production)
 
 A safe, ready-to-configure Stripe Checkout payment adapter is now implemented,
