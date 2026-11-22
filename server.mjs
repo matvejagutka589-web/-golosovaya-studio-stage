@@ -486,6 +486,7 @@ const freePersonCutoutScript=await readFile(new URL('./free-person-cutout.js',im
 const freeParallaxUiScript=await readFile(new URL('./free-parallax-ui.js',import.meta.url));
 const freeMusicUiScript=await readFile(new URL('./free-music-ui.js',import.meta.url));
 const freePipelineUiScript=await readFile(new URL('./free-pipeline-ui.js',import.meta.url));
+const freeTopicUiScript=await readFile(new URL('./free-topic-ui.js',import.meta.url));
 const voiceHandoffPage=await readFile(new URL('./voice-handoff.html',import.meta.url));
 const appManifest=await readFile(new URL('./manifest.webmanifest',import.meta.url));
 const appVectorIcon=await readFile(new URL('./studio-icon.svg',import.meta.url));
@@ -631,7 +632,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод архива');
     }
-    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/free-topic-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
         '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
@@ -645,6 +646,7 @@ const server=http.createServer(async (req,res)=>{
         '/free-parallax-ui.js':[freeParallaxUiScript,'text/javascript; charset=utf-8'],
         '/free-music-ui.js':[freeMusicUiScript,'text/javascript; charset=utf-8'],
         '/free-pipeline-ui.js':[freePipelineUiScript,'text/javascript; charset=utf-8'],
+        '/free-topic-ui.js':[freeTopicUiScript,'text/javascript; charset=utf-8'],
         '/studio-icon.svg':[appVectorIcon,'image/svg+xml'],
         '/studio-icon-192.png':[png192,'image/png'],
         '/studio-icon-512.png':[png512,'image/png']
