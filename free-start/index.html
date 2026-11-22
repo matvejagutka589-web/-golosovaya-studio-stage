@@ -49,6 +49,22 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .director-panel{border:1px solid #557a60;border-radius:12px;padding:13px;background:linear-gradient(135deg,#173926,#0c1d14)}
 #director-summary{white-space:pre-wrap}
 #timeline-summary{border-left:3px solid #87dca1;background:#0d2116;padding:9px 12px;border-radius:5px;font-size:12px}
+/* On phones scene cards become a readable three-row editing grid instead
+   of squeezing all six controls into one narrow horizontal row. */
+@media(max-width:650px){
+ .scene-item{display:grid;grid-template-columns:48px minmax(0,1fr) 39px 39px;
+  grid-template-areas:"thumb title up down" "time time time time" "depth depth depth depth";
+  gap:7px;align-items:center;min-width:0}
+ .scene-item>img,.scene-item>video{grid-area:thumb}
+ .scene-item>span{grid-area:title;line-height:1.3;overflow-wrap:anywhere;min-width:0}
+ .scene-item>.scene-time{grid-area:time;display:flex;align-items:center;justify-content:start;width:100%}
+ .scene-item>.scene-time input{width:92px;max-width:40%}
+ .scene-item>.depth-layer{grid-area:depth;max-width:none;width:100%;min-width:0}
+ .scene-item>.depth-layer input{padding:7px;font-size:11px}
+ .scene-item>button:nth-last-child(2){grid-area:up;padding:8px 5px}
+ .scene-item>button:last-child{grid-area:down;padding:8px 5px}
+}
+
 @media(max-width:650px){.layout{grid-template-columns:1fr}.previewbox{position:static;width:185px}.preview{max-height:360px}section{padding:13px}}
 </style>
 <script src="./logic.js" defer></script>
