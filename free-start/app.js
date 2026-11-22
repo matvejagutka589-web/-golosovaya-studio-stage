@@ -301,6 +301,37 @@ function showSceneOrder(){
    $('timeline-summary').textContent='Секунды изменены. Studio проверит их сумму по озвучке при запуске.';
   });
   durationLabel.append(durationInput);
+  const options=shotOptions.get(file)||{x:50,y:50,transition:'auto'};
+  if(!shotOptions.has(file))shotOptions.set(file,options);
+  const details=document.createElement('details');details.className='shot-controls';
+  const summary=document.createElement('summary');summary.textContent='🎯 Композиция / переход';
+  details.append(summary);
+  for(const [coord,title] of [['x','Объект по X'],['y','Объект по Y']]){
+   const label=document.createElement('label');label.textContent=title;
+   const slider=document.createElement('input');slider.type='range';slider.min='0';
+   slider.max='100';slider.step='5';slider.value=String(options[coord]);
+   slider.disabled=recording;
+   slider.setAttribute('aria-label',title+' для сцены '+(i+1));
+   slider.addEventListener('input',()=>{
+    options[coord]=Number(slider.value);
+    if(preview)updatePreviewFrame();
+   });
+   label.append(slider);details.append(label);
+  }
+  const transitionLabel=document.createElement('label');
+  transitionLabel.textContent='После сцены';
+  const transitionSelect=document.createElement('select');
+  for(const [value,name] of [['auto','По умолчанию'],['cut','Резкая склейка'],
+   ['dissolve','Растворение'],['push','Динамический сдвиг']]){
+   const option=document.createElement('option');option.value=value;option.textContent=name;
+   transitionSelect.append(option);
+  }
+  transitionSelect.value=options.transition;transitionSelect.disabled=recording;
+  transitionSelect.setAttribute('aria-label','Переход после сцены '+(i+1));
+  transitionSelect.addEventListener('change',()=>{options.transition=transitionSelect.value;
+   if(preview)updatePreviewFrame();
+  });
+  transitionLabel.append(transitionSelect);details.append(transitionLabel);
   const depthLabel=document.createElement('label');
   depthLabel.className='depth-layer';
   depthLabel.textContent='2.5D PNG-слой';
@@ -339,7 +370,7 @@ function showSceneOrder(){
    [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
    showSceneOrder();
   });
-  row.append(img,title,durationLabel,depthLabel,up,down);target.append(row);
+  row.append(img,title,durationLabel,depthLabel,details,up,down);target.append(row);
  });
 }
 function mediaRecorderFor(stream,quality){
@@ -443,7 +474,7 @@ function disposeAudio(){
  recorder=null;
  audio?.close?.().catch(()=>{});audio=null;
  wakeLock?.release?.().catch(()=>{});wakeLock=null;
- captionLayers.clear();releaseImages();activeTimeline=null;setBusy(false);
+ captionLayers.clear();releaseImages();activeTimeline=null;sceneTransitions=[];setBusy(false);
  if(selectedFiles.length)showSceneOrder();
 }
 async function applyAutomaticDirection(){
@@ -516,6 +547,7 @@ async function render(){
  }
  canvas.width=quality;canvas.height=quality*16/9;
  const chunks=[];
+ sceneTransitions=[];
  try{
   audio=new (window.AudioContext||window.webkitAudioContext)();
   await audio.resume();
@@ -536,14 +568,18 @@ async function render(){
   for(let i=0;i<photos.length;i++){
    if(cancelled)throw Error('Сборка отменена.');
    const file=photos[i];
-   if(core.isVideoAsset(file))images.push(await videoSceneOf(file));
+   let item;
+   if(core.isVideoAsset(file))item=await videoSceneOf(file);
    else{
     const bitmap=await bitmapOf(file,quality);
     let foreground=null;
     const depthFile=depthFiles.get(file);
     if(depthFile)foreground=await bitmapOf(depthFile,quality);
-    images.push({kind:'image',bitmap,foreground,width:bitmap.width,height:bitmap.height});
+    item={kind:'image',bitmap,foreground,width:bitmap.width,height:bitmap.height};
    }
+   item.focus=shotOptions.get(file)||{x:50,y:50,transition:'auto'};
+   images.push(item);
+   sceneTransitions.push(item.focus.transition||'auto');
    $('progress').value=Math.round(15*(i+1)/photos.length);
   }
   const script=$('script-text').value.trim();
