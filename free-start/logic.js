@@ -15,6 +15,14 @@ function chooseMime(isSupported){
  return MIMES.find(type=>{try{return Boolean(isSupported(type));}catch{return false;}})||null;
 }
 function extension(mime){return /^video\/mp4/i.test(String(mime||''))?'mp4':'webm';}
+function sniffContainer(bytes){
+ if(!bytes||typeof bytes.length!=='number'||bytes.length<12)return null;
+ if(bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3)
+  return 'video/webm';
+ if(bytes[4]===0x66&&bytes[5]===0x74&&bytes[6]===0x79&&bytes[7]===0x70)
+  return 'video/mp4';
+ return null;
+}
 function planImages(count,duration,at,transition=0.36){
  if(!Number.isInteger(count)||count<1||count>MAX_SCENES)
   throw Error('Нужно от 1 до 10 изображений.');
@@ -132,7 +140,7 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
  return lines;
 }
 root.__studioFreeBrowserCore=Object.freeze({
- MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,planImages,
+ MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,planImages,
  parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords
 });
 })(typeof window==='object'?window:globalThis);
