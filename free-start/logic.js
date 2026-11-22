@@ -126,6 +126,45 @@ function safeFiles(files,{audio,seconds}={}){
   throw Error('Озвучка должна быть от 4 до 65 секунд.');
  return {sceneCount:arr.length};
 }
+// Audio-energy based ducking. We do NOT infer spoken words or claim speech ASR.
+// The output is a deterministic 0..1 gain envelope sampled from the actual
+// decoded voice buffer. Music is softly reduced during audible narration.
+function musicDuckingEnvelope(buffer,{stepSeconds=0.12,threshold=0.018,duckGain=0.23}={}){
+ if(!buffer||!Number.isFinite(buffer.duration)||buffer.duration<=0||
+    !Number.isFinite(buffer.sampleRate)||buffer.sampleRate<8000||
+    typeof buffer.getChannelData!=='function')
+  throw Error('Для приглушения музыки нужна декодированная озвучка.');
+ if(stepSeconds<0.05||stepSeconds>0.3||duckGain<=0||duckGain>1)
+  throw Error('Недопустимые настройки приглушения музыки.');
+ const pcm=buffer.getChannelData(0),rate=buffer.sampleRate;
+ if(!pcm?.length)throw Error('Нет сэмплов озвучки.');
+ const chunk=Math.max(1,Math.round(rate*stepSeconds)),limit=pcm.length;
+ const energies=[];
+ for(let start=0;start<limit;start+=chunk){
+  let sum=0,n=0;
+  for(let p=start;p<Math.min(limit,start+chunk);p+=3){
+   const sample=pcm[p];sum+=sample*sample;n++;
+  }
+  energies.push(Math.sqrt(sum/Math.max(1,n)));
+ }
+ const result=[],holdSteps=Math.max(1,Math.round(0.32/stepSeconds));
+ let hold=0,gain=1;
+ for(let i=0;i<energies.length;i++){
+  if(energies[i]>=threshold)hold=holdSteps;
+  else if(hold>0)hold--;
+  const target=hold>0?duckGain:1;
+  // 120ms attack and a softer ~0.6s release avoid audible pumping.
+  const smooth=target<gain?0.72:0.16;
+  gain+=smooth*(target-gain);
+  result.push({time:Number((i*stepSeconds).toFixed(3)),
+    gain:Number(Math.max(duckGain,Math.min(1,gain)).toFixed(4))});
+ }
+ return result;
+}
+function smoothMotion(progress){
+ const p=Math.max(0,Math.min(1,Number(progress)||0));
+ return p*p*(3-2*p);
+}
 function wrapWords(text,measure,maxWidth,maxLines=3){
  const words=String(text||'').split(/\s+/).filter(Boolean),lines=[];
  let current='';
@@ -141,6 +180,6 @@ function wrapWords(text,measure,maxWidth,maxLines=3){
 }
 root.__studioFreeBrowserCore=Object.freeze({
  MAX_SECONDS,MAX_SCENES,MIMES,chooseMime,extension,sniffContainer,planImages,
- parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords
+ parseSrt,approximateCaptions,captionAt,safeFiles,wrapWords,musicDuckingEnvelope,smoothMotion
 });
 })(typeof window==='object'?window:globalThis);
