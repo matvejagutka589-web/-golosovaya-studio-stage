@@ -67,6 +67,7 @@ const voiceHandoffs=createVoiceHandoffRegistry();
 let voiceTransferBusy=false;
 let parallaxBusy=false;
 let parallaxDay={day:'',count:0};
+const guardedClipWrites=new Set();
 let commonsBusy=false;
 let commonsDay={day:'',searches:0,imports:0};
 let writerBusy = false;
@@ -1015,21 +1016,43 @@ const server=http.createServer(async (req,res)=>{
         if(!Number.isInteger(index)||index<0||index>11||!Number.isInteger(concept)||concept<0||concept>2)return fail(res,400,'Invalid scene index');
         key=concept+'-'+index;
       }
-      const target=path.join(projectRoot(projectId),projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+'.'+ext);
-      await writeFile(target,bytes);
-      if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
-      else {
-        proj.files[kind]=target;
-        if(kind==='voice'){
-          proj.voiceSource='uploaded';proj.voiceUpdatedAt=new Date().toISOString();
-          delete proj.files.subtitle;
-          proj.subtitleOrigin=null;
-          proj.asrJob={status:'EMPTY',attempts:0};
-        }else if(kind==='music')proj.musicKind='uploaded';
-        else if(kind==='subtitle')proj.subtitleOrigin='manual';
-      }
-      await persist(proj);
-      return json(res,200,{ok:true,kind,index:key});
+      const clipLock=projectId+':'+key,onlyIfAbsent=kind==='clip'&&url.searchParams.get('ifAbsent')==='1';
+      if(kind==='clip'&&guardedClipWrites.has(clipLock))
+        return fail(res,409,'Эта сцена уже загружается; повтори запрос после завершения');
+      if(onlyIfAbsent&&proj.clips[key])
+        return fail(res,409,'В сцене уже есть файл; пакетная AI-генерация не может его заменить');
+      // Only the opt-in local AI draft uploader uses exclusive creation. Legacy
+      // manual uploads remain replaceable after explicit browser confirmation.
+      if(onlyIfAbsent)guardedClipWrites.add(clipLock);
+      const filename=projectId+'-'+kind+'-'+key.replace(/[^a-z0-9-]/gi,'_')+
+        (onlyIfAbsent?'-'+randomBytes(8).toString('hex'):'')+'.'+ext;
+      const target=path.join(projectRoot(projectId),filename);
+      let newFile=false;
+      const oldClip=kind==='clip'?proj.clips[key]:null,oldFormat=kind==='clip'?proj.formats[key]:null;
+      try{
+        await writeFile(target,bytes,onlyIfAbsent?{flag:'wx',mode:0o600}:undefined);
+        newFile=true;
+        if(kind==='clip'){proj.clips[key]={path:target,format:ext};proj.formats[key]=ext;}
+        else {
+          proj.files[kind]=target;
+          if(kind==='voice'){
+            proj.voiceSource='uploaded';proj.voiceUpdatedAt=new Date().toISOString();
+            delete proj.files.subtitle;
+            proj.subtitleOrigin=null;
+            proj.asrJob={status:'EMPTY',attempts:0};
+          }else if(kind==='music')proj.musicKind='uploaded';
+          else if(kind==='subtitle')proj.subtitleOrigin='manual';
+        }
+        await persist(proj);
+        return json(res,200,{ok:true,kind,index:key});
+      }catch(error){
+        if(onlyIfAbsent){
+          if(oldClip)proj.clips[key]=oldClip;else delete proj.clips[key];
+          if(oldFormat)proj.formats[key]=oldFormat;else delete proj.formats[key];
+          if(newFile)await rm(target,{force:true}).catch(()=>{});
+        }
+        throw error;
+      }finally{if(onlyIfAbsent)guardedClipWrites.delete(clipLock);}
     }
     if(bodyRoute==='preflight'&&req.method==='GET'){
       const conceptIndex=Number(url.searchParams.get('conceptIndex'));
