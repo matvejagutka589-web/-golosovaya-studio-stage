@@ -250,7 +250,7 @@ async function runVoiceRecognition(project,settings){
     const result=await transcribeVoice({file:project.files.voice,basePath:base,duration,language:settings.language||'ru',wordsPerCard:settings.wordsPerCard||4,alignmentMode:settings.alignmentMode||'whisper',scriptText:settings.scriptText||''});
     project.files.subtitle=result.file;
     project.subtitleOrigin='whisper';
-    project.asrJob={status:'COMPLETED',attempts:job.attempts,wordCount:result.wordCount,lineCount:result.lineCount,captionSource:result.captionSource,rawTranscript:result.rawTranscript,detail:result.captionSource==='script'?'Слова из сценария · Whisper рассчитал приблизительные таймкоды':'Текст распознан Whisper · проверь слова и тайминги',updatedAt:new Date().toISOString()};
+    project.asrJob={status:'COMPLETED',attempts:job.attempts,wordCount:result.wordCount,lineCount:result.lineCount,captionSource:result.captionSource,rawTranscript:result.rawTranscript,timing:result.timing||'whisper-estimated',anchorCount:result.anchorCount||0,speechIntervalCount:result.speechIntervalCount||0,detail:result.captionSource==='script'?'Слова из сценария · Whisper рассчитал приблизительные таймкоды':'Текст распознан Whisper · проверь слова и тайминги',updatedAt:new Date().toISOString()};
   }catch(error){
     job.status='FAILED';job.detail=String(error.message).slice(0,260);job.updatedAt=new Date().toISOString();
   }finally{
