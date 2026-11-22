@@ -49,6 +49,8 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .director-panel{border:1px solid #557a60;border-radius:12px;padding:13px;background:linear-gradient(135deg,#173926,#0c1d14)}
 #director-summary{white-space:pre-wrap}
 .source-audit{margin:12px 0;border:1px solid #456c55;border-radius:12px;padding:13px;background:#102119}
+.auto-export{display:flex;align-items:center;gap:9px;margin:12px 0 5px;font-size:12px}
+.auto-export input{width:auto;flex:none}
 .source-audit h3{font-size:15px;margin:2px 0 7px}
 .audit-results{display:grid;gap:6px}
 .audit-entry{border:1px solid #344e3d;background:#0c1a13;border-radius:8px;padding:8px 10px;font-size:11px}
@@ -243,6 +245,11 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <p class="hint">Длительность всего ролика равна озвучке (4–65 секунд). Для фото работают разные движения камеры; видеосцены сохраняют реальное движение. Переходы и субтитры синхронизируются с индивидуальной шкалой времени. Без баннеров и рекламы.</p>
 <div class="row">
 <button id="check" class="secondary" type="button">Проверить устройство</button>
+<label class="auto-export">
+<input id="auto-mp4" type="checkbox">
+<strong>Автоматически получить совместимый MP4 (H.264/AAC)</strong>
+</label>
+<p class="hint">Необязательная бесплатная локальная конвертация через FFmpeg.wasm после записи. Может занять больше времени и памяти. На слабом Android лучше оставить выключенной и конвертировать вручную после просмотра черновика. Перекодирование не восстанавливает пропущенные кадры.</p>
 <button id="render" type="button">Создать видео бесплатно</button>
 <button id="stop" type="button" class="secondary" disabled>Остановить</button>
 </div>
