@@ -152,6 +152,33 @@ export async function runStudioBootQA({port,secret}){
    headers:{Authorization:'Bearer '+invited.token}
   });
   check(revoked.status===403,'Revoked token still grants customer access');
+  // The new offline GPU queue must never be available to customers, and
+  // owner access alone cannot skip real signed LIVE payment and budget.
+  const anonymousQueue=await fetch(ordersBase+'/admin/queue');
+  check(anonymousQueue.status===401,'Anonymous user could inspect private GPU queue');
+  const queueBefore=await fetch(ordersBase+'/admin/queue',{headers}).then(parseJson);
+  check(queueBefore.waiting===0&&queueBefore.readyToDispatch===0&&
+   queueBefore.activeGpuJobs===0&&queueBefore.totalGpuSpendCents===0&&
+   queueBefore.gpuDispatchAuthorized===false,
+   'Fresh production queue is not a safe offline waiting list');
+  const manualEnqueue=await fetch(ordersBase+'/admin/enqueue',{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({orderId:requested.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'})
+  });
+  check(manualEnqueue.status===409,'Manually reviewed funds incorrectly unlocked GPU queue');
+  const forbiddenClientEnqueue=await fetch(ordersBase+'/client/enqueue',{
+   method:'POST',headers:{
+    Authorization:'Bearer '+secondClient.token,'Content-Type':'application/json'
+   },
+   body:JSON.stringify({orderId:requested.id,confirmation:'QUEUE_OFFLINE_ONLY_NO_GPU_SPEND'})
+  });
+  check(forbiddenClientEnqueue.status===404,'Customer could call owner GPU enqueue action');
+  const forgedTicket=await fetch(ordersBase+'/admin/ticket',{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({orderId:requested.id})
+  });
+  check(forgedTicket.status===409,'Server issued GPU work ticket for order without verified live Stripe funds');
+  result.checks.push('production-queue:owner-only+no-spend+no-manual-payment-bypass+no-ticket:PASS');
   result.checks.push('client-orders:owner-only-invite+tenant-isolation+manual-payment+GPU-firewall+revocation:PASS');
   // Verify a genuine local instrumental WAV through the real protected HTTP API.
   // Music is algorithmic, not a remote AI generation or borrowed song.
