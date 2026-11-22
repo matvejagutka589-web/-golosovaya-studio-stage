@@ -179,7 +179,7 @@ export function alignScriptWithWhisper(raw,duration,wordsPerCard,scriptText,{spe
  if(!recognized.length)throw Error('Whisper не смог измерить речь');
  const spans=allocateAcrossIntervals(expected,cleanIntervals(speechIntervals,duration));
  const matches=lcsMatches(expected,recognized);
- const trustAnchors=matches.length>=4&&matches.length/Math.min(expected.length,recognized.length)>=.37;
+ const trustAnchors=matches.length>=4&&matches.length/expected.length>=.30&&matches.length/recognized.length>=.40;
  const wordTimes=timedWords(expected,spans,matches,trustAnchors);
  const maxWords=clamp(Number(wordsPerCard)||4,1,5);
  let current=null,previous=0;const cards=[];
