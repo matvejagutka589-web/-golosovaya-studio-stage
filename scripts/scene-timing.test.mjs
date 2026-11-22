@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {parseVoicePauses,detectNarrationPauses,planSceneTiming,sceneTimingMode} from '../scene-timing.mjs';
+import {parseVoicePauses,detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from '../scene-timing.mjs';
 
 const sum=values=>values.reduce((a,b)=>a+b,0);
 test('detector accepts only interior true silence intervals',()=>{
@@ -83,4 +83,61 @@ test('real FFmpeg detects a quiet gap inside synthetic spoken-signal WAV',async(
   assert.ok(pauses.some(p=>p.midpoint>1.9&&p.midpoint<2.1&&p.length>.55),
    'FFmpeg missed the actual quiet interval: '+JSON.stringify(pauses));
  }finally{await rm(dir,{force:true,recursive:true});}
+});
+
+test('rapid opening places three storyboard scenes in the first 3 seconds',()=>{
+ const p=planSceneTiming({
+  duration:32,count:8,weights:Array(8).fill(1),transition:.25,mode:'uniform',openingPace:'fast'
+ });
+ assert.equal(p.openingPace,'fast');
+ assert.equal(p.hookCuts,2);
+ assert.ok(Math.abs(p.cutTimes[0]-1.1)<.01,JSON.stringify(p.cutTimes));
+ assert.ok(Math.abs(p.cutTimes[1]-2.7)<.01,JSON.stringify(p.cutTimes));
+ assert.deepEqual(p.openingCutTimes,p.cutTimes.slice(0,2));
+ assert.ok(p.cutTimes[2]>5.5,'Remaining 6 shots must not all be rushed');
+ assert.ok(p.durations.every(t=>t>.35));
+ assert.ok(Math.abs(sum(p.durations)-(32+7*.25))<.001,'Crossfade must preserve soundtrack length');
+ // The first and second transition centres, not their starts, must equal
+ // the chosen visual cuts while narration remains untouched.
+ assert.ok(Math.abs((p.durations[0]-.125)-p.cutTimes[0])<.002);
+ assert.ok(Math.abs((p.durations[0]+p.durations[1]-.25-.125)-p.cutTimes[1])<.002);
+});
+test('fast opener optionally locks onto nearby vocal pause, never late pauses',()=>{
+ const p=planSceneTiming({duration:30,count:7,openingPace:'fast',
+  pauses:[{midpoint:1.18,length:.4},{midpoint:2.84,length:.52},{midpoint:4.3,length:1.2}]});
+ assert.equal(p.hookCuts,2);
+ assert.equal(p.cutTimes[0],1.18);
+ assert.equal(p.cutTimes[1],2.84);
+ assert.ok(p.cutTimes[1]<3);
+ assert.ok(p.alignedCuts>=2);
+});
+test('slow opening stays compatible with weighted timing; limited shots disable fast opener',()=>{
+ const base={duration:30,count:6,weights:[1,1,2,1,1,1],transition:.2,mode:'uniform'};
+ const old=planSceneTiming(base);
+ const disabled=planSceneTiming({...base,openingPace:'normal'});
+ assert.deepEqual(disabled,old);
+ assert.equal(disabled.hookCuts,0);
+ const few=planSceneTiming({duration:25,count:3,openingPace:'fast'});
+ assert.equal(few.hookCuts,0);
+ assert.equal(few.openingPace,'normal');
+ const four=planSceneTiming({duration:20,count:4,openingPace:'fast'});
+ assert.equal(four.hookCuts,1);
+ assert.ok(four.cutTimes[0]<2);
+ const short=planSceneTiming({duration:6,count:6,openingPace:'fast'});
+ assert.equal(short.hookCuts,0);
+ assert.equal(openingPaceMode('normal'),'normal');
+ assert.equal(openingPaceMode('unexpected'),'fast');
+});
+test('fast opener cannot collapse later scenes or change soundtrack timing',()=>{
+ for(const count of [4,5,6,8,10]){
+  for(const duration of [12,30,55]){
+   const p=planSceneTiming({duration,count,transition:.28,openingPace:'fast',
+    weights:Array.from({length:count},(_,i)=>i%2?1.5:.7),
+    pauses:[{midpoint:.9,length:.3},{midpoint:2.5,length:.3},{midpoint:6,length:.8}]});
+   assert.ok(p.durations.every(t=>t>.1),JSON.stringify({count,duration,p}));
+   assert.ok(p.cutTimes.every((x,i)=>i===0||x>p.cutTimes[i-1]),JSON.stringify(p));
+   assert.ok(Math.abs(sum(p.durations)-(duration+(count-1)*.28))<.003);
+   assert.ok(p.openingCutTimes.every(t=>t<3));
+  }
+ }
 });
