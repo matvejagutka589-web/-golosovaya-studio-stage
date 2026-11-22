@@ -1,4 +1,4 @@
-import {normalizeOrderDraft,buildClientRequest,formatRequestText,requestFileName}
+import {buildClientRequest,formatRequestText,requestFileName}
  from './order-request.mjs';
 
 const $=id=>document.getElementById(id);
@@ -38,8 +38,7 @@ form.addEventListener('submit',event=>{
  event.preventDefault();
  release();
  try{
-  const validated=normalizeOrderDraft(formData());
-  request=buildClientRequest(validated,{id:randomId(),createdAt:new Date().toISOString()});
+  request=buildClientRequest(formData(),{id:randomId(),createdAt:new Date().toISOString()});
   text=formatRequestText(request);
   message.value=text;
   linkUrl=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)+'\n'],{type:'application/json'}));
