@@ -27,13 +27,16 @@ async function initialize(onProgress=()=>{}){
   const lib=await import(RUNTIME);
   if(typeof lib.AutoProcessor?.from_pretrained!=='function'||typeof lib.MultiModalityCausalLM?.from_pretrained!=='function')
    throw Error('Библиотека Transformers.js недоступна на устройстве');
+  // Follow the model card's available ONNX variants. It currently specifies
+  // fp32 for the image components and q4 for the language model. Requesting
+  // fp16 for gen_head/image_decode caused missing-model downloads.
   const options={device:'webgpu',dtype:{
    prepare_inputs_embeds:'fp32',
-   language_model:'q4f16',
-   lm_head:'fp16',
-   gen_head:'fp16',
-   gen_img_embeds:'fp16',
-   image_decode:'fp16'
+   language_model:'q4',
+   lm_head:'fp32',
+   gen_head:'fp32',
+   gen_img_embeds:'fp32',
+   image_decode:'fp32'
   },progress_callback:event=>{
    if(event?.status==='progress'){
     const percent=Number(event.progress);
