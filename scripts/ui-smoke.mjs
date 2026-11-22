@@ -31,7 +31,7 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['render-voice-upload','render-submit','render-asr-start','render-asr-download']){
+ for(const key of ['render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
