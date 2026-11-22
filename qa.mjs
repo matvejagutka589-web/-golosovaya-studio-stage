@@ -266,6 +266,8 @@ export async function runStudioBootQA({port,secret}){
     await sleep(1100);
   }
   check(quickStatus.status==='COMPLETED','Auto-render did not produce MP4');
+  check(quickStatus.voiceMasterMode==='balanced','Auto montage did not enable default gentle noise cleanup');
+  check(quickStatus.quality?.voiceDescription?.includes('громкости'),'Audio mastering details missing from QC');
   check(['PASS','WARN'].includes(quickStatus.quality?.status),'Auto-render did not pass output quality gate');
   check(quickStatus.quality?.checks?.some(x=>x.key==='sound'&&x.status==='PASS'),'Auto-render audio quality check failed');
   check(quickStatus.quality?.checks?.some(x=>x.key==='picture'&&x.status==='PASS'),'Auto-render picture quality check failed');
