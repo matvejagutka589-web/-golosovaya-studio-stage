@@ -23,6 +23,7 @@ const quality=['540','720','1080'].includes(process.env.STUDIO_QA_QUALITY)?proce
 const targetFPS=process.env.STUDIO_QA_FPS==='30'?'30':'24';
 const director=process.env.STUDIO_QA_DIRECTOR==='1';
 const foreground=process.env.STUDIO_QA_FOREGROUND==='1';
+const storyboard=process.env.STUDIO_QA_STORYBOARD==='1';
 const images=[];
 for(let i=0;i<3;i++){
  const file=join(dir,'source-'+(i+1)+'.png');
@@ -134,6 +135,27 @@ try{
   await page.locator('#caption-style').selectOption('kinetic');
   await page.locator('#motion').selectOption('cinematic');
   await page.locator('#duck').check();
+  if(storyboard){
+   await page.locator('#hook-text').fill('СЕКРЕТ, КОТОРЫЙ НИКТО НЕ ОЖИДАЛ');
+   const advanced=page.locator('#image-order .shot-controls').first();
+   await advanced.locator('summary').click();
+   await advanced.locator('input[type=range]').first().evaluate(el=>{
+    el.value='85';el.dispatchEvent(new Event('input',{bubbles:true}));
+   });
+   await advanced.locator('select').selectOption('cut');
+   await page.locator('#preview-build').click();
+   await page.locator('#storyboard-scrub:not([disabled])').waitFor({timeout:35000});
+   await page.locator('#storyboard-scrub').evaluate(el=>{
+    el.value='1100';el.dispatchEvent(new Event('input',{bubbles:true}));
+   });
+   await page.waitForFunction(()=>
+    (document.getElementById('storyboard-timestamp')?.textContent||'').includes('0:01'),
+    null,{timeout:10000});
+   if(await page.locator('#storyboard-audio').isHidden())
+    throw Error('Preview soundtrack is missing');
+   await page.locator('#storyboard-mirror').screenshot({
+    path:join(dir,'storyboard-before-export.png')});
+  }
   await page.screenshot({path:join(dir,'editor-before-render.png'),fullPage:true});
   if(director){
    await page.locator('#director-style').selectOption('modern');
@@ -274,6 +296,7 @@ try{
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
    autoDirector:director,twoLayerForeground:foreground,
+   storyboardPreview:storyboard,userHookTitle:storyboard,
    rhythmPreset:mixed?'dynamic':'hook',manualSceneSeconds:mixed?[1.5,null,1.5]:null,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
