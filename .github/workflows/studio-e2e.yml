@@ -21,6 +21,7 @@ on:
       - 'public/free-local-image.js'
       - 'public/free-local-image-ui.js'
       - 'scripts/free-local-image.test.mjs'
+      - 'scripts/local-image-ui-flow.test.mjs'
       - 'scripts/free-archive-plan.test.mjs'
       - 'scripts/archive-ui-flow.test.mjs'
       - 'public/free-archive-plan.js'
@@ -122,6 +123,8 @@ jobs:
         run: node --test scripts/voice-handoff.test.mjs
       - name: Verify local Janus image generation API, 9:16 PNG and unsupported-device fallback
         run: node --test scripts/free-local-image.test.mjs
+      - name: Verify Janus images never upload without user approval or GPU
+        run: node --test scripts/local-image-ui-flow.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
