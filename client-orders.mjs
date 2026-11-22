@@ -20,6 +20,7 @@ const statusNames=Object.freeze({
  AWAITING_PAYMENT:'Ожидается подтверждение оплаты',
  PAYMENT_CLAIMED:'Клиент сообщил об оплате — НЕ проверено',
  PAID_REVIEWED:'Владелец проверил внешнее поступление',
+ PAID_STRIPE_CONFIRMED:'Stripe: оплата подтверждена подписанным webhook',
  CANCELLED:'Отменено'
 });
 const VERIFIED='EXTERNAL_FUNDS_VERIFIED_MANUALLY';
@@ -31,11 +32,15 @@ function safeOrder(order){
   quote:order.quote||null,paymentReference:order.paymentReference||null,
   paymentClaimedAt:order.paymentClaimedAt||null,paidReviewedAt:order.paidReviewedAt||null,
   createdAt:order.createdAt,updatedAt:order.updatedAt,
-  paid:Boolean(order.status==='PAID_REVIEWED'),
+  paid:Boolean(order.status==='PAID_REVIEWED'||order.status==='PAID_STRIPE_CONFIRMED'),
+  paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':order.status==='PAID_REVIEWED'?'manual':null,
+  stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
   gpuDispatchAuthorized:false,studioProjectAccess:false,autoPaymentVerified:false,
   note:order.status==='PAID_REVIEWED'
    ?'Ручная проверка владельцем; автоматический запуск GPU по-прежнему выключен.'
-   :'Это заявка, не оплата и не разрешение запускать GPU.'
+   :order.status==='PAID_STRIPE_CONFIRMED'
+    ?'Оплата подтверждена Stripe. Производство/GPU пока не запускаются автоматически.'
+    :'Это заявка, не оплата и не разрешение запускать GPU.'
  };
 }
 function accountFor(state,token){
@@ -70,15 +75,17 @@ export async function openClientOrders({root,clock=time}={}){
  if(typeof root!=='string'||!path.isAbsolute(root))throw Error('Absolute storage root required.');
  await mkdir(root,{recursive:true});
  const filename=path.join(root,'studio-client-orders-v1.json');
- let state={version:1,clients:[],orders:[]};
+ let state={version:1,clients:[],orders:[],stripeEvents:[]};
  try{
   const content=await readFile(filename,'utf8');
   if(content.length>3_000_000)throw Error('Order ledger too large.');
   const stored=JSON.parse(content);
-  if(stored?.version!==1||!Array.isArray(stored.clients)||!Array.isArray(stored.orders))
+  if(stored?.version!==1||!Array.isArray(stored.clients)||!Array.isArray(stored.orders)||
+   stored.stripeEvents!==undefined&&!Array.isArray(stored.stripeEvents))
    throw Error('Unsupported client-order ledger version.');
-  if(stored.clients.length>300||stored.orders.length>5000)throw Error('Client ledger exceeds safe size.');
-  state=stored;
+  if(stored.clients.length>300||stored.orders.length>5000||
+   (stored.stripeEvents?.length||0)>5000)throw Error('Client ledger exceeds safe size.');
+  state={...stored,stripeEvents:stored.stripeEvents||[]};
  }catch(err){
   if(err?.code!=='ENOENT')throw err; // Never silently reset accounting data.
  }
@@ -148,7 +155,7 @@ export async function openClientOrders({root,clock=time}={}){
   const now=clock(),order={
    id:'ord_'+randomBytes(12).toString('hex'),clientId:client.id,
    title:safeTitle,brief:safeBrief,durationSeconds:duration,sceneCount:count,
-   status:'QUOTE_REQUESTED',quote:null,paymentReference:null,
+   status:'QUOTE_REQUESTED',quote:null,stripeCheckout:null,paymentReference:null,
    paymentClaimedAt:null,paidReviewedAt:null,reviewAudit:null,
    createdAt:now,updatedAt:now
   };
@@ -157,8 +164,8 @@ export async function openClientOrders({root,clock=time}={}){
  });
  const quote=({orderId,amountCents}={})=>mutate(draft=>{
   const order=findOrder(draft,orderId),amount=Number(amountCents);
-  if(!['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status))
-   error(409,'Нельзя менять сумму после заявления об оплате.');
+  if(!['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)||order.stripeCheckout?.id)
+   error(409,'Нельзя менять сумму после заявления об оплате или создания Stripe Checkout.');
   if(!Number.isSafeInteger(amount)||amount<100||amount>1_000_000)
    error(400,'Укажи сумму от 1 до 10 000 EUR в евроцентах.');
   order.quote={amountCents:amount,currency:'EUR',createdAt:clock(),
@@ -169,8 +176,8 @@ export async function openClientOrders({root,clock=time}={}){
  const claim=({token,orderId,reference}={})=>mutate(draft=>{
   const account=accountFor(draft,token),order=findOrder(draft,orderId);
   if(order.clientId!==account.id)error(404,'Заявка не найдена.');
-  if(order.status!=='AWAITING_PAYMENT'||!order.quote)
-   error(409,'Для заявки ещё не выставлена стоимость или она уже рассматривается.');
+  if(order.status!=='AWAITING_PAYMENT'||!order.quote||order.stripeCheckout?.id)
+   error(409,'Для заявки ещё не выставлена стоимость или уже создан Stripe Checkout.');
   const ref=str(reference,120);
   if(ref.length<6||!/[a-z0-9]/i.test(ref))
    error(400,'Укажи внешний платёжный идентификатор минимум 6 символов.');
@@ -204,10 +211,75 @@ export async function openClientOrders({root,clock=time}={}){
  const cancel=({token,orderId}={})=>mutate(draft=>{
   const client=accountFor(draft,token),order=findOrder(draft,orderId);
   if(order.clientId!==client.id)error(404,'Заявка не найдена.');
-  if(!['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status))
-   error(409,'Заявка с заявленной оплатой требует проверки владельцем перед отменой.');
+  if(!['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)||order.stripeCheckout?.id)
+   error(409,'Заявка с оформленным Stripe Checkout требует проверки владельцем перед отменой.');
   order.status='CANCELLED';order.updatedAt=clock();
   return safeOrder(order);
  });
- return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,readiness});
+ // Query a quote only using its own customer's token. Never trust an
+ // orderId supplied from another account or a client-supplied amount.
+ const checkoutTarget=({token,orderId}={})=>{
+  const client=accountFor(state,token),order=findOrder(state,orderId);
+  if(order.clientId!==client.id)error(404,'Заявка не найдена.');
+  if(order.status!=='AWAITING_PAYMENT'||!order.quote||
+    !Number.isInteger(order.quote.amountCents))
+   error(409,'Заказ ещё не готов для Stripe Checkout.');
+  return {
+   id:order.id,clientId:client.id,title:order.title,
+   quote:{amountCents:order.quote.amountCents,currency:order.quote.currency},
+   status:order.status,
+   existingSession:order.stripeCheckout?{...order.stripeCheckout}:null
+  };
+ };
+ const attachCheckout=({token,orderId,session}={})=>mutate(draft=>{
+  const client=accountFor(draft,token),order=findOrder(draft,orderId);
+  if(order.clientId!==client.id)error(404,'Заявка не найдена.');
+  if(order.status!=='AWAITING_PAYMENT'||!order.quote)
+   error(409,'Эту заявку нельзя отправить в Stripe Checkout.');
+  if(!session||session.orderId!==order.id||session.clientId!==client.id||
+    session.amountCents!==order.quote.amountCents||session.currency!=='eur'||
+    !/^cs_(test|live)_[A-Za-z0-9]{12,256}$/.test(session.id||'')||
+    !/^https:\/\/checkout\.stripe\.com\//.test(session.url||''))
+   error(409,'Stripe-сессия не соответствует заказу, клиенту и утверждённой цене.');
+  if(order.stripeCheckout){
+   if(order.stripeCheckout.id!==session.id)
+    error(409,'У заказа уже есть другая Stripe-сессия.');
+   return {id:order.id,url:order.stripeCheckout.url,
+    mode:order.stripeCheckout.mode,existing:true};
+  }
+  order.stripeCheckout={id:session.id,url:session.url,mode:session.mode,
+   amountCents:session.amountCents,createdAt:clock(),expiresAt:session.expiresAt};
+  order.updatedAt=clock();
+  return {id:order.id,url:session.url,mode:session.mode,existing:false};
+ });
+ // Called ONLY after a verified raw-body HMAC webhook; no client routes can
+ // invoke this. Replays and simultaneous attempts serialize in the ledger.
+ const confirmStripe=({eventId,orderId,clientId,sessionId,amountCents,currency,mode}={})=>mutate(draft=>{
+  if(!/^evt_[A-Za-z0-9]{10,256}$/.test(eventId||''))
+   error(400,'Недопустимый Stripe event ID.');
+  if(draft.stripeEvents.includes(eventId))
+   return {replayed:true,orderId,alreadyConfirmed:true,gpuDispatchAuthorized:false};
+  if(draft.stripeEvents.length>=5000)error(503,'Журнал Stripe webhook переполнен — требуется обслуживание.');
+  const order=findOrder(draft,orderId),session=order.stripeCheckout;
+  if(!session||session.id!==sessionId||session.mode!==mode||
+   session.amountCents!==amountCents||order.clientId!==clientId||
+   currency!=='EUR'||order.quote?.currency!=='EUR'||
+   order.quote?.amountCents!==amountCents)
+   error(409,'Stripe webhook не соответствует исходному заказу, получателю или сумме.');
+  if(order.status==='PAID_STRIPE_CONFIRMED'){
+   draft.stripeEvents.push(eventId);
+   return {replayed:true,orderId,alreadyConfirmed:true,gpuDispatchAuthorized:false};
+  }
+  if(order.status!=='AWAITING_PAYMENT')error(409,'Заказ сменил состояние до подтверждения Stripe.');
+  order.status='PAID_STRIPE_CONFIRMED';order.paidReviewedAt=clock();order.updatedAt=clock();
+  order.paymentReference=sessionId;
+  order.reviewAudit={method:'stripe_signed_webhook',
+   eventId,sessionId,verifiedAt:order.updatedAt,
+   amountCents,currency,mode};
+  draft.stripeEvents.push(eventId);
+  return {orderId,paid:true,replayed:false,
+   autoPaymentVerified:true,gpuDispatchAuthorized:false};
+ });
+
+ return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,readiness});
 }
