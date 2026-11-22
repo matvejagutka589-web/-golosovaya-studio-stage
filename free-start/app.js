@@ -15,6 +15,10 @@ const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
  recording=busy;$('render').disabled=busy;$('stop').disabled=!busy;
  $('check').disabled=busy;$('convert').disabled=busy;
+ for(const id of ['images','voice','music','srt','script-text','quality','fps',
+   'rhythm','motion','transition','caption-style','duck','music-volume']){
+  $(id).disabled=busy;
+ }
 };
 function releaseImages(){
  for(const item of images){
