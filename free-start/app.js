@@ -85,6 +85,54 @@ function drawMedia(item,index,progress,opacity=1){
  // Skip per-frame CSS filtering: it is costly at 720×1280 and lowers mobile FPS.
  ctx.drawImage(bitmap,Math.max(0,x),Math.max(0,y),
   Math.min(cropW,sourceW),Math.min(cropH,sourceH),0,0,w,h);
+ if(item.kind==='image'&&item.foreground){
+  // True two-layer composite from a user-provided transparent foreground.
+  // No claim that the editor automatically generated a depth mask.
+  const foreground=item.foreground;
+  const float=(core.smoothMotion(progress)-0.5)*0.026;
+  const sw=cropW/sourceW*foreground.width,sh=cropH/sourceH*foreground.height;
+  const sx=Math.max(0,Math.min(foreground.width-sw,
+   x/sourceW*foreground.width+foreground.width*float));
+  const sy=Math.max(0,Math.min(foreground.height-sh,
+   y/sourceH*foreground.height-foreground.height*float*0.35));
+  ctx.drawImage(foreground,sx,sy,Math.min(sw,foreground.width),
+   Math.min(sh,foreground.height),0,0,w,h);
+ }
+ ctx.restore();
+}
+// Low-overhead color and film looks are composited on the Canvas and
+// never mutate the user's source files. Grain is generated once.
+let grainTile=null;
+function drawColorLook(){
+ const grade=activeLook;
+ if(grade==='natural')return;
+ const tint={
+  archive:['#9e8351',0.16],film:['#d8a971',0.095],
+  noir:['#526c88',0.16],vivid:['#ffb95d',0.075]
+ }[grade];
+ if(!tint)return;
+ const w=canvas.width,h=canvas.height;
+ ctx.save();
+ ctx.globalCompositeOperation='soft-light';
+ ctx.globalAlpha=tint[1];ctx.fillStyle=tint[0];ctx.fillRect(0,0,w,h);
+ ctx.globalCompositeOperation='source-over';
+ if((grade==='archive'||grade==='film')&&w<=720){
+  if(!grainTile){
+   grainTile=document.createElement('canvas');
+   grainTile.width=grainTile.height=64;
+   const g=grainTile.getContext('2d');
+   const pic=g.createImageData(64,64);
+   for(let i=0;i<pic.data.length;i+=4){
+    const value=((i*1103515245+12345)>>>12)&255;
+    pic.data[i]=pic.data[i+1]=pic.data[i+2]=value;
+    pic.data[i+3]=42;
+   }
+   g.putImageData(pic,0,0);
+  }
+  ctx.globalAlpha=grade==='archive'?0.14:0.07;
+  ctx.fillStyle=ctx.createPattern(grainTile,'repeat');
+  ctx.fillRect(0,0,w,h);
+ }
  ctx.restore();
 }
 let gradientCache=null;
@@ -198,7 +246,7 @@ function renderFrame(at,timeline,cues,{activate=true}={}){
   if(transition==='dissolve'&&plan.fade>0&&plan.next!==plan.index)
    drawMedia(images[plan.next],plan.next,0,core.smoothMotion(plan.fade));
  }
- gradient();captions(core.captionState(cues,at));
+ drawColorLook();gradient();captions(core.captionState(cues,at));
 }
 // Explicit scene order matters on phones where media picker order can change.
 function clearScenePreviews(){
@@ -231,6 +279,29 @@ function showSceneOrder(){
    $('timeline-summary').textContent='Секунды изменены. Studio проверит их сумму по озвучке при запуске.';
   });
   durationLabel.append(durationInput);
+  const depthLabel=document.createElement('label');
+  depthLabel.className='depth-layer';
+  depthLabel.textContent='2.5D PNG-слой';
+  const depthInput=document.createElement('input');
+  depthInput.type='file';depthInput.accept='image/png,.png';
+  depthInput.disabled=recording||movie;
+  depthInput.setAttribute('aria-label','Прозрачный передний план сцены '+(i+1));
+  depthInput.title='Передний PNG с прозрачностью. Для правильного параллакса фон должен быть очищен от объекта.';
+  depthInput.addEventListener('change',()=>{
+   const mask=depthInput.files?.[0];
+   if(!mask){depthFiles.delete(file);return;}
+   if(mask.type!=='image/png'||mask.size>6*1024*1024){
+    depthInput.value='';depthFiles.delete(file);
+    note('Передний план должен быть прозрачным PNG до 6 МБ.');return;
+   }
+   depthFiles.set(file,mask);
+   $('director-summary').textContent='Подключён PNG-передний план для сцены '+(i+1)+'. Проверяй визуальное совмещение.';
+  });
+  depthLabel.append(depthInput);
+  if(!movie&&depthFiles.has(file)){
+   const saved=document.createElement('small');
+   saved.textContent='✓ Передний план сохранён';depthLabel.append(saved);
+  }
   const up=document.createElement('button'),down=document.createElement('button');
   up.type=down.type='button';up.className=down.className='secondary';
   up.textContent='↑';down.textContent='↓';
@@ -246,7 +317,7 @@ function showSceneOrder(){
    [selectedFiles[i],selectedFiles[i+1]]=[selectedFiles[i+1],selectedFiles[i]];
    showSceneOrder();
   });
-  row.append(img,title,durationLabel,up,down);target.append(row);
+  row.append(img,title,durationLabel,depthLabel,up,down);target.append(row);
  });
 }
 function mediaRecorderFor(stream,quality){
