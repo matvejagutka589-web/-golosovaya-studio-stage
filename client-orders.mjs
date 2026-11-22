@@ -5,6 +5,7 @@
 import path from 'node:path';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {evaluateProductionBudget,publicProductionStatus} from './production-budget.mjs';
 
 export class OrderError extends Error {
  constructor(code,message){super(message);this.name='OrderError';this.statusCode=code;}
@@ -35,6 +36,7 @@ function safeOrder(order){
   paid:Boolean(order.status==='PAID_REVIEWED'||order.status==='PAID_STRIPE_CONFIRMED'),
   paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':order.status==='PAID_REVIEWED'?'manual':null,
   stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
+  production:publicProductionStatus(order),
   gpuDispatchAuthorized:false,studioProjectAccess:false,
   autoPaymentVerified:order.status==='PAID_STRIPE_CONFIRMED',
   note:order.status==='PAID_REVIEWED'
@@ -219,6 +221,23 @@ export async function openClientOrders({root,clock=time}={}){
  });
  // Query a quote only using its own customer's token. Never trust an
  // orderId supplied from another account or a client-supplied amount.
+ // The owner can only RESERVE a proposed budget after a live, signed,
+ // provider-verified payment. This never creates a GPU job or spends money.
+ const planProduction=({orderId,estimatedGpuCostCents,maxGpuCostCents,ownerConfirmation}={})=>mutate(draft=>{
+  const order=findOrder(draft,orderId);
+  if(order.production){
+   if(order.production.estimatedGpuCostCents===estimatedGpuCostCents&&
+    order.production.maxGpuCostCents===maxGpuCostCents)
+    return publicProductionStatus(order);
+   error(409,'Для заказа уже записан план расходов. Изменение требует отдельной процедуры.');
+  }
+  const planned=evaluateProductionBudget({
+   order,estimatedGpuCostCents,maxGpuCostCents,ownerConfirmation
+  });
+  order.production={...planned,createdAt:clock()};
+  order.updatedAt=clock();
+  return publicProductionStatus(order);
+ });
  const checkoutTarget=({token,orderId}={})=>{
   const client=accountFor(state,token),order=findOrder(state,orderId);
   if(order.clientId!==client.id)error(404,'Заявка не найдена.');
@@ -282,5 +301,5 @@ export async function openClientOrders({root,clock=time}={}){
    autoPaymentVerified:true,gpuDispatchAuthorized:false};
  });
 
- return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,readiness});
+ return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,planProduction,readiness});
 }
