@@ -257,6 +257,17 @@ function init(options){
  $('local-image-batch-clear')?.addEventListener('click',()=>clear());
  sync();
  note('До четырёх AI-черновиков за запуск. Сначала посмотреть, затем подтвердить загрузку.');
+ const engine=global.__studioLocalImage;
+ if(engine?.compatible)Promise.resolve(engine.compatible()).then(caps=>{
+  if(running||drafts.length)return;
+  note(caps.supported?
+   '✓ WebGPU доступен. Рекомендация: '+(caps.recommendedBatchSize||MAX_BATCH)+
+    ' кадр(а) за запуск. '+(caps.warning||'Это не гарантия успешной загрузки модели.') :
+   'Локальная Janus недоступна: '+String(caps.reason||'браузер не поддерживается')+
+    '. Используй бесплатный архив Commons.');
+ }).catch(error=>{
+  note('Не удалось оценить устройство: '+String(error?.message||error).slice(0,100));
+ });
 }
 global.__studioImageBatch=Object.freeze({init,start,accept,clear,reset,sync,stopAfterFrame});
 })(window);
