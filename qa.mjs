@@ -81,7 +81,7 @@ export async function runStudioBootQA({port,secret}){
   }
   throw Error(route+' exceeded '+limit+'ms, status '+JSON.stringify(last).slice(0,150));
  }
- let result={success:false,asr:'PENDING',cinema:'PENDING',documents:'PENDING',durationMs:0,transcript:'',checks:[]};
+ let result={success:false,asr:'PENDING',cinema:'PENDING',documents:'PENDING',recovery:'PENDING',durationMs:0,transcript:'',checks:[]};
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
@@ -162,6 +162,62 @@ export async function runStudioBootQA({port,secret}){
    result.checks.push(layoutMode+':MP4+captions:'+Math.round(bytes.length/1024)+'KiB');
    console.log(prefix,layoutMode,'MP4 verified',Math.round(bytes.length/1024)+'KiB');
   }
+  // Simulates fresh Railway deployment: no pre-uploaded clips, only a saved image
+  // backup restored via the real authenticated recovery route.
+  // All media here is synthetic and no paid FLUX.2 request is made.
+  const restoredId='qa-restore-'+Date.now().toString(36)+'-'+randomBytes(5).toString('hex');
+  const makeRestoredKey=(kind,index)=>'gstudio/v03/'+restoredId+'/'+
+    (kind==='reference'?'reference-0-':'scene-0-'+index+'-')+randomBytes(8).toString('hex');
+  const referenceKey=makeRestoredKey('reference');
+  const refPath=await readFile(sample.pictures[0]);
+  const restoreFrame=async(key,bytes,ref)=>{
+    const query=new URLSearchParams({key});if(ref)query.set('referenceKey',ref);
+    return fetch(base+'/api/video/image-restore?'+query,{
+      method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},body:bytes
+    }).then(parseJson);
+  };
+  const unauthorized=await fetch(base+'/api/video/image-restore?key='+encodeURIComponent(referenceKey),{
+    method:'POST',headers:{'Content-Type':'image/jpeg'},body:refPath
+  });
+  check(unauthorized.status===401,'Backup recovery endpoint needs authorization');
+  const refRestored=await restoreFrame(referenceKey,refPath);
+  check(refRestored.restored===true,'Reference failed to restore');
+  const keys=[];
+  for(let i=0;i<2;i++){
+    const key=makeRestoredKey('scene',i);
+    const restored=await restoreFrame(key,await readFile(sample.pictures[i]),referenceKey);
+    check(restored.restored===true,'Scene '+i+' failed to restore');
+    keys.push(key);
+  }
+  const head=await fetch(base+'/api/video/image?key='+encodeURIComponent(keys[0]),{
+    method:'HEAD',headers
+  });
+  check(head.status===200&&head.headers.get('content-type')==='image/jpeg','Restored scene HEAD failed');
+  const restAssets=await fetch(base+'/api/video/render/assets?projectId='+restoredId,{headers}).then(parseJson);
+  check(restAssets.clips.length===2&&restAssets.clips.includes('0-0')&&restAssets.clips.includes('0-1'),
+    'Recovered images are not available to FFmpeg without manual upload');
+  const freshVoice=await fetch(base+'/api/video/render/upload?'+new URLSearchParams({
+    projectId:restoredId,kind:'voice'
+  }),{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:await readFile(sample.audio)}).then(parseJson);
+  check(freshVoice.ok===true,'Restored project voice upload failed');
+  const restoredRenderOpts={...options,projectId:restoredId,subtitles:'off',subtitleSource:'auto',transitionType:'cut'};
+  await fetch(base+'/api/video/render/submit?projectId='+restoredId,{
+    method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(restoredRenderOpts)
+  }).then(parseJson);
+  let recoveredJob={};const recoveredStart=Date.now();
+  while(Date.now()-recoveredStart<170000){
+    recoveredJob=await fetch(base+'/api/video/render/status?projectId='+restoredId,{headers}).then(parseJson);
+    if(recoveredJob.status==='COMPLETED')break;
+    if(recoveredJob.status==='FAILED')throw Error('Recovered media render failed: '+recoveredJob.detail);
+    await sleep(900);
+  }
+  check(recoveredJob.status==='COMPLETED','Recovered frames render timeout');
+  const recoveredVideo=await fetch(base+'/api/video/render/file?projectId='+restoredId,{headers});
+  check(recoveredVideo.status===200&&recoveredVideo.headers.get('content-type')==='video/mp4',
+    'Recovered project MP4 unavailable');
+  result.recovery='PASS';
+  result.checks.push('indexeddb-recovery:reference+2-scenes->FFmpeg-MP4:PASS');
+  console.log(prefix,'server restoration of original image keys into MP4 verified, no Cloudflare requests');
   result.success=true;
  }catch(error){
   result.error=String(error.stack||error).slice(0,1500);
