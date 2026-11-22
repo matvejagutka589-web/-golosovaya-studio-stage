@@ -305,7 +305,7 @@ async function autoProduce(proj,opts,settings){
     await synthesizeOfflineVoice({text:settings.scriptText,output:voiceFile});
     const voiceDuration=await secondsOf(voiceFile);
     if(!Number.isFinite(voiceDuration)||voiceDuration<1||voiceDuration>65)throw Error('Длительность озвучки должна быть 1–65 секунд');
-    proj.files.voice=voiceFile;proj.voiceSource='espeak-ng';
+    proj.files.voice=voiceFile;proj.voiceSource='espeak-ng';proj.voiceUpdatedAt=new Date().toISOString();
     delete proj.files.subtitle;proj.subtitleOrigin=null;
     proj.asrJob={status:'EMPTY',attempts:0};
     await persist(proj);
@@ -547,7 +547,7 @@ const server=http.createServer(async (req,res)=>{
           const duration=await secondsOf(target);
           if(!Number.isFinite(duration)||duration<0.5||duration>300)throw Error('Неверная длительность аудио (0,5–300 сек.)');
           const previous=project.files.voice,priorSource=project.voiceSource;
-          project.files.voice=target;project.voiceSource='uploaded';
+          project.files.voice=target;project.voiceSource='uploaded';project.voiceUpdatedAt=new Date().toISOString();
           delete project.files.subtitle;project.subtitleOrigin=null;
           project.asrJob={status:'EMPTY',attempts:0};
           try{await persist(project);}
@@ -890,7 +890,7 @@ const server=http.createServer(async (req,res)=>{
         const info=await synthesizeOfflineVoice({text:script,output:target,rate:148});
         const duration=await secondsOf(target);
         if(!Number.isFinite(duration)||duration<1||duration>65)throw Error('Длительность тестового голоса вне диапазона 1–65 секунд');
-        project.files.voice=target;project.voiceSource='espeak-ng';
+        project.files.voice=target;project.voiceSource='espeak-ng';project.voiceUpdatedAt=new Date().toISOString();
         delete project.files.subtitle;project.subtitleOrigin=null;
         project.asrJob={status:'EMPTY',attempts:0};
         await persist(project);
@@ -945,7 +945,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
+      if(voiceTransferBusy||freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -958,7 +958,7 @@ const server=http.createServer(async (req,res)=>{
       else {
         proj.files[kind]=target;
         if(kind==='voice'){
-          proj.voiceSource='uploaded';
+          proj.voiceSource='uploaded';proj.voiceUpdatedAt=new Date().toISOString();
           delete proj.files.subtitle;
           proj.subtitleOrigin=null;
           proj.asrJob={status:'EMPTY',attempts:0};
@@ -983,7 +983,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons').map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons').map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
@@ -1021,7 +1021,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='auto-submit'&&req.method==='POST'){
       // This entire pipeline uses ONLY on-server Whisper and FFmpeg. No billable AI call.
-      if(running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
+      if(voiceTransferBusy||running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
         return fail(res,409,'Другой монтаж или распознавание уже выполняется');
       let body;
       try{body=JSON.parse((await limitBody(req,18000)).toString('utf8'));}catch{return fail(res,400,'Некорректные настройки автосборки');}
