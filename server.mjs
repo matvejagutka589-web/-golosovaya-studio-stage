@@ -26,6 +26,7 @@ import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
+import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -60,6 +61,8 @@ const motionQueue=[];
 let motionDay={date:'',used:0};
 const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
 let freeVoiceBusy=false;
+let freeMusicBusy=false;
+let freeMusicDay={day:'',count:0};
 const voiceHandoffs=createVoiceHandoffRegistry();
 let voiceTransferBusy=false;
 let parallaxBusy=false;
@@ -561,9 +564,9 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестная операция передачи голоса');
     }
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable()});
-    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
-    if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'},browserImage:{engine:'onnx-community/Janus-Pro-1B-ONNX',status:'experimental-unverified-on-device',requiresApiKey:false,execution:'client-WebGPU',downloadGBApprox:2.4,sourceResolution:'384x384'},personMotion:{engine:'MediaPipe-SelfieSegmenter+FFmpeg',status:'CPU-2.5d-implemented-on-device-segmentation-unverified',requiresApiKey:false,execution:'browser-CPU-plus-server-FFmpeg',modelDownloadApproxKB:250,articulatedAnimation:false}});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable(),freeMusic:true});
+    if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,freeMusic:true,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
+    if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'},browserImage:{engine:'onnx-community/Janus-Pro-1B-ONNX',status:'experimental-unverified-on-device',requiresApiKey:false,execution:'client-WebGPU',downloadGBApprox:2.4,sourceResolution:'384x384'},personMotion:{engine:'MediaPipe-SelfieSegmenter+FFmpeg',status:'CPU-2.5d-implemented-on-device-segmentation-unverified',requiresApiKey:false,execution:'browser-CPU-plus-server-FFmpeg',modelDownloadApproxKB:250,articulatedAnimation:false},proceduralMusic:{engine:'original-cpu-instrumental',status:'ready',moods:MUSIC_MOODS,requiresApiKey:false,externalAIRequests:0,aiGenerated:false}});
     if(pathname.startsWith('/api/video/free/commons/')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const action=pathname.slice('/api/video/free/commons/'.length);
@@ -858,6 +861,58 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод анимации');
     }
+    if(pathname==='/api/video/free/music-file'&&req.method==='GET'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const projectId=url.searchParams.get('projectId');
+      if(!matchId(projectId))return fail(res,400,'Неверный проект');
+      const project=store(projectId),file=project.files.music;
+      if(project.musicKind!=='procedural'||typeof file!=='string'||path.dirname(file)!==projectRoot(projectId)||
+        !path.basename(file).startsWith(projectId+'-procedural-'))
+        return fail(res,404,'Процедурная музыка ещё не создана');
+      const st=await stat(file).catch(()=>null);
+      if(!st||!st.isFile()||st.size<10000||st.size>8*1024*1024)
+        return fail(res,404,'Музыкальный WAV отсутствует');
+      res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':st.size,
+       'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+       'Content-Disposition':'inline; filename="golosovaya-original-music.wav"'});
+      createReadStream(file).pipe(res);return;
+    }
+    if(pathname==='/api/video/free/music'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const projectId=url.searchParams.get('projectId');
+      if(!matchId(projectId))return fail(res,400,'Неверный проект');
+      if(freeMusicBusy||freeVoiceBusy||running||autoBusy||asrBusy||motionBusy||imageBusy||parallaxBusy||voiceTransferBusy)
+        return fail(res,409,'Сервер занят другой обработкой');
+      let body;
+      try{body=JSON.parse((await limitBody(req,700)).toString('utf8'));}
+      catch{return fail(res,400,'Неверные настройки музыкального фона');}
+      let settings;
+      try{settings=validateMusicSettings(body);}
+      catch(error){return fail(res,400,String(error.message).slice(0,120));}
+      const project=store(projectId);
+      if((project.musicAttempts||0)>=4)return fail(res,429,'Лимит: четыре оригинальные дорожки на проект');
+      if(project.files.music&&body?.replace!==true)
+        return fail(res,409,'Музыка уже добавлена. Для замены требуется явное подтверждение');
+      const now=new Date().toISOString().slice(0,10);
+      if(freeMusicDay.day!==now)freeMusicDay={day:now,count:0};
+      if(freeMusicDay.count>=12)return fail(res,429,'Сегодня достигнут лимит бесплатной фоновой музыки');
+      const previous=project.files.music,oldKind=project.musicKind||null,oldAttempts=project.musicAttempts||0;
+      const target=path.join(projectRoot(projectId),projectId+'-procedural-'+randomBytes(8).toString('hex')+'.wav');
+      freeMusicBusy=true;freeMusicDay.count++;
+      try{
+        const info=await renderProceduralMusic({outputPath:target,...settings});
+        project.files.music=target;project.musicKind='procedural';project.musicAttempts=oldAttempts+1;
+        try{await persist(project);}
+        catch(error){project.files.music=previous;project.musicKind=oldKind;project.musicAttempts=oldAttempts;throw error;}
+        if(oldKind==='procedural'&&previous&&previous!==target&&path.dirname(previous)===projectRoot(projectId))
+          await rm(previous,{force:true}).catch(()=>{});
+        return json(res,200,{ok:true,...info,musicReady:true,attempts:project.musicAttempts,
+         remainingProjectAttempts:Math.max(0,4-project.musicAttempts)});
+      }catch(error){
+        await rm(target,{force:true}).catch(()=>{});
+        return fail(res,422,'Создание фоновой музыки: '+String(error?.message||error).slice(0,170));
+      }finally{freeMusicBusy=false;}
+    }
     if(pathname==='/api/video/free/voice-file'&&req.method==='GET'){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const projectId=url.searchParams.get('projectId');
@@ -947,7 +1002,7 @@ const server=http.createServer(async (req,res)=>{
         if(!ext)return fail(res,415,kind==='clip'?'Поддерживаются MP4, JPG, PNG':'Неизвестный формат аудио. Поддерживаются MP3, WAV, M4A, OGG, OPUS, FLAC, AAC, WEBM, AMR, 3GP.');
       }
       const proj=store(projectId);
-      if(parallaxBusy||voiceTransferBusy||freeVoiceBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
+      if(parallaxBusy||voiceTransferBusy||freeVoiceBusy||freeMusicBusy||autoBusy||['PROCESSING','QUEUED','TRANSCRIBING'].includes(proj.job.status)||asrBusy&&kind==='voice')return fail(res,409,'Обработка аудио выполняется');
       let key=kind;
       if(kind==='clip'){
         const index=Number(url.searchParams.get('index')),concept=Number(url.searchParams.get('conceptIndex'));
@@ -964,7 +1019,8 @@ const server=http.createServer(async (req,res)=>{
           delete proj.files.subtitle;
           proj.subtitleOrigin=null;
           proj.asrJob={status:'EMPTY',attempts:0};
-        }else if(kind==='subtitle')proj.subtitleOrigin='manual';
+        }else if(kind==='music')proj.musicKind='uploaded';
+        else if(kind==='subtitle')proj.subtitleOrigin='manual';
       }
       await persist(proj);
       return json(res,200,{ok:true,kind,index:key});
@@ -977,7 +1033,7 @@ const server=http.createServer(async (req,res)=>{
       try{
         const report=await inspectProjectForRender({
           project:store(projectId),conceptIndex,sceneCount,
-          asrInstalled:asrAvailable(),renderBusy:running||autoBusy||asrBusy||motionBusy||imageBusy||freeVoiceBusy||parallaxBusy,
+          asrInstalled:asrAvailable(),renderBusy:running||autoBusy||asrBusy||motionBusy||imageBusy||freeVoiceBusy||freeMusicBusy||parallaxBusy,
           subtitles,allowRobotVoice
         });
         return json(res,200,report);
@@ -1089,7 +1145,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
@@ -1127,7 +1183,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='auto-submit'&&req.method==='POST'){
       // This entire pipeline uses ONLY on-server Whisper and FFmpeg. No billable AI call.
-      if(parallaxBusy||voiceTransferBusy||running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
+      if(parallaxBusy||voiceTransferBusy||freeMusicBusy||running||asrBusy||autoBusy||motionBusy||imageBusy||writerBusy)
         return fail(res,409,'Другой монтаж или распознавание уже выполняется');
       let body;
       try{body=JSON.parse((await limitBody(req,18000)).toString('utf8'));}catch{return fail(res,400,'Некорректные настройки автосборки');}
