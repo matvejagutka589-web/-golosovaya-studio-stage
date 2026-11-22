@@ -6,7 +6,8 @@ import {
 } from '../production-queue.mjs';
 
 const order=(id='a',client='b')=>({
- id:'ord_'+id.repeat(24),clientId:'client_'+client.repeat(24),
+ id:'ord_'+(id.length===24?id:id.repeat(24)),
+ clientId:'client_'+(client.length===24?client:client.repeat(24)),
  status:'PAID_STRIPE_CONFIRMED',
  reviewAudit:{method:'stripe_signed_webhook',mode:'live'},
  quote:{amountCents:3500,currency:'EUR'},
@@ -81,8 +82,9 @@ test('queue has strict capacity and customer concentration limits',()=>{
  assert.throws(()=>make(order('e','b'),sameClient),{statusCode:429});
  const jobs=[];
  for(let i=0;i<QUEUE_LIMIT;i++){
-  const hex=i.toString(16).padStart(2,'0');
-  jobs.push(make(order(hex.slice(-1),(i+1).toString(16)),jobs).job);
+  const hex=i.toString(16).padStart(24,'0');
+  const tenant=(i+1).toString(16).padStart(24,'0');
+  jobs.push(make(order(hex,tenant),jobs).job);
  }
  assert.equal(queueSummary(jobs).waiting,QUEUE_LIMIT);
  assert.throws(()=>make(order('f','e'),jobs),{statusCode:429});
