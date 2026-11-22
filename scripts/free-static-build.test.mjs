@@ -26,7 +26,7 @@ test('Cloudflare Pages builder creates a self-contained shell, FFmpeg ESM worker
  const packagePaths=[
   path.join(packages,'ffmpeg','dist','esm'),
   path.join(packages,'util','dist','esm'),
-  path.join(packages,'core','dist','umd')
+  path.join(packages,'core','dist','esm')
  ];
  for(const p of packagePaths)await mkdir(p,{recursive:true});
  await writeFile(path.join(packagePaths[0],'index.js'),'export class FFmpeg {}');
