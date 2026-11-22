@@ -139,6 +139,9 @@ export async function runStudioBootQA({port,secret}){
   result.rawWordErrorRate=Number(wordErrorRate(expectedRussian,job.rawTranscript||'').toFixed(3));
   check(result.wordErrorRate===0,'Script-aligned captions do not preserve exact narration words');
   check(job.captionSource==='script','Server did not apply script alignment');
+  check(['speech-pauses','speech-pauses-and-recognized-words'].includes(job.timing),'Expected pause-aware word timing from Whisper alignment');
+  check(Number(job.speechIntervalCount)>=1,'Speech activity was not measured');
+  result.checks.push('captions:voice-pauses+script-words:'+job.timing);
   check(/[А-Яа-яЁё]/.test(result.transcript),'Whisper did not recognize Cyrillic Russian speech');
   result.asr='PASS';
   result.checks.push('whisper:RU->SRT:'+job.wordCount+'words:exact-script');
