@@ -9,7 +9,7 @@ const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
  outputMime='',outputReady=false,frameStats=null,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
- sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),shotOptions=new WeakMap(),sceneTransitions=[],activeTimeline=null,fxNodes=[],activeLook='archive',preview=null,previewLoading=false,previewRaf=0,voiceAnalysis=null;
+ sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),shotOptions=new WeakMap(),sceneTransitions=[],activeTimeline=null,fxNodes=[],activeLook='archive',preview=null,previewLoading=false,previewRaf=0,previewGeneration=0,voiceAnalysis=null;
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
@@ -484,16 +484,20 @@ function disposeAudio(){
 // Storyboard uses exactly the final renderFrame(), transitions and focal
 // cropping. Audio comes from the user's own local object URL, not an API.
 function stopPreview({notify=false}={}){
+ previewGeneration++;
  const player=$('storyboard-audio');
  if(previewRaf)cancelAnimationFrame(previewRaf);
  previewRaf=0;player.pause();
  if(preview?.voiceUrl)URL.revokeObjectURL(preview.voiceUrl);
- if(preview&&images===preview.assets)releaseImages();
+ if((preview&&images===preview.assets)||previewLoading)releaseImages();
  preview=null;sceneTransitions=[];
  player.removeAttribute('src');player.load();player.hidden=true;
  $('storyboard-scrub').disabled=true;$('storyboard-scrub').value=0;
  $('storyboard-timestamp').textContent='0:00 / 0:00';
  $('preview-clear').hidden=true;
+ const mirror=$('storyboard-mirror');
+ const mirrorCtx=mirror.getContext('2d',{alpha:false});
+ mirrorCtx.fillStyle='#08170e';mirrorCtx.fillRect(0,0,mirror.width,mirror.height);
  if(notify)$('preview-status').textContent='Предпросмотр очищен. Исходные файлы сохранены.';
 }
 function previewTimeText(seconds){
@@ -547,11 +551,13 @@ async function buildPreview(){
  try{core.safeFiles(files,{audio:voice});}
  catch(e){$('preview-status').textContent=e.message;return;}
  stopPreview();previewLoading=true;
+ const generation=previewGeneration;
  $('preview-build').disabled=true;
  let reading=null,objectURL=null;
  try{
   reading=new (window.AudioContext||window.webkitAudioContext)();
   const buffer=await decoded(voice,reading),duration=buffer.duration;
+  if(generation!==previewGeneration)throw Error('Исходники изменились.');
   core.safeFiles(files,{audio:voice,seconds:duration});
   const timeline=core.buildSceneTimeline(files.length,duration,{
    rhythm:$('rhythm').value,seconds:files.map(f=>sceneSeconds.get(f)||null)
@@ -565,6 +571,7 @@ async function buildPreview(){
   activeLook=$('grade').value;
   $('preview-status').textContent='Подготавливаем предпросмотр без экспорта MP4…';
   for(const f of files){
+   if(generation!==previewGeneration)throw Error('Исходники изменились.');
    let item;
    if(core.isVideoAsset(f))item=await videoSceneOf(f);
    else{
@@ -573,6 +580,12 @@ async function buildPreview(){
     const mask=depthFiles.get(f);
     if(mask)foreground=await bitmapOf(mask,540);
     item={kind:'image',bitmap,foreground,width:bitmap.width,height:bitmap.height};
+   }
+   if(generation!==previewGeneration){
+    if(item.kind==='video'){
+     item.video.pause();item.video.removeAttribute('src');URL.revokeObjectURL(item.url);
+    }else{item.bitmap?.close?.();item.foreground?.close?.();}
+    throw Error('Исходники изменились.');
    }
    item.focus=shotOptions.get(f)||{x:50,y:50,transition:'auto'};
    images.push(item);
@@ -974,6 +987,46 @@ async function convertMp4(){
 $('check').addEventListener('click',()=>{const r=detect();note(r.supported?
  'Запись поддерживается. Итоговый MP4 зависит от кодека браузера; можно пробовать локальный монтаж.':
  'Для этой версии нужна поддержка Canvas, Web Audio и MediaRecorder.');});
+$('preview-build').addEventListener('click',buildPreview);
+$('preview-clear').addEventListener('click',()=>stopPreview({notify:true}));
+$('storyboard-scrub').addEventListener('input',()=>{
+ if(!preview)return;
+ const player=$('storyboard-audio');player.pause();
+ player.currentTime=Number($('storyboard-scrub').value)/1000;
+ try{updatePreviewFrame({seek:true});}catch(e){
+  $('preview-status').textContent='Ошибка перемотки: '+String(e.message||e);
+ }
+});
+$('storyboard-audio').addEventListener('play',()=>{
+ if(!preview)return;
+ if(previewRaf)cancelAnimationFrame(previewRaf);
+ previewRaf=requestAnimationFrame(previewPlaybackLoop);
+});
+$('storyboard-audio').addEventListener('pause',()=>{
+ if(previewRaf)cancelAnimationFrame(previewRaf);
+ previewRaf=0;
+ if(preview){
+  for(const item of images)if(item.kind==='video'){item.video.pause();item.active=false;}
+  updatePreviewFrame({seek:false});
+ }
+});
+$('storyboard-audio').addEventListener('ended',()=>{
+ if(previewRaf)cancelAnimationFrame(previewRaf);
+ previewRaf=0;
+ if(preview)updatePreviewFrame({seek:false});
+});
+for(const id of ['grade','transition','motion','caption-style','hook-text']){
+ $(id).addEventListener(id==='hook-text'?'input':'change',()=>{
+  if(preview){
+   try{updatePreviewFrame({seek:false});}catch(e){$('preview-status').textContent=e.message;}
+  }
+ });
+}
+for(const id of ['voice','srt','rhythm','script-text','audio-aware','quality']){
+ $(id).addEventListener(id==='script-text'?'input':'change',()=>{
+  if(preview||previewLoading)stopPreview({notify:true});
+ });
+}
 $('auto-direct').addEventListener('click',applyAutomaticDirection);
 $('auto-render').addEventListener('click',async()=>{
  const ok=await applyAutomaticDirection();
@@ -987,18 +1040,20 @@ $('music-volume').addEventListener('input',()=>{
 });
 $('images').addEventListener('change',()=>{
  if(recording)return;
+ if(preview||previewLoading)stopPreview({notify:true});
  selectedFiles=Array.from($('images').files||[]).slice(0,core.MAX_SCENES);
  if(($('images').files||[]).length>core.MAX_SCENES)
   note('Выбрано слишком много сцен: использованы только первые 30 файлов. Удали лишние или выбери заново.');
  showSceneOrder();
 });
 document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&preview)$('storyboard-audio').pause();
  if(recording&&document.hidden){
   wasHidden=true;
   note('Вкладка свёрнута — мобильный браузер может пропустить кадры. Результат не будет выдан как готовый.');
  }
 });
-window.addEventListener('pagehide',clearScenePreviews);
+window.addEventListener('pagehide',()=>{stopPreview();clearScenePreviews();});
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  window.addEventListener('load',()=>{
   navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
