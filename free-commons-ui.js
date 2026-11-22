@@ -228,6 +228,7 @@ function reset(){
 }
 function init(options){
  getModel=options.getModel;refreshAssets=options.refreshAssets;flash=options.flash;
+ resetSuggestions();
  byId('commons-search').addEventListener('click',search);
  byId('commons-fill').addEventListener('click',fill);
  byId('commons-credits').addEventListener('click',credits);
