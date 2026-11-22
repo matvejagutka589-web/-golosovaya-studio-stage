@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-let token='',loading=false;
+let token='',loading=false,checkoutMode='disabled';
 const note=text=>{$('status').textContent=String(text).slice(0,300);};
 const show=logged=>{
  $('signin').classList.toggle('hide',logged);
@@ -29,7 +29,27 @@ function card(order){
   box.append(detail('Стоимость: '+(quote.amountCents/100).toFixed(2)+' EUR · '+
    (quote.checkoutAvailable?'Оплата доступна':'Платёжной ссылки пока нет')));
  }
- if(order.status==='AWAITING_PAYMENT'){
+ if(order.status==='AWAITING_PAYMENT'&&quote?.checkoutAvailable){
+  const pay=document.createElement('button');
+  pay.type='button';
+  pay.textContent=checkoutMode==='test'?'Открыть Stripe (ТЕСТ — без настоящих денег)':
+    'Оплатить через Stripe Checkout';
+  pay.addEventListener('click',async()=>{
+   if(loading)return;
+   if(!confirm(checkoutMode==='test'?'Открыть тестовую страницу оплаты Stripe? Реальные деньги не списываются.':
+    'Перейти к безопасной оплате '+(quote.amountCents/100).toFixed(2)+' EUR через Stripe?'))return;
+   loading=true;pay.disabled=true;
+   try{
+    const result=await api('checkout',{orderId:order.id});
+    const url=new URL(result.url);
+    if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')
+     throw Error('Неверный домен платёжной страницы.');
+    window.location.assign(url.href);
+   }catch(error){note(error.message);loading=false;pay.disabled=false;}
+  });
+  box.append(pay,detail('Статус оплаты меняется только по подписанному уведомлению Stripe, не после возврата из браузера.'));
+ }
+ if(order.status==='AWAITING_PAYMENT'&&!quote?.checkoutAvailable&&!order.stripeCheckoutCreated){
   const form=document.createElement('form');
   const label=document.createElement('label');label.textContent='Номер внешнего платежа (только если действительно оплатили)';
   const input=document.createElement('input');input.required=true;input.minLength=6;input.maxLength=120;
@@ -43,7 +63,7 @@ function card(order){
    catch(error){note(error.message);}
   });box.append(form);
  }
- if(['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)){
+ if(['QUOTE_REQUESTED','AWAITING_PAYMENT'].includes(order.status)&&!order.stripeCheckoutCreated){
   const cancel=document.createElement('button');cancel.className='secondary';cancel.type='button';cancel.textContent='Отменить заявку';
   cancel.addEventListener('click',async()=>{
    if(!confirm('Отменить эту заявку?'))return;
@@ -56,10 +76,13 @@ function card(order){
 async function refresh(){
  if(!token)return;const result=await api('list');
  $('customer-name').textContent='Мои заявки · '+result.client.label;
+ checkoutMode=result.readiness?.environment||'disabled';
  const target=$('orders');target.replaceChildren();
  if(!result.orders.length)target.append(detail('Заявок пока нет.'));
  for(const order of result.orders)target.append(card(order));
- note('Заявок: '+result.orders.length+'. Оплата и автоматический GPU сейчас отключены.');
+ note('Заявок: '+result.orders.length+'. Stripe: '+
+  (checkoutMode==='disabled'?'не подключён':checkoutMode==='test'?'только тест':'подключён')+
+  '. GPU пока отключён.');
  show(true);
 }
 async function login(){
