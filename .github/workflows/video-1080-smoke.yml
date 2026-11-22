@@ -1,0 +1,53 @@
+name: One-time free Studio 1080p delivery quality verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/video-1080-smoke.yml'
+jobs:
+  real-1080p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare locally bundled FFmpeg and Chrome
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          cd free-start
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+          cd ..
+          mkdir -p /tmp/studio-1080p-playwright
+          npm install --prefix /tmp/studio-1080p-playwright --ignore-scripts --no-audit --no-fund playwright@latest
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -n "$CHROME" ]; then
+            echo "STUDIO_CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+          else
+            /tmp/studio-1080p-playwright/node_modules/.bin/playwright install chromium
+          fi
+      - name: Actually render and transcode 1080x1920 30fps
+        env:
+          PLAYWRIGHT_MODULE: /tmp/studio-1080p-playwright/node_modules/playwright/index.mjs
+          STUDIO_QA_OUT: /tmp/studio-1080p-qa
+          STUDIO_QA_STATIC_DIR: free-start/dist
+          STUDIO_QA_CONVERT: '1'
+          STUDIO_QA_MIXED: '1'
+          STUDIO_QA_QUALITY: '1080'
+          STUDIO_QA_FPS: '30'
+          STUDIO_QA_DIRECTOR: '1'
+          STUDIO_QA_FOREGROUND: '1'
+        run: node scripts/browser-video-qa.mjs
+      - name: Preserve actual video, screenshots and QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-real-1080p-qa
+          path: /tmp/studio-1080p-qa/
+          retention-days: 7
+          if-no-files-found: warn
