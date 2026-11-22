@@ -1070,7 +1070,7 @@ async function probeStudio09(){
 probeStudio09();
 loadUI();attachListeners();initImport();frameStudio=createFrameStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});frameStudio.init();frameStudio.render();motionStudio=createMotionStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});motionStudio.init();motionStudio.render();musicStudio=createMusicStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});musicStudio.init();musicStudio.render();renderStudio=createRenderStudio({getModel:()=>model,persist,flash,status:()=>status,askCode:showCodeDialog});renderStudio.init();renderStudio.hydrateOptions();
 detectCapabilities().then(()=>{
- const share=new URLSearchParams(location.search).get('voiceShare');
+ const share=typeof location==='undefined'?null:new URLSearchParams(location.search).get('voiceShare');
  if(share){
   history.replaceState(null,'',location.pathname);
   if(share==='received'){
