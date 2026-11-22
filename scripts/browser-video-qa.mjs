@@ -42,7 +42,7 @@ await writeFile(srtPath,
 const playwrightPath=process.env.PLAYWRIGHT_MODULE;
 if(!playwrightPath)throw Error('PLAYWRIGHT_MODULE is required');
 const {chromium}=await import(pathToFileURL(playwrightPath).href);
-const server=spawn('python3',['-m','http.server','18877','--directory','free-start'],{
+const server=spawn('python3',['-m','http.server','18877','--directory',process.env.STUDIO_QA_STATIC_DIR||'free-start'],{
  cwd:process.cwd(),stdio:'ignore'
 });
 try{
@@ -115,12 +115,46 @@ try{
    run('ffmpeg',['-hide_banner','-loglevel','error','-y','-ss',time,
     '-i',file,'-frames:v','1','-update','1',join(dir,name)]);
   }
+  let converted=null;
+  if(process.env.STUDIO_QA_CONVERT==='1'){
+   if(!isStandardMp4&&!conversionVisible)
+    throw Error('Incompatible recording cannot be transcoded using site UI.');
+   if(!isStandardMp4){
+    await page.locator('#convert').click();
+    await page.waitForFunction(()=>document.querySelector('#format-warning')?.textContent?.includes('H.264/AAC')||
+      document.querySelector('#status')?.textContent?.includes('Конвертация в MP4 не удалась'),
+      null,{timeout:220000});
+    const state=await page.locator('#status').innerText();
+    if(/Конвертация в MP4 не удалась/.test(state))
+     throw Error('Real browser FFmpeg.wasm conversion failed: '+state);
+    if(!(await page.locator('#convert').isHidden()))
+     throw Error('Conversion did not finish in the UI.');
+   }
+   const convertedName=await page.locator('#download').getAttribute('download');
+   if(!convertedName?.endsWith('.mp4'))throw Error('FFmpeg did not produce MP4 filename');
+   const future=page.waitForEvent('download');
+   await page.locator('#download').click();
+   const completed=await future;
+   const finalFile=join(dir,'actual-compatible-h264.mp4');
+   await completed.saveAs(finalFile);
+   const finalInfo=JSON.parse(run('ffprobe',['-v','error','-show_entries',
+    'format=duration,size:stream=codec_type,codec_name,width,height',
+    '-of','json',finalFile]));
+   const vv=finalInfo.streams?.find(x=>x.codec_type==='video');
+   const aa=finalInfo.streams?.find(x=>x.codec_type==='audio');
+   if(vv?.codec_name!=='h264'||aa?.codec_name!=='aac')
+    throw Error('Browser transcoding produced wrong codecs: '+vv?.codec_name+' / '+aa?.codec_name);
+   converted={video:vv.codec_name,audio:aa.codec_name,size:finalInfo.format.size,
+    duration:finalInfo.format.duration};
+   await page.screenshot({path:join(dir,'editor-after-conversion.png'),fullPage:true});
+   console.log('ACTUAL BROWSER FFMPEG.WASM H264/AAC TRANSCODE '+JSON.stringify(converted));
+  }
   await page.screenshot({path:join(dir,'editor-after-render.png'),fullPage:true});
   const summary={qa:'REAL_BROWSER_RENDER',source:'synthetic images and tones',
    seconds:probe.format?.duration||null,frames,bytes:size,
    video:{codec:video.codec_name,width:video.width,height:video.height},
    audio:{codec:audio.codec_name},uiStatus,
-   deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,
+   deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
   await writeFile(join(dir,'qa.json'),JSON.stringify(summary,null,2)+'\n');
