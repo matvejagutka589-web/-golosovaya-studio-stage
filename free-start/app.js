@@ -215,6 +215,35 @@ async function bitmapOf(file){
   return await createImageBitmap(file);
  }
 }
+async function videoSceneOf(file){
+ const video=document.createElement('video'),url=URL.createObjectURL(file);
+ video.src=url;video.muted=true;video.defaultMuted=true;video.volume=0;
+ video.loop=true;video.playsInline=true;video.preload='auto';
+ try{
+  await new Promise((resolve,reject)=>{
+   if(video.readyState>=2)return resolve();
+   let timer=null;
+   const cleanup=()=>{
+    clearTimeout(timer);
+    video.removeEventListener('loadeddata',ready);
+    video.removeEventListener('error',fail);
+   };
+   const ready=()=>{cleanup();resolve();};
+   const fail=()=>{cleanup();reject(Error('Браузер не декодирует '+file.name));};
+   video.addEventListener('loadeddata',ready,{once:true});
+   video.addEventListener('error',fail,{once:true});
+   timer=setTimeout(()=>{cleanup();reject(Error('Видеосцена '+file.name+' не загрузилась за 20 секунд.'));},20000);
+   video.load();
+  });
+  if(!video.videoWidth||!video.videoHeight||!Number.isFinite(video.duration)||video.duration<0.25)
+   throw Error('Некорректный видеофайл: '+file.name);
+  return {kind:'video',video,url,width:video.videoWidth,height:video.videoHeight,
+   duration:video.duration,active:false,failed:false};
+ }catch(error){
+  video.pause();video.removeAttribute('src');video.load();
+  URL.revokeObjectURL(url);throw error;
+ }
+}
 async function decoded(file,context){
  try{
   return await context.decodeAudioData(await file.arrayBuffer());
@@ -253,7 +282,7 @@ async function render(){
   if(srt&&srt.size>25000)throw Error('SRT не должен превышать 25 КБ.');
  }catch(error){note(error.message);return;}
  // Every browser render is an explicit user action.
- if(!confirm('Собрать ролик на этом устройстве? Изображения, звук и SRT не загружаются в облако. Не блокируй экран и не переключай вкладку во время записи.'))return;
+ if(!confirm('Собрать ролик на этом устройстве? Фотографии, видеосцены, звук и SRT останутся локально. Не блокируй экран и не переключай вкладку.'))return;
  cancelled=false;wasHidden=false;setBusy(true);clearOutput();
  showSceneOrder();
  const quality=$('quality').value==='720'?720:540,fps=$('fps').value==='30'?30:24;
@@ -267,10 +296,15 @@ async function render(){
   const duration=voiceBuffer.duration;
   core.safeFiles(photos,{audio:voice,seconds:duration});
   if(!Number.isFinite(duration))throw Error('Не удалось определить длительность озвучки.');
-  note('Открываем изображения…');
+  note('Подготавливаем фотографии и видеосцены локально…');
   for(let i=0;i<photos.length;i++){
    if(cancelled)throw Error('Сборка отменена.');
-   images.push(await bitmapOf(photos[i]));
+   const file=photos[i];
+   if(core.isVideoAsset(file))images.push(await videoSceneOf(file));
+   else{
+    const bitmap=await bitmapOf(file);
+    images.push({kind:'image',bitmap,width:bitmap.width,height:bitmap.height});
+   }
    $('progress').value=Math.round(15*(i+1)/photos.length);
   }
   const script=$('script-text').value.trim();
@@ -278,7 +312,7 @@ async function render(){
    script?core.approximateCaptions(script,duration):[];
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
-  renderFrame(0,duration,cues);
+  renderFrame(0,duration,cues,{activate:false});
   let duckNode=null,duckCurve=null;
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
@@ -314,12 +348,17 @@ async function render(){
   }
   voiceSource.start(startAt);
   if(musicSource)musicSource.start(startAt);
-  // MediaRecorder outputs frames from canvas.captureStream; WebAudio is the
-  // timeline clock. Captions/zoom are painted once per animation frame.
+  // WebAudio drives the clock. Mixed scenes may still drop frames if the
+  // device is under load, so failures invalidate the video output.
+  let frameError=null;
   const tick=()=>{
    if(cancelled)return;
    const t=Math.max(0,audio.currentTime-startAt);
-   renderFrame(Math.min(t,duration),duration,cues);
+   try{renderFrame(Math.min(t,duration),duration,cues);}catch(e){
+    frameError=e;cancelled=true;
+    if(recorder?.state==='recording')recorder.stop();
+    return;
+   }
    $('progress').value=Math.min(98,Math.round(t/duration*100));
    if(t>=duration+0.12){
     if(recorder?.state==='recording')recorder.stop();
@@ -336,6 +375,7 @@ async function render(){
    if(recorder?.state==='recording')recorder.stop();
   },(duration+3)*1000);
   await finished;
+  if(frameError)throw frameError;
   if(cancelled)throw Error('Сборка отменена. Файл не сохранён.');
   if(wasHidden)throw Error('Вкладка была свёрнута во время монтажа. Запись могла потерять кадры — собери снова, не выключая экран.');
   const claimedType=recorder.mimeType||support.mime;
@@ -472,7 +512,7 @@ $('images').addEventListener('change',()=>{
  if(recording)return;
  selectedFiles=Array.from($('images').files||[]).slice(0,core.MAX_SCENES);
  if(($('images').files||[]).length>core.MAX_SCENES)
-  note('Выбрано слишком много изображений. Используй максимум 10 кадров.');
+  note('Выбрано слишком много сцен. Используй максимум 10 файлов.');
  showSceneOrder();
 });
 document.addEventListener('visibilitychange',()=>{
