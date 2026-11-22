@@ -1008,6 +1008,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-watch').addEventListener('click',()=>mp4(false));
   find('render-download').addEventListener('click',()=>mp4(true));
   find('render-music-volume').addEventListener('input',()=>{find('render-volume-value').textContent=find('render-music-volume').value+'%';});
+  find('render-voice-master').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),voiceMasterMode:find('render-voice-master').value};persist();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
   window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);});
   showStatus();
