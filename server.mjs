@@ -14,6 +14,7 @@ import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
+import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
@@ -294,6 +295,7 @@ async function render(proj,opts) {
     const clips=[];
     for(let i=0;i<count;i++){const item=proj.clips[concept+'-'+i];if(!item)throw new Error('Missing scene '+(i+1));clips.push(item);}
     if(!proj.files.voice)throw new Error('Voice file missing');
+    job.voiceMasterMode=voiceMasterMode(opts.voiceMasterMode);
     const rawTime=await secondsOf(proj.files.voice);
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
     // Video ends with the voice, without the old 0.3 s of empty picture.
@@ -368,7 +370,7 @@ async function render(proj,opts) {
       filters+='[vmerged]ass='+filepath+'[vfinal];';
     }else filters+='[vmerged]null[vfinal];';
     const audible=Math.max(.06,duration-.15).toFixed(3);
-    filters+='['+voiceIndex+':a]aresample=48000,atrim=duration='+duration.toFixed(3)+',asetpts=PTS-STARTPTS[voice];';
+    filters+='['+voiceIndex+':a]'+buildVoiceMasterFilter({mode:job.voiceMasterMode,duration})+'[voice];';
     if(usingMusic){
       const vol=Number(opts.musicVolume);
       const volume=Math.min(.35,Math.max(0,Number.isFinite(vol)?vol:.12));
@@ -387,6 +389,8 @@ async function render(proj,opts) {
       subtitleFile:hasCaptions?subtitleFile:null
     });
     job.quality=quality;
+    job.quality.voiceMode=job.voiceMasterMode;
+    job.quality.voiceDescription=voiceModeDescription(job.voiceMasterMode);
     if(quality.status==='FAIL')throw Error('Контроль качества: '+quality.critical.join('; ').slice(0,210));
     proj.output=output;job.status='COMPLETED';
     job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'')
@@ -741,6 +745,7 @@ const server=http.createServer(async (req,res)=>{
        layoutMode:body.layoutMode==='document'?'document':'cinematic',
        transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
        cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
+       voiceMasterMode:voiceMasterMode(body.voiceMasterMode),
        sceneWeights:weights,script:scriptText
       };
       const settings={
