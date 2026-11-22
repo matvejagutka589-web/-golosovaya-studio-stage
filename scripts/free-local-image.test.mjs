@@ -78,7 +78,11 @@ test('real Janus API is invoked and an actual 720x1280 frame is returned for mon
  assert.equal(trace.generations,1);
  assert.equal(trace.requestedTokens,576);
  assert.equal(trace.options.device,'webgpu');
- assert.equal(trace.options.dtype.language_model,'q4f16');
+ assert.equal(trace.options.dtype.language_model,'q4');
+ assert.equal(trace.options.dtype.lm_head,'fp32');
+ assert.equal(trace.options.dtype.gen_head,'fp32');
+ assert.equal(trace.options.dtype.gen_img_embeds,'fp32');
+ assert.equal(trace.options.dtype.image_decode,'fp32');
  assert.equal(trace.pixels,384*384*4);
  assert.equal(result.source,'local-ai');
  assert.equal(result.width,720);assert.equal(result.height,1280);
