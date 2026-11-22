@@ -85,6 +85,38 @@ export async function runStudioBootQA({port,secret}){
  try{
   const sample=await generateSample(dir);
   console.log(prefix,'generated synthetic RU speech, seconds='+sample.length.toFixed(2));
+  // Verify a genuine local instrumental WAV through the real protected HTTP API.
+  // Music is algorithmic, not a remote AI generation or borrowed song.
+  const musicId='qa-music-'+randomBytes(6).toString('hex');
+  const musicUrl=base+'/api/video/free/music?projectId='+musicId;
+  const unauthorizedMusic=await fetch(musicUrl,{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({mood:'tension',duration:12,seed:17})
+  });
+  check(unauthorizedMusic.status===401,'Anonymous users could create CPU music');
+  const originalMusic=await fetch(musicUrl,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({mood:'tension',duration:12,seed:17})
+  }).then(parseJson);
+  check(originalMusic.ok===true&&originalMusic.engine==='procedural-cpu'&&
+   originalMusic.externalAIRequests===0&&originalMusic.requiresApiKey===false,
+   'Original CPU music was not actually generated');
+  const soundtrack=await fetch(base+'/api/video/free/music-file?projectId='+musicId,{headers});
+  check(soundtrack.ok&&soundtrack.headers.get('content-type')==='audio/wav',
+   'Protected soundtrack preview failed');
+  const wavBytes=Buffer.from(await soundtrack.arrayBuffer());
+  check(wavBytes.toString('ascii',0,4)==='RIFF'&&wavBytes.toString('ascii',8,12)==='WAVE'
+   &&wavBytes.length>100000,'Original music preview is not a playable WAV');
+  const musicAssets=await fetch(base+'/api/video/render/assets?projectId='+musicId,{headers}).then(parseJson);
+  check(musicAssets.music===true&&musicAssets.musicKind==='procedural',
+   'Music was not persisted in the project for FFmpeg mix');
+  const overwriteRejected=await fetch(musicUrl,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({mood:'ambient',duration:12,seed:31})
+  });
+  check(overwriteRejected.status===409,'Existing music could be overwritten silently');
+  result.checks.push('original-CPU-music:private-WAV+project-persistence+no-paid-API+overwrite-protection:PASS');
+
   // Actual CPU 2.5D video composition from a synthetic portrait PNG and
   // a transparent foreground. No MediaPipe download occurs during this QA:
   // segmentation is covered separately and this tests the SERVER/FFmpeg path.
