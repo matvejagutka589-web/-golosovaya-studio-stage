@@ -21,7 +21,7 @@ No UI button can override this server-side guard.
 | Project snapshots | Railway mounted disk | Integrated |
 | Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
 | AI image | Local FLUX | **Not installed; GPU needed** |
-| Archival images | Wikimedia Commons public domain / CC0 | **Integrated; remote search not yet live-tested** |
+| Archival images | Wikimedia Commons public domain / CC0 / CC BY | **Integrated; anonymous Wikimedia API reachable on Railway** |
 | AI character animation | Local Wan | **Not installed; GPU needed** |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
 | Payments and account separation | — | **Not implemented** |
@@ -29,7 +29,7 @@ No UI button can override this server-side guard.
 ## Current working local pipeline
 
 1. Write or edit a script in Studio; make the storyboard without a model.
-2. Upload JPG/PNG or existing MP4 files for each scene, **or** search the keyless Wikimedia Commons panel for public-domain / CC0 historic imagery.
+2. Upload JPG/PNG or existing MP4 files for each scene, **or** search the keyless Wikimedia Commons panel for public-domain, CC0 or CC BY historic imagery (attribution required for CC BY).
 3. In Production, press **Автосборка: SRT + MP4** with a voice from the original Голосовая. A test-only robotic voice can be explicitly opted in.
 4. With no uploaded voice, the user must explicitly check **Разрешить тестовый роботизированный голос** to generate eSpeak demo narration. Otherwise the render remains disabled.
 5. The same job creates captions using whisper.cpp and renders a real MP4 with
@@ -55,16 +55,21 @@ previews their Commons source/license and confirms with **«Применить
 подобранные кадры»**. Unmatched scenes stay empty rather than being silently
 filled with unrelated photographs. Only blank scenes are affected; no upload
 is overwritten and selected files are unique within each proposal set.
-Only photos whose metadata explicitly identifies public domain or CC0 are
-allowed. The backend checks the source metadata again on import and only
+Only photos whose metadata explicitly identifies public domain, CC0 or a
+standard CC BY licence (2.0, 2.5, 3.0 or 4.0) are allowed. CC BY-SA is excluded.
+CC BY requires creator, source URL and licence in the final video's public
+attribution/description; the source manifest includes all of those details. The backend checks the source metadata again on import and only
 accepts Wikimedia-hosted JPEG/PNG images. This is archival media retrieval,
 **not AI image generation**.
 
 The server caches repeated searches and limits Wikimedia API traffic to
 30 searches/day, 20 imports/day, 10 archive photos per project and 4 MB/file.
 These limits protect the owner's 500 MB persistent Railway volume.
-External Wikimedia reachability is not yet confirmed by a real production
-query. Image descriptions and rights metadata require user review.
+Railway's read-only live check confirmed the Wikimedia API is reachable.
+The first strict PD/CC0 query returned no eligible image; the allowed set was
+subsequently expanded to standard CC BY with mandatory credits and bounded
+second-page searches. Non-copyright restrictions and historical accuracy still
+require user review.
 
 ## Existing Голосовая voice handoff
 
@@ -98,7 +103,7 @@ responsibility.
 - `GET /api/video/free/engines`: exact statuses for each engine
 
 ## Owner-code-protected endpoints
-- `GET /api/video/free/commons/search?q=...`: public-domain/CC0 archive search
+- `GET /api/video/free/commons/search?q=...`: PD, CC0 and CC BY archive search with credits
 - `POST /api/video/free/commons/import`: licensed photo into a scene
 - `GET /api/video/free/commons/credits?projectId=...`: source manifest
 - `POST /api/video/free/voice?projectId=...` with JSON `{ "script": "..." }`
