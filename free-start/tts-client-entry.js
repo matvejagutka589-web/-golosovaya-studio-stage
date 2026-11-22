@@ -1,14 +1,21 @@
 import {TtsSession} from '@mintplex-labs/piper-tts-web';
 import {MAX_NARRATION_CHARS,normalizeNarration,splitNarration,joinWavBuffers} from './voice-output.mjs';
+import {makeClientPackage} from './client-delivery.mjs';
 const $=id=>document.getElementById(id);
 const button=$('generate'),cancel=$('cancel'),output=$('download'),
-      player=$('player'),send=$('send-to-editor'),voiceSelect=$('voice');
+      player=$('player'),send=$('send-to-editor'),voiceSelect=$('voice'),
+      prepare=$('prepare-package'),zipLink=$('download-package'),orderName=$('order-name');
 const supported=new Set(['ru_RU-denis-medium','ru_RU-dmitri-medium']);
-let session=null,loadedVoice=null,objectUrl=null,lastWav=null,lastText='';
+let session=null,loadedVoice=null,objectUrl=null,lastWav=null,lastText='',lastMastered=false,zipURL=null;
 let running=false,cancelRequested=false;
 function status(message){$('status').textContent=String(message||'').slice(0,400);}
+function clearPackage(){
+ if(zipURL){URL.revokeObjectURL(zipURL);zipURL=null;}
+ zipLink.hidden=true;zipLink.removeAttribute('href');
+}
 function clearResult(){
- lastWav=null;lastText='';send.hidden=true;send.disabled=false;
+ clearPackage();prepare.hidden=true;
+ lastWav=null;lastText='';lastMastered=false;send.hidden=true;send.disabled=false;
  if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
  output.hidden=true;output.removeAttribute('href');
  player.pause();player.hidden=true;player.removeAttribute('src');player.load();
@@ -19,6 +26,11 @@ function refreshCounter(){
  $('char-counter').style.color=n>MAX_NARRATION_CHARS?'#ffa0a0':'';
 }
 $('text').addEventListener('input',()=>{refreshCounter();clearResult();});
+$('mastering').addEventListener('change',clearResult);
+orderName.addEventListener('input',()=>{
+ clearPackage();
+ $('package-status').textContent='Название изменено. Создай новый ZIP из готового WAV.';
+});
 refreshCounter();
 voiceSelect.addEventListener('change',()=>{
  clearResult();session=null;loadedVoice=null;TtsSession._instance=null;
@@ -71,7 +83,8 @@ button.addEventListener('click',async()=>{
   const finalWav=new Blob([result],{type:'audio/wav'});
   if(finalWav.size<128||finalWav.size>35*1024*1024)
    throw Error('Готовый аудиофайл не прошёл проверку размера.');
-  lastWav=finalWav;lastText=text;
+  lastWav=finalWav;lastText=text;lastMastered=$('mastering').checked;
+  prepare.hidden=false;
   objectUrl=URL.createObjectURL(finalWav);
   player.src=objectUrl;player.hidden=false;
   output.href=objectUrl;
@@ -93,6 +106,26 @@ button.addEventListener('click',async()=>{
   cancel.hidden=true;cancel.disabled=false;
  }
 });
+prepare.addEventListener('click',async()=>{
+ if(!lastWav){$('package-status').textContent='Сначала создай WAV.';return;}
+ const expectedWav=lastWav;
+ prepare.disabled=true;clearPackage();
+ $('package-status').textContent='Собираем ZIP локально. Файлы никуда не отправляются...';
+ try{
+  const result=await makeClientPackage({
+   wav:expectedWav,script:lastText,voiceId:voiceSelect.value,
+   title:orderName.value,normalize:lastMastered
+  });
+  if(lastWav!==expectedWav)return;
+  zipURL=URL.createObjectURL(result.blob);
+  zipLink.href=zipURL;
+  zipLink.download=result.filename;
+  zipLink.hidden=false;
+  $('package-status').textContent='ZIP готов: WAV, текст и документы заказа. Нажми «Скачать пакет ZIP». Оплату и права на коммерческое использование проверь отдельно.';
+ }catch(error){
+  $('package-status').textContent='Не получилось собрать ZIP: '+String(error?.message||error).slice(0,200);
+ }finally{prepare.disabled=false;}
+});
 send.addEventListener('click',async()=>{
  if(!lastWav){status('Сначала создай озвучку.');return;}
  if(!window.__golosovayaVoiceTransfer?.save){
@@ -109,4 +142,4 @@ send.addEventListener('click',async()=>{
   send.disabled=false;
  }
 });
-window.addEventListener('pagehide',()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);});
+window.addEventListener('pagehide',()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);if(zipURL)URL.revokeObjectURL(zipURL);});
