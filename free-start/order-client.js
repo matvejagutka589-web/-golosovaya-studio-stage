@@ -3,12 +3,14 @@ import {buildClientRequest,formatRequestText,requestFileName}
 
 const $=id=>document.getElementById(id);
 const form=$('request-form'),service=$('service'),result=$('result'),message=$('request-preview');
-let request=null,linkUrl=null,text='';
+let request=null,linkUrl=null,text='',serverReady=false,submitting=false,receipt=null;
 const status=value=>{$('request-status').textContent=String(value||'').slice(0,450);};
 function release(){
  if(linkUrl){URL.revokeObjectURL(linkUrl);linkUrl=null;}
  $('download-request').removeAttribute('href');
- request=null;text='';result.hidden=true;
+ request=null;text='';receipt=null;result.hidden=true;
+ $('storage-consent').checked=false;$('storage-consent').disabled=false;
+ $('submit-server').disabled=false;$('server-status').textContent='';
 }
 function updateFields(){
  const video=service.value!=='voice';
@@ -74,4 +76,56 @@ $('copy').addEventListener('click',async()=>{
   status('Текст скопирован. Теперь вставь и ОТПРАВЬ его исполнителю в выбранном приложении.');
  }catch(e){status('Не удалось скопировать автоматически. Выдели текст заявки и скопируй вручную.');}
 });
+
+async function detectIntake(){
+ try{
+  const res=await fetch('/api/orders',{method:'GET',cache:'no-store',credentials:'omit'});
+  const data=await res.json().catch(()=>({}));
+  serverReady=res.ok&&data.enabled===true;
+ }catch{serverReady=false;}
+ $('server-panel').hidden=!serverReady;
+ if(!serverReady)status('Заявка подготовится локально. Прямой приём ещё не настроен — используй ручную отправку.');
+}
+detectIntake();
+$('submit-server').addEventListener('click',async()=>{
+ if(!request||submitting||receipt)return;
+ if(!serverReady)return status('Приём заявок сейчас не подключён. Отправь сообщение вручную.');
+ if(!$('storage-consent').checked){
+  $('server-status').textContent='Для серверного приёма нужно отдельное согласие на хранение данных.';
+  return;
+ }
+ submitting=true;$('submit-server').disabled=true;
+ $('server-status').textContent='Отправляем заявку на сервер…';
+ try{
+  const payload={...formData(),storageConsent:true,website:$('website').value};
+  const res=await fetch('/api/orders',{
+   method:'POST',cache:'no-store',credentials:'omit',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+  });
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok||data.accepted!==true||!/^ord_[a-f0-9]{24}$/.test(data.id||''))
+   throw Error(data.error||'Сервер не подтвердил сохранение.');
+  receipt=data;
+  $('storage-consent').disabled=true;
+  $('server-status').textContent='Заявка принята сервером: '+data.id+
+   '. Сохрани номер. Оплата не подтверждена; срок выполнения согласуется отдельно.';
+  status('Заявка № '+data.id+' сохранена на сервере. Можно дополнительно скопировать её текст.');
+  // The draft's original status NOT_SUBMITTED is no longer shown as the receipt.
+  text='ЗАЯВКА ПРИНЯТА НА СЕРВЕРЕ STUDIO\nНомер: '+data.id+
+   '\nСтатус: ожидает рассмотрения\n'+formatRequestText(request)
+    .replace('Это черновик для ручной отправки, не зарегистрированный заказ.',
+      'Копия ранее подготовленного запроса.');
+  message.value=text;
+  if(linkUrl)URL.revokeObjectURL(linkUrl);
+  const saved={...request,status:'RECEIVED',serverReceipt:data};
+  linkUrl=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)+'\n'],{type:'application/json'}));
+  $('download-request').href=linkUrl;
+  $('download-request').download='golosovaya-'+data.id+'.json';
+ }catch(e){
+  $('server-status').textContent='Сервер не подтвердил приём: '+String(e?.message||e).slice(0,200)+
+   '. Не отправляй повторно без проверки — возможен дубликат. Можешь отправить сообщение вручную.';
+  $('submit-server').disabled=false;
+ }finally{submitting=false;}
+});
+
 window.addEventListener('pagehide',()=>{if(linkUrl)URL.revokeObjectURL(linkUrl);});
