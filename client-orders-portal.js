@@ -70,6 +70,14 @@ function card(order){
    try{await api('cancel',{orderId:order.id});await refresh();}catch(error){note(error.message);}
   });box.append(cancel);
  }
+ const queue=order.production?.queue;
+ if(queue?.status==='WAITING_EXTERNAL_GPU')
+  box.append(detail('Подготовка: очередь №'+queue.position+
+   '. Ожидается внешняя GPU. Срок пока неизвестен; запуск и списания не производятся.'));
+ else if(queue?.status==='CANCELLED')
+  box.append(detail('Ожидание GPU отменено владельцем; для дальнейших действий нужна отдельная договорённость.'));
+ else if(order.status==='PAID_STRIPE_CONFIRMED')
+  box.append(detail('Оплата подтверждена. Следующий этап — проверка бюджета и постановка владельцем в очередь.'));
  box.append(detail(order.note));
  return box;
 }
