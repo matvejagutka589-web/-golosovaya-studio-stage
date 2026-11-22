@@ -78,6 +78,34 @@ function card(order){
   box.append(detail('Ожидание GPU отменено владельцем; для дальнейших действий нужна отдельная договорённость.'));
  else if(order.status==='PAID_STRIPE_CONFIRMED')
   box.append(detail('Оплата подтверждена. Следующий этап — проверка бюджета и постановка владельцем в очередь.'));
+ if(order.status==='PAYMENT_REVIEW_REQUIRED')
+  box.append(detail('⚠ Платёж оспаривается или возвращается. Передача результата приостановлена.'));
+ if(order.delivery?.ready&&order.status==='PAID_STRIPE_CONFIRMED'){
+  const download=document.createElement('button');download.type='button';
+  download.textContent='↓ Скачать мой готовый MP4';
+  download.addEventListener('click',async()=>{
+   download.disabled=true;
+   try{
+    const response=await fetch('/api/studio-orders/client/delivery?'+
+     new URLSearchParams({orderId:order.id}),{
+     cache:'no-store',headers:{Authorization:'Bearer '+token}
+    });
+    if(!response.ok){
+     const info=await response.json().catch(()=>({}));
+     throw Error(info.error||'Результат недоступен: '+response.status);
+    }
+    const file=await response.blob();
+    if(file.type!=='video/mp4'||file.size<4096||file.size>40*1024*1024)
+     throw Error('Сервер вернул некорректный MP4.');
+    const url=URL.createObjectURL(file);
+    const a=document.createElement('a');a.href=url;
+    a.download='golosovaya-'+order.id+'.mp4';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    note('Скачивание готового ролика началось. Доступен только твой заказ.');
+   }catch(error){note('Скачивание: '+String(error.message||error));}
+   finally{download.disabled=false;}
+  });box.append(download);
+ }
  box.append(detail(order.note));
  return box;
 }
