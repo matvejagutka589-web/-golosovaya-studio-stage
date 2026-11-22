@@ -14,8 +14,8 @@ class E{
  remove(){}
  click(){return this.listeners.click?.();}
 }
-function makeStudio({existing=[]}={}){
- const nodes=new Map(),calls=[],imports=[],clipKeys=[...existing];
+function makeStudio({existing=[],voice=false,voiceSource='uploaded'}={}){
+ const nodes=new Map(),calls=[],imports=[],completed=[],clipKeys=[...existing];
  const element=id=>{if(!nodes.has(id))nodes.set(id,new E(id));return nodes.get(id);};
  const document={getElementById:element,createElement:tag=>new E(tag),createTextNode:s=>Object.assign(new E('text'),{textContent:s}),body:new E('body')};
  const window={};
@@ -34,7 +34,7 @@ function makeStudio({existing=[]}={}){
  const fetch=async (url,init={})=>{
   calls.push({url:String(url),method:init.method||'GET'});
   const path=new URL(String(url),'https://studio.example');
-  if(path.pathname.endsWith('/render/assets'))return {ok:true,json:async()=>({clips:[...clipKeys],clipSources:{}})};
+  if(path.pathname.endsWith('/render/assets'))return {ok:true,json:async()=>({clips:[...clipKeys],voice,voiceSource,clipSources:{}})};
   if(path.pathname.endsWith('/commons/search')){
    const q=path.searchParams.get('q');
    return {ok:true,json:async()=>({items:data[q]||[]})};
@@ -57,8 +57,8 @@ function makeStudio({existing=[]}={}){
   concepts:[{scenes:[{archiveQuery:'Soviet railway station'},{archiveQuery:'Moscow Red Square'}]}]
  };
  const feedback=[];
- window.__studioCommons.init({getModel:()=>model,refreshAssets:async()=>{},flash:x=>feedback.push(x)});
- return {nodes,window,calls,imports,clipKeys,model,element};
+ window.__studioCommons.init({getModel:()=>model,refreshAssets:async()=>{},autoAssemble:async args=>{completed.push(args);},flash:x=>feedback.push(x)});
+ return {nodes,window,calls,imports,completed,clipKeys,model,element};
 }
 
 test('scene-by-scene gallery searches independently and never imports before confirmation',async()=>{
@@ -94,4 +94,32 @@ test('unmatched archival media remain empty and no import occurs',async()=>{
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,1);
  assert.equal(x.imports[0].sceneIndex,0);
+});
+
+
+test('approved archive import starts ONE MP4 job when original voice and all scenes are ready',async()=>{
+ const x=makeStudio({voice:true});
+ x.element('commons-auto-render').checked=true;
+ await x.element('commons-smart').listeners.click();
+ assert.equal(x.completed.length,0,'searching must never trigger a montage');
+ await x.element('commons-smart-apply').listeners.click();
+ assert.equal(x.imports.length,2);
+ assert.equal(x.completed.length,1);
+ assert.equal(x.completed[0].alreadyApproved,true);
+});
+test('robotic test narration and missing voice cannot start automatic final MP4',async()=>{
+ for(const opts of [{voice:false},{voice:true,voiceSource:'espeak-ng'}]){
+  const x=makeStudio(opts);
+  x.element('commons-auto-render').checked=true;
+  await x.element('commons-smart').listeners.click();
+  await x.element('commons-smart-apply').listeners.click();
+  assert.equal(x.completed.length,0);
+ }
+});
+test('final MP4 is never started unless user explicitly opted in',async()=>{
+ const x=makeStudio({voice:true});
+ await x.element('commons-smart').listeners.click();
+ await x.element('commons-smart-apply').listeners.click();
+ assert.equal(x.imports.length,2);
+ assert.equal(x.completed.length,0);
 });
