@@ -522,7 +522,7 @@ const server=http.createServer(async (req,res)=>{
           return fail(res,403,'Сайт отправителя не разрешён');
         if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}
         const ticket=String(req.headers['x-voice-handoff']||'');
-        if(voiceTransferBusy||running||autoBusy||asrBusy||freeVoiceBusy||motionBusy||imageBusy)
+        if(parallaxBusy||voiceTransferBusy||running||autoBusy||asrBusy||freeVoiceBusy||motionBusy||imageBusy)
           return fail(res,409,'Сервер занят. Передача голоса пока невозможна');
         const pending=voiceHandoffs.reserve(ticket);
         if(!pending)return fail(res,401,'Ссылка истекла, использована или недействительна');
@@ -587,7 +587,7 @@ const server=http.createServer(async (req,res)=>{
         return json(res,200,{projectId,items,requiresAttribution:items.some(x=>x.attributionRequired)});
       }
       if(action==='import'&&req.method==='POST'){
-        if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy)return fail(res,409,'Сервер занят другой обработкой');
+        if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy||parallaxBusy)return fail(res,409,'Сервер занят другой обработкой');
         if(commonsDay.imports>=20)return fail(res,429,'Дневной лимит архивных кадров исчерпан');
         let body;try{body=JSON.parse((await limitBody(req,3000)).toString('utf8'));}
         catch{return fail(res,400,'Некорректный запрос импорта архива');}
@@ -916,7 +916,7 @@ const server=http.createServer(async (req,res)=>{
       let detached=0;
       for(let i=0;i<12;i++){
         const key=concept+'-'+i,clip=project.clips[key];
-        if(clip&&['generated','ai-motion','commons'].includes(clip.source)){
+        if(clip&&['generated','ai-motion','commons','parallax'].includes(clip.source)){
           delete project.clips[key];
           delete project.formats[key];
           detached++;
@@ -1074,7 +1074,7 @@ const server=http.createServer(async (req,res)=>{
       if(!asrAvailable())return fail(res,503,'Локальная модель Whisper не установлена на этом сервере');
       const p=store(projectId);
       if(!p.files.voice)return fail(res,400,'Сначала загрузи озвучку');
-      if(running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
+      if(parallaxBusy||running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status)||['QUEUED','PROCESSING'].includes(p.asrJob.status))return fail(res,409,'Другой монтаж или распознавание ещё выполняется');
       if(p.asrJob.attempts>=2)return fail(res,429,'Лимит: два распознавания на проект');
       const body=JSON.parse((await limitBody(req,12000)).toString('utf8')||'{}');
       const language=['ru','en','auto'].includes(body.language)?body.language:'ru';
@@ -1159,7 +1159,7 @@ const server=http.createServer(async (req,res)=>{
       const opts=JSON.parse(data.toString('utf8'));
       if(!matchId(opts.projectId))return fail(res,400,'Invalid project ID');
       const p=store(opts.projectId);
-      if(running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status))return fail(res,409,'Renderer busy');
+      if(parallaxBusy||running||asrBusy||autoBusy||['QUEUED','PROCESSING','TRANSCRIBING'].includes(p.job.status))return fail(res,409,'Renderer busy');
       if(p.job.attempts>=3)return fail(res,429,'Limit: three renders per project');
       const count=Number(opts.sceneCount);
       if(!Number.isInteger(count)||count<1||count>10)return fail(res,400,'Invalid scene count');
