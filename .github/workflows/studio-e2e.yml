@@ -6,6 +6,8 @@ on:
     paths:
       - 'server.mjs'
       - 'asr.mjs'
+      - 'script-align.mjs'
+      - 'scripts/script-align.test.mjs'
       - 'captions.mjs'
       - 'qa.mjs'
       - 'images.mjs'
@@ -44,6 +46,7 @@ jobs:
           node --check server.mjs
           node --check qa.mjs
           node --check asr.mjs
+          node --check script-align.mjs
           node --check captions.mjs
           node --check writer.mjs
           node --check video-provider.mjs
@@ -59,6 +62,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           ffmpeg -version | head -1
+      - name: Test exact-script pause timing and Whisper anchor safeguards (offline)
+        run: node --test scripts/script-align.test.mjs
       - name: Test protected AI scenario and director adapter (offline, no charges)
         run: node --test scripts/writer.test.mjs
       - name: Test image model adapter with fake provider (no charged requests)
