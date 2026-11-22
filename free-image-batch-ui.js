@@ -4,9 +4,9 @@
 (function(global){
 'use strict';
 const $=id=>document.getElementById(id);
-const MAX_BATCH=4,MAX_REROLLS=2;
+const MAX_BATCH=4,MAX_REROLLS=2,MAX_UPSCALES=2;
 let getModel=()=>({}),getCode=()=>'',askCode=()=>{},refreshAssets=async()=>{},flash=()=>{};
-let running=false,uploading=false,stop=false,session=null,drafts=[],urls=[],retryButtons=[],rerolls=0;
+let running=false,uploading=false,stop=false,session=null,drafts=[],urls=[],retryButtons=[],rerolls=0,upscales=0;
 function note(message){
  const el=$('local-image-batch-status');
  if(el)el.textContent=String(message||'').slice(0,430);
@@ -23,12 +23,13 @@ function sync(){
  if(stopBtn)stopBtn.disabled=!running||stop;
  const clear=$('local-image-batch-clear');
  if(clear)clear.disabled=running||uploading||!drafts.length;
- for(const button of retryButtons)button.disabled=running||uploading||rerolls>=MAX_REROLLS;
+ for(const entry of retryButtons)entry.node.disabled=running||uploading||
+  (entry.type==='reroll'?rerolls>=MAX_REROLLS:upscales>=MAX_UPSCALES||entry.upscaled);
 }
 function releaseDrafts(){
  for(const url of urls)global.URL?.revokeObjectURL?.(url);
  urls=[];
- drafts=[];session=null;rerolls=0;retryButtons=[];
+ drafts=[];session=null;rerolls=0;upscales=0;retryButtons=[];
  const area=$('local-image-batch-gallery');
  area?.replaceChildren?.();
  sync();
@@ -70,8 +71,15 @@ function draw(){
   retry.textContent='↻ Пересоздать этот кадр (макс. 2 повтора на пакет)';
   retry.disabled=running||uploading||rerolls>=MAX_REROLLS;
   retry.addEventListener('click',()=>reroll(draft.index));
-  retryButtons.push(retry);
-  card.append(title,img,label,quality,help,retry);
+  retryButtons.push({node:retry,type:'reroll'});
+  const enhance=document.createElement('button');
+  enhance.type='button';enhance.className='ghost-btn';
+  enhance.style.cssText='font-size:11px;padding:7px 8px';
+  enhance.textContent=draft.upscaled?'✓ Уточнено моделью Swin2SR ×2':'✧ Улучшить детали ×2 (локально)';
+  enhance.disabled=running||uploading||upscales>=MAX_UPSCALES||Boolean(draft.upscaled);
+  enhance.addEventListener('click',()=>upscale(draft.index));
+  retryButtons.push({node:enhance,type:'upscale',upscaled:Boolean(draft.upscaled)});
+  card.append(title,img,label,quality,help,retry,enhance);
   area.append(card);
  }
  sync();
@@ -242,7 +250,7 @@ async function reroll(index){
   }
   const fresh=global.URL.createObjectURL(generated.blob);
   const oldUrl=old.preview;
-  old.preview=fresh;old.blob=generated.blob;old.quality=quality;old.accepted=!quality.critical;
+  old.preview=fresh;old.blob=generated.blob;old.quality=quality;old.accepted=!quality.critical;old.upscaled=false;
   const at=urls.indexOf(oldUrl);
   if(at>=0)urls[at]=fresh;else urls.push(fresh);
   global.URL.revokeObjectURL(oldUrl);
@@ -254,6 +262,64 @@ async function reroll(index){
  }finally{
   running=false;draw();sync();
  }
+}
+// Optional, explicitly approved x2 refinement after the Janus draft.
+// Swin2SR is a separate on-device model; do not mutate server scenes or
+// increase apparent detail by merely resizing the 720x1280 PNG.
+async function upscale(index){
+ if(running||uploading)return {enhanced:false,blocked:'busy'};
+ if(upscales>=MAX_UPSCALES)return {enhanced:false,blocked:'limit'};
+ const current=session,item=drafts.find(x=>x.index===index);
+ if(!current||!item||!isSame(current))return {enhanced:false,blocked:'project'};
+ if(item.upscaled)return {enhanced:false,blocked:'already-upscaled'};
+ const scene=getModel().concepts?.[current.concept]?.scenes?.[index];
+ if(!scene||getPrompt(scene,getModel().topic,index)!==item.prompt)
+  return {enhanced:false,blocked:'storyboard-changed'};
+ const engine=global.__studioImageUpscale;
+ if(typeof engine?.enhance!=='function'||!engine.available?.()){
+  note('Swin2SR недоступна на этом телефоне. Исходная иллюстрация сохранена.');
+  return {enhanced:false,blocked:'device'};
+ }
+ if(!confirm('Запустить дополнительную Swin2SR ×2 только на устройстве для сцены '+(index+1)+'? Браузер скачает отдельную модель. Исходное изображение останется при ошибке. Это не гарантирует улучшение художественного качества.'))
+  return {enhanced:false,blocked:'declined'};
+ upscales++;running=true;stop=false;sync();
+ try{
+  const output=await engine.enhance(item.blob,{onProgress:p=>{
+   if(isSame(current)&&!stop)note('Swin2SR · сцена '+(index+1)+': '+String(p).slice(0,290));
+  }});
+  if(!isSame(current)||stop)return {enhanced:false,blocked:'stopped'};
+  if(output?.source!=='local-upscale'||output.externalAIRequests!==0||
+   output.blob?.type!=='image/png'||output.blob.size<300||
+   output.width!==720||output.height!==1280||output.nativeWidth!==768)
+   throw Error('Swin2SR вернула файл неподтверждённого происхождения или размера.');
+  let quality;
+  try{
+   quality=await global.__studioImageQuality?.inspectBlob?.(
+    output.blob,drafts.filter(d=>d.index!==index).map(d=>({
+     scene:d.index,fingerprint:d.quality?.fingerprint
+    }))
+   );
+  }catch(error){
+   quality={checked:false,critical:false,flags:['Не удалось проверить улучшенный кадр: '+String(error?.message||error).slice(0,75)]};
+  }
+  if(!quality)quality={checked:false,critical:false,flags:['Просмотри детали вручную']};
+  if(!isSame(current)||stop)return {enhanced:false,blocked:'stopped'};
+  if(quality.critical&&!item.quality?.critical){
+   note('Swin2SR ухудшила технические показатели. Исходный кадр сохранён.');
+   return {enhanced:false,blocked:'quality'};
+  }
+  const url=global.URL.createObjectURL(output.blob),oldUrl=item.preview;
+  item.blob=output.blob;item.preview=url;item.quality=quality;
+  item.upscaled=true;item.accepted=!quality.critical;
+  const at=urls.indexOf(oldUrl);
+  if(at>=0)urls[at]=url;else urls.push(url);
+  global.URL.revokeObjectURL(oldUrl);
+  note('✓ Локальное ×2-уточнение завершено. Просмотри изображение перед выбором для проекта. Исходная Janus была 384×384.');
+  return {enhanced:true};
+ }catch(error){
+  note('Не удалось улучшить, исходный кадр остался: '+String(error?.message||error).slice(0,185));
+  return {enhanced:false,blocked:'error'};
+ }finally{running=false;draw();sync();}
 }
 async function accept(){
  if(running||uploading||!drafts.length||!session)return {uploaded:0,blocked:'nothing-to-review'};
@@ -342,5 +408,5 @@ function init(options){
   note('Не удалось оценить устройство: '+String(error?.message||error).slice(0,100));
  });
 }
-global.__studioImageBatch=Object.freeze({init,start,reroll,accept,clear,reset,sync,stopAfterFrame});
+global.__studioImageBatch=Object.freeze({init,start,reroll,upscale,accept,clear,reset,sync,stopAfterFrame});
 })(window);
