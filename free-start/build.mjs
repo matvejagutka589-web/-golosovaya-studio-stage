@@ -48,6 +48,7 @@ export async function buildSite({
   ensure(join(core,'ffmpeg-core.js')),
   ensure(join(core,'ffmpeg-core.wasm'))
  ]);
+ await mkdir(join(target,'vendor'),{recursive:true});
  await cp(ffmpeg,join(target,'vendor','ffmpeg'),{recursive:true});
  await cp(util,join(target,'vendor','util'),{recursive:true});
  await mkdir(join(target,'vendor','core'),{recursive:true});
