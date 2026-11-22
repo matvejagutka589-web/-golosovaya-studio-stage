@@ -86,22 +86,20 @@ function gradient(){
  top.addColorStop(0,'rgba(0,0,0,0.2)');top.addColorStop(1,'rgba(0,0,0,0)');
  ctx.fillStyle=top;ctx.fillRect(0,0,w,h*0.25);
 }
-function captions(text){
- if(!text)return;
+function captions(cue){
+ if(!cue?.text)return;
  const w=canvas.width,h=canvas.height;
- const clean=String(text).replace(/\s+/g,' ').trim();
+ const clean=String(cue.text).replace(/\s+/g,' ').trim();
+ const kinetic=$('caption-style').value==='kinetic';
  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
  let font=Math.round(w*0.052),lines=[];
- // Fit all subtitle words, including longer SRT lines. Never silently drop
- // words because a fixed three-line limit was exceeded.
+ // Responsive fit: keep the whole SRT cue visible when practical.
  for(;font>=Math.round(w*0.034);font-=2){
   ctx.font='750 '+font+'px system-ui, sans-serif';
   lines=core.wrapWords(clean,t=>ctx.measureText(t).width,w*0.81,4);
   if(lines.join(' ')===clean)break;
  }
  if(lines.join(' ')!==clean){
-  // Rare overlong captions are explicitly marked as truncated rather
-  // than dropping words without any visible indication.
   lines=lines.slice(0,4);
   if(lines.length)lines[lines.length-1]=lines[lines.length-1].slice(0,-1)+'…';
  }
@@ -112,10 +110,28 @@ function captions(text){
   if(typeof ctx.roundRect==='function'){
    ctx.beginPath();ctx.roundRect(w*0.056,y,w*0.888,blockH,Math.round(font*0.36));ctx.fill();
   }else ctx.fillRect(w*0.056,y,w*0.888,blockH);
-  ctx.shadowColor='rgba(0,0,0,0.6)';ctx.shadowBlur=font*0.2;
-  ctx.fillStyle='#fff';
-  let lineY=y+font*0.65;
-  for(const line of lines){ctx.fillText(line,w/2,lineY,w*0.81);lineY+=space;}
+  ctx.shadowColor='rgba(0,0,0,0.62)';ctx.shadowBlur=font*0.2;
+  let lineY=y+font*0.65,wordIndex=0;
+  const spaceWidth=ctx.measureText(' ').width;
+  for(const line of lines){
+   if(!kinetic){
+    ctx.fillStyle='#ffffff';ctx.textAlign='center';
+    ctx.fillText(line,w/2,lineY,w*0.82);
+   }else{
+    // Highlight is estimated uniformly within an SRT cue.
+    // Accuracy improves when users provide short word-level SRT cues.
+    const parts=line.split(/\s+/),lineWidth=ctx.measureText(line).width;
+    let x=w/2-lineWidth/2;
+    ctx.textAlign='left';
+    for(const word of parts){
+     ctx.fillStyle=wordIndex===cue.wordIndex?'#d5ff91':'#ffffff';
+     ctx.fillText(word,x,lineY);
+     x+=ctx.measureText(word).width+spaceWidth;
+     wordIndex++;
+    }
+   }
+   lineY+=space;
+  }
  }
  ctx.restore();
 }
