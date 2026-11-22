@@ -397,6 +397,45 @@ export async function runStudioBootQA({port,secret}){
   check(hookProbe.streams.some(v=>v.codec_type==='audio'&&v.codec_name==='aac'),'Opening render lost speech');
   result.checks.push('rapid-hook:first-1.1s+second-2.7s+6-scenes+14s-voice->MP4:PASS');
   console.log(prefix,'rapid hook checked on real MP4, two visual cuts before three seconds, no audio drift');
+  // The zero-external-AI path must work with NO pre-uploaded voice.
+  // It runs local CPU TTS -> local Whisper -> FFmpeg on two synthetic images.
+  const freeId='qa-free-'+Date.now().toString(36)+'-'+randomBytes(5).toString('hex');
+  for(let i=0;i<2;i++){
+   const q=new URLSearchParams({projectId:freeId,kind:'clip',index:String(i),conceptIndex:'0'});
+   await fetch(base+'/api/video/render/upload?'+q,{
+    method:'POST',headers:{...headers,'Content-Type':'image/jpeg'},
+    body:await readFile(sample.pictures[i])
+   }).then(parseJson);
+  }
+  const freeStart=await fetch(base+'/api/video/render/auto-submit?projectId='+freeId,{
+   method:'POST',headers:{...headers,'Content-Type':'application/json'},
+   body:JSON.stringify({
+    projectId:freeId,conceptIndex:0,sceneCount:2,generateFreeVoice:true,
+    script:'В этом городе однажды исчез свет. Никто не ожидал, что причина окажется такой простой. Вот что произошло.',
+    subtitles:'simple',language:'ru',alignmentMode:'script',
+    sceneTimingMode:'uniform',openingPaceMode:'normal',voiceMasterMode:'off',
+    musicMode:'none',layoutMode:'cinematic',transitionType:'cut',
+    cameraMode:'none',sceneWeights:[1,1]
+   })
+  }).then(parseJson);
+  check(freeStart.status==='SPEAKING','The no-voice auto pipeline did not begin with CPU narration');
+  let freeStatus={},freeStarted=Date.now();
+  while(Date.now()-freeStarted<175000){
+   freeStatus=await fetch(base+'/api/video/render/status?projectId='+freeId,{headers}).then(parseJson);
+   if(freeStatus.status==='COMPLETED')break;
+   if(freeStatus.status==='FAILED')throw Error('Free end-to-end pipeline failed: '+freeStatus.detail);
+   await sleep(1000);
+  }
+  check(freeStatus.status==='COMPLETED','No-voice free auto pipeline did not produce MP4');
+  const freeProduced=await fetch(base+'/api/video/render/file?projectId='+freeId,{headers});
+  check(freeProduced.ok,'No-API pipeline MP4 missing');
+  const freeOutput=path.join(dir,'free-auto.mp4');
+  await writeFile(freeOutput,Buffer.from(await freeProduced.arrayBuffer()));
+  const freeInfo=await mediaProbe(freeOutput);
+  check(freeInfo.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Free pipeline did not create 9:16 video');
+  check(freeInfo.streams.some(x=>x.codec_type==='audio'),'Free pipeline did not contain speech');
+  result.checks.push('free-only:script->espeak-ng->Whisper->FFmpeg->MP4:PASS');
+  console.log(prefix,'free pipeline worked end to end without paid API or uploaded narration');
   result.success=true;
  }catch(error){
   result.error=String(error.stack||error).slice(0,1500);
