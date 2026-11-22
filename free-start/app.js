@@ -477,6 +477,127 @@ function disposeAudio(){
  captionLayers.clear();releaseImages();activeTimeline=null;sceneTransitions=[];setBusy(false);
  if(selectedFiles.length)showSceneOrder();
 }
+// Storyboard uses exactly the final renderFrame(), transitions and focal
+// cropping. Audio comes from the user's own local object URL, not an API.
+function stopPreview({notify=false}={}){
+ const player=$('storyboard-audio');
+ if(previewRaf)cancelAnimationFrame(previewRaf);
+ previewRaf=0;player.pause();
+ if(preview?.voiceUrl)URL.revokeObjectURL(preview.voiceUrl);
+ if(preview&&images===preview.assets)releaseImages();
+ preview=null;sceneTransitions=[];
+ player.removeAttribute('src');player.load();player.hidden=true;
+ $('storyboard-scrub').disabled=true;$('storyboard-scrub').value=0;
+ $('storyboard-timestamp').textContent='0:00 / 0:00';
+ $('preview-clear').hidden=true;
+ if(notify)$('preview-status').textContent='Предпросмотр очищен. Исходные файлы сохранены.';
+}
+function previewTimeText(seconds){
+ const time=Math.max(0,Math.floor(Number(seconds)||0));
+ return Math.floor(time/60)+':'+String(time%60).padStart(2,'0');
+}
+function updatePreviewFrame({playing=false,seek=true}={}){
+ if(!preview||recording)return;
+ const player=$('storyboard-audio');
+ const t=Math.min(preview.timeline.duration,Math.max(0,
+  Number(player.currentTime)||0));
+ const plan=core.planSceneTimeline(preview.timeline,t);
+ if(seek&&!playing){
+  for(const item of images)if(item.kind==='video'){item.video.pause();item.active=false;}
+  for(const index of [plan.index,...(plan.fade>0?[plan.next]:[])]){
+   const item=images[index],seg=preview.timeline.segments[index];
+   if(!item||item.kind!=='video')continue;
+   const desired=Math.max(0,Math.min(item.duration-0.03,
+    (t-seg.start+item.duration)%item.duration));
+   if(Math.abs(item.video.currentTime-desired)>0.12){
+    item.video.addEventListener('seeked',()=>{
+     if(preview&&player.paused)updatePreviewFrame({seek:false});
+    },{once:true});
+    try{item.video.currentTime=desired;}catch{}
+   }
+  }
+ }
+ activeLook=$('grade').value;
+ sceneTransitions=preview.files.map(f=>(shotOptions.get(f)||{}).transition||'auto');
+ renderFrame(t,preview.timeline,preview.cues,{activate:playing});
+ const mirror=$('storyboard-mirror');
+ const m=mirror.getContext('2d',{alpha:false});
+ m.drawImage(canvas,0,0,mirror.width,mirror.height);
+ $('storyboard-scrub').value=String(Math.min(Number($('storyboard-scrub').max),
+  Math.floor(t*1000)));
+ $('storyboard-timestamp').textContent=previewTimeText(t)+' / '+
+  previewTimeText(preview.timeline.duration);
+}
+function previewPlaybackLoop(){
+ if(!preview||recording||$('storyboard-audio').paused){previewRaf=0;return;}
+ try{updatePreviewFrame({playing:true,seek:false});}catch(e){
+  $('storyboard-audio').pause();
+  $('preview-status').textContent='Ошибка предпросмотра: '+String(e.message||e);
+  return;
+ }
+ previewRaf=requestAnimationFrame(previewPlaybackLoop);
+}
+async function buildPreview(){
+ if(recording||previewLoading)return;
+ const files=selectedFiles.slice(),voice=$('voice').files?.[0],srt=$('srt').files?.[0];
+ try{core.safeFiles(files,{audio:voice});}
+ catch(e){$('preview-status').textContent=e.message;return;}
+ stopPreview();previewLoading=true;
+ $('preview-build').disabled=true;
+ let reading=null,objectURL=null;
+ try{
+  reading=new (window.AudioContext||window.webkitAudioContext)();
+  const buffer=await decoded(voice,reading),duration=buffer.duration;
+  core.safeFiles(files,{audio:voice,seconds:duration});
+  const timeline=core.buildSceneTimeline(files.length,duration,{
+   rhythm:$('rhythm').value,seconds:files.map(f=>sceneSeconds.get(f)||null)
+  });
+  const script=$('script-text').value.trim();
+  const cues=srt?core.parseSrt(await srt.text()):
+   script?($('audio-aware').checked?core.audioAwareCaptions(script,buffer):
+    core.approximateCaptions(script,duration)):[];
+  const analysis=core.analyzeVoiceSignal(buffer);
+  canvas.width=540;canvas.height=960;
+  activeLook=$('grade').value;
+  $('preview-status').textContent='Подготавливаем предпросмотр без экспорта MP4…';
+  for(const f of files){
+   let item;
+   if(core.isVideoAsset(f))item=await videoSceneOf(f);
+   else{
+    const bitmap=await bitmapOf(f,540);
+    let foreground=null;
+    const mask=depthFiles.get(f);
+    if(mask)foreground=await bitmapOf(mask,540);
+    item={kind:'image',bitmap,foreground,width:bitmap.width,height:bitmap.height};
+   }
+   item.focus=shotOptions.get(f)||{x:50,y:50,transition:'auto'};
+   images.push(item);
+  }
+  sceneTransitions=files.map(f=>(shotOptions.get(f)||{}).transition||'auto');
+  objectURL=URL.createObjectURL(voice);
+  preview={files,assets:images,timeline,cues,voiceUrl:objectURL,analysis};
+  $('storyboard-audio').src=objectURL;$('storyboard-audio').hidden=false;
+  $('storyboard-scrub').max=String(Math.floor(duration*1000));
+  $('storyboard-scrub').disabled=false;$('preview-clear').hidden=false;
+  renderFrame(0,timeline,cues,{activate:false});
+  updatePreviewFrame({seek:false});
+  $('preview-status').textContent='Черновик готов: '+files.length+' сцен, '+
+   duration.toFixed(1)+' с. Прокрути ползунок или включи озвучку.'+
+   (analysis.clipping?' В исходной озвучке обнаружены пики у 0 dBFS.':'');
+  objectURL=null;
+ }catch(error){
+  if(objectURL)URL.revokeObjectURL(objectURL);
+  stopPreview();
+  // stopPreview only releases assets when preview already exists.
+  if(images.length)releaseImages();
+  $('preview-status').textContent='Не удалось создать черновик: '+
+   String(error?.message||error).slice(0,250)+
+   '. Сократи количество видеосцен или используй MP4 H.264.';
+ }finally{
+  await reading?.close?.().catch(()=>{});
+  previewLoading=false;$('preview-build').disabled=recording;
+ }
+}
 async function applyAutomaticDirection(){
  if(recording)return;
  const voice=$('voice').files?.[0];
