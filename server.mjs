@@ -723,7 +723,8 @@ const server=http.createServer(async (req,res)=>{
       let script;
       try{script=normalizeNarration(data?.script);}catch(error){return fail(res,400,error.message);}
       const project=store(projectId);
-      const target=path.join(projectRoot(projectId),projectId+'-offline-voice.wav');
+      const priorVoice=project.files.voice,priorSource=project.voiceSource;
+      const target=path.join(projectRoot(projectId),projectId+'-offline-'+randomBytes(6).toString('hex')+'.wav');
       freeVoiceBusy=true;
       try{
         const info=await synthesizeOfflineVoice({text:script,output:target,rate:148});
@@ -733,9 +734,12 @@ const server=http.createServer(async (req,res)=>{
         delete project.files.subtitle;project.subtitleOrigin=null;
         project.asrJob={status:'EMPTY',attempts:0};
         await persist(project);
+        if(priorSource==='espeak-ng'&&priorVoice&&priorVoice!==target)await rm(priorVoice,{force:true}).catch(()=>{});
         return json(res,200,{ok:true,engine:info.engine,quality:info.quality,duration:Number(duration.toFixed(2)),externalAIRequests:0,voiceReady:true});
-      }catch(error){return fail(res,422,String(error.message||error).slice(0,180));}
-      finally{freeVoiceBusy=false;}
+      }catch(error){
+        await rm(target,{force:true}).catch(()=>{});
+        return fail(res,422,String(error.message||error).slice(0,180));
+      }finally{freeVoiceBusy=false;}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
