@@ -6,7 +6,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {splitBuffer,buildSite} from '../free-start/build.mjs';
 
-const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html'];
+const shell=['index.html','logic.js','wasm.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers','voice.html','voice-transfer.js'];
 test('FFmpeg static split respects Cloudflare 25MiB single-asset limit',()=>{
  const buffer=Buffer.alloc(33*1024*1024,8);
  const parts=splitBuffer(buffer);
