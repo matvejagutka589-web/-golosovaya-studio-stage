@@ -25,7 +25,10 @@ export function buildVoiceMasterFilter({mode=DEFAULT_VOICE_MASTER_MODE,duration}
   // unexpectedly quiet normalization of single-channel narrations.
   chain.push('loudnorm=I=-16:TP=-2:LRA=9:dual_mono=true');
   chain.push('alimiter=limit=0.94:level=false');
-  chain.push('aresample=48000');
+  // Loudnorm can output an unspecified channel layout on FFmpeg 5.1, making
+  // complex filtergraphs fail with "Cannot select channel layout". Force an
+  // explicit stereo float output before atrim/amix.
+  chain.push('aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo');
  }
  // Preserve the exact project timing and remove any filter startup offset.
  chain.push('atrim=duration='+seconds.toFixed(3),'asetpts=PTS-STARTPTS');
