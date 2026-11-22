@@ -33,7 +33,7 @@ export function normalizeOrderDraft(data={}){
   throw Error('Сократи описание заказа до 1200 символов.');
  const video=service!=='voice';
  const durationSeconds=video?whole(data.durationSeconds,10,65):null;
- const sceneCount=video?whole(data.sceneCount,1,10):null;
+ const sceneCount=video?whole(data.sceneCount,1,30):null;
  const voice=service!=='edit'?(data.voice==='dmitri'?'dmitri':'denis'):null;
  if(data.consent!==true)throw Error('Нужно подтвердить отправку заявки вручную.');
  return {
