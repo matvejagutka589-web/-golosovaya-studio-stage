@@ -84,6 +84,13 @@ try{
   await page.locator('#srt').setInputFiles(srtPath);
   await page.locator('#quality').selectOption(quality);
   await page.locator('#fps').selectOption(targetFPS);
+  await page.locator('#rhythm').selectOption(mixed?'dynamic':'hook');
+  if(mixed){
+   const timingInputs=page.locator('#image-order .scene-time input');
+   if(await timingInputs.count()!==3)throw Error('Missing per-scene timing controls.');
+   await timingInputs.nth(0).fill('1.50');
+   await timingInputs.nth(2).fill('1.50');
+  }
   await page.locator('#transition').selectOption(mixed?'push':'dissolve');
   await page.locator('#caption-style').selectOption('kinetic');
   await page.locator('#motion').selectOption('cinematic');
@@ -210,6 +217,7 @@ try{
    audio:{codec:audio.codec_name},uiStatus,
    deliveryReady:isStandardMp4,compatibilityWarning,conversionVisible,converted,
    mixedVideoScene:mixed,requestedResolution:quality,requestedFPS:targetFPS,
+   rhythmPreset:mixed?'dynamic':'hook',manualSceneSeconds:mixed?[1.5,null,1.5]:null,
    jsErrors:errors.slice(0,10),
    file: file.split('/').pop(),aestheticGrade:'NOT_VERIFIED'};
   await writeFile(join(dir,'qa.json'),JSON.stringify(summary,null,2)+'\n');
