@@ -62,7 +62,7 @@ async function search(){
   const result=await request('search?'+new URLSearchParams({q:query}));
   items=Array.isArray(result.items)?result.items.slice(0,12):[];
   draw();
-  status(items.length?'Найдено '+items.length+' архивных фото CC0 / public domain. Выбери кадр и сцену.':'Фото с разрешёнными метками не найдены. Попробуй более общую тему или английские ключевые слова.');
+  status(items.length?'Найдено '+items.length+' архивных фото: public domain, CC0 или CC BY (с указанием автора). Выбери кадр и сцену.':'Фото с разрешёнными метками не найдены. Попробуй более общую тему или английские ключевые слова.');
  }catch(error){items=[];draw();status('Ошибка поиска: '+error.message);}
  finally{busy=false;await sync({refresh:false});}
 }
@@ -218,10 +218,10 @@ async function credits(){
  if(busy)return;
  try{
   const result=await request('credits?'+new URLSearchParams({projectId:getModel().id}));
-  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,''];
+  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,'','Для фотографий CC BY обязательны автор, ссылка на источник и лицензия в описании опубликованного ролика.',''];
   for(const item of result.items||[]){
    lines.push('Сцена '+item.scene,'Файл: '+item.title,'Источник: '+item.sourcePage,
-   'Лицензия: '+item.license,'Ссылка на лицензию: '+(item.licenseUrl||'—'),
+   'Лицензия: '+item.license,'Указать автора обязательно: '+(item.attributionRequired?'да':'нет'),'Ссылка на лицензию: '+(item.licenseUrl||'—'),
    'Автор: '+(item.creator||'не указан'),'');
   }
   const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
