@@ -37,7 +37,7 @@ export function getWavDuration(buffer){
 export function safeOrderName(value){
  const name=String(value??'').normalize('NFC')
    .replace(/[^\p{L}\p{N} _-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,45);
- return name||'zakaz';
+ return name.trim()||'zakaz';
 }
 const u16=(view,i,x)=>view.setUint16(i,x,true);
 const u32=(view,i,x)=>view.setUint32(i,x>>>0,true);
@@ -117,7 +117,7 @@ export async function makeClientPackage({
   durationSeconds:Math.round(seconds*100)/100,
   normalized:Boolean(normalize),
   createdAt:new Date(createdAt).toISOString(),
-  files:['voice.wav','script.txt','README.txt'],
+  files:['voice.wav','script.txt','README.txt','manifest.json'],
   paymentVerified:false,
   commercialRightsVerified:false
  };
