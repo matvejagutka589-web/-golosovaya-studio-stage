@@ -428,9 +428,12 @@ async function render(){
   const tick=()=>{
    if(cancelled)return;
    const t=Math.max(0,audio.currentTime-startAt);
-   if(framePacer.shouldPaint(Math.min(t,duration))){
+   // Last valid frame belongs just BEFORE narration end. Do not emit a
+   // spurious frame at time == duration (e.g. 181/180 for a six-second clip).
+   const frameAt=Math.min(t,Math.max(0,duration-0.001));
+   if(framePacer.shouldPaint(frameAt)){
     try{
-     renderFrame(Math.min(t,duration),activeTimeline,cues);
+     renderFrame(frameAt,activeTimeline,cues);
      if(manualFrames)pictureTrack.requestFrame();
     }catch(e){
      frameError=e;cancelled=true;
