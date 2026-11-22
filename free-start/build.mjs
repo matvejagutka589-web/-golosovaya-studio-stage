@@ -1,0 +1,92 @@
+// Build free, static Cloudflare Pages assets with zero runtime API keys.
+// FFmpeg core (~31 MiB) is split into 16 MiB static chunks because each
+// Cloudflare Pages asset must be <=25 MiB. Browser reassembles on demand.
+// No media is sent to this build; only public open-source JS/WASM is packed.
+import {fileURLToPath} from 'node:url';
+import {join,dirname} from 'node:path';
+import {mkdir,cp,rm,readFile,writeFile,stat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+
+const base=dirname(fileURLToPath(import.meta.url));
+const dest=join(base,'dist');
+const root=join(base,'node_modules','@ffmpeg');
+const CHUNK_BYTES=16*1024*1024,ASSET_LIMIT=25*1024*1024;
+const shell=['index.html','logic.js','app.js','sw.js','manifest.webmanifest','icon.svg','_headers'];
+const ensure=async p=>{
+ const item=await stat(p);
+ if(!item.isFile())throw Error('Missing file: '+p);
+ return item;
+};
+export function splitBuffer(buffer,{chunkSize=CHUNK_BYTES}={}){
+ if(!(buffer instanceof Uint8Array)||buffer.length<10||
+  !Number.isSafeInteger(chunkSize)||chunkSize<8||chunkSize>ASSET_LIMIT)
+  throw Error('Invalid FFmpeg WASM chunk bounds.');
+ const files=[];
+ for(let at=0;at<buffer.length;at+=chunkSize){
+  const end=Math.min(buffer.length,at+chunkSize);
+  files.push(buffer.subarray(at,end));
+ }
+ return files;
+}
+export async function buildSite({
+ source=base,target=dest,packages=root,chunkBytes=CHUNK_BYTES
+}={}){
+ if(target===source||source===packages)throw Error('Refusing to overwrite source.');
+ await rm(target,{recursive:true,force:true});
+ await mkdir(target,{recursive:true});
+ for(const f of shell){
+  await ensure(join(source,f));
+  await cp(join(source,f),join(target,f));
+ }
+ const ffmpeg=join(packages,'ffmpeg','dist','esm');
+ const util=join(packages,'util','dist','esm');
+ const core=join(packages,'core','dist','umd');
+ await Promise.all([
+  ensure(join(ffmpeg,'index.js')),
+  ensure(join(ffmpeg,'worker.js')),
+  ensure(join(util,'index.js')),
+  ensure(join(core,'ffmpeg-core.js')),
+  ensure(join(core,'ffmpeg-core.wasm'))
+ ]);
+ await cp(ffmpeg,join(target,'vendor','ffmpeg'),{recursive:true});
+ await cp(util,join(target,'vendor','util'),{recursive:true});
+ await mkdir(join(target,'vendor','core'),{recursive:true});
+ await cp(join(core,'ffmpeg-core.js'),join(target,'vendor','core','ffmpeg-core.js'));
+ const wasm=await readFile(join(core,'ffmpeg-core.wasm'));
+ if(wasm.length>70*1024*1024)throw Error('Unexpectedly huge FFmpeg WASM package.');
+ const parts=splitBuffer(wasm,{chunkSize:chunkBytes});
+ for(const [i,part] of parts.entries()){
+  const filename='part-'+String(i+1).padStart(2,'0')+'.wasmchunk';
+  await writeFile(join(target,'vendor','core',filename),part);
+ }
+ const metadata={
+  schema:'golosovaya-free-wasm-chunks-v1',
+  package:'@ffmpeg/core@0.12.10',
+  sha256:createHash('sha256').update(wasm).digest('hex'),
+  sizeBytes:wasm.length,
+  chunks:parts.map((part,i)=>({
+   file:'part-'+String(i+1).padStart(2,'0')+'.wasmchunk',sizeBytes:part.length
+  }))
+ };
+ await writeFile(join(target,'vendor','core','chunks.json'),JSON.stringify(metadata,null,2)+'\n');
+ for(const artifact of [join(target,'vendor','ffmpeg','index.js'),
+  join(target,'vendor','ffmpeg','worker.js'),
+  join(target,'vendor','util','index.js'),
+  join(target,'vendor','core','ffmpeg-core.js')]){
+  if((await stat(artifact)).size>ASSET_LIMIT)
+   throw Error('Cloudflare Pages per-file cap exceeded: '+artifact);
+ }
+ if(parts.some(p=>p.length>ASSET_LIMIT))throw Error('WASM chunk exceeds Cloudflare asset limit.');
+ return {output:target,chunks:parts.length,totalWasmBytes:wasm.length,metadata};
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
+ try{
+  const result=await buildSite();
+  console.log('Free Studio static site built:',result.output,
+   'WASM pieces:',result.chunks,
+   'FFmpeg bytes:',result.totalWasmBytes);
+ }catch(error){
+  console.error('Static build failed:',error?.message||error);
+  process.exitCode=1;
+ }
+}
