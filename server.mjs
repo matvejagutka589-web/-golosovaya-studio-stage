@@ -16,7 +16,7 @@ import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
-import {detectNarrationPauses,planSceneTiming,sceneTimingMode} from './scene-timing.mjs';
+import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
@@ -315,12 +315,14 @@ async function render(proj,opts) {
       ?await detectNarrationPauses(proj.files.voice,duration):[];
     const schedule=planSceneTiming({
       duration,count,weights:opts.sceneWeights,transition:transitionSeconds,
-      pauses,mode:timingMode
+      pauses,mode:timingMode,openingPace:openingPaceMode(opts.openingPaceMode)
     });
     const sceneTimes=schedule.durations;
     job.sceneTiming={
       mode:schedule.mode,alignedCuts:schedule.alignedCuts,totalCuts:schedule.totalCuts,
-      cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes
+      cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes,
+      openingPace:schedule.openingPace,hookCuts:schedule.hookCuts,
+      openingCutTimes:schedule.openingCutTimes
     };
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
     const camera=documentMode?'none':['none','push','pan'].includes(opts.cameraMode)?opts.cameraMode:'push';
@@ -760,6 +762,7 @@ const server=http.createServer(async (req,res)=>{
        transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
        cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
        sceneTimingMode:sceneTimingMode(body.sceneTimingMode),
+       openingPaceMode:openingPaceMode(body.openingPaceMode),
        voiceMasterMode:voiceMasterMode(body.voiceMasterMode),
        musicDuckingMode:musicDuckingMode(body.musicDuckingMode),
        sceneWeights:weights,script:scriptText
