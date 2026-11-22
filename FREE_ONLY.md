@@ -134,6 +134,44 @@ animation remains blocked on a provisioned GPU. The six actual filters were
 tested with a real FFmpeg executable and included in the CI and server E2E
 checks.
 
+## Bring-your-own-GPU Z-Image-Turbo pack (high-quality optional path)
+
+Studio offers a **one-click ZIP export** for the selected storyboard:
+`studio-gpu-manifest.json` contains 1–10 sanitized scene prompts, deterministic
+seeds, exact output file names, the original project ID and director variant.
+The accompanying `gpu-zimage-runner.py` uses the official Diffusers
+`ZImagePipeline`, 720×1280, nine inference steps, zero guidance for Turbo.
+`README.txt` gives GPU installation and import instructions. The ZIP stores
+no Studio access code, API token or payment information.
+
+A **separate customer-funded/self-hosted Nvidia CUDA GPU** (conservatively,
+~16 GB VRAM) is needed. The bundled runner explicitly refuses devices below
+14 GB and GPUs without bfloat16 support, preserves prior finished PNGs,
+writes images atomically and saves the original manifest in its output
+directory. First launch downloads model weights. The model is Apache-2.0.
+**This is not hosted image generation and is not free compute.** The Studio
+Railway server neither provisions nor launches nor pays for a GPU. There is
+no automatic customer billing or managed GPU service.
+
+The user can select the output `studio-gpu-manifest.json` and PNG files
+`scene_01.png` … `scene_10.png` in the Production importer. Before any
+uploads, the browser checks the exact current project, director, prompt,
+scene mapping, and PNG 720×1280 dimensions. It shows a thumbnail gallery
+and requires explicit approval. Existing JPG/PNG/MP4 clips are skipped,
+and the upload API's `ifAbsent=1` server-side lock prevents races and
+overwriting between browser sessions. Images are flagged as AI illustrations
+in project metadata, **not archival photographs**.
+
+The export, import, ZIP and integration paths are mock-tested and tested
+against a real running Studio server where possible; the sample GPU runner
+has **not** been executed with Z-Image weights on a physical CUDA device.
+Client payments, user authentication and production GPU orchestration
+still need to be built before Studio can offer managed commercial rendering.
+
+Model docs:
+- https://github.com/Tongyi-MAI/Z-Image
+- https://docs.comfy.org/tutorials/image/z-image/z-image-turbo
+
 ## Batch local image drafts (opt-in, experimental)
 
 The Production page now has **«Пакетная локальная AI-генерация»**:
