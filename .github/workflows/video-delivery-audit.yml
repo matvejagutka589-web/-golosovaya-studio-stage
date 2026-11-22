@@ -12,6 +12,7 @@ on:
       - 'free-start/index.html'
       - 'scripts/free-mixed-media-video.test.mjs'
       - 'scripts/scene-rhythm-timeline.test.mjs'
+      - 'scripts/free-frame-pacing.test.mjs'
 jobs:
   actual-browser-mp4:
     runs-on: ubuntu-latest
