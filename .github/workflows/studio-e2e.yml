@@ -136,6 +136,7 @@ jobs:
           node --check free-start/app.js
           node --check free-start/sw.js
           node --check free-start/build.mjs
+          node --check free-start/voice-output.mjs
           node --check camera-motion.mjs
           node --check parallax-video.mjs
           node --check free-person-cutout.js
@@ -255,6 +256,8 @@ jobs:
           cd free-start
           npm install --ignore-scripts --no-audit --no-fund
           npm run build
+      - name: Verify long offline TTS PCM WAV assembly and robust text chunking
+        run: node --test scripts/free-voice-output.test.mjs
       - name: Verify free static Cloudflare build, 25MiB asset splitting and first-party SHA-256 WASM
         run: node --test scripts/free-static-build.test.mjs scripts/free-wasm-chunks.test.mjs
       - name: Verify foreground/background 2.5D MP4 animation with real FFmpeg
