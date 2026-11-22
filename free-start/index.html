@@ -42,6 +42,9 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 .scene-item img,.scene-item video{width:43px;height:59px;object-fit:cover;border-radius:5px;background:#06110a;flex:none}
 .scene-item span{font-size:11px;flex:1;min-width:0;overflow-wrap:anywhere}
 .scene-item button{padding:8px 10px;min-width:35px}
+.scene-time{display:flex;align-items:center;gap:5px;flex:none;margin:0;font-size:11px}
+.scene-time input{width:70px;padding:8px 6px;font-size:12px;text-align:center}
+#timeline-summary{border-left:3px solid #87dca1;background:#0d2116;padding:9px 12px;border-radius:5px;font-size:12px}
 @media(max-width:650px){.layout{grid-template-columns:1fr}.previewbox{position:static;width:185px}.preview{max-height:360px}section{padding:13px}}
 </style>
 <script src="./logic.js" defer></script>
@@ -68,6 +71,8 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <p class="hint">Фото до 8 МБ, видеоклип до 25 МБ, не более 6 клипов и 120 МБ всего. Видео воспроизводятся без оригинального звука — для него используй поле «Озвучка». Избегай файлов с DRM; на телефоне проверь кодеки. Используй только материалы с нужными правами.</p>
 <div id="image-order" class="scene-order" aria-live="polite"></div>
 <p class="hint">Видеофрагменты проигрываются в своём временном окне: длинные обрезаются, короткие повторяются. Проверь очерёдность и переставь сцены стрелками ↑ ↓.</p>
+<p class="hint">У каждой сцены можно задать точную длительность в секундах прямо в списке. Оставь поле пустым, чтобы Studio распределила остаток автоматически. Сумма должна совпадать с длительностью озвучки, минимум 0,35 секунды на сцену.</p>
+<p class="hint" id="timeline-summary" role="status" aria-live="polite">Ритм и длительность сцен будут рассчитаны по озвучке при запуске.</p>
 <label for="voice">Озвучка (WAV/MP3/M4A, обязательна)</label>
 <input id="voice" type="file" accept="audio/*,.wav,.mp3,.m4a" required>
 <div class="row"><a class="link-button secondary" href="./voice.html">Создать озвучку</a><button type="button" id="voice-transfer-retry" class="secondary">Подставить озвучку из студии</button></div>
@@ -93,8 +98,17 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 <select id="fps"><option value="24" selected>24 FPS</option><option value="30">30 FPS</option></select></label>
 <label for="motion">Движение камеры
 <select id="motion">
-<option value="cinematic" selected>Кинематографичное</option>
+<option value="cinematic" selected>Кинематографичное движение</option>
+<option value="energetic">Энергичный зум и панорама</option>
+<option value="documentary">Документальный отъезд камеры</option>
 <option value="gentle">Мягкое (для портретов)</option>
+</select></label>
+<label for="rhythm">Темп смены сцен
+<select id="rhythm">
+<option value="hook" selected>Быстрый старт — удержание внимания</option>
+<option value="dynamic">Динамичный — чередование длительности</option>
+<option value="dramatic">Драматичный — сильный финал</option>
+<option value="balanced">Ровный — одинаковые отрезки</option>
 </select></label>
 <label for="transition">Переходы
 <select id="transition">
@@ -115,7 +129,7 @@ footer{font-size:11px;color:#91a995;margin:25px 0 45px}
 </label>
 <p class="hint">Музыка будет мягко тише, когда голос звучит громче, и вернётся к обычному уровню в паузах. Не нужно вручную расставлять ключевые кадры.</p>
 <input id="music-volume" type="range" min="0" max="40" step="1" value="12">
-<p class="hint">Длительность определяется по озвучке, до 65 секунд. Для каждого изображения применяются плавный масштаб и движение. Субтитры берутся из SRT либо приблизительно синхронизируются по тексту. Баннеров и рекламы нет.</p>
+<p class="hint">Длительность всего ролика равна озвучке (4–65 секунд). Для фото работают разные движения камеры; видеосцены сохраняют реальное движение. Переходы и субтитры синхронизируются с индивидуальной шкалой времени. Без баннеров и рекламы.</p>
 <div class="row">
 <button id="check" class="secondary" type="button">Проверить устройство</button>
 <button id="render" type="button">Создать видео бесплатно</button>
