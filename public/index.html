@@ -681,7 +681,7 @@ window.__createMusicStudio=createMusicStudio;
 // Independent Studio 0.6 render UI. Heavy MP4 work happens on the private FFmpeg server.
 const find = id => document.getElementById(id);
 const getAccess = () => sessionStorage.getItem('golosovaya-video-access-code')||'';
-const activeRenderStates=new Set(['SUBMITTING','TRANSCRIBING','QUEUED','PROCESSING','CHECKING','UPLOADING','NEEDS_REVIEW']);
+const activeRenderStates=new Set(['SUBMITTING','SPEAKING','TRANSCRIBING','QUEUED','PROCESSING','CHECKING','UPLOADING','NEEDS_REVIEW']);
 async function callRender(path,{method='GET',body,contentType}={}){
  const headers={'X-Video-Access':getAccess()};if(contentType)headers['Content-Type']=contentType;
  const response=await fetch(path,{method,headers,body,cache:'no-store'});
@@ -741,7 +741,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    btn.addEventListener('click',()=>upload('clip',i));element.append(left,timing,btn);scenes.append(element);
   }
   const state=find('render-state'),download=find('render-download'),watch=find('render-watch');
-  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',TRANSCRIBING:'Whisper создаёт субтитры для автосборки…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',CHECKING:'Проверяем звук, длительность, видео и субтитры…',UPLOADING:'Завершается экспорт',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
+  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',SPEAKING:'Бесплатный локальный голос создаётся…',TRANSCRIBING:'Whisper создаёт субтитры для автосборки…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',CHECKING:'Проверяем звук, длительность, видео и субтитры…',UPLOADING:'Завершается экспорт',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
   state.textContent=(states[job?.status]||states.EMPTY)+(job?.detail?' · '+job.detail:'');
   const qnode=find('render-quality');
   if(qnode){
@@ -766,7 +766,9 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    }
   }
   find('render-attempts').textContent=job?.attempts?`Попытки монтажа: ${job.attempts} / 3`:'До 3 монтажей в закрытом тесте';
-  find('render-auto').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
+  const canFreeVoice=Boolean(status().freeVoice)&&getModel().script.trim().length>=40&&getModel().script.trim().length<=1400;
+  find('render-auto').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||(!assets.voice&&!canFreeVoice)||!plan().length;
+  find('render-auto').textContent=!assets.voice&&canFreeVoice?'⚡ Автосборка: голос + SRT + MP4':'⚡ Автосборка: SRT + MP4';
   find('render-submit').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
   find('render-refresh').disabled=!storage()||busy;
   download.disabled=job?.status!=='COMPLETED'||busy;watch.disabled=download.disabled;
@@ -938,10 +940,11 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   if(busy||!enabled())return;
   if(!getAccess())return askCode();
   const m=getModel(),project=m.id,scenes=plan();
-  if(!assets.voice)return flash('Сначала передай озвучку. Её можно отправить через «Поделиться» на Android.');
+  const generateFreeVoice=!assets.voice&&Boolean(status().freeVoice)&&m.script.trim().length>=40&&m.script.trim().length<=1400;
+  if(!assets.voice&&!generateFreeVoice)return flash('Загрузи голос или введи сценарий 40–1400 символов для бесплатной озвучки.');
   if(!scenes.length)return flash('Сначала создай раскадровку с готовыми кадрами');
   if(activeRenderStates.has(job?.status)||job?.attempts>=3)return flash('Дождись окончания монтажа или достигнут лимит попыток');
-  if(!confirm('Собрать ролик автоматически? Studio проверит кадры, создаст SRT через Whisper, добавит озвучку и соберёт MP4. Платные модели не запускаются.'))return;
+  if(!confirm('Собрать ролик автоматически? '+(generateFreeVoice?'Сначала создадим бесплатную тестовую озвучку, затем ':'')+'Studio проверит кадры, создаст SRT через Whisper и соберёт MP4. Платные модели не запускаются.'))return;
   setBusy(true);
   try{
    const concept=m.concepts[m.director];
@@ -966,7 +969,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    const musicMode=find('render-music-source').value==='uploaded'&&assets.music?'uploaded':'none';
    const data={
     projectId:project,conceptIndex:m.director,sceneCount:scenes.length,
-    script:m.script.trim(),
+    script:m.script.trim(),generateFreeVoice,
     subtitles:find('render-caption-position').value==='top'?'top':'simple',
     language:find('render-asr-language').value,
     wordsPerCard:Number(find('render-asr-words').value)||4,
@@ -985,7 +988,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    job=await response.json();
    find('render-subtitles').checked=true;
    find('render-subtitle-source').value='uploaded';
-   flash(job.status==='TRANSCRIBING'?'Автосборка началась: Whisper → субтитры → MP4':'Автосборка началась: FFmpeg собирает готовый MP4');
+   flash(job.status==='SPEAKING'?'Автосборка: бесплатный голос → Whisper → MP4':job.status==='TRANSCRIBING'?'Автосборка: Whisper → субтитры → MP4':'Автосборка: FFmpeg собирает готовый MP4');
   }catch(error){flash('Автосборка: '+String(error.message||error).slice(0,220));}
   finally{setBusy(false);await refresh();schedule();}
  }
