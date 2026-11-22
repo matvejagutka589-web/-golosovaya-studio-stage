@@ -977,7 +977,7 @@ const server=http.createServer(async (req,res)=>{
       try{
         const report=await inspectProjectForRender({
           project:store(projectId),conceptIndex,sceneCount,
-          asrInstalled:asrAvailable(),renderBusy:running||autoBusy||asrBusy||motionBusy||imageBusy||freeVoiceBusy,
+          asrInstalled:asrAvailable(),renderBusy:running||autoBusy||asrBusy||motionBusy||imageBusy||freeVoiceBusy||parallaxBusy,
           subtitles,allowRobotVoice
         });
         return json(res,200,report);
