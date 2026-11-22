@@ -32,7 +32,7 @@ async function save(blob,filename,text){
   throw Error('Аудио слишком большое или пустое');
  if(!/^golosovaya-(denis|dmitri)\.wav$/.test(filename))
   throw Error('Некорректное имя озвучки');
- const payload={blob,filename,text:String(text||'').replace(/\s+/g,' ').slice(0,500),created:Date.now()};
+ const payload={blob,filename,text:String(text||'').replace(/\s+/g,' ').slice(0,2500),created:Date.now()};
  await request('readwrite',store=>store.put(payload,KEY));
 }
 async function remove(){await request('readwrite',store=>store.delete(KEY));}
