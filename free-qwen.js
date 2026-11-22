@@ -81,5 +81,49 @@
    return result;
   }finally{if(onProgress)listeners.delete(onProgress);}
  }
- global.__studioFreeQwen=Object.freeze({model:MODEL,supported,initialize,generateScript,decode,status:()=>engine?'ready':enginePromise?'loading':'not_loaded'});
+ function decodeShots(raw,count){
+  const text=String(raw??'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/\x60\x60\x60(?:json)?/gi,'').trim();
+  const first=text.indexOf('{'),last=text.lastIndexOf('}');
+  if(first<0||last<=first)throw Error('Qwen не вернула план сцен.');
+  let result;try{result=JSON.parse(text.slice(first,last+1));}
+  catch{throw Error('Qwen вернула неправильный JSON раскадровки.');}
+  if(!Array.isArray(result.shots)||result.shots.length!==count)throw Error('Qwen вернула неполную раскадровку.');
+  const shots=result.shots.map(x=>clean(x,220));
+  if(shots.some(x=>x.length<18))throw Error('Одна из сцен слишком короткая.');
+  return {source:'ai',execution:'device',model:MODEL,
+    description:clean(result.description,220)||'Cinematic visual outline',
+    world:clean(result.world,700)||'Consistent film lighting, clothing and recurring characters.',
+    shots};
+ }
+ async function generateShots({topic,script,sceneCount=8,style='cinematic',onProgress}={}){
+  const count=Math.round(Number(sceneCount)),idea=clean(topic,220),narration=clean(script,1200);
+  if(!Number.isInteger(count)||count<3||count>12||idea.length<6||narration.length<40)
+   throw Error('Нужны тема, сценарий и 3–12 сцен для локальной раскадровки.');
+  if(onProgress)listeners.add(onProgress);
+  try{
+   const core=await initialize();
+   message('Qwen3 планирует кадры на устройстве…');
+   const input=[
+    'Create a visually coherent short-film storyboard, with human actions and distinct shots.',
+    'Topic (Russian): '+idea+'. Narration (Russian): '+narration+'.',
+    'Art style: '+clean(style,36)+'. Exactly '+count+' distinct shots in story order.',
+    'Return only a JSON object with keys "description" (short English overview),',
+    '"world" (English consistency guide, recurring costumes, characters, lights),',
+    'and "shots" (an array of exactly '+count+' detailed English shot descriptions, each 12 to 25 words).',
+    'Every shot needs physical action and camera framing. No famous real names, no written text, no captions, no logos.',
+    'Do not invent identifiable historical details. Maintain visual coherence between shots.'
+   ].join('\n');
+   const response=await core.chat.completions.create({
+    messages:[
+     {role:'system',content:'You are an expert documentary cinematographer. Output only valid JSON, without markdown or thinking.'},
+     {role:'user',content:input}
+    ],
+    temperature:0.6,top_p:0.9,max_tokens:1450,stream:false,extra_body:{enable_thinking:false}
+   });
+   const plan=decodeShots(response?.choices?.[0]?.message?.content,count);
+   message('Раскадровка Qwen3 готова; можно проверить и исправить сцены.');
+   return plan;
+  }finally{if(onProgress)listeners.delete(onProgress);}
+ }
+ global.__studioFreeQwen=Object.freeze({model:MODEL,supported,initialize,generateScript,generateShots,decode,decodeShots,status:()=>engine?'ready':enginePromise?'loading':'not_loaded'});
 })(window);
