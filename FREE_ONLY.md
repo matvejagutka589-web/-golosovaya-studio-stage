@@ -57,7 +57,10 @@ JPEG/PNG already stored in a scene:
    darkened source-photo background. Both planes drift at different speeds
    in CPU-based FFmpeg. The output is **720x1280, 30fps, 3-6 second MP4**.
 5. The project saves this MP4 into the chosen scene and preserves the
-   original photo file and any Wikimedia Commons attribution.
+   original photo file and any Wikimedia Commons attribution. A separate
+   **«Вернуть исходное фото»** action restores the JPG/PNG without reuploading
+   it, while retaining any already finished full videos. The creator can
+   also repeat the 2.5D animation with a newly reviewed foreground cutout.
 
 This is *not* video diffusion, articulated movement, head motion, facial
 expressions or lip sync. The entire silhouette moves as one rigid layer, and
@@ -70,6 +73,8 @@ Backend API (owner code required):
 - `GET /api/video/render/parallax-source?projectId=...&conceptIndex=0&sceneIndex=0`
 - `POST /api/video/render/parallax-submit?projectId=...&conceptIndex=0&sceneIndex=0&duration=4` (transparent PNG)
 - `GET /api/video/render/parallax-preview?projectId=...&conceptIndex=0&sceneIndex=0`
+- `GET /api/video/render/parallax-status?projectId=...&conceptIndex=0&sceneIndex=0`
+- `POST /api/video/render/parallax-revert?projectId=...&conceptIndex=0&sceneIndex=0`
 
 The server limits uploads to 6 MB per cutout and about 18 2.5D renders
 per day, serializes CPU render jobs, and retains its regular
