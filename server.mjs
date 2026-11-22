@@ -479,6 +479,8 @@ const freeCommonsUiScript=await readFile(new URL('./free-commons-ui.js',import.m
 const freeArchivePlanScript=await readFile(new URL('./free-archive-plan.js',import.meta.url));
 const freeLocalImageScript=await readFile(new URL('./free-local-image.js',import.meta.url));
 const freeLocalImageUiScript=await readFile(new URL('./free-local-image-ui.js',import.meta.url));
+const freePersonCutoutScript=await readFile(new URL('./free-person-cutout.js',import.meta.url));
+const freeParallaxUiScript=await readFile(new URL('./free-parallax-ui.js',import.meta.url));
 const voiceHandoffPage=await readFile(new URL('./voice-handoff.html',import.meta.url));
 const appManifest=await readFile(new URL('./manifest.webmanifest',import.meta.url));
 const appVectorIcon=await readFile(new URL('./studio-icon.svg',import.meta.url));
@@ -624,7 +626,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод архива');
     }
-    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
         '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
@@ -634,6 +636,8 @@ const server=http.createServer(async (req,res)=>{
         '/free-archive-plan.js':[freeArchivePlanScript,'text/javascript; charset=utf-8'],
         '/free-local-image.js':[freeLocalImageScript,'text/javascript; charset=utf-8'],
         '/free-local-image-ui.js':[freeLocalImageUiScript,'text/javascript; charset=utf-8'],
+        '/free-person-cutout.js':[freePersonCutoutScript,'text/javascript; charset=utf-8'],
+        '/free-parallax-ui.js':[freeParallaxUiScript,'text/javascript; charset=utf-8'],
         '/studio-icon.svg':[appVectorIcon,'image/svg+xml'],
         '/studio-icon-192.png':[png192,'image/png'],
         '/studio-icon-512.png':[png512,'image/png']
