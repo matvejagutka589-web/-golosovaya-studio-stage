@@ -15,6 +15,7 @@ import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DU
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
+import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {createPwaIcon} from './pwa-icon.mjs';
 
 const port = Number(process.env.PORT || 10000);
@@ -296,6 +297,7 @@ async function render(proj,opts) {
     for(let i=0;i<count;i++){const item=proj.clips[concept+'-'+i];if(!item)throw new Error('Missing scene '+(i+1));clips.push(item);}
     if(!proj.files.voice)throw new Error('Voice file missing');
     job.voiceMasterMode=voiceMasterMode(opts.voiceMasterMode);
+    job.musicDuckingMode=musicDuckingMode(opts.musicDuckingMode);
     const rawTime=await secondsOf(proj.files.voice);
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
     // Video ends with the voice, without the old 0.3 s of empty picture.
@@ -372,10 +374,7 @@ async function render(proj,opts) {
     const audible=Math.max(.06,duration-.15).toFixed(3);
     filters+='['+voiceIndex+':a]'+buildVoiceMasterFilter({mode:job.voiceMasterMode,duration})+'[voice];';
     if(usingMusic){
-      const vol=Number(opts.musicVolume);
-      const volume=Math.min(.35,Math.max(0,Number.isFinite(vol)?vol:.12));
-      filters+='['+musicIndex+':a]aresample=48000,volume='+volume+',atrim=duration='+duration.toFixed(3)+',afade=t=out:st='+audible+':d=0.14[music];';
-      filters+='[voice][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]';
+      filters+=buildMusicMixFilter({musicIndex,duration,musicVolume:opts.musicVolume??.12,duckingMode:job.musicDuckingMode});
     }else filters+='[voice]anull[aout]';
     const output=path.join(temp,proj.id+'-'+job.attempts+'.mp4');
     args.push('-filter_complex',filters,'-map','[vfinal]','-map','[aout]','-c:v','libx264','-preset','veryfast','-crf','24','-threads','2','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-t',duration.toFixed(3),'-movflags','+faststart',output);
@@ -391,6 +390,7 @@ async function render(proj,opts) {
     job.quality=quality;
     job.quality.voiceMode=job.voiceMasterMode;
     job.quality.voiceDescription=voiceModeDescription(job.voiceMasterMode);
+    job.quality.musicDucking=usingMusic?(job.musicDuckingMode==='auto'?'Автоматическое приглушение музыки во время речи':'Музыка без автоприглушения'):'Без музыки';
     if(quality.status==='FAIL')throw Error('Контроль качества: '+quality.critical.join('; ').slice(0,210));
     proj.output=output;job.status='COMPLETED';
     job.detail='720×1280 · 30 FPS · MP4 готов'+(documentMode?' · Режим документов':hasTransition?' · Плавные переходы':'')+(opts.subtitleSource==='uploaded'&&hasCaptions?' · SRT':'')
@@ -746,6 +746,7 @@ const server=http.createServer(async (req,res)=>{
        transitionType:['fade','smoothleft','cut'].includes(body.transitionType)?body.transitionType:'fade',
        cameraMode:['push','pan','none'].includes(body.cameraMode)?body.cameraMode:'push',
        voiceMasterMode:voiceMasterMode(body.voiceMasterMode),
+       musicDuckingMode:musicDuckingMode(body.musicDuckingMode),
        sceneWeights:weights,script:scriptText
       };
       const settings={
