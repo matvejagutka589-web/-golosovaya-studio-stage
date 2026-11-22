@@ -1166,7 +1166,9 @@ async function refineFreeBoard(){
  const client=window.__studioFreeQwen,concept=model.concepts[model.director];
  if(!client?.supported?.())return flash('Qwen3 недоступна: нужен совместимый WebGPU.');
  if(!concept?.scenes?.length||concept.scenes.length>12)return flash('Для Qwen3 нужна раскадровка из 3–12 сцен.');
- if(!confirm('Qwen3 обновит выбранную раскадровку. Собственные правки сцен в этом варианте будут заменены. Продолжить?'))return;
+ const hadGeneratedFrames=Boolean(concept.reference?.key)||concept.scenes.some(scene=>Boolean(scene.frame?.key||scene.motion));
+ if(hadGeneratedFrames&&!getAccess()){showCodeDialog();return;}
+ if(!confirm('Qwen3 обновит текущую раскадровку. Прежние AI-кадры этого варианта будут отсоединены от монтажа (не удалены), загруженные вручную клипы сохранятся. Продолжить?'))return;
  busy=true;const button=$('refine-free-board'),notice=$('free-board-state');button.disabled=true;
  try{
   const plan=await client.generateShots({
@@ -1174,6 +1176,14 @@ async function refineFreeBoard(){
    onProgress:text=>{notice.textContent=String(text||'').slice(0,180);}
   });
   if(plan.execution!=='device')throw Error('Ответ получен не от локальной модели.');
+  if(hadGeneratedFrames){
+   const q=new URLSearchParams({projectId:model.id,conceptIndex:String(model.director)});
+   const response=await callRender('/api/video/render/detach-generated?'+q,{
+    method:'POST',contentType:'application/json',body:'{}'
+   });
+   await response.json();
+  }
+  concept.reference=null;
   concept.description=plan.description;
   concept.world=plan.world;
   concept.scenes.forEach((scene,index)=>{
@@ -1184,6 +1194,7 @@ async function refineFreeBoard(){
   });
   $('board-mode').textContent='QWEN3 · ЛОКАЛЬНО';
   renderConcepts();renderScenes();frameStudio?.render();motionStudio?.render();updateSummary();persist();
+  if(hadGeneratedFrames)renderStudio?.refresh()?.catch(()=>{});
   notice.textContent='✓ План сцен обновлён Qwen3. Перед генерацией изображений проверь раскадровку.';
   flash('Qwen3 обновила выбранную раскадровку без платных API.');
  }catch(error){
