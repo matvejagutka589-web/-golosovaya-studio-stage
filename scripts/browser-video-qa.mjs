@@ -142,13 +142,17 @@ try{
    const finalFile=join(dir,'actual-compatible-h264.mp4');
    await completed.saveAs(finalFile);
    const finalInfo=JSON.parse(run('ffprobe',['-v','error','-show_entries',
-    'format=duration,size:stream=codec_type,codec_name,width,height',
+    'format=duration,size:stream=codec_type,codec_name,width,height,avg_frame_rate',
     '-of','json',finalFile]));
    const vv=finalInfo.streams?.find(x=>x.codec_type==='video');
    const aa=finalInfo.streams?.find(x=>x.codec_type==='audio');
    if(vv?.codec_name!=='h264'||aa?.codec_name!=='aac')
     throw Error('Browser transcoding produced wrong codecs: '+vv?.codec_name+' / '+aa?.codec_name);
-   converted={video:vv.codec_name,audio:aa.codec_name,size:finalInfo.format.size,
+   const [numerator,denominator]=(vv.avg_frame_rate||'0/1').split('/').map(Number);
+   const actualFps=denominator?numerator/denominator:0;
+   if(Math.abs(actualFps-24)>0.4)
+    throw Error('MP4 inflated or lost the requested 24 FPS: '+actualFps);
+   converted={video:vv.codec_name,audio:aa.codec_name,fps:actualFps,size:finalInfo.format.size,
     duration:finalInfo.format.duration};
    await page.screenshot({path:join(dir,'editor-after-conversion.png'),fullPage:true});
    console.log('ACTUAL BROWSER FFMPEG.WASM H264/AAC TRANSCODE '+JSON.stringify(converted));
