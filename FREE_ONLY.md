@@ -97,12 +97,24 @@ these checkboxes. The optional behavior is intentionally disabled until the
 owner selects it. Quality/factual review still remains the creator's
 responsibility.
 
+## Technical readiness before MP4
+
+The **«Проверка готовности проекта»** panel now calls the protected
+`GET /api/video/render/preflight` endpoint. It checks the **actual on-disk
+presence** of audio, footage and subtitle files, Whisper availability, the
+three-render limit, and current CPU worker state without running any AI or
+writing files. It identifies the next missing step and warns when CC BY
+attribution is required. The owner can refresh the checklist manually; the
+render panel refreshes it automatically with asset state. This checks
+technical readiness, not copyright compliance or factual correctness.
+
 ## Read-only endpoints
 - `GET /health`: freeOnly and offlineVoice availability
 - `GET /api/video/capabilities`: existing UI flags + freeOnly/freeVoice
 - `GET /api/video/free/engines`: exact statuses for each engine
 
 ## Owner-code-protected endpoints
+- `GET /api/video/render/preflight?projectId=...&conceptIndex=0&sceneCount=8`: read-only verified render readiness
 - `GET /api/video/free/commons/search?q=...`: PD, CC0 and CC BY archive search with credits
 - `POST /api/video/free/commons/import`: licensed photo into a scene
 - `GET /api/video/free/commons/credits?projectId=...`: source manifest
@@ -117,6 +129,7 @@ until customer accounts, metering, payment fulfillment and isolation exist.
 
 ## Acceptance tests
 - `node --test scripts/free-stack.test.mjs`
+- `node --test scripts/studio-preflight.test.mjs`
 - `node --test scripts/free-commons.test.mjs`
 - `node --test scripts/free-archive-plan.test.mjs`
 - `node --test scripts/studio-storage.test.mjs`
