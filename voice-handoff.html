@@ -42,6 +42,11 @@ const ticket=params.get('ticket')||'';
 const script=String(params.get('script')||'').slice(0,5000);
 history.replaceState(null,'',location.pathname);
 const voiceLink=document.getElementById('main-voice');
+if(valid){
+ const source=new URL('https://golosovaya-studio.radiantplover16.chatgpt.site/');
+ source.hash=new URLSearchParams({studioTicket:ticket,studioScript:script}).toString();
+ voiceLink.href=source.href;
+}
 voiceLink.addEventListener('click',()=>{
  if(script&&navigator.clipboard?.writeText)navigator.clipboard.writeText(script).catch(()=>{
   document.getElementById('script-help').textContent='Не удалось скопировать сценарий автоматически. Вернись в Studio и используй кнопку копирования текста.';
