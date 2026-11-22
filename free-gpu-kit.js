@@ -55,7 +55,7 @@ function zipFiles(files){
  if(!Array.isArray(files)||files.length<1||files.length>6)throw Error('Неверный список файлов для ZIP.');
  let offset=0;const locals=[],directories=[];
  for(const [name,content] of files){
-  if(!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(name))throw Error('Неверное имя файла в ZIP.');
+  if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name))throw Error('Неверное имя файла в ZIP.');
   const filename=encode(name),data=content instanceof Uint8Array?content:encode(String(content));
   if(data.length>2_000_000)throw Error('Слишком большой файл GPU-пакета.');
   const crc=crc32(data);
