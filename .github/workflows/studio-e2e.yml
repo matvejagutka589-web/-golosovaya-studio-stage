@@ -8,6 +8,8 @@ on:
       - 'quality.mjs'
       - 'voice-master.mjs'
       - 'audio-mix.mjs'
+      - 'scene-timing.mjs'
+      - 'scripts/scene-timing.test.mjs'
       - 'scripts/audio-mix.test.mjs'
       - 'scripts/voice-master.test.mjs'
       - 'scripts/quality.test.mjs'
@@ -53,6 +55,7 @@ jobs:
           node --check quality.mjs
           node --check voice-master.mjs
           node --check audio-mix.mjs
+          node --check scene-timing.mjs
           node --check qa.mjs
           node --check asr.mjs
           node --check script-align.mjs
@@ -71,6 +74,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           ffmpeg -version | head -1
+      - name: Test narration-pause synchronized camera cuts (offline)
+        run: node --test scripts/scene-timing.test.mjs
       - name: Test automatic music ducking against real synthetic speech (no charges)
         run: node --test scripts/audio-mix.test.mjs
       - name: Test safe voice mastering on actual audio (no charges)
