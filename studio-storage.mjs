@@ -67,6 +67,7 @@ export function loadProjectState(id,root){
    asrJob:recoverJob(saved.asrJob,'Whisper'),
    subtitleOrigin:saved.subtitleOrigin==='manual'?'manual':saved.subtitleOrigin==='whisper'?'whisper':null,
    voiceSource:files.voice?(saved.voiceSource==='espeak-ng'?'espeak-ng':'uploaded'):null,
+   voiceUpdatedAt:files.voice&&typeof saved.voiceUpdatedAt==='string'?saved.voiceUpdatedAt:null,
    output,
    imageAttempts:object(saved.imageAttempts),
    imageTotal:Math.max(0,Number(saved.imageTotal)||0),
@@ -80,7 +81,8 @@ export async function saveProjectState(project,root){
  const snapshot={
   version:1,id:project.id,files:project.files,clips:project.clips,formats:project.formats,
   images:[...project.images],job:project.job,asrJob:project.asrJob,
-  subtitleOrigin:project.subtitleOrigin||null,voiceSource:project.voiceSource||null,output:project.output||null,
+  subtitleOrigin:project.subtitleOrigin||null,voiceSource:project.voiceSource||null,
+  voiceUpdatedAt:project.voiceUpdatedAt||null,output:project.output||null,
   imageAttempts:project.imageAttempts,imageTotal:project.imageTotal,
   motionJobs:project.motionJobs,motionTotal:project.motionTotal
  };
