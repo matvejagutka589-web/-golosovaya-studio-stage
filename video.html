@@ -1189,7 +1189,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-music-volume').addEventListener('input',()=>{find('render-volume-value').textContent=find('render-music-volume').value+'%';});
   find('render-music-ducking').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),musicDuckingMode:find('render-music-ducking').value};persist();});
   find('render-voice-master').addEventListener('change',()=>{const m=getModel();m.renderOptions={...(m.renderOptions||{}),voiceMasterMode:find('render-voice-master').value};persist();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else schedule();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);pollTimer=null;}else {schedule();if(handoff)refresh().catch(()=>{});}});
   window.addEventListener('pagehide',()=>{clearTimeout(handoffPoll);clearTimeout(pollTimer);clearTimeout(asrTimer);if(previewURL)URL.revokeObjectURL(previewURL);if(freeVoiceURL)URL.revokeObjectURL(freeVoiceURL);});
   showStatus();
  }
