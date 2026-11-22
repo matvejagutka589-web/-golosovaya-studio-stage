@@ -63,6 +63,7 @@ test('UI drives rAF at frame slots, caches subtitle paintings, and never equates
  assert.match(app,/captionLayers\.set\(key,layer\)/);
  assert.match(app,/captionLayers\.size>8/);
  assert.match(app,/frameStats\.underpowered/);
+ assert.match(app,/const frameAt=Math\.min\(t,Math\.max\(0,duration-0\.001\)\)/);
  assert.match(app,/outputReady=!frameStats\?\.underpowered/);
  assert.match(html,/id="frame-health"/);
  assert.doesNotMatch(app,/ctx\.filter=/);
