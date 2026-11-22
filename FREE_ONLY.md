@@ -25,8 +25,45 @@ No UI button can override this server-side guard.
 | AI image (experimental browser) | Janus-Pro-1B ONNX + Transformers.js | **Integrated as opt-in on-device WebGPU mode; real Android inference unverified** |
 | Archival images | Wikimedia Commons public domain / CC0 / CC BY | **Integrated; anonymous Wikimedia API reachable on Railway** |
 | AI character animation | Local Wan | **Not installed; GPU needed** |
+| Original instrumental background | Built-in procedural CPU WAV composer | **Integrated:** four moods, 12–65s, no AI provider; not equivalent to AI-composed orchestral music |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
 | Payments and account separation | — | **Not implemented** |
+
+## One-topic quick flow and opt-in scene animation
+
+The Brief screen now offers **«Из темы — в сценарий и сцены»**.
+On a WebGPU-compatible browser, Qwen3 runs on the **user device** to produce
+a Russian draft and, where supported, a scene-specific plan with Wikimedia
+Commons search keywords. When WebGPU is unavailable, the fallback is an
+explicitly labelled **non-AI template**. That placeholder must be rewritten,
+and factual claims must be reviewed before it can enter the render pipeline.
+Changing the topic or narration clears prior fact-review consent.
+
+The Production screen offers **«Подготовить и собрать ролик»**:
+- Inspect existing scenes and owner-approved narration without uploading
+  private files to any commercial AI API.
+- For missing footage, propose Wikimedia photos **for manual relevance and
+  licence review**; never silently use an uncertain image. Leave unmatched
+  scenes empty rather than manufacture unrelated pictures.
+- An optional, **off-by-default**, checkbox processes all eligible JPG/PNG
+  portraits sequentially through on-device MediaPipe and server FFmpeg
+  2.5D. Existing MP4s are skipped and every original photo is retained.
+  Images without a segmentable prominent person keep the standard FFmpeg
+  camera treatment; real limb/facial motion is **not available**.
+  Stopping the batch also stops downstream automatic export.
+- Optionally create an original CPU-only instrumental WAV (no model API)
+  and use the existing dialogue-aware mixing controls. Uploaded music is
+  never overwritten automatically.
+- With an actual narration file and all scenes present, perform local
+  Whisper captioning and final MP4 export through FFmpeg.
+
+**Not yet fully automatic:** verifying historical accuracy and media
+rights, reliably generating realistic new images on low-memory Android,
+creating articulated human animation, obtaining a high-quality voice
+without using the original Golosovaya flow, customer accounts/payments.
+Qwen3, Janus and MediaPipe require practical compatibility checks
+on each user's device. Railway CPU/storage remain potentially billable
+even though inference API requests are disabled.
 
 ## Current working local pipeline
 
