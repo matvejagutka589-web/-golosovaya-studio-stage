@@ -43,7 +43,7 @@ test('joining several WAVs creates standard single PCM16 RIFF, with a clean gap'
  assert.equal(v.getUint16(22,true),1);
  assert.equal(v.getUint16(34,true),16);
  assert.ok(combined.byteLength>44+((700+900+800)*2));
- assert.ok(combined.byteLength<44+((1000+1100+800)*2));
+ assert.equal(combined.byteLength,44+((1000+1100+800)*2));
 });
 test('mastering raises quiet audible speech without clipping',()=>{
  const s=new Int16Array(1000);for(let i=100;i<900;i++)s[i]=i%2?900:-900;
