@@ -6,6 +6,7 @@ import path from 'node:path';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {evaluateProductionBudget,publicProductionStatus} from './production-budget.mjs';
+import {enqueueOffline,cancelOffline,ownerTicket,publicProductionQueue,queueSummary} from './production-queue.mjs';
 
 export class OrderError extends Error {
  constructor(code,message){super(message);this.name='OrderError';this.statusCode=code;}
@@ -26,7 +27,7 @@ const statusNames=Object.freeze({
  CANCELLED:'Отменено'
 });
 const VERIFIED='EXTERNAL_FUNDS_VERIFIED_MANUALLY';
-function safeOrder(order){
+function safeOrder(order,jobs=[]){
  return {
   id:order.id,title:order.title,brief:order.brief,
   durationSeconds:order.durationSeconds,sceneCount:order.sceneCount,
@@ -39,7 +40,7 @@ function safeOrder(order){
    order.status==='STRIPE_TEST_CONFIRMED'?'stripe_test':
    order.status==='PAID_REVIEWED'?'manual':null,
   stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
-  production:publicProductionStatus(order),
+  production:{...publicProductionStatus(order),queue:publicProductionQueue(order,jobs)},
   gpuDispatchAuthorized:false,studioProjectAccess:false,
   autoPaymentVerified:order.status==='PAID_STRIPE_CONFIRMED',
   note:order.status==='PAID_REVIEWED'
@@ -83,17 +84,19 @@ export async function openClientOrders({root,clock=time}={}){
  if(typeof root!=='string'||!path.isAbsolute(root))throw Error('Absolute storage root required.');
  await mkdir(root,{recursive:true});
  const filename=path.join(root,'studio-client-orders-v1.json');
- let state={version:1,clients:[],orders:[],stripeEvents:[]};
+ let state={version:1,clients:[],orders:[],stripeEvents:[],workJobs:[]};
  try{
   const content=await readFile(filename,'utf8');
   if(content.length>3_000_000)throw Error('Order ledger too large.');
   const stored=JSON.parse(content);
   if(stored?.version!==1||!Array.isArray(stored.clients)||!Array.isArray(stored.orders)||
-   stored.stripeEvents!==undefined&&!Array.isArray(stored.stripeEvents))
+   stored.stripeEvents!==undefined&&!Array.isArray(stored.stripeEvents)||
+   stored.workJobs!==undefined&&!Array.isArray(stored.workJobs))
    throw Error('Unsupported client-order ledger version.');
   if(stored.clients.length>300||stored.orders.length>5000||
-   (stored.stripeEvents?.length||0)>5000)throw Error('Client ledger exceeds safe size.');
-  state={...stored,stripeEvents:stored.stripeEvents||[]};
+   (stored.stripeEvents?.length||0)>5000||(stored.workJobs?.length||0)>1000)
+   throw Error('Client ledger exceeds safe size.');
+  state={...stored,stripeEvents:stored.stripeEvents||[],workJobs:stored.workJobs||[]};
  }catch(err){
   if(err?.code!=='ENOENT')throw err; // Never silently reset accounting data.
  }
@@ -114,6 +117,7 @@ export async function openClientOrders({root,clock=time}={}){
   acceptsMoney:false,autoPaymentVerification:false,
   gpuProvisioningConfigured:false,gpuDispatchAuthorized:false,
   costExposure:'none-from-customer-orders',
+  offlineQueueAvailable:true,externalGpuConnected:false,queueDispatchEnabled:false,
   explanation:'Заявки принимаются, но нет платёжного провайдера и нет автоматического GPU. Ручное подтверждение владельцем не является платёжным API.'
  });
  const invite=({label}={})=>mutate(draft=>{
@@ -134,16 +138,16 @@ export async function openClientOrders({root,clock=time}={}){
  });
  const listAdmin=()=>({
   clients:state.clients.map(c=>({id:c.id,label:c.label,createdAt:c.createdAt,enabled:c.enabled})),
-  orders:state.orders.map(o=>({...safeOrder(o),clientId:o.clientId,
+  orders:state.orders.map(o=>({...safeOrder(o,state.workJobs),clientId:o.clientId,
    clientLabel:state.clients.find(c=>c.id===o.clientId)?.label||'Удалённый клиент',
    paymentReviewReference:o.paymentReference,reviewAudit:o.reviewAudit||null
   })).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),
-  readiness:readiness()
+  readiness:readiness(),queue:queueSummary(state.workJobs)
  });
  const listClient=token=>{
   const client=accountFor(state,token);
   return {client:{id:client.id,label:client.label},
-   orders:state.orders.filter(o=>o.clientId===client.id).map(safeOrder)
+   orders:state.orders.filter(o=>o.clientId===client.id).map(o=>safeOrder(o,state.workJobs))
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),readiness:readiness()};
  };
  const create=({token,title,brief,durationSeconds,sceneCount}={})=>mutate(draft=>{
@@ -158,7 +162,9 @@ export async function openClientOrders({root,clock=time}={}){
    error(400,'Количество сцен: от 1 до 10.');
   if(draft.orders.length>=2000)error(429,'Общий лимит заявок достигнут.');
   const own=draft.orders.filter(o=>o.clientId===client.id);
-  if(own.length>=40||own.filter(o=>!['CANCELLED','PAID_REVIEWED'].includes(o.status)).length>=5)
+  if(own.length>=40||own.filter(o=>
+    !['CANCELLED','PAID_REVIEWED','PAID_STRIPE_CONFIRMED','STRIPE_TEST_CONFIRMED'].includes(o.status)
+   ).length>=5)
    error(429,'У тебя уже слишком много незакрытых заявок.');
   const now=clock(),order={
    id:'ord_'+randomBytes(12).toString('hex'),clientId:client.id,
@@ -243,6 +249,36 @@ export async function openClientOrders({root,clock=time}={}){
   order.updatedAt=clock();
   return publicProductionStatus(order);
  });
+ // Owner-only work queue. It NEVER starts or pays for an external GPU.
+ const enqueueProduction=({orderId,confirmation}={})=>mutate(draft=>{
+  const order=findOrder(draft,orderId);
+  const proposal=enqueueOffline({order,jobs:draft.workJobs,clock,confirmation});
+  if(!proposal.existing)draft.workJobs.push(proposal.job);
+  order.updatedAt=clock();
+  return publicProductionQueue(order,draft.workJobs);
+ });
+ const cancelProduction=({orderId,reason}={})=>mutate(draft=>{
+  const order=findOrder(draft,orderId);
+  const job=draft.workJobs.find(x=>x.orderId===order.id);
+  if(!job)error(404,'GPU-заявка не найдена.');
+  cancelOffline({job,reason,clock});
+  order.updatedAt=clock();
+  return publicProductionQueue(order,draft.workJobs);
+ });
+ const productionTicket=({orderId}={})=>{
+  const order=findOrder(state,orderId);
+  const job=state.workJobs.find(x=>x.orderId===order.id);
+  return ownerTicket({order,job,position:publicProductionQueue(order,state.workJobs)?.position});
+ };
+ const productionQueue=()=>({
+  ...queueSummary(state.workJobs),
+  jobs:state.workJobs.map(job=>{
+   const order=state.orders.find(o=>o.id===job.orderId);
+   return {...publicProductionQueue(order,state.workJobs),
+    clientLabel:state.clients.find(c=>c.id===job.clientId)?.label||'Клиент',
+    title:order?.title||'Заказ',orderId:job.orderId};
+  })
+ });
  const checkoutTarget=({token,orderId}={})=>{
   const client=accountFor(state,token),order=findOrder(state,orderId);
   if(order.clientId!==client.id)error(404,'Заявка не найдена.');
@@ -307,5 +343,5 @@ export async function openClientOrders({root,clock=time}={}){
    autoPaymentVerified:mode==='live',gpuDispatchAuthorized:false};
  });
 
- return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,planProduction,readiness});
+ return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,planProduction,enqueueProduction,cancelProduction,productionTicket,productionQueue,readiness});
 }
