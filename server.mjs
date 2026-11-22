@@ -313,9 +313,13 @@ async function render(proj,opts) {
     const timingMode=opts.layoutMode==='document'?'uniform':sceneTimingMode(opts.sceneTimingMode);
     const pauses=timingMode==='voice'&&count>1
       ?await detectNarrationPauses(proj.files.voice,duration):[];
+    // Avoid truncating actual motion clips or rushing text-heavy screenshots.
+    // The rapid 3-second opener is intended for distinct still storyboard shots.
+    const hookEligible=!documentMode&&clips.slice(0,3).every(c=>c.format!=='mp4');
     const schedule=planSceneTiming({
       duration,count,weights:opts.sceneWeights,transition:transitionSeconds,
-      pauses,mode:timingMode,openingPace:openingPaceMode(opts.openingPaceMode)
+      pauses,mode:timingMode,
+      openingPace:hookEligible?openingPaceMode(opts.openingPaceMode):'normal'
     });
     const sceneTimes=schedule.durations;
     job.sceneTiming={
