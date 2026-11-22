@@ -24,6 +24,7 @@ const statusNames=Object.freeze({
  PAID_REVIEWED:'Владелец проверил внешнее поступление',
  PAID_STRIPE_CONFIRMED:'Stripe live: оплата подтверждена подписанным webhook',
  STRIPE_TEST_CONFIRMED:'Тестовый платёж Stripe — реальные средства НЕ получены',
+ PAYMENT_REVIEW_REQUIRED:'Stripe: возврат или спор — обработка остановлена',
  CANCELLED:'Отменено'
 });
 const VERIFIED='EXTERNAL_FUNDS_VERIFIED_MANUALLY';
@@ -38,9 +39,13 @@ function safeOrder(order,jobs=[]){
   paid:Boolean(order.status==='PAID_REVIEWED'||order.status==='PAID_STRIPE_CONFIRMED'),
   paymentSource:order.status==='PAID_STRIPE_CONFIRMED'?'stripe':
    order.status==='STRIPE_TEST_CONFIRMED'?'stripe_test':
-   order.status==='PAID_REVIEWED'?'manual':null,
+   order.status==='PAID_REVIEWED'?'manual':
+   order.status==='PAYMENT_REVIEW_REQUIRED'?'stripe_payment_review':null,
   stripeCheckoutCreated:Boolean(order.stripeCheckout?.id),
   production:{...publicProductionStatus(order),queue:publicProductionQueue(order,jobs)},
+  delivery:order.status==='PAID_STRIPE_CONFIRMED'&&order.delivery?.sha256?
+   {ready:true,bytes:order.delivery.bytes,createdAt:order.delivery.createdAt,
+    filename:'golosovaya-'+order.id+'.mp4'}:{ready:false},
   gpuDispatchAuthorized:false,studioProjectAccess:false,
   autoPaymentVerified:order.status==='PAID_STRIPE_CONFIRMED',
   note:order.status==='PAID_REVIEWED'
@@ -49,6 +54,8 @@ function safeOrder(order,jobs=[]){
     ?'Live-оплата подтверждена Stripe. Производство/GPU пока не запускаются автоматически.'
     :order.status==='STRIPE_TEST_CONFIRMED'
      ?'Stripe TEST: деньги не получены. GPU и производство заблокированы.'
+     :order.status==='PAYMENT_REVIEW_REQUIRED'
+      ?'Stripe сообщил о возврате или споре. Доступ к результату и производство приостановлены.'
      :'Это заявка, не оплата и не разрешение запускать GPU.'
  };
 }
@@ -250,6 +257,80 @@ export async function openClientOrders({root,clock=time}={}){
   return publicProductionStatus(order);
  });
  // Owner-only work queue. It NEVER starts or pays for an external GPU.
+ const recordAdverseStripe=({eventId,type,paymentIntentId,amountCents,currency,mode,status}={})=>mutate(draft=>{
+  if(!/^evt_[A-Za-z0-9]{10,256}$/.test(eventId||'')||
+     !/^pi_[A-Za-z0-9]{10,256}$/.test(paymentIntentId||'')||
+     !['charge.refunded','charge.dispute.created'].includes(type)||
+     !['REFUND_REVIEW','DISPUTE_REVIEW'].includes(status)||
+     currency!=='EUR'||!Number.isSafeInteger(amountCents)||amountCents<=0||
+     !['test','live'].includes(mode))
+   error(400,'Неверные данные проверки возврата Stripe.');
+  if(draft.stripeEvents.includes(eventId))
+   return {replayed:true,productionStopped:true,gpuDispatchAuthorized:false};
+  const matches=draft.orders.filter(order=>
+   order.reviewAudit?.method==='stripe_signed_webhook'&&
+   order.reviewAudit?.paymentIntentId===paymentIntentId&&
+   order.reviewAudit?.mode===mode
+  );
+  if(matches.length!==1)error(409,'Не удалось связать возврат с проверенным платежом.');
+  if(draft.stripeEvents.length>=5000)error(503,'Журнал Stripe заполнен.');
+  const order=matches[0];
+  if(!['PAID_STRIPE_CONFIRMED','STRIPE_TEST_CONFIRMED','PAYMENT_REVIEW_REQUIRED'].includes(order.status))
+   error(409,'Возврат относится к заказу с недопустимым статусом.');
+  const now=clock();
+  order.status='PAYMENT_REVIEW_REQUIRED';order.updatedAt=now;
+  order.adversePayment={type,status,amountCents,paymentIntentId,eventId,
+   createdAt:now,requiresOwnerAction:true};
+  const waiting=draft.workJobs.find(x=>x.orderId===order.id&&x.status==='WAITING_EXTERNAL_GPU');
+  if(waiting){
+   waiting.status='CANCELLED';waiting.cancelledAt=now;
+   waiting.cancelReason='Stripe refund/dispute: production blocked';
+  }
+  draft.stripeEvents.push(eventId);
+  return {orderId:order.id,productionStopped:true,
+   deliverableAccessRevoked:true,paid:false,replayed:false,
+   gpuDispatchAuthorized:false};
+ });
+ const deliveryTarget=({orderId,token,owner=false}={})=>{
+  const order=findOrder(state,orderId);
+  if(!owner){
+   const client=accountFor(state,token);
+   if(order.clientId!==client.id)error(404,'Заказ не найден.');
+  }
+  if(order.status!=='PAID_STRIPE_CONFIRMED'||order.reviewAudit?.mode!=='live'||
+     order.reviewAudit?.method!=='stripe_signed_webhook')
+   error(409,'Выдача доступна только после подтверждённой реальной оплаты.');
+  if(!owner&&!order.delivery?.sha256)
+   error(404,'Готовый файл ещё не загружен.');
+  return {orderId:order.id,clientId:order.clientId,
+   bytes:order.delivery?.bytes||0,sha256:order.delivery?.sha256||null,
+   durationSeconds:order.durationSeconds,sceneCount:order.sceneCount,
+   alreadyDelivered:Boolean(order.delivery?.sha256)};
+ };
+ const confirmDelivery=({orderId,bytes,sha256,width,height,durationSeconds,codec}={})=>mutate(draft=>{
+  const order=findOrder(draft,orderId);
+  if(order.status!=='PAID_STRIPE_CONFIRMED'||order.reviewAudit?.mode!=='live'||
+     order.reviewAudit?.method!=='stripe_signed_webhook')
+   error(409,'Оплата заказа больше не позволяет выдачу.');
+  if(order.delivery)error(409,'Для заказа уже загружен готовый файл.');
+  if(!Number.isSafeInteger(bytes)||bytes<4096||bytes>40*1024*1024||
+     !/^[0-9a-f]{64}$/.test(sha256||'')||
+     width!==720||height!==1280||codec!=='h264'||
+     !Number.isFinite(durationSeconds)||durationSeconds<8||durationSeconds>90||
+     Math.abs(durationSeconds-order.durationSeconds)>12)
+   error(400,'Готовый MP4 не соответствует техническому формату заказа.');
+  order.delivery={
+   filename:'golosovaya-'+order.id+'.mp4',bytes,sha256,
+   durationSeconds,width,height,codec,createdAt:clock(),ownerApproved:true
+  };
+  order.updatedAt=clock();
+  const job=draft.workJobs.find(x=>x.orderId===order.id&&x.status==='WAITING_EXTERNAL_GPU');
+  if(job){
+   job.status='DELIVERED_MANUALLY';job.deliveredAt=clock();
+   job.spentCents=0;job.providerJobId=null;job.dispatchCount=0;
+  }
+  return safeOrder(order,draft.workJobs);
+ });
  const enqueueProduction=({orderId,confirmation}={})=>mutate(draft=>{
   const order=findOrder(draft,orderId);
   const proposal=enqueueOffline({order,jobs:draft.workJobs,clock,confirmation});
@@ -315,7 +396,7 @@ export async function openClientOrders({root,clock=time}={}){
  });
  // Called ONLY after a verified raw-body HMAC webhook; no client routes can
  // invoke this. Replays and simultaneous attempts serialize in the ledger.
- const confirmStripe=({eventId,orderId,clientId,sessionId,amountCents,currency,mode}={})=>mutate(draft=>{
+ const confirmStripe=({eventId,orderId,clientId,sessionId,amountCents,currency,mode,paymentIntentId}={})=>mutate(draft=>{
   if(!/^evt_[A-Za-z0-9]{10,256}$/.test(eventId||''))
    error(400,'Недопустимый Stripe event ID.');
   if(draft.stripeEvents.includes(eventId))
@@ -337,11 +418,12 @@ export async function openClientOrders({root,clock=time}={}){
   order.paymentReference=sessionId;
   order.reviewAudit={method:'stripe_signed_webhook',
    eventId,sessionId,verifiedAt:order.updatedAt,
+   paymentIntentId:/^pi_[A-Za-z0-9]{10,256}$/.test(paymentIntentId||'')?paymentIntentId:null,
    amountCents,currency,mode};
   draft.stripeEvents.push(eventId);
   return {orderId,paid:mode==='live',testMode:mode==='test',replayed:false,
    autoPaymentVerified:mode==='live',gpuDispatchAuthorized:false};
  });
 
- return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,planProduction,enqueueProduction,cancelProduction,productionTicket,productionQueue,readiness});
+ return Object.freeze({invite,revoke,listAdmin,listClient,create,quote,claim,verify,reject,cancel,checkoutTarget,attachCheckout,confirmStripe,recordAdverseStripe,deliveryTarget,confirmDelivery,planProduction,enqueueProduction,cancelProduction,productionTicket,productionQueue,readiness});
 }
