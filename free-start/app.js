@@ -9,14 +9,15 @@ const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 let recording=false,cancelled=false,recorder=null,audio=null,voiceSource=null,
  musicSource=null,raf=0,images=[],wakeLock=null,outputURL=null,outputBlob=null,
  outputMime='',outputReady=false,frameStats=null,stopTimer=null,stream=null,selectedFiles=[],previewUrls=[],wasHidden=false,
- sceneSeconds=new WeakMap(),activeTimeline=null;
+ sceneSeconds=new WeakMap(),depthFiles=new WeakMap(),activeTimeline=null,fxNodes=[],activeLook='archive';
 const note=text=>{$('status').textContent=String(text||'').slice(0,650);};
 const capNumber=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||min));
 const setBusy=busy=>{
  recording=busy;$('render').disabled=busy;$('stop').disabled=!busy;
  $('check').disabled=busy;$('convert').disabled=busy;
  for(const id of ['images','voice','music','srt','script-text','quality','fps',
-   'rhythm','motion','transition','caption-style','duck','music-volume']){
+   'rhythm','motion','transition','caption-style','duck','music-volume',
+   'grade','audio-profile','sfx','audio-aware','auto-direct','director-style']){
   $(id).disabled=busy;
  }
 };
@@ -25,7 +26,7 @@ function releaseImages(){
   if(item.kind==='video'){
    try{item.video.pause();item.video.removeAttribute('src');item.video.load();}catch{}
    URL.revokeObjectURL(item.url);
-  }else item.bitmap?.close?.();
+  }else {item.bitmap?.close?.();item.foreground?.close?.();}
  }
  images=[];
 }
@@ -36,6 +37,7 @@ function clearOutput(){
  $('output-section').hidden=true;
  $('output-preview').removeAttribute('src');$('output-preview').load();
  $('progress').value=0;
+ $('quality-report').textContent='Контроль качества появится после рендера.';
 }
 function detect(){
  const report=[];
@@ -248,7 +250,7 @@ function showSceneOrder(){
  });
 }
 function mediaRecorderFor(stream,quality){
- const bitrate=quality===720?5200000:3200000;
+ const bitrate=quality===1080?9500000:quality===720?5200000:3200000;
  const candidates=core.MIMES.filter(type=>{
   try{return MediaRecorder.isTypeSupported(type);}catch{return false;}
  });
@@ -263,10 +265,10 @@ function mediaRecorderFor(stream,quality){
   throw Error('Браузер не смог запустить видеозапись со звуком ни с одним кодеком.');
  }
 }
-async function bitmapOf(file){
+async function bitmapOf(file,quality=540){
  // Decode one at a time and ask browser to downsample before allocation.
  try{
-  return await createImageBitmap(file,{resizeWidth:900,resizeQuality:'high'});
+  return await createImageBitmap(file,{resizeWidth:quality===1080?1200:quality===720?900:680,resizeQuality:'high'});
  }catch{
   return await createImageBitmap(file);
  }
@@ -341,7 +343,18 @@ async function render(){
  if(!confirm('Собрать ролик на этом устройстве? Фотографии, видеосцены, звук и SRT останутся локально. Не блокируй экран и не переключай вкладку.'))return;
  cancelled=false;wasHidden=false;setBusy(true);clearOutput();
  showSceneOrder();
- const quality=$('quality').value==='720'?720:540,fps=$('fps').value==='30'?30:24;
+ const quality=['540','720','1080'].includes($('quality').value)?
+  Number($('quality').value):540;
+ const fps=$('fps').value==='30'?30:24;
+ if(quality===1080){
+  if(navigator.deviceMemory&&navigator.deviceMemory<6){
+   setBusy(false);showSceneOrder();
+   note('На этом устройстве 1080p рискованно из-за памяти. Выбери 720p или 540p.');return;
+  }
+  if(!confirm('1080p использует намного больше памяти и может завершиться ошибкой на телефоне. Продолжить?')){
+   setBusy(false);showSceneOrder();return;
+  }
+ }
  canvas.width=quality;canvas.height=quality*16/9;
  const chunks=[];
  try{
@@ -359,20 +372,25 @@ async function render(){
    activeTimeline.segments.map(s=>(s.index+1)+': '+s.length.toFixed(2)+' с').join(' · ')+
    ' · всего '+duration.toFixed(2)+' с';
   if(!Number.isFinite(duration))throw Error('Не удалось определить длительность озвучки.');
+  activeLook=$('grade').value;
   note('Подготавливаем фотографии и видеосцены локально…');
   for(let i=0;i<photos.length;i++){
    if(cancelled)throw Error('Сборка отменена.');
    const file=photos[i];
    if(core.isVideoAsset(file))images.push(await videoSceneOf(file));
    else{
-    const bitmap=await bitmapOf(file);
-    images.push({kind:'image',bitmap,width:bitmap.width,height:bitmap.height});
+    const bitmap=await bitmapOf(file,quality);
+    let foreground=null;
+    const depthFile=depthFiles.get(file);
+    if(depthFile)foreground=await bitmapOf(depthFile,quality);
+    images.push({kind:'image',bitmap,foreground,width:bitmap.width,height:bitmap.height});
    }
    $('progress').value=Math.round(15*(i+1)/photos.length);
   }
   const script=$('script-text').value.trim();
   const cues=srt?core.parseSrt(await srt.text()):
-   script?core.approximateCaptions(script,duration):[];
+   script?($('audio-aware').checked?core.audioAwareCaptions(script,voiceBuffer):
+     core.approximateCaptions(script,duration)):[];
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
   renderFrame(0,activeTimeline,cues,{activate:false});
