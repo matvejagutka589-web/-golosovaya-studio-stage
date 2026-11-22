@@ -373,6 +373,31 @@ async function videoSceneOf(file){
   URL.revokeObjectURL(url);throw error;
  }
 }
+function scheduleWhooshes(context,dest,timeline,startAt){
+ const cuts=timeline.segments.slice(0,-1);
+ if(!cuts.length)return;
+ const rate=context.sampleRate,samples=Math.round(rate*0.21);
+ const buffer=context.createBuffer(1,samples,rate),pcm=buffer.getChannelData(0);
+ let seed=123456789;
+ for(let i=0;i<samples;i++){
+  seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+  const envelope=Math.sin(Math.PI*i/Math.max(1,samples-1));
+  pcm[i]=((seed>>>0)/2147483648-1)*envelope;
+ }
+ cuts.forEach((segment,i)=>{
+  if(i%2===1)return;
+  const source=context.createBufferSource();source.buffer=buffer;
+  const filter=context.createBiquadFilter();filter.type='bandpass';filter.Q.value=0.7;
+  filter.frequency.value=900+(i%4)*180;
+  const gain=context.createGain(),when=startAt+Math.max(0,segment.end-0.11);
+  gain.gain.setValueAtTime(0.0001,when);
+  gain.gain.linearRampToValueAtTime(0.018,when+0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001,when+0.21);
+  source.connect(filter).connect(gain).connect(dest);
+  source.start(when);source.stop(when+0.22);
+  fxNodes.push(source);
+ });
+}
 async function decoded(file,context){
  try{
   return await context.decodeAudioData(await file.arrayBuffer());
@@ -389,7 +414,8 @@ function disposeAudio(){
  if(stopTimer)clearTimeout(stopTimer);stopTimer=null;
  try{voiceSource?.stop();}catch{}
  try{musicSource?.stop();}catch{}
- voiceSource=null;musicSource=null;
+ for(const node of fxNodes)try{node.stop();}catch{}
+ fxNodes=[];voiceSource=null;musicSource=null;
  try{recorder?.stream?.getTracks().forEach(track=>track.stop());}catch{}
  stream?.getTracks().forEach(track=>track.stop());stream=null;
  recorder=null;
@@ -469,8 +495,22 @@ async function render(){
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
   voiceSource.buffer=voiceBuffer;
-  const gainVoice=audio.createGain();gainVoice.gain.value=0.95;
-  voiceSource.connect(gainVoice).connect(dest);
+  const gainVoice=audio.createGain();gainVoice.gain.value=0.88;
+  const voiceProfile=$('audio-profile').value;
+  if(voiceProfile==='raw')voiceSource.connect(gainVoice).connect(dest);
+  else{
+   // Gentle EQ and compression: not voice denoising or neural restoration.
+   const highpass=audio.createBiquadFilter();
+   highpass.type='highpass';highpass.frequency.value=voiceProfile==='warm'?72:95;
+   const presence=audio.createBiquadFilter();
+   presence.type='peaking';presence.frequency.value=3100;presence.Q.value=0.85;
+   presence.gain.value=voiceProfile==='present'?2.5:voiceProfile==='warm'?0.5:1.4;
+   const compressor=audio.createDynamicsCompressor();
+   compressor.threshold.value=voiceProfile==='present'?-22:-17;
+   compressor.knee.value=18;compressor.ratio.value=voiceProfile==='present'?2.8:2;
+   compressor.attack.value=0.009;compressor.release.value=0.19;
+   voiceSource.connect(highpass).connect(presence).connect(compressor).connect(gainVoice).connect(dest);
+  }
   if(musicBuffer){
    musicSource=audio.createBufferSource();musicSource.buffer=musicBuffer;
    musicSource.loop=true;
@@ -511,6 +551,7 @@ async function render(){
   }
   voiceSource.start(startAt);
   if(musicSource)musicSource.start(startAt);
+  if($('sfx').checked)scheduleWhooshes(audio,dest,activeTimeline,startAt);
   // WebAudio drives the clock. Mixed scenes may still drop frames if the
   // device is under load, so failures invalidate the video output.
   let frameError=null,lastNotice=-1;
