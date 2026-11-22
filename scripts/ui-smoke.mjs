@@ -26,6 +26,8 @@ async function checkPage(file){
  const fetch=async()=>({ok:true,status:200,json:async()=>({ai:false,images:false,video:false,music:false,render:true,renderAssets:true,asr:true,remoteStaging:true}),text:async()=>''});
  const props=['window','document','localStorage','sessionStorage','fetch','matchMedia','setTimeout','clearTimeout','URL','URLSearchParams','Blob','navigator','requestAnimationFrame','confirm','alert','AbortController'];
  const values=[window,document,storage,storage,fetch,()=>({matches:false}),()=>1,()=>{},class FakeURL{static createObjectURL(){return 'blob:fake'}static revokeObjectURL(){}},URLSearchParams,Blob,{},()=>{},()=>true,()=>{},AbortController];
+ const planner=await readFile('free-archive-plan.js','utf8');
+ new Function(...props,planner)(...values);
  const commons=await readFile('free-commons-ui.js','utf8');
  new Function(...props,commons)(...values);
  for(const [index,source] of scripts.entries()){
@@ -33,12 +35,14 @@ async function checkPage(file){
  }
  for(let i=0;i<20;i++)await Promise.resolve();
  const get=id=>document.getElementById(id);
- for(const key of ['commons-search','commons-fill','commons-credits','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
+ for(const key of ['commons-search','commons-fill','commons-credits','commons-smart','commons-smart-apply','make-free-script','refresh-free-script','refine-free-board','render-voice-upload','render-voice-free','render-voice-preview','render-submit','render-asr-start','render-asr-download']){
   if(!get(key).listeners.has('click'))throw Error(file+' missing handler on '+key);
  }
  const renderText=get('render-connection').textContent;
  if(!renderText.includes('FFmpeg'))throw Error(file+' did not initialize FFmpeg UI: '+renderText);
+ if(!window.__studioArchivePlan?.suggestForScenes)throw Error(file+' scene-archive planner was not initialized');
  if(!window.__studioCommons)throw Error(file+' archive gallery was not initialized');
+ if(!get('commons-smart-panel').hidden)throw Error(file+' smart archival gallery should start closed');
  if(get('render-allow-test-voice').checked===true)throw Error(file+' robotic TTS must NEVER be selected by default');
  if(get('render-auto').disabled!==true)throw Error(file+' auto montage must require real uploaded audio or consent to robotic TTS');
  if(get('make-free-script').disabled!==true)throw Error(file+' free browser Qwen must remain disabled when mock has no WebGPU');
