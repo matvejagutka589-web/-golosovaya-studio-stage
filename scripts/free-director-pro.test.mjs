@@ -38,7 +38,7 @@ test('offline plan guards invalid inputs and preserves short audio limits',()=>{
  assert.throws(()=>core.suggestDirectorPlan({sceneCount:31,duration:40}),/30 сцен/);
  assert.throws(()=>core.suggestDirectorPlan({sceneCount:3,duration:66}),/4–65/);
  assert.throws(()=>core.suggestDirectorPlan({sceneCount:3,duration:20,style:'magic'}),/стиль/);
- assert.throws(()=>core.suggestDirectorPlan({sceneCount:3,duration:20,script:'a'.repeat(7600)}),/длины/);
+ assert.throws(()=>core.suggestDirectorPlan({sceneCount:3,duration:20,script:'a'.repeat(7600)}),/длина/i);
 });
 test('pause-assisted subtitles move only near silence and retain original script',()=>{
  const rate=16000,duration=5.8,pcm=new Float32Array(rate*duration);
