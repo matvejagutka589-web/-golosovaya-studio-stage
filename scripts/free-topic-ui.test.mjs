@@ -23,6 +23,7 @@ function setup({webGPU=false,allow=true,duration=40,script='',invalidLocal=false
    model.scriptOrigin=origin;model.concepts=[];},
   buildConcepts:()=>{calls.boards++;return board();},
   renderConcepts(){},renderScenes(){},updateSummary(){},
+  makeScenePrompt:({shot,i})=>'Scene '+(i+1)+' '+shot,
   persist(){calls.persist++;},
   switchStage(s){calls.stages.push(s);},
   listenInput(){},
@@ -32,6 +33,7 @@ function setup({webGPU=false,allow=true,duration=40,script='',invalidLocal=false
  const window={
   __studioFreeQwen:webGPU?{
    supported:()=>true,
+   generateShots:async({sceneCount})=>({source:'ai',execution:'device',description:'Detailed documentary scenes',world:'Consistent historical film look',shots:Array.from({length:sceneCount},(_,i)=>'A camera moves across a historical archive wall during scene '+(i+1)),archiveQueries:Array.from({length:sceneCount},(_,i)=>'historic museum archive '+(i+1))}),
    generateScript:async()=>invalidLocal
      ?{source:'ai',execution:'api',script:template}
      :{source:'ai',execution:'device',script:template+' Самый важный вопрос — точность источников.',hook:'Хук',title:'Станция'}
@@ -80,6 +82,9 @@ test('on-device Qwen generation is accepted only when execution is confirmed dev
  assert.equal(await x.api.draft(),true);
  assert.match(x.model.scriptOrigin,/ИИ · локальная Qwen3/);
  assert.equal(x.model.topicTemplateBase,null);
+ assert.match(x.model.concepts[0].scenes[0].shot,/historical archive wall/);
+ assert.match(x.model.concepts[0].scenes[0].archiveQuery,/historic museum archive/);
+ assert.match(x.model.concepts[0].scenes[0].prompt,/historical archive wall/);
  assert.equal(x.calls.network,0);
  const invalid=setup({webGPU:true,invalidLocal:true});
  assert.equal(await invalid.api.draft(),false);
