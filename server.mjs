@@ -503,14 +503,15 @@ const server=http.createServer(async (req,res)=>{
         commonsBusy=true;commonsDay.searches++;
         try{
           const items=await searchCommons(q);
-          return json(res,200,{source:'Wikimedia Commons',licenseScope:'public-domain-and-CC0-only',items,externalAIRequests:0});
+          return json(res,200,{source:'Wikimedia Commons',licenseScope:'public-domain-CC0-and-CC-BY-with-credits',items,externalAIRequests:0});
         }catch(error){return fail(res,502,'Поиск Wikimedia: '+String(error?.message||error).slice(0,150));}
         finally{commonsBusy=false;}
       }
       if(action==='credits'&&req.method==='GET'){
         const projectId=url.searchParams.get('projectId');
         if(!matchId(projectId))return fail(res,400,'Неверный проект');
-        return json(res,200,{projectId,items:commonsCredits(store(projectId).clips)});
+        const items=commonsCredits(store(projectId).clips);
+        return json(res,200,{projectId,items,requiresAttribution:items.some(x=>x.attributionRequired)});
       }
       if(action==='import'&&req.method==='POST'){
         if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy)return fail(res,409,'Сервер занят другой обработкой');
@@ -534,13 +535,13 @@ const server=http.createServer(async (req,res)=>{
           project.clips[key]={
             path:target,format:downloaded.extension,source:'commons',
             sourceTitle:photo.title,sourcePage:photo.pageUrl,license:photo.license,
-            licenseUrl:photo.licenseUrl,creator:photo.creator
+            licenseUrl:photo.licenseUrl,creator:photo.creator,attributionRequired:photo.attributionRequired
           };
           project.formats[key]=downloaded.extension;
           await persist(project);
           if(previous?.source==='commons'&&previous.path!==target&&path.dirname(previous.path)===projectRoot(body.projectId))await rm(previous.path,{force:true}).catch(()=>{});
           // Never destroy uploaded customer files or already rendered MP4 files.
-          return json(res,200,{ok:true,scene:key,source:photo.pageUrl,license:photo.license,size:downloaded.bytes.length,externalAIRequests:0});
+          return json(res,200,{ok:true,scene:key,source:photo.pageUrl,license:photo.license,attributionRequired:photo.attributionRequired,size:downloaded.bytes.length,externalAIRequests:0});
         }catch(error){
           if(target){
             if(previous){project.clips[key]=previous;project.formats[key]=oldFormat;}
@@ -1024,7 +1025,7 @@ server.listen(port,'0.0.0.0',()=>{
   if(process.env.STUDIO_RUN_COMMONS_QA==='1'){
     // Read-only, anonymous Wikimedia API smoke test; zero charged AI calls.
     setTimeout(()=>searchCommons('Berlin railway station').then(items=>{
-      console.log('[studio-commons-live-qa] PASS archive API reachable; reusable PD/CC0 photos: '+items.length);
+      console.log('[studio-commons-live-qa] PASS archive API reachable; reusable PD/CC0/CC-BY photos: '+items.length);
     }).catch(error=>{
       console.error('[studio-commons-live-qa] FAIL '+String(error?.message||error).slice(0,180));
     }),1700).unref();
