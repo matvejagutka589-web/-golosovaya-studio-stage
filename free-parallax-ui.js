@@ -118,7 +118,7 @@ async function save(){
    $('parallax-video').src=videoUrl;$('parallax-video').hidden=false;
   }
  }catch(error){note('2.5D MP4 не создан: '+String(error?.message||error).slice(0,240));}
- finally{working=false;sync();}
+ finally{working=false;sync();checkOriginal().catch(()=>{});}
 }
 function reset(){if(working)return;release();$('parallax-revert').disabled=true;note('Загрузи JPG/PNG в сцену и выбери её. Модель не загружается до нажатия кнопки.');sync();}
 function init(options){
