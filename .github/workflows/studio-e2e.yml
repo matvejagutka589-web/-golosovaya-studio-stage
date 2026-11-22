@@ -52,6 +52,7 @@ on:
       - 'scripts/free-browser-montage.test.mjs'
       - 'scripts/free-mixed-media-video.test.mjs'
       - 'scripts/scene-rhythm-timeline.test.mjs'
+      - 'scripts/free-director-pro.test.mjs'
       - 'scripts/free-montage-quality.test.mjs'
       - 'scripts/free-frame-pacing.test.mjs'
       - 'scripts/free-mp4-codecs.test.mjs'
@@ -274,6 +275,8 @@ jobs:
         run: node --test scripts/free-mixed-media-video.test.mjs
       - name: Verify short hook, per-scene seconds, timeline cuts and camera paths
         run: node --test scripts/scene-rhythm-timeline.test.mjs
+      - name: Verify 30-scene offline director, 2.5D, audio and quality controls
+        run: node --test scripts/free-director-pro.test.mjs
       - name: Verify cinematic easing, dynamic music ducking and caption safe zone
         run: node --test scripts/free-montage-quality.test.mjs
       - name: Verify manual canvas frame pacing and real-time performance warnings
