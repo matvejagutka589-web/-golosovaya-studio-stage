@@ -19,7 +19,7 @@ No UI button can override this server-side guard.
 | Subtitles | SRT/ASS + FFmpeg | Integrated |
 | Camera motion & MP4 | FFmpeg | Integrated, 720x1280 at 30 fps |
 | Project snapshots | Railway mounted disk | Integrated |
-| Creative LLM | Local Qwen | **Not installed** |
+| Creative LLM | Qwen3-0.6B + WebLLM in client browser | **Integrated on WebGPU-capable devices; real device inference not yet validated** |
 | AI image | Local FLUX | **Not installed; GPU needed** |
 | AI character animation | Local Wan | **Not installed; GPU needed** |
 | Music synthesis | Local ACE-Step | **Not installed; GPU needed** |
@@ -63,7 +63,25 @@ until customer accounts, metering, payment fulfillment and isolation exist.
   protected eSpeak WAV route and the full free script -> voice -> Whisper -> MP4 path.
 
 ## Next planned integration
-A local, no-key Qwen runtime for actual AI scripts. It must report unavailable
-until a local model executor is really provisioned. After that: FLUX images,
-Wan animation and ACE-Step music on an explicitly capacity-limited GPU.
-Do not represent model downloads as zero operating cost.
+On compatible devices, Studio now supports Qwen3-0.6B inside the browser via
+WebLLM for **real script generation** and for improving a selected storyboard's
+shot list. The model is downloaded only when requested, then cached by the
+browser. No owner GPU, provider AI key, account registration or paid AI endpoint
+is needed for this particular local operation.
+
+**Important caveat:** the WebLLM Qwen3 q4f16 model requires WebGPU with
+shader-f16. Its first download can be around 1.4 GB and generation may be slow
+on smartphones or memory-limited devices. This is NOT available on every phone;
+use the template fallback when unsupported. Real Android/mobile browser
+inference still needs an acceptance test, and all generated facts need manual
+review. A server-side local Qwen runtime has NOT been installed.
+
+When editing a storyboard, the studio detaches old generated scene media
+from the active timeline rather than deleting the uploaded footage or old
+finished videos. It requires the existing owner access code if generated
+media must be detached.
+
+Next milestones: compatible on-device image generation or a capacity-limited
+local FLUX worker, then Wan animation and ACE-Step music where a GPU actually
+exists. Never represent model downloads or infrastructure as zero operating
+cost.
