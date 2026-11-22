@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-image-batch-ui.js',import.meta.url),'utf8');
-function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conflict=false,networkError=false}={}){
+function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conflict=false,networkError=false,recommendedBatchSize=null,criticalAt=[]}={}){
  const nodes=new Map(),requests=[],trace={modelDownloads:0,images:0,confirms:0,revoke:0,assets:0,uploaded:0,refresh:0,created:0},
   checkedBoxes=[];
  function elt(tag='div'){
@@ -33,8 +33,15 @@ function setup({compatible=true,existing=[],confirmResult=true,prompts=null,conf
  const win={
   URL:{createObjectURL:()=>{trace.created++;return 'blob:image-'+trace.created;},
    revokeObjectURL:()=>{trace.revoke++;}},
+  __studioImageQuality:{
+   inspectBlob:async()=>{
+    const k=trace.images-1;
+    const critical=criticalAt.includes(k);
+    return{checked:true,critical,flags:critical?['Почти однотонный кадр']:[],fingerprint:String(k).padStart(64,'0')};
+   }
+  },
   __studioLocalImage:{
-   compatible:async()=>({supported:compatible,reason:'No WebGPU on Android'}),
+   compatible:async()=>({supported:compatible,reason:'No WebGPU on Android',recommendedBatchSize}),
    status:()=>trace.images?'ready':'not_loaded',
    generate:async({prompt,onProgress})=>{
     trace.images++;trace.modelDownloads=1;
@@ -160,4 +167,26 @@ test('clearing drafts releases preview URLs without uploads or server effects',a
  assert.equal(x.trace.revoke,4);
  assert.equal(x.requests.filter(r=>r.url.includes('/upload?')).length,0);
  assert.equal(x.node('local-image-batch-accept').disabled,true);
+});
+
+test('low-memory device is conservatively limited to one AI image despite four gaps',async()=>{
+ const x=setup({recommendedBatchSize:1});
+ const result=await x.win.__studioImageBatch.start();
+ assert.equal(result.generated,1);
+ assert.equal(x.trace.images,1);
+ assert.equal(x.node('local-image-batch-gallery').children.length,1);
+ assert.equal(x.trace.uploaded,0);
+});
+test('technical image QA deselects obvious defects before user review',async()=>{
+ const x=setup({criticalAt:[1,3]});
+ const outcome=await x.win.__studioImageBatch.start();
+ assert.equal(outcome.generated,4);
+ assert.equal(x.checkedBoxes[0].checked,true);
+ assert.equal(x.checkedBoxes[1].checked,false);
+ assert.equal(x.checkedBoxes[2].checked,true);
+ assert.equal(x.checkedBoxes[3].checked,false);
+ assert.match(x.node('local-image-batch-status').textContent,/2 сомнительных/);
+ const done=await x.win.__studioImageBatch.accept();
+ assert.equal(done.uploaded,2);
+ assert.equal(x.trace.uploaded,2);
 });
