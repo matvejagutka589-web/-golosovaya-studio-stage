@@ -240,7 +240,7 @@ async function render(){
   const musicBuffer=music?await decoded(music,audio):null;
   if(cancelled)throw Error('Сборка отменена.');
   renderFrame(0,duration,cues);
-  const startAt=audio.currentTime+0.2;
+  let duckNode=null,duckCurve=null;
   const dest=audio.createMediaStreamDestination();
   voiceSource=audio.createBufferSource();
   voiceSource.buffer=voiceBuffer;
@@ -251,14 +251,10 @@ async function render(){
    musicSource.loop=true;
    const gainMusic=audio.createGain();
    gainMusic.gain.value=capNumber($('music-volume').value,0,40)/100;
-   const duck=audio.createGain();
-   if($('duck').checked){
-    const envelope=core.musicDuckingEnvelope(voiceBuffer);
-    for(const point of envelope){
-     duck.gain.setValueAtTime(point.gain,startAt+point.time);
-    }
-   }else duck.gain.value=1;
-   musicSource.connect(gainMusic).connect(duck).connect(dest);
+   duckNode=audio.createGain();
+   duckCurve=$('duck').checked?core.musicDuckingEnvelope(voiceBuffer):null;
+   duckNode.gain.value=1;
+   musicSource.connect(gainMusic).connect(duckNode).connect(dest);
   }
   const pictureStream=canvas.captureStream(fps);
   stream=new MediaStream([...pictureStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
@@ -271,6 +267,12 @@ async function render(){
   wakeLock=await takeWakeLock();
   if(cancelled)throw Error('Сборка отменена.');
   recorder.start(500);
+  // Derive startAt only after the recorder is running. Preparing images,
+  // codecs and ducking automation must NEVER consume the 200ms preroll.
+  const startAt=audio.currentTime+0.2;
+  if(duckNode&&duckCurve){
+   for(const point of duckCurve)duckNode.gain.setValueAtTime(point.gain,startAt+point.time);
+  }
   voiceSource.start(startAt);
   if(musicSource)musicSource.start(startAt);
   // MediaRecorder outputs frames from canvas.captureStream; WebAudio is the
