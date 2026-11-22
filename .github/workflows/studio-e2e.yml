@@ -7,6 +7,10 @@ on:
       - 'server.mjs'
       - 'camera-motion.mjs'
       - 'parallax-video.mjs'
+      - 'free-music.mjs'
+      - 'free-music-ui.js'
+      - 'scripts/free-music.test.mjs'
+      - 'scripts/free-music-ui.test.mjs'
       - 'free-person-cutout.js'
       - 'free-parallax-ui.js'
       - 'public/free-person-cutout.js'
@@ -94,6 +98,8 @@ jobs:
           node --check parallax-video.mjs
           node --check free-person-cutout.js
           node --check free-parallax-ui.js
+          node --check free-music.mjs
+          node --check free-music-ui.js
           node --check studio-storage.mjs
           node --check free-stack.mjs
           node --check studio-preflight.mjs
@@ -143,6 +149,10 @@ jobs:
         run: node --test scripts/person-cutout.test.mjs
       - name: Verify one-click batch 2.5D on Android, skip existing MP4 and safe stop
         run: node --test scripts/parallax-batch-ui.test.mjs
+      - name: Verify original offline music WAV, moods and no overwrite
+        run: node --test scripts/free-music.test.mjs
+      - name: Verify music UI confirmation and project isolation
+        run: node --test scripts/free-music-ui.test.mjs
       - name: Verify browser initialization and all click handlers
         run: node scripts/ui-smoke.mjs
       - name: Install FFmpeg for image integration tests
