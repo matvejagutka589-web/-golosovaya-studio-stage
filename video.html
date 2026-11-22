@@ -18,6 +18,7 @@
   <script src="/free-local-image.js"></script>
   <script src="/free-local-image-ui.js"></script>
   <script src="/free-image-quality.js"></script>
+  <script src="/free-scene-prompt.js"></script>
   <script src="/free-image-batch-ui.js"></script>
   <script src="/free-archive-plan.js"></script>
   <script src="/free-commons-ui.js"></script>
@@ -330,7 +331,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </section>
             <section id="local-image-batch-panel" style="padding:16px;margin:16px 0;border:1px solid #466f55;border-radius:12px;background:#14231b">
  <strong style="font-size:13px">✦ Пакетная локальная AI-генерация · до 4 сцен</strong>
- <p style="font-size:11px;line-height:1.6;color:#b9cbbb;margin:8px 0">Создать несколько иллюстративных кадров Janus для пустых сцен за один запуск, затем посмотреть все результаты и подтвердить загрузку одной кнопкой. Модель работает в браузере на WebGPU, весит около 2,4 ГБ и может не запуститься на Android. Исходное качество 384×384; это AI-реконструкции, а не архивные фотографии.</p>
+ <p style="font-size:11px;line-height:1.6;color:#b9cbbb;margin:8px 0">Создать несколько иллюстративных кадров Janus для пустых сцен за один запуск, затем посмотреть все результаты и подтвердить загрузку одной кнопкой. Для сложного кадра доступно до двух повторных попыток на пакет. Модель работает в браузере на WebGPU, весит около 2,4 ГБ и может не запуститься на Android. Исходное качество 384×384; это AI-реконструкции, а не архивные фотографии.</p>
  <div style="display:flex;flex-wrap:wrap;gap:7px">
   <button type="button" class="primary-btn" id="local-image-batch-start">✦ Создать кадры для пустых сцен</button>
   <button type="button" class="ghost-btn" id="local-image-batch-stop" disabled>Стоп после кадра</button>
