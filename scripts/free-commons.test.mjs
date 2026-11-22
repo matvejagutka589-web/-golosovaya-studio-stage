@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+ selectCommonsMedia,searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,
+ validateImageBytes,commonsCredits
+} from '../free-commons.mjs';
+
+const metadata=(license)=>({
+ LicenseShortName:{value:license},Artist:{value:'<b>Archive</b> photograph'},
+ LicenseUrl:{value:'https://creativecommons.org/publicdomain/zero/1.0/'}
+});
+const file=(title,license='CC0 1.0',url='https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Railway_station.jpg/900px-Railway_station.jpg')=>({
+ title,imageinfo:[{mime:'image/jpeg',width:1600,height:1200,thumburl:url,extmetadata:metadata(license)}]
+});
+test('only machine-readable CC0 or public domain JPEG/PNG pass',()=>{
+ const res=selectCommonsMedia({query:{pages:[
+  file('File:Railway_station.jpg'),
+  file('File:Station_2.png','Public domain'),
+  file('File:Copyrighted.jpg','CC BY-SA 4.0'),
+  file('File:Unknown.jpg','Unknown'),
+  file('File:Evil.jpg','CC0 1.0','http://127.0.0.1/internal'),
+  file('File:vector.svg','CC0 1.0')
+ ]}});
+ assert.equal(res.length,2);
+ assert.equal(res[0].license,'CC0 1.0');
+ assert.match(res[0].pageUrl,/commons\.wikimedia\.org/);
+ assert.equal(res[0].creator,'Archive photograph');
+});
+test('metadata search stays on allowed Wikimedia endpoint with bounded query',async()=>{
+ let calls=0;
+ const fetchImpl=async(url,init)=>{
+  calls++;
+  const target=new URL(url);
+  assert.equal(target.host,'commons.wikimedia.org');
+  assert.equal(target.searchParams.get('gsrnamespace'),'6');
+  assert.equal(target.searchParams.get('iiprop'),'url|mime|size|extmetadata');
+  assert.match(init.headers['User-Agent'],/GolosovayaStudio/);
+  assert.equal(init.redirect,'error');
+  return new Response(JSON.stringify({query:{pages:[file('File:Railway_station.jpg')]}}),{
+   status:200,headers:{'content-type':'application/json'}
+  });
+ };
+ const list=await searchCommons('Railway history unique test phrase',{fetchImpl});
+ assert.equal(list.length,1);
+ assert.equal(calls,1);
+ assert.equal((await searchCommons('Railway history unique test phrase',{fetchImpl})).length,1);
+ assert.equal(calls,1,'Repeated queries must be cached, not flood Wikimedia');
+});
+test('resolve exact media and reject copyrighted or hostile title',async()=>{
+ const fetchImpl=async()=>new Response(JSON.stringify({query:{pages:[file('File:Railway_station.jpg')]}}),{status:200});
+ assert.equal((await resolveCommonsPhoto('File:Railway_station.jpg',{fetchImpl})).license,'CC0 1.0');
+ await assert.rejects(resolveCommonsPhoto('File:../../etc/passwd.jpg',{fetchImpl}),/Недопустимое/);
+ await assert.rejects(resolveCommonsPhoto('https://upload.wikimedia.org/wikipedia/commons/a.jpg',{fetchImpl}),/Недопустимое/);
+});
+test('Wikimedia images must be real bounded JPEG/PNG and cannot trigger arbitrary network hosts',async()=>{
+ const jpeg=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.alloc(800,0)]);
+ assert.equal(validateImageBytes(jpeg),'jpg');
+ assert.throws(()=>validateImageBytes(Buffer.alloc(600,0)),/JPEG\/PNG/);
+ const good={thumbUrl:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Railway_station.jpg/900px-Railway_station.jpg'};
+ const download=await downloadCommonsPhoto(good,{fetchImpl:async url=>{
+  assert.ok(url.startsWith('https://upload.wikimedia.org/'));
+  return new Response(jpeg,{status:200,headers:{'content-type':'image/jpeg'}});
+ }});
+ assert.equal(download.extension,'jpg');
+ assert.equal(download.bytes.length,jpeg.length);
+ await assert.rejects(downloadCommonsPhoto({thumbUrl:'https://127.0.0.1/private'},{fetchImpl:async()=>{throw Error('network called');}}),/Недопустимый/);
+});
+test('credits preserve provenance per scene while excluding user-uploaded clips',()=>{
+ const credits=commonsCredits({'0-1':{source:'commons',sourceTitle:'File:Railway_station.jpg',sourcePage:'https://commons.wikimedia.org/wiki/File:Railway_station.jpg',license:'CC0 1.0',creator:'Archive'},'0-2':{source:'uploaded',format:'mp4'}});
+ assert.equal(credits.length,1);
+ assert.equal(credits[0].scene,'0-1');
+ assert.equal(credits[0].license,'CC0 1.0');
+});
