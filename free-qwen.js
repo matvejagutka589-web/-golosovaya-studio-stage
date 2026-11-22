@@ -90,10 +90,12 @@
   if(!Array.isArray(result.shots)||result.shots.length!==count)throw Error('Qwen вернула неполную раскадровку.');
   const shots=result.shots.map(x=>clean(x,220));
   if(shots.some(x=>x.length<18))throw Error('Одна из сцен слишком короткая.');
+  const rawQueries=Array.isArray(result.archiveQueries)?result.archiveQueries:[];
+  const archiveQueries=rawQueries.length===count?rawQueries.map(x=>clean(x,120)):[];
   return {source:'ai',execution:'device',model:MODEL,
     description:clean(result.description,220)||'Cinematic visual outline',
     world:clean(result.world,700)||'Consistent film lighting, clothing and recurring characters.',
-    shots};
+    shots,archiveQueries};
  }
  async function generateShots({topic,script,sceneCount=8,style='cinematic',onProgress}={}){
   const count=Math.round(Number(sceneCount)),idea=clean(topic,220),narration=clean(script,1200);
@@ -109,7 +111,9 @@
     'Art style: '+clean(style,36)+'. Exactly '+count+' distinct shots in story order.',
     'Return only a JSON object with keys "description" (short English overview),',
     '"world" (English consistency guide, recurring costumes, characters, lights),',
-    'and "shots" (an array of exactly '+count+' detailed English shot descriptions, each 12 to 25 words).',
+    '"shots" (an array of exactly '+count+' detailed English shot descriptions, each 12 to 25 words),',
+    '"archiveQueries" (an array of exactly '+count+' short English search queries for authentic documentary photos, 2 to 5 words each).',
+    'Archive queries must describe plausible real-life locations, objects or events relevant to the narration, NOT movie-camera instructions.',
     'Every shot needs physical action and camera framing. No famous real names, no written text, no captions, no logos.',
     'Do not invent identifiable historical details. Maintain visual coherence between shots.'
    ].join('\n');
