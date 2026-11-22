@@ -379,8 +379,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
             <section id="free-pipeline-panel" style="padding:16px;border:1px solid #547657;border-radius:12px;background:#16251a;margin:14px 0">
   <h4 style="margin:0 0 7px;font-size:15px">⚡ Единый бесплатный конвейер</h4>
-  <p style="font-size:12px;line-height:1.65;color:#c5dbc4;margin:0 0 10px">Одна команда: проверка сцен и голоса → подбор недостающих архивных кадров на ручную проверку → оригинальная музыка → Whisper → FFmpeg. Если сцены готовы, монтаж запускается сразу. Никаких платных AI API и автоматической публикации.</p>
+  <p style="font-size:12px;line-height:1.65;color:#c5dbc4;margin:0 0 10px">Одна команда: проверка сцен и голоса → подбор недостающих архивных кадров на ручную проверку → оригинальная музыка → Whisper → FFmpeg. Если сцены готовы, монтаж запускается сразу. Дополнительная 2.5D-анимация включается отдельной галочкой. Никаких платных AI API и автоматической публикации.</p>
   <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px"><input id="free-pipeline-music" type="checkbox" checked> Создать бесплатный фон, если музыки пока нет</label>
+  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;margin-bottom:10px">
+    <input id="free-pipeline-animate" type="checkbox">
+    <span>Дополнительно анимировать все фото с людьми в 2.5D на телефоне (MediaPipe + FFmpeg, без API-ключей). JPG/PNG обрабатываются по очереди, готовые MP4 не меняются, неподходящие кадры остаются для обычного плавного движения камеры. Может занять время и расходовать ресурсы сервера.</span>
+  </label>
   <button type="button" id="free-pipeline-start" class="primary-btn">⚡ Подготовить и собрать ролик</button>
   <p id="free-pipeline-status" role="status" aria-live="polite" style="margin:10px 0 0;font-size:11px;line-height:1.6;color:#c3d6bf">Готово к запуску. Все действия выполняются только после подтверждения.</p>
 </section>
