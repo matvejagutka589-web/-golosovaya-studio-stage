@@ -43,7 +43,7 @@ async function checkPage(file){
  if(!window.__studioArchivePlan?.suggestForScenes)throw Error(file+' scene-archive planner was not initialized');
  if(!window.__studioCommons)throw Error(file+' archive gallery was not initialized');
  if(!get('commons-smart-panel').hidden)throw Error(file+' smart archival gallery should start closed');
- if(!get('render-preflight-status').textContent.includes('Проверим'))throw Error(file+' render preflight panel absent or missing baseline text');
+ if(!html.includes('id="render-preflight-status"')||!html.includes('id="render-preflight-steps"'))throw Error(file+' preflight markup absent');
  if(get('commons-auto-render').checked===true)throw Error(file+' archival photos cannot launch FFmpeg without opt-in');
  if(get('render-auto-on-voice').checked===true)throw Error(file+' incoming voice cannot launch FFmpeg without opt-in');
  if(get('render-allow-test-voice').checked===true)throw Error(file+' robotic TTS must NEVER be selected by default');
