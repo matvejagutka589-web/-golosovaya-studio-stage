@@ -17,12 +17,15 @@ test('only machine-readable public domain, CC0, CC BY JPEG/PNG pass; exclude sha
   file('File:Railway_station.jpg'),
   file('File:Station_2.png','Public domain'),
   file('File:Commercial_credit.jpg','CC BY 4.0'),
+  file('File:German_by_credit.jpg','CC BY 3.0 de'),
   file('File:Copyrighted.jpg','CC BY-SA 4.0'),
   file('File:Unknown.jpg','Unknown'),
   file('File:Evil.jpg','CC0 1.0','http://127.0.0.1/internal'),
   file('File:vector.svg','CC0 1.0')
  ]}});
- assert.equal(res.length,3);
+ assert.equal(res.length,4);
+ assert.equal(res[3].license,'CC BY 3.0 de');
+ assert.equal(res[3].attributionRequired,true);
  assert.equal(res[2].license,'CC BY 4.0');
  assert.equal(res[2].attributionRequired,true);
  assert.equal(res[0].attributionRequired,false);
