@@ -269,7 +269,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
               <label class="render-volume">Громкость музыки · <span id="render-volume-value">16%</span><input type="range" id="render-music-volume" min="0" max="40" value="16"></label>
             </div>
             <p class="render-help">Экономный режим: если сцена содержит только изображение, FFmpeg добавит плавное движение камеры без платной видео-нейросети. Это 2D-анимация статичного кадра, а не реалистичное движение персонажей. Монтаж подстраивает длину сцен под готовую озвучку. Музыка приглушается во время речи. Субтитры можно отключить. При импорте SRT сервер сохраняет указанные там таймкоды; автоматические субтитры по сценарию всё ещё приблизительные. Для переходов FFmpeg делает плавное растворение или сдвиг. Время сцен можно менять относительно друг друга: сервер подгонит их общую длительность под озвучку.</p>
-            <div class="render-actions"><button type="button" id="render-submit" class="primary-btn" disabled>✦ Собрать видео MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
+            <div class="render-actions"><button type="button" id="render-auto" class="primary-btn" disabled>⚡ Автосборка: SRT + MP4</button><button type="button" id="render-submit" class="ghost-btn" disabled>Ручная сборка MP4</button><button type="button" class="ghost-btn" id="render-refresh" disabled>↻ Статус монтажа</button></div>
             <div class="render-result" role="status" aria-live="polite"><strong id="render-state">Ролик ещё не собирался</strong><small id="render-attempts">До 3 монтажей в закрытом тесте</small><video id="render-player" class="render-player" controls playsinline preload="none" hidden aria-label="Готовый смонтированный ролик"></video><div class="render-actions"><button type="button" id="render-watch" class="ghost-btn" disabled>▶ Смотреть</button><button type="button" id="render-download" class="primary-btn" disabled>⇩ Скачать MP4</button></div></div>
             <p id="render-unavailable" class="render-unavailable">В локальной демоверсии монтажный сервер не подключён. Для настоящего MP4 нужен отдельный Cloudflare Worker с R2 и FFmpeg-контейнер.</p>
           </div>
@@ -673,7 +673,7 @@ window.__createMusicStudio=createMusicStudio;
 // Independent Studio 0.6 render UI. Heavy MP4 work happens on the private FFmpeg server.
 const find = id => document.getElementById(id);
 const getAccess = () => sessionStorage.getItem('golosovaya-video-access-code')||'';
-const activeRenderStates=new Set(['SUBMITTING','QUEUED','PROCESSING','UPLOADING','NEEDS_REVIEW']);
+const activeRenderStates=new Set(['SUBMITTING','TRANSCRIBING','QUEUED','PROCESSING','UPLOADING','NEEDS_REVIEW']);
 async function callRender(path,{method='GET',body,contentType}={}){
  const headers={'X-Video-Access':getAccess()};if(contentType)headers['Content-Type']=contentType;
  const response=await fetch(path,{method,headers,body,cache:'no-store'});
@@ -730,9 +730,10 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
    btn.addEventListener('click',()=>upload('clip',i));element.append(left,timing,btn);scenes.append(element);
   }
   const state=find('render-state'),download=find('render-download'),watch=find('render-watch');
-  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',UPLOADING:'Готовое видео загружается в R2',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
+  const states={EMPTY:'Ролик ещё не собран',SUBMITTING:'Передаём проект на монтаж…',TRANSCRIBING:'Whisper создаёт субтитры для автосборки…',QUEUED:'Монтаж поставлен в очередь',PROCESSING:'FFmpeg собирает видео и звук…',UPLOADING:'Готовое видео загружается в R2',COMPLETED:'✓ Итоговый TikTok MP4 готов',FAILED:'Последняя попытка монтажа завершилась ошибкой',NEEDS_REVIEW:'Статус отправки требует проверки перед повтором'};
   state.textContent=(states[job?.status]||states.EMPTY)+(job?.detail?' · '+job.detail:'');
   find('render-attempts').textContent=job?.attempts?`Попытки монтажа: ${job.attempts} / 3`:'До 3 монтажей в закрытом тесте';
+  find('render-auto').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
   find('render-submit').disabled=!enabled()||busy||activeRenderStates.has(job?.status)||job?.attempts>=3||!assets.voice||!plan().length;
   find('render-refresh').disabled=!storage()||busy;
   download.disabled=job?.status!=='COMPLETED'||busy;watch.disabled=download.disabled;
@@ -869,6 +870,60 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
     setTimeout(()=>URL.revokeObjectURL(url),1500);
    }catch(e){flash('Скачать SRT не удалось: '+e.message);}
  }
+ async function autoSubmit(){
+  if(busy||!enabled())return;
+  if(!getAccess())return askCode();
+  const m=getModel(),project=m.id,scenes=plan();
+  if(!assets.voice)return flash('Сначала передай озвучку. Её можно отправить через «Поделиться» на Android.');
+  if(!scenes.length)return flash('Сначала создай раскадровку с готовыми кадрами');
+  if(activeRenderStates.has(job?.status)||job?.attempts>=3)return flash('Дождись окончания монтажа или достигнут лимит попыток');
+  if(!confirm('Собрать ролик автоматически? Studio проверит кадры, создаст SRT через Whisper, добавит озвучку и соберёт MP4. Платные модели не запускаются.'))return;
+  setBusy(true);
+  try{
+   const concept=m.concepts[m.director];
+   if(concept?.reference?.key&&window.__studioFrameRecovery){
+    await window.__studioFrameRecovery.restore(concept.reference.key).catch(error=>{
+      // Reference restoration is only essential when scene images need recovery.
+      if(scenes.some((sc,i)=>sc.frame?.key&&!assets.clips.includes(m.director+'-'+i)))throw error;
+    });
+   }
+   for(let i=0;i<scenes.length;i++){
+    if(assets.clips.includes(m.director+'-'+i))continue;
+    if(!scenes[i].frame?.key)throw Error('Сцена '+(i+1)+' не готова. Создай AI-кадр или загрузи своё фото.');
+    if(!window.__studioFrameRecovery)throw Error('Восстановление AI-кадров недоступно в этом браузере.');
+    await window.__studioFrameRecovery.restore(scenes[i].frame.key,concept?.reference?.key||null);
+   }
+   const assetResponse=await callRender(path('assets'));
+   const latest=await assetResponse.json();
+   if(project!==id())return;
+   assets=latest;
+   for(let i=0;i<scenes.length;i++)if(!assets.clips.includes(m.director+'-'+i))
+    throw Error('Сцена '+(i+1)+' отсутствует на сервере');
+   const musicMode=find('render-music-source').value==='uploaded'&&assets.music?'uploaded':'none';
+   const data={
+    projectId:project,conceptIndex:m.director,sceneCount:scenes.length,
+    script:m.script.trim(),
+    subtitles:find('render-caption-position').value==='top'?'top':'simple',
+    language:find('render-asr-language').value,
+    wordsPerCard:Number(find('render-asr-words').value)||4,
+    alignmentMode:find('render-asr-word-source').value==='script'&&m.script.trim().length>=12?'script':'whisper',
+    layoutMode:find('render-layout-mode').value,
+    transitionType:find('render-transition-type').value,
+    cameraMode:find('render-camera-mode').value,
+    sceneWeights:scenes.map((_,i)=>Number(m.renderOptions?.sceneWeights?.[i]??1)),
+    musicMode,
+    musicVolume:Number(find('render-music-volume').value)/100
+   };
+   const response=await callRender(path('auto-submit'),{
+    method:'POST',body:JSON.stringify(data),contentType:'application/json'
+   });
+   job=await response.json();
+   find('render-subtitles').checked=true;
+   find('render-subtitle-source').value='uploaded';
+   flash(job.status==='TRANSCRIBING'?'Автосборка началась: Whisper → субтитры → MP4':'Автосборка началась: FFmpeg собирает готовый MP4');
+  }catch(error){flash('Автосборка: '+String(error.message||error).slice(0,220));}
+  finally{setBusy(false);await refresh();schedule();}
+ }
  async function submit(){
   if(busy||!enabled())return;if(!getAccess())return askCode();const m=getModel();const scenes=plan();
   if(!assets.voice)return flash('Сначала загрузи готовую озвучку');
@@ -923,6 +978,7 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
   find('render-asr-download').addEventListener('click',downloadAsr);
   find('render-music-upload').addEventListener('click',()=>upload('music'));
   find('render-refresh').addEventListener('click',refresh);
+  find('render-auto').addEventListener('click',autoSubmit);
   find('render-submit').addEventListener('click',submit);
   find('render-watch').addEventListener('click',()=>mp4(false));
   find('render-download').addEventListener('click',()=>mp4(true));
