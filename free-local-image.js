@@ -14,7 +14,32 @@ async function compatible(){
  if(!adapter)return {supported:false,reason:'GPU не разрешил WebGPU. Используй архивные фото.'};
  if(!adapter.features?.has('shader-f16'))
   return {supported:false,reason:'GPU не поддерживает shader-f16. '+explanation};
- return {supported:true,deviceMemory:global.navigator.deviceMemory||null,modelBytesApprox:2400000000};
+ // Device Memory API is a coarse privacy-preserving estimate (not real free
+ // RAM); do not advertise this as a guaranteed capacity or image-quality test.
+ const rawMemory=Number(global.navigator.deviceMemory);
+ const deviceMemory=Number.isFinite(rawMemory)&&rawMemory>0?rawMemory:null;
+ let availableCacheBytes=null;
+ try{
+  const storage=await global.navigator.storage?.estimate?.();
+  if(Number.isFinite(storage?.quota)&&Number.isFinite(storage?.usage))
+   availableCacheBytes=Math.max(0,storage.quota-storage.usage);
+ }catch{}
+ if(deviceMemory!==null&&deviceMemory<=2)return {
+  supported:false,reason:'Браузер сообщает лишь около '+deviceMemory+
+   ' ГБ памяти. Janus может закрыть вкладку при загрузке. Выбери архивные фото вместо модели.',
+  deviceMemory,availableCacheBytes,modelBytesApprox:2400000000,recommendedBatchSize:0
+ };
+ const warnings=[];
+ if(deviceMemory!==null&&deviceMemory<=4)
+  warnings.push('На устройстве оценочно '+deviceMemory+' ГБ памяти — высокий риск завершения вкладки.');
+ if(availableCacheBytes!==null&&availableCacheBytes<3200000000)
+  warnings.push('Браузер оценивает доступную квоту хранилища как ограниченную; кэш модели может не поместиться.');
+ return {
+  supported:true,deviceMemory,availableCacheBytes,modelBytesApprox:2400000000,
+  // Sequential generation means 1-4 drafts, not parallel resident models.
+  recommendedBatchSize:deviceMemory!==null&&deviceMemory<=4?1:4,
+  warning:warnings.join(' ')
+ };
 }
 const clean=(text,max)=>String(text||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
 async function initialize(onProgress=()=>{}){
