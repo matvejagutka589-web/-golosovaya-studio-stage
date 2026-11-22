@@ -10,6 +10,8 @@ const MAX_BYTES=4*1024*1024;
 const meta=(info,key)=>String(info?.extmetadata?.[key]?.value??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
 const validFileName=title=>typeof title==='string'&&/^File:[^\\/?#<>\x00-\x1f]{3,165}\.(?:jpg|jpeg|png)$/i.test(title)&&!title.includes('..');
 const publicDomainLicense=license=>/^(?:CC0(?:\s*1\.0)?|Public domain|Public Domain Mark(?:\s*1\.0)?|PDM(?:\s*1\.0)?)$/i.test(license);
+const attributionLicense=license=>/^CC BY (?:2\.0|2\.5|3\.0|4\.0)$/i.test(license);
+const permittedLicense=license=>publicDomainLicense(license)||attributionLicense(license);
 const safeThumb=url=>{
  try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'&&!u.username&&!u.password&&u.pathname.startsWith('/wikipedia/commons/')?u.href:null;}
  catch{return null;}
@@ -17,14 +19,14 @@ const safeThumb=url=>{
 const sourceUrl=title=>'https://commons.wikimedia.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_')).replace(/%3A/i,':');
 function parsePage(page){
  const info=page?.imageinfo?.[0],license=meta(info,'LicenseShortName');
- if(!validFileName(page?.title)||!info||!publicDomainLicense(license))return null;
+ if(!validFileName(page?.title)||!info||!permittedLicense(license))return null;
  if(info.mime!=='image/jpeg'&&info.mime!=='image/png')return null;
  if(info.width<320||info.height<320)return null;
  const url=safeThumb(info.thumburl||info.url);
  if(!url)return null;
  return {
   title:page.title,thumbUrl:url,pageUrl:sourceUrl(page.title),
-  license,licenseUrl:meta(info,'LicenseUrl')||null,
+  license,licenseUrl:meta(info,'LicenseUrl')||null,attributionRequired:attributionLicense(license),
   creator:meta(info,'Artist')||meta(info,'Credit')||'Wikimedia Commons',
   width:info.width,height:info.height
  };
@@ -72,11 +74,19 @@ export async function searchCommons(term,{fetchImpl=fetch}={}){
  const query=validateTerm(term),key=query.toLowerCase(),now=Date.now();
  const hit=cache.get(key);
  if(hit&&now-hit.at<CACHE_MS)return hit.items;
- const json=await wikiRequest({
-  generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'32',
-  ...IMAGE_PROPERTIES
- },fetchImpl);
- const items=selectCommonsMedia(json);
+ const request={generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'25',...IMAGE_PROPERTIES};
+ const first=await wikiRequest(request,fetchImpl);
+ let items=selectCommonsMedia(first);
+ const next=Number(first?.continue?.gsroffset);
+ if(items.length<4&&Number.isSafeInteger(next)&&next>0&&next<=150){
+  // One additional page on sparse results, still strictly bounded and cached.
+  const second=await wikiRequest({...request,gsroffset:String(next)},fetchImpl);
+  const seen=new Set(items.map(x=>x.title));
+  for(const item of selectCommonsMedia(second)){
+   if(!seen.has(item.title)){items.push(item);seen.add(item.title);}
+   if(items.length>=12)break;
+  }
+ }
  cache.set(key,{items,at:now});
  if(cache.size>36)cache.delete(cache.keys().next().value);
  return items;
@@ -86,7 +96,7 @@ export async function resolveCommonsPhoto(title,{fetchImpl=fetch}={}){
  const json=await wikiRequest({titles:title,...IMAGE_PROPERTIES},fetchImpl);
  const item=selectCommonsMedia(json,{limit:1})[0];
  if(!item||item.title.toLowerCase().replaceAll('_',' ')!==title.toLowerCase().replaceAll('_',' '))
-  throw Error('Архивный кадр не найден или лицензия не является общественным достоянием / CC0');
+  throw Error('Архивный кадр не найден или лицензия не разрешена для этого проекта');
  return item;
 }
 export function validateImageBytes(bytes){
@@ -124,7 +134,7 @@ export function commonsCredits(clips){
   if(clip?.source!=='commons'||!validFileName(clip.sourceTitle)||!clip.sourcePage)continue;
   result.push({
    scene:slot,title:clip.sourceTitle,sourcePage:clip.sourcePage,
-   license:clip.license,licenseUrl:clip.licenseUrl||null,creator:clip.creator||'Wikimedia Commons'
+   license:clip.license,licenseUrl:clip.licenseUrl||null,attributionRequired:attributionLicense(clip.license),creator:clip.creator||'Wikimedia Commons'
   });
  }
  return result.sort((a,b)=>a.scene.localeCompare(b.scene,undefined,{numeric:true}));
