@@ -27,6 +27,8 @@ on:
       - 'client-orders.mjs'
       - 'stripe-checkout.mjs'
       - 'production-budget.mjs'
+      - 'production-queue.mjs'
+      - 'scripts/production-queue.test.mjs'
       - 'scripts/production-budget.test.mjs'
       - 'scripts/stripe-checkout.test.mjs'
       - 'client.html'
@@ -132,6 +134,7 @@ jobs:
           node --check client-orders.mjs
           node --check stripe-checkout.mjs
           node --check production-budget.mjs
+          node --check production-queue.mjs
           node --check client-orders-portal.js
           node --check client-orders-admin-ui.js
           node --check free-stack.mjs
@@ -175,6 +178,8 @@ jobs:
         run: node --test scripts/stripe-checkout.test.mjs
       - name: Verify paid-live-only GPU budget planner never allocates spend
         run: node --test scripts/production-budget.test.mjs
+      - name: Verify owner-only FIFO GPU waiting queue, no dispatch, cost caps and secure work tickets
+        run: node --test scripts/production-queue.test.mjs
       - name: Verify local WebGPU Qwen3 generation with mocked model, no API calls
         run: node --test scripts/free-qwen.test.mjs
       - name: Verify keyless public-domain images, Wikimedia request bounds and source-credit manifest
@@ -266,6 +271,7 @@ jobs:
           curl -fsS http://127.0.0.1:18777/client-orders-portal.js | grep -F 'studio-client-token'
           curl -fsS http://127.0.0.1:18777/client-orders-admin-ui.js | grep -F '__studioClientAdmin'
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/admin/list')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/admin/queue')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18777/api/studio-orders/client/list')" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:18777/api/studio-orders/stripe/webhook')" = 503
           curl -fsS http://127.0.0.1:18777/api/video/free/engines | grep -F '"freeOnly":true'
