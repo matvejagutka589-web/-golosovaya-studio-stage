@@ -6,6 +6,10 @@ on:
     paths:
       - 'server.mjs'
       - 'free-start/**'
+      - 'functions/**'
+      - 'scripts/pages-order-inbox.test.mjs'
+      - 'scripts/free-order-request.test.mjs'
+      - '.github/workflows/studio-e2e.yml'
       - 'scripts/free-wasm-chunks.test.mjs'
       - 'scripts/free-static-build.test.mjs'
       - 'camera-motion.mjs'
