@@ -89,7 +89,7 @@ const curated=[
  ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
 const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait'];
-const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp)/i.test(title);
+const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок)/i.test(title);
 const used=new Set();let archiveCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
  const u=new URL('https://commons.wikimedia.org/w/api.php');
