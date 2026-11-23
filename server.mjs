@@ -24,6 +24,7 @@ import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
 import {createClientDeliverables,DeliveryError,probeMp4,validateVideoBytes} from './client-deliverables.mjs';
 import {wanSourceGate,validateWanMotionMedia,wanSourceMetadata} from './wan-motion-verify.mjs';
+import {inspectWanMotion} from './wan-motion-quality.mjs';
 import {BudgetGateError} from './production-budget.mjs';
 import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,adverseStripeEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
@@ -1575,17 +1576,21 @@ const server=http.createServer(async (req,res)=>{
         staged=path.join(projectRoot(projectId),projectId+'-wan-'+randomBytes(8).toString('hex')+'.mp4');
         await writeFile(staged,bytes,{flag:'wx',mode:0o600});
         const media=validateWanMotionMedia(await probeMp4(staged));
+        const motionQuality=await inspectWanMotion(staged);
+        if(motionQuality.status==='REJECT')throw Error('AI-видео почти не содержит движения; статичный MP4 отклонён. Попробуй генерацию с более явным действием персонажа или объекта.');
         // Guard against concurrent manual uploads or archive replacements.
         if(project.clips[key]!==old)throw Error('Сцена изменилась во время проверки');
         const next=wanSourceMetadata(old,{
           sourcePath:old.path,motionPath:staged,seconds:media.durationSeconds
         });
+        next.motionQuality=motionQuality;
         project.clips[key]=next;project.formats[key]='mp4';
         try{await persist(project);}
         catch(error){project.clips[key]=old;project.formats[key]=old.format;throw error;}
         return json(res,200,{ok:true,scene:key,source:'wan-image-to-video',
           duration:media.durationSeconds,bytes:bytes.length,aiReconstruction:true,
-          realDiffusionAnimation:true,preservedOriginal:true,
+          realDiffusionAnimationClaimedByUploader:true,preservedOriginal:true,
+          quality:motionQuality,
           generatedOnStudioGpu:false,automaticGpuBilling:false});
       }catch(error){
         if(staged)await rm(staged,{force:true}).catch(()=>{});
