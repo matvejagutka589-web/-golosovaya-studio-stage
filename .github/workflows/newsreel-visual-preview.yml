@@ -1,0 +1,36 @@
+name: Genuine Gagarin archive visual review
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/newsreel-visual-preview.mjs'
+      - '.github/workflows/newsreel-visual-preview.yml'
+permissions:
+  contents: read
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Verify authentic Universal Newsreel metadata, license and every clip
+        env:
+          ARCHIVE_VIDEO_QA_OUT: newsreel-qa
+        run: |
+          node scripts/newsreel-visual-preview.mjs
+          test -s newsreel-qa/source-timeline-contact-sheet.png
+          test -s newsreel-qa/clip-27.mp4
+          rm -f newsreel-qa/source.ogv
+      - name: Publish timestamped source contact sheet and usable short clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gagarin-genuine-newsreel-scene-review
+          path: newsreel-qa/
+          retention-days: 7
+          if-no-files-found: warn
