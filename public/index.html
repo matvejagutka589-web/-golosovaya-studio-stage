@@ -314,6 +314,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
                     <button id="commons-video-search" type="button" class="ghost-btn">⌕ Найти кинохронику</button>
                     <label style="font-size:11px;color:#d3e2ce">Начало фрагмента, сек. <input id="commons-video-start" type="number" value="0" min="0" max="100" step="1" style="width:76px;padding:7px;border:1px solid #526950;border-radius:8px;background:#0e1811;color:#eff7e9"></label>
                   </div>
+                  <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:11px;color:#d7e8d0">
+                    <input id="commons-video-fill" type="checkbox" style="width:auto" aria-label="Крупный план без полей">
+                    Крупный план: заполнить 9:16, обрезав края — только если люди остаются в кадре
+                  </label>
                   <p id="commons-video-status" role="status" aria-live="polite" style="font-size:11px;color:#adcfb4">Выбери сцену выше, найди видео, проверь первоисточник и явно подтверди соответствие сюжету.</p>
                   <div id="commons-video-results" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px"></div>
                 </div>
