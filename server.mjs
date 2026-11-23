@@ -1476,7 +1476,26 @@ const server=http.createServer(async (req,res)=>{
         if(bytes.length<5000||bytes.length>32*1024*1024)
           return fail(res,422,'Пустой или слишком большой WebM');
         await writeFile(input,bytes,{flag:'wx',mode:0o600});
-        const duration=await secondsOf(input);
+        // Chrome MediaRecorder WebM commonly has no duration in container metadata.
+        // Inspect packet timestamps as a bounded fallback instead of rejecting valid uploads.
+        let duration=await secondsOf(input);
+        if(!Number.isFinite(duration)){
+          duration=await new Promise((resolve,reject)=>{
+            const probe=spawn('ffprobe',['-v','error','-select_streams','v:0','-show_entries',
+              'packet=pts_time,duration_time','-of','csv=p=0',input]);
+            let last=NaN,tail='';
+            probe.stdout.on('data',bytes=>{
+              const lines=(tail+String(bytes)).split(/\r?\n/);tail=lines.pop().slice(-120);
+              for(const row of lines){
+                const numbers=row.split(',').map(Number);
+                if(Number.isFinite(numbers[0]))
+                  last=Math.max(Number.isFinite(last)?last:0,numbers[0]+(Number.isFinite(numbers[1])?numbers[1]:0));
+              }
+            });
+            probe.on('error',reject);
+            probe.on('close',code=>code===0?resolve(last):reject(Error('ffprobe packet scan failed')));
+          });
+        }
         if(!Number.isFinite(duration)||duration<2||duration>62)
           return fail(res,422,'Видео должно длиться от 2 до 60 секунд');
         const geometry=await new Promise((resolve,reject)=>{
@@ -1487,10 +1506,12 @@ const server=http.createServer(async (req,res)=>{
         const [w,h]=geometry.split('x').map(Number);
         if(!Number.isInteger(w)||!Number.isInteger(h)||w<180||h<320||w>2160||h>3840)
           return fail(res,422,'Неверное разрешение WebM');
+        // Preserve the chosen 1080p export quality; 720p inputs remain 720p.
+        const targetWidth=w>=1000?1080:720,targetHeight=targetWidth===1080?1920:1280;
         await new Promise((resolve,reject)=>{
           const args=['-hide_banner','-y','-nostdin','-loglevel','error','-i',input,
             '-map','0:v:0','-map','0:a:0?','-t','61','-vf',
-            'fps=30,scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
+            'fps=30,scale='+targetWidth+':'+targetHeight+':force_original_aspect_ratio=decrease,pad='+targetWidth+':'+targetHeight+':(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
             '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p',
             '-c:a','aac','-b:a','128k','-movflags','+faststart',output];
           const proc=spawn('ffmpeg',args,{stdio:['ignore','ignore','pipe']});
