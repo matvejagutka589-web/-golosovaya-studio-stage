@@ -1310,7 +1310,7 @@ const server=http.createServer(async (req,res)=>{
       let detached=0;
       for(let i=0;i<12;i++){
         const key=concept+'-'+i,clip=project.clips[key];
-        if(clip&&['generated','ai-motion','commons','parallax'].includes(clip.source)){
+        if(clip&&['generated','ai-motion','commons','parallax','original-illustration'].includes(clip.source)){
           delete project.clips[key];
           delete project.formats[key];
           detached++;
