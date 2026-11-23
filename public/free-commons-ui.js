@@ -37,6 +37,7 @@ async function sync({refresh=true}={}){
  byId('commons-fill').disabled=busy||!items.length||!plan().some((_,i)=>!assets.clips?.includes(sceneKey(i)));
  byId('commons-credits').disabled=busy;
  byId('commons-smart').disabled=busy||!plan().length;
+ if(byId('commons-illustrate'))byId('commons-illustrate').disabled=busy||!plan().length;
  byId('commons-smart-apply').disabled=busy||!suggestions.some(x=>x.match&&x.accepted);
 }
 function draw(){
@@ -96,6 +97,45 @@ async function fill(){
  // and require explicit per-image acceptance first.
  await suggestScenes();
  status('Подбор готов: отметь только те фотографии, которые действительно соответствуют сценам.');
+}
+
+async function illustrateEmptyScenes(){
+ if(busy)return;
+ if(!auth()){byId('ai-code-open')?.click();return;}
+ await sync();
+ const m=getModel(),scenes=plan(),missing=scenes.map((scene,index)=>({scene,index})).filter(x=>!assets.clips?.includes(sceneKey(x.index)));
+ if(!missing.length)return flash('Все сцены уже заполнены. Исходники сохраняем.');
+ if(!confirm('Создать '+missing.length+' оригинальных тематических иллюстраций бесплатно? Это НЕ подлинные архивные фотографии и НЕ нейросетевая генерация. Загруженные файлы не заменяются.'))return;
+ busy=true;await sync({refresh:false});
+ let success=0,failed='';
+ try{
+  for(const {scene,index} of missing){
+   status('Рисуем оригинальный кадр '+(index+1)+' из '+scenes.length+' — без API и платных моделей');
+   const response=await fetch('/api/video/free/illustration?'+new URLSearchParams({projectId:m.id}),{
+    method:'POST',cache:'no-store',
+    headers:{'X-Video-Access':auth(),'Content-Type':'application/json'},
+    body:JSON.stringify({conceptIndex:m.director,sceneIndex:index,
+      topic:String(m.topic||'').slice(0,180),
+      sceneHint:String(scene.archiveQuery||scene.shot||scene.prompt||'').slice(0,260)})
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||data.source!=='original-illustration'){
+    failed=String(data.error||'Не удалось создать иллюстрацию').slice(0,150);break;
+   }
+   success++;assets.clips.push(sceneKey(index));
+  }
+  await sync();await refreshAssets();
+  if(!failed&&byId('commons-auto-render')?.checked&&assets.voice&&assets.voiceSource!=='espeak-ng'&&
+     scenes.every((_,index)=>assets.clips?.includes(sceneKey(index)))){
+   status('Тематические кадры готовы. Запускаем сборку MP4…');
+   await autoAssemble({alreadyApproved:true});
+  }else{
+   status('Сделано '+success+' из '+missing.length+' оригинальных иллюстраций.'+
+    (failed?' Остановлено: '+failed+'.':'')+
+    ' Они не заменяют исторические фотодокументы.');
+  }
+ }catch(error){status('Иллюстрация: '+String(error.message||error).slice(0,170));}
+ finally{busy=false;await sync({refresh:false});}
 }
 function resetSuggestions(){
  suggestions=[];
@@ -243,6 +283,7 @@ function init(options){
  byId('commons-fill').addEventListener('click',fill);
  byId('commons-credits').addEventListener('click',credits);
  byId('commons-smart').addEventListener('click',suggestScenes);
+ byId('commons-illustrate')?.addEventListener('click',illustrateEmptyScenes);
  byId('commons-smart-apply').addEventListener('click',applySuggestions);
  const q=byId('commons-query');q.addEventListener('keydown',event=>{if(event.key==='Enter')search();});
  sync({refresh:false}).catch(()=>{});
