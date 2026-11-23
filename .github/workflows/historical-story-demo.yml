@@ -75,3 +75,5 @@ jobs:
 # vetted visual sources required: Gagarin/Vostok; refuse unrelated spacecraft photographs
 
 # editorial visual E2E: eight scene-matched licensed photographic assets
+
+# final quality gate: verify 280 ms narration tail and archival diagram warnings
