@@ -48,6 +48,48 @@ try{
  await page.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('движение рта по громкости готово'),{timeout:15000});
  const voiceCheck=await page.locator('#status').textContent();
  assert.match(voiceCheck,/движение рта по громкости готово/,'Voice envelope analysis must run');
+ // Run the actual site's Create Video button using the uploaded 7s voice test.
+ // This covers the UI's real-time recorder, its speech-envelope renderer and audio mux.
+ await page.locator('#script').fill(script);
+ await page.locator('#apply').click();
+ await page.locator('#quality').selectOption('720');
+ await page.locator('#export').click();
+ await page.waitForFunction(()=>{
+  const st=document.querySelector('#status')?.textContent||'';
+  return st.startsWith('Ошибка экспорта:')||
+   ((st.includes('Видео записано:')||st.includes('MP4 создан прямо в браузере'))&&
+    !!document.querySelector('#result a[href^="blob:"]'));
+ },null,{timeout:90000});
+ const exportedStatus=await page.locator('#status').textContent();
+ assert.ok(!exportedStatus.startsWith('Ошибка'),exportedStatus);
+ const fromSite=await page.evaluate(async()=>{
+  const anchor=document.querySelector('#result a[href^="blob:"]');
+  const blob=await fetch(anchor.href).then(x=>x.blob());
+  const base64=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onerror=reject;
+   reader.onload=()=>resolve(String(reader.result).slice(String(reader.result).lastIndexOf(',')+1));
+   reader.readAsDataURL(blob);
+  });
+  return {type:blob.type,bytes:blob.size,base64};
+ });
+ assert.ok(fromSite.bytes>50000,'Browser UI exported an empty file');
+ const outputIsMp4=fromSite.type.startsWith('video/mp4');
+ const siteSource=join(target,outputIsMp4?'motion-v5-site.mp4':'motion-v5-site.webm');
+ const siteMp4=join(target,'motion-v5-site-final.mp4');
+ const siteBytes=Buffer.from(fromSite.base64,'base64');
+ await writeFile(siteSource,siteBytes);
+ if(outputIsMp4)await writeFile(siteMp4,siteBytes);
+ else execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',siteSource,
+  '-map','0:v:0','-map','0:a:0?','-vf','fps=30,format=yuv420p',
+  '-c:v','libx264','-preset','veryfast','-crf','24','-c:a','aac','-b:a','128k',
+  '-movflags','+faststart',siteMp4],{timeout:120000,stdio:'pipe'});
+ const siteProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
+  'stream=codec_type,width,height','-show_entries','format=duration',
+  '-of','json',siteMp4],{encoding:'utf8'}));
+ assert.ok(siteProbe.streams.some(x=>x.codec_type==='audio'),'Site audio track missing');
+ assert.ok(Number(siteProbe.format.duration)>=6,'Site video truncated');
+ assert.ok(siteProbe.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Site output is not 720p');
+
  const snapshots=[];
  for(const t of [0.8,2.5,4.5,6.5,8.5,10.5]){
   const data=await page.evaluate(t=>{const q=window.__motionV4QA;q.engine.draw(t);return q.canvas.toDataURL('image/png').split(',')[1]},t);
@@ -96,7 +138,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,voiceCheck,webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
  console.log('MOTION V5 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
