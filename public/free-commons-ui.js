@@ -47,7 +47,7 @@ function draw(){
   const div=document.createElement('div');div.style.cssText='display:flex;flex-direction:column;gap:7px;padding:9px;border-radius:10px;background:#0d1711;border:1px solid #344937';
   const picture=document.createElement('img');picture.loading='lazy';picture.decoding='async';
   picture.alt=item.title;picture.style.cssText='width:100%;height:125px;object-fit:cover;border-radius:7px';
-  if(typeof item.thumbUrl==='string'&&item.thumbUrl.startsWith('https://upload.wikimedia.org/wikipedia/commons/'))picture.src=item.thumbUrl;
+  if(typeof item.thumbUrl==='string'&&/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(item.thumbUrl))picture.src=item.thumbUrl;
   const name=document.createElement('small');name.textContent=item.title.replace(/^File:/,'').slice(0,78);name.style.cssText='overflow-wrap:anywhere;color:#cadbc6';
   const link=document.createElement('a');link.href=item.pageUrl;link.textContent=item.license+' · источник';link.target='_blank';link.rel='noopener noreferrer';link.style.cssText='font-size:10px;color:#9fcea5';
   const select=document.createElement('button');select.type='button';select.className='ghost-btn';select.textContent='Использовать кадр';select.disabled=busy;
