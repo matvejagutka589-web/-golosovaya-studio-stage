@@ -31,6 +31,7 @@ import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
 import {probeStillDimensions,buildStillSceneFilter,buildVideoSceneFilter} from './smart-framing.mjs';
+import {planVideoPacing,reviewVideoPacing} from './clip-pacing.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
 import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
 import {renderOriginalIllustration,makeOriginalIllustration} from './free-illustration.mjs';
@@ -398,6 +399,12 @@ async function render(proj,opts) {
     // archival photos and widescreen videos. Never rewrite the source photo or force a paid model.
     const framingPlans=await Promise.all(clips.map(c=>
       !documentMode?probeStillDimensions(c.path):Promise.resolve(null)));
+    // Probe real clip lengths only. Footage can be gently slowed locally, but
+    // the spoken words always retain their original pitch, pace and timing.
+    const sourceDurations=await Promise.all(clips.map(c=>
+      c.format==='mp4'?secondsOf(c.path).catch(()=>null):Promise.resolve(null)));
+    const pacingReport=reviewVideoPacing(clips,sceneTimes,sourceDurations);
+    job.scenePacing=pacingReport;
     job.sceneFraming={
       mode:'automatic-offline',
       preservedWideSceneNumbers:framingPlans.map((p,i)=>p?.mode==='preserve-wide'?i+1:null).filter(Boolean),
@@ -426,7 +433,8 @@ async function render(proj,opts) {
       }else if(clip.format==='mp4'){
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
         filters+=buildVideoSceneFilter({index:i,seconds:len,
-          framing:framingPlans[i]?.mode||'classic'});
+          framing:framingPlans[i]?.mode||'classic',
+          slowdown:planVideoPacing(len,sourceDurations[i]).slowdown});
       }else{
         filters+=buildStillSceneFilter({index:i,seconds:len,camera,
           framing:framingPlans[i]?.mode||'classic'});
@@ -499,6 +507,16 @@ async function render(proj,opts) {
       quality.checks.push({key:'editorialSources',status:'WARN',
         detail:'Обнаружены схемы или повторения архивных кадров'});
       if(quality.status==='PASS')quality.status='WARN';
+    }
+    quality.videoPacing=pacingReport;
+    if(pacingReport.warnings.length){
+      quality.warnings.push(...pacingReport.warnings);
+      quality.checks.push({key:'scenePacing',status:'WARN',
+        detail:pacingReport.warnings.join('; ')});
+      if(quality.status==='PASS')quality.status='WARN';
+    }else{
+      quality.checks.push({key:'scenePacing',status:'PASS',
+        detail:'Без затяжных остановок видео и пятиисекундных неподвижных сцен'});
     }
     quality.montageVisuals=montageVisuals;
     if(montageVisuals.status==='WARN'){
