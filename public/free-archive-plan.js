@@ -27,6 +27,10 @@ const contains=(text,token)=>words(text).includes(token);
 function queryFor(scene,topic){
  const manual=String(scene?.archiveQuery||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
  if(manual.length>=3&&words(manual).length)return manual;
+ // For a clearly identified Yuri Gagarin story, use the English archive
+ // name rather than a whole Russian sentence with unrelated verbs.
+ const subject=words(topic);
+ if(subject.includes('yuri')&&subject.includes('gagarin'))return 'Yuri Gagarin';
  return String(topic||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,100);
 }
 const BAD_GAGARINS=/\b(grigory|grigoriy|grigori|gregory|gregori|georgy|georgiy|fyodor|fedor|fedorovich|grigoriyevich|g g gagarin|s i gagarin|fedor|sokolov|rokotov|kreutzinger)\b|григор|федор|георги|князь|княгин/i;
@@ -64,6 +68,12 @@ function evaluate(item,query,topic){
  const subjectNamed=subject.includes('gagarin')&&subject.includes('yuri');
  if(subjectNamed&&hs.has('gagarin')&&BAD_GAGARINS.test(normalize(title)))
   return {matched:false,score:0,reason:'Найден другой носитель фамилии'};
+ // Diagrams, stamps and drawings are not a substitute for historical
+ // photographs. Only consider them when the editor explicitly requests one.
+ const requestedDiagram=/\b(diagram|drawing|schematic|blueprint|illustration|cutaway|stamp|insignia|vector)\b|схема|чертеж|рисунок|марка/i.test(query);
+ const isDiagram=/\b(diagram|drawing|schematic|blueprint|illustration|cutaway|stamp|insignia|vector)\b|схема|чертеж|рисунок|марка/i.test(normalize(title));
+ if(isDiagram&&!requestedDiagram)
+  return {matched:false,score:0,reason:'Техническая схема или иллюстрация вместо реальной фотографии'};
  const score=Number((8*matches.length+4*matches.length/q.length+
    1.5*t.filter(x=>hs.has(x)).length-(BAD_MEDIA.test(normalize(title))?7:0)).toFixed(2));
  return {matched:score>=9,score:Math.max(0,score),reason:BAD_MEDIA.test(normalize(title))?
