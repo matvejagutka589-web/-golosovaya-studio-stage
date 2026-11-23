@@ -192,7 +192,8 @@ function drawVideos(){
     const response=await videoRequest('import',{method:'POST',body:JSON.stringify({
      projectId:getModel().id,conceptIndex:getModel().director,
      sceneIndex:index,title:v.title,replace:Boolean(existing),
-     confirmedHistoricalContext:true,startSeconds:start,clipSeconds:4
+     confirmedHistoricalContext:true,startSeconds:start,clipSeconds:4,
+     framingMode:byId('commons-video-fill')?.checked?'fill':'preserve'
     })});
     await sync();await refreshAssets();
     motionStatus('✓ В сцену '+(index+1)+' добавлено '+response.duration.toFixed(1)+
