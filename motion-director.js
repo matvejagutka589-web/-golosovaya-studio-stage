@@ -1,4 +1,4 @@
-/* Motion Director V13: deterministic offline scene planning from a Russian script.
+/* Motion Director V14: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -68,6 +68,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(fragment))chosen='dialogue';
  else if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(fragment))chosen='dialogue';
  else if(/(?:наш[её]л|нашли|наход|обнаружил|отыскал|вскрыл).{0,65}(?:письм|конверт|документ|записк|улику)/i.test(fragment))chosen='evidence';
+ else if(/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|внимательно слушал)/i.test(fragment))chosen='portrait';
  else if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
  else if(/(?:письмо|конверт|записк|телеграмм|бумаг|послани|запечат)/i.test(fragment))chosen='letter';
  else if(/(?:звон|телефон|смартфон|сообщени|переписк)/i.test(fragment))chosen='phone';
@@ -83,7 +84,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
  const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
- if(index<total-1&&chosen===prev&&!semanticCue){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ if(index<total-1&&chosen===prev&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
 function shotFor(mode,fragment,index,previous){
@@ -123,6 +124,9 @@ function actionFrom(text,mode){
  const s=String(text||'');
  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(s))return 'handoff';
  if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(s))return 'handshake';
+ if(/(?:отшатнул|вздрог|отпрянул|испугался|испугалась)/i.test(s))return 'recoil';
+ if(/(?:кивнул|кивнула|кивнули|согласил|подтвердил)/i.test(s))return 'nod';
+ if(/(?:прислушал|внимательно слушал|подслушал|услышал)/i.test(s))return 'listen';
  if(/(?:указал|показал|пальцем|указывает)/i.test(s))return 'point';
  if(/(?:телефон|звон|смартфон|сообщени|переписк)/i.test(s))return 'phone';
  if(/(?:письмо|конверт|прочитал|читать|записк|бумаг|документ)/i.test(s))return 'read';
@@ -190,7 +194,7 @@ function create(text,duration=18){
    previousScene.location===location?'dissolve':
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
-   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
+   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
    location,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
@@ -314,11 +318,11 @@ function render(engine,seconds,transitionPass=false){
   const handshake=pose==='handshake',handoff=pose==='handoff';
   const interaction=handshake||handoff;
   const firstTalking=localTime<.52;
-  const mainPose=interaction?pose:['wave','think','read','phone','celebrate'].includes(pose)?pose:'gesture';
+  const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen'].includes(pose)?pose:'gesture';
   const partnerPose=interaction?pose:firstTalking?'gesture':'point';
   const actorSpeech=mouth===null?null:firstTalking?mouth:0;
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
-  const firstEmotion=interaction?'happy':firstTalking?'speak':emotion;
+  const firstEmotion=interaction?'happy':['nod','recoil','listen'].includes(pose)?emotion:firstTalking?'speak':emotion;
   const secondEmotion=interaction?'focus':firstTalking?'focus':'speak';
   engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
     facing:1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
@@ -345,7 +349,7 @@ function render(engine,seconds,transitionPass=false){
   panel(c,78,handoff?'ПЕРЕДАЧА ПИСЬМА':handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);
   break;
  }
- case 'portrait':{const closePose=['wave','think','celebrate','phone','read','point'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
+ case 'portrait':{const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;}
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
  case 'evidence':{
@@ -426,5 +430,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:13,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:14,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
