@@ -45,7 +45,7 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
   :cameraFilter(camera,index,Math.ceil(seconds*30)+4);
  if(framing==='classic'){
   if(camera==='none')
-   return '['+index+':v]'+input+'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,'+tail;
+   return '['+index+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,'+tail;
   return '['+index+':v]scale=900:1600:force_original_aspect_ratio=increase,'+
    'crop=900:1600,setsar=1,'+motion+tail;
  }
