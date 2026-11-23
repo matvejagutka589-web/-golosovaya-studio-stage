@@ -1,0 +1,59 @@
+name: Genuine Wan image-to-video — full Studio import and QC regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server.mjs'
+      - 'wan-motion-quality.mjs'
+      - 'wan-motion-verify.mjs'
+      - 'free-wan-motion-kit.js'
+      - 'free-wan-motion-ui.js'
+      - 'gpu-wan-runner.py'
+      - 'scripts/wan-motion-http-e2e.mjs'
+      - 'scripts/wan-motion.test.mjs'
+      - 'scripts/wan-motion-quality.test.mjs'
+      - 'Dockerfile'
+      - '.github/workflows/wan-motion-full-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wan-motion-full-qa
+  cancel-in-progress: true
+jobs:
+  real-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg and check temporal quality tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          node --check server.mjs
+          node --check free-wan-motion-kit.js
+          node --check free-wan-motion-ui.js
+          node --check wan-motion-quality.mjs
+          node --check scripts/wan-motion-http-e2e.mjs
+          node --test scripts/wan-motion.test.mjs scripts/wan-motion-quality.test.mjs
+      - name: Build actual Studio service with motion importer
+        run: docker build --progress=plain -t wan-studio-qa .
+      - name: Start isolated real Studio server with no production credentials
+        run: |
+          docker run -d --name wan-studio --cpus=2 -p 18777:10000 \
+            -e PORT=10000 \
+            -e STUDIO_STAGING_ACCESS_CODE="INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11" \
+            -e STUDIO_RUN_BOOT_QA=0 \
+            wan-studio-qa
+          for n in {1..65}; do
+            if curl -fsS http://127.0.0.1:18777/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18777/health
+      - name: Upload real moving MP4, reject frozen one, preview and revert unchanged JPEG
+        env:
+          STUDIO_STAGING_ACCESS_CODE: INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11
+        run: node scripts/wan-motion-http-e2e.mjs
+      - name: Inspect isolated server failures only
+        if: failure()
+        run: docker logs --tail=120 wan-studio 2>&1 | sed -E 's/(STUDIO_STAGING_ACCESS_CODE=)[^[:space:]]+/\1REDACTED/g'
