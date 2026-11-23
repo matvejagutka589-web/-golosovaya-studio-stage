@@ -340,9 +340,9 @@ async function credits(){
  if(busy)return;
  try{
   const result=await request('credits?'+new URLSearchParams({projectId:getModel().id}));
-  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,'','Для фотографий CC BY обязательны автор, ссылка на источник и лицензия в описании опубликованного ролика.',''];
+  const lines=['ИСТОЧНИКИ КАДРОВ · ГОЛОСОВАЯ STUDIO','Проект: '+getModel().id,'','Для исторических фото и видео CC BY обязательны автор, ссылка на источник и лицензия в описании опубликованного ролика.',''];
   for(const item of result.items||[]){
-   lines.push('Сцена '+item.scene,'Файл: '+item.title,'Источник: '+item.sourcePage,
+   lines.push('Сцена '+item.scene,'Файл: '+item.title,'Тип материала: '+(item.medium||'архивный кадр'),'Источник: '+item.sourcePage,
    'Лицензия: '+item.license,'Указать автора обязательно: '+(item.attributionRequired?'да':'нет'),'Ссылка на лицензию: '+(item.licenseUrl||'—'),
    'Автор: '+(item.creator||'не указан'),'');
   }
