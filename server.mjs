@@ -403,6 +403,13 @@ async function render(proj,opts) {
     // archival photos and widescreen videos. Never rewrite the source photo or force a paid model.
     const framingPlans=await Promise.all(clips.map(c=>
       !documentMode?probeStillDimensions(c.path):Promise.resolve(null)));
+    // Human-selected genuine footage can use a close-up 9:16 crop, unlike
+    // automatic landscape preservation. Never make that editorial choice
+    // implicitly for user clips or historical photos.
+    for(let i=0;i<clips.length;i++){
+      if(!documentMode&&clips[i].source==='commons-video'&&clips[i].videoFramingMode==='fill')
+        framingPlans[i]={...(framingPlans[i]||{}),mode:'classic',reason:'reviewed-vertical-closeup'};
+    }
     // Probe real clip lengths only. Footage can be gently slowed locally, but
     // the spoken words always retain their original pitch, pace and timing.
     const sourceDurations=await Promise.all(clips.map(c=>
@@ -973,6 +980,8 @@ const server=http.createServer(async (req,res)=>{
           return fail(res,400,'Неверный номер сцены');
         if(body.confirmedHistoricalContext!==true)return fail(res,422,
           'Перед импортом необходимо подтвердить, что хроника соответствует сюжету');
+        if(body.framingMode!==undefined&&!['preserve','fill'].includes(body.framingMode))
+          return fail(res,422,'Кадрирование хроники: только сохранить оригинал или заполнить вертикальный кадр');
         let excerpt;
         try{excerpt=validateExtractWindow(body.startSeconds??0,body.clipSeconds??4);}
         catch(error){return fail(res,422,error.message);}
@@ -1003,7 +1012,8 @@ const server=http.createServer(async (req,res)=>{
             licenseUrl:video.licenseUrl,creator:video.creator,
             attributionRequired:video.attributionRequired,
             originalVideoDescription:video.description,
-            excerptStartSeconds:excerpt.start,excerptSeconds:duration
+            excerptStartSeconds:excerpt.start,excerptSeconds:duration,
+            videoFramingMode:body.framingMode==='fill'?'fill':'preserve'
           };
           project.clips[key]=clip;project.formats[key]='mp4';
           try{await persist(project);}
