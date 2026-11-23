@@ -15,7 +15,7 @@ import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DU
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
 import {reviewClipSources} from './editorial-media.mjs';
-import {checkOpeningVisuals} from './hook-quality.mjs';
+import {checkOpeningVisuals,checkMontageVisuals} from './hook-quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
 import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} from './scene-timing.mjs';
@@ -384,6 +384,7 @@ async function render(proj,opts) {
     const sceneTimes=schedule.durations;
     const openingVisuals=schedule.hookCuts>=2
       ?await checkOpeningVisuals(clips.slice(0,3)):null;
+    const montageVisuals=await checkMontageVisuals(clips);
     job.sceneTiming={
       mode:schedule.mode,alignedCuts:schedule.alignedCuts,totalCuts:schedule.totalCuts,
       cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes,
@@ -498,6 +499,16 @@ async function render(proj,opts) {
       quality.checks.push({key:'editorialSources',status:'WARN',
         detail:'Обнаружены схемы или повторения архивных кадров'});
       if(quality.status==='PASS')quality.status='WARN';
+    }
+    quality.montageVisuals=montageVisuals;
+    if(montageVisuals.status==='WARN'){
+      quality.warnings.push('Визуальный аудит: '+montageVisuals.detail);
+      quality.checks.push({key:'visualDuplication',status:'WARN',
+        detail:montageVisuals.detail});
+      if(quality.status==='PASS')quality.status='WARN';
+    }else if(montageVisuals.status==='PASS'){
+      quality.checks.push({key:'visualDuplication',status:'PASS',
+        detail:'Не обнаружено почти одинаковых или однотонных сцен'});
     }
     job.quality=quality;
     job.quality.framing=job.sceneFraming;
