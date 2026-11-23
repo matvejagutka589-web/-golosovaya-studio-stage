@@ -1,4 +1,4 @@
-/* Motion V10 Quality Gate. Browser-local structural checks and tiny-frame sampling.
+/* Motion V12 Quality Gate. Browser-local structural checks and tiny-frame sampling.
    This detects technical faults, NOT whether the story or visuals are artistically good. */
 (()=>{'use strict';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number(n)||0));
@@ -38,6 +38,17 @@ function audit(plan, captions=[],voiceDuration=null){
   if(textCaps.at(-1)?.end>duration+.16)warnings.push('Последние субтитры выходят за длительность ролика');
  }else warnings.push('Субтитры отсутствуют');
  if(all.length>1&&new Set(all.map(s=>s.mode)).size<2)warnings.push('Все сцены используют один тип постановки');
+ // These are stylistic hints, not conclusive image quality judgments.
+ // Flag three consecutive scenes with an identical setup as potential monotony.
+ for(let i=2;i<all.length;i++){
+  const triple=all.slice(i-2,i+1);
+  if(triple.every(s=>s.mode===triple[0].mode&&s.location===triple[0].location&&
+    s.shot===triple[0].shot&&s.camera===triple[0].camera)){
+   warnings.push('Кадры '+(i-1)+'–'+(i+1)+' повторяют одну композицию');break;
+  }
+ }
+ if(all.length&&all[0].end-all[0].start>4.5)
+  warnings.push('Первый кадр длится более 4,5 секунды: проверь удержание внимания');
  return {version:10,ok:errors.length===0,score:clamp(100-errors.length*35-warnings.length*5,0,100),
   errors:[...new Set(errors)],warnings:[...new Set(warnings)],scenes,checkedFrames:0};
 }
@@ -95,5 +106,5 @@ function summary(report){
   (report.errors.length?' · ошибки: '+report.errors.join('; '):'')+
   (report.warnings.length?' · замечания: '+report.warnings.join('; '):'');
 }
-window.MotionQuality={version:10,audit,frameCheck,summary};
+window.MotionQuality={version:12,audit,frameCheck,summary};
 })();
