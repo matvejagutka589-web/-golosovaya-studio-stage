@@ -156,12 +156,56 @@ def encode_result(src, final):
     return verify_video(final)
 
 
+
+def score_visual_continuity(video):
+    """Fast, offline heuristic. Does NOT verify faces or historical facts."""
+    cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin',
+           '-i', str(video), '-vf', 'fps=6,scale=96:170:flags=fast_bilinear,format=gray',
+           '-an', '-sn', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1']
+    out = subprocess.run(cmd, capture_output=True, timeout=35, check=True).stdout
+    size = 96 * 170
+    if len(out) % size or not 10 <= len(out) // size <= 54:
+        raise ValueError('Generated video does not decode into a valid short moving shot')
+    frames = [memoryview(out)[i:i + size] for i in range(0, len(out), size)]
+    differences = []
+    fractions = []
+    brightness = []
+    for i, current in enumerate(frames):
+        brightness.append(sum(current[::8]) / len(current[::8]))
+        if i == 0:
+            continue
+        previous = frames[i - 1]
+        diffs = [abs(a - b) for a, b in zip(previous[::8], current[::8])]
+        differences.append(sum(diffs) / len(diffs))
+        fractions.append(sum(v > 13 for v in diffs) / len(diffs))
+    sorted_diff = sorted(differences)
+    idx = int(.9 * (len(sorted_diff) - 1))
+    p90 = sorted_diff[idx]
+    tail = differences[-6:]
+    static_tail = len(tail) == 6 and all(x < .45 for x in tail)
+    flickers = sum(abs(a - b) > 42 for a, b in zip(brightness, brightness[1:]))
+    hard_cuts = sum(x > 60 for x in differences)
+    frozen = max(differences) < .04
+    score = (min(8.0, p90) * 10
+             + min(.2, sorted(fractions)[idx]) * 150
+             - flickers * 16
+             - hard_cuts * 12
+             - (30 if static_tail else 0)
+             - (300 if frozen else 0))
+    return {'score': round(score, 2), 'p90Motion': round(p90, 3),
+            'flickers': flickers, 'hardCuts': hard_cuts,
+            'staticTail': static_tail, 'frozen': frozen,
+            'notice': 'Heuristic only. Artist must inspect identity, hands and physics.'}
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Real image-to-video via self-hosted local Wan2.2 ComfyUI')
     parser.add_argument('--dry-run', action='store_true',
                         help='Validate and write resolved API graph WITHOUT a GPU or ComfyUI')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8188)
+    parser.add_argument('--candidates', type=int, choices=[1, 2, 3], default=1,
+                        help='Explicitly authorize 1–3 local GPU generations; compare technical quality')
+
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parent
     manifest, graph, image = verified_project(root)
@@ -174,20 +218,52 @@ def main(argv=None):
               'no GPU, no paid API, no submission')
         return 0
     origin = local_origin(args.host, args.port)
-    # Refuse unintended cloud services, automatic retries and any GPU spending.
+    # Only self-hosted local model. Multiple full generations consume the
+    # GPU quota, so --candidates 2/3 requires the explicit user's CLI choice.
     print('LOCAL ComfyUI:', origin, 'image:', image.name, 'frames:',
-          manifest['frames'], 'prompt:', manifest['prompt'][:120])
+          manifest['frames'], 'candidates authorised:', args.candidates,
+          'prompt:', manifest['prompt'][:120])
     graph['56']['inputs']['image'] = upload_image(origin, image)
-    prompt_id = submit(origin, graph)
-    print('Wan diffusion submitted ONCE. ComfyUI prompt:', prompt_id)
-    result = wait_for_result(origin, prompt_id)
-    ext = Path(result['filename']).suffix.lower()
-    raw = root / ('golosovaya-wan-generated' + ext)
-    download_result(origin, result, raw)
+    candidates = []
+    for attempt in range(args.candidates):
+        # Reuse same first frame/prompt and vary only the seed, keeping
+        # composition consistent across candidate reviews.
+        graph['3']['inputs']['seed'] = 1 + (int(manifest['seed']) +
+                                            attempt * 19391) % 2147483646
+        prompt_id = submit(origin, graph)
+        print('WAN REAL DIFFUSION candidate', attempt + 1, 'of', args.candidates,
+              'on local GPU. ComfyUI job:', prompt_id)
+        result = wait_for_result(origin, prompt_id)
+        ext = Path(result['filename']).suffix.lower()
+        raw = root / ('golosovaya-wan-raw-' + str(attempt + 1) + ext)
+        download_result(origin, result, raw)
+        candidate = root / ('wan-candidate-' + str(attempt + 1) + '.mp4')
+        try:
+            verification = encode_result(raw, candidate)
+            motion = score_visual_continuity(candidate)
+            print('Candidate', attempt + 1, ':', json.dumps(motion))
+            candidates.append({'index': attempt + 1, 'file': str(candidate),
+                               'technical': verification, 'motion': motion})
+        finally:
+            raw.unlink(missing_ok=True)
+    if not candidates:
+        raise RuntimeError('No valid generated video. Original first frame preserved.')
+    good = [c for c in candidates if not c['motion']['frozen']]
+    if not good:
+        raise RuntimeError('ALL local Wan candidates froze. Review prompt and scene. Nothing imported into Studio.')
+    best = max(good, key=lambda c: c['motion']['score'])
     final = root / manifest['outputFile']
-    quality = encode_result(raw, final)
-    print('TRUE MODEL-GENERATED MP4:', final.name, 'bytes:', final.stat().st_size,
-          'technical verification:', quality)
+    final.write_bytes(Path(best['file']).read_bytes())
+    report = {'selectedCandidate': best['index'], 'attempts': len(candidates),
+              'selectedTechnical': best['technical'],
+              'allCandidates': candidates,
+              'verifiedArtisticQuality': False,
+              'automaticPaidProviderCharges': False}
+    (root / 'wan-candidate-review.json').write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    print('SELECTED TRUE-GENERATED MP4:', final.name, 'bytes:', final.stat().st_size,
+          'candidate:', best['index'], 'technical:', best['technical'])
+    print('Visually review ALL candidates before importing into Studio.')
     return 0
 
 
