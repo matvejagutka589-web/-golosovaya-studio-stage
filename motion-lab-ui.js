@@ -1,8 +1,8 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),canvas=$('stage'),engine=new window.MotionEngine(canvas);
-let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null;
+let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null;
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
-function updateDirector(){const plan=window.MotionDirector.create($('script').value,duration);if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');engine.setOptions({plan});const out=$('director-plan');if(out){out.textContent=plan.scenes.map(s=>`${s.index+1}. ${s.start.toFixed(1)}–${s.end.toFixed(1)}с · ${s.label} · ${s.camera}`).join('\n')}return plan;}
+function updateDirector(){const plan=window.MotionDirector.create($('script').value,duration);if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');engine.setOptions({plan});const out=$('director-plan');if(out){out.textContent=plan.scenes.map(s=>`${s.index+1}. ${s.start.toFixed(1)}–${s.end.toFixed(1)}с · ${s.label} · ${s.shot||'общий'} · ${s.camera}`).join('\n')}return plan;}
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setStatus(s){$('status').textContent=s}
@@ -17,6 +17,24 @@ function makeCaptions(text,seconds){const words=normalizeText(text).split(' ').f
  let total=lines.reduce((n,s)=>n+Math.max(7,s.length),0),from=0;
  return lines.map((s,i)=>{let len=i===lines.length-1?seconds-from:seconds*Math.max(7,s.length)/total;let o={start:from,end:Math.min(seconds,from+len),text:s.toUpperCase()};from+=len;return o;});
 }
+// V5: amplitude-based lip movement from the customer's own local audio file.
+ // This is not phoneme-level lip-sync; input audio never leaves the browser for analysis.
+function waveformEnvelope(buffer){
+ const ch=buffer.getChannelData(0),sampleRate=buffer.sampleRate;
+ const hop=Math.max(1,Math.floor(sampleRate*.05)),values=[];
+ for(let from=0;from<ch.length;from+=hop){
+  const end=Math.min(ch.length,from+hop),stride=Math.max(1,Math.floor((end-from)/256));
+  let sum=0,n=0;
+  for(let i=from;i<end;i+=stride){const v=ch[i];sum+=v*v;n++}
+  values.push(Math.sqrt(sum/Math.max(1,n)));
+ }
+ if(!values.length)return [];
+ const sorted=[...values].sort((a,b)=>a-b);
+ const q=p=>sorted[Math.min(sorted.length-1,Math.floor(p*(sorted.length-1)))];
+ const floor=Math.max(.004,q(.18)*2.2),ceiling=Math.max(floor+.012,q(.90));
+ const raw=values.map(v=>Math.max(0,Math.min(1,(v-floor)/(ceiling-floor))));
+ return raw.map((v,i)=>Number((.62*v+.21*(raw[Math.max(0,i-1)]||0)+.17*(raw[Math.min(raw.length-1,i+1)]||0)).toFixed(4)));
+}
 const srtTime=s=>{const m=s.match(/(\d+):(\d+):(\d+)[,.](\d+)/);return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3])+Number(m[4])/Math.pow(10,m[4].length):null};
 function readSrt(input){const txt=input.replace(/\r/g,'').replace(/\uFEFF/g,'').slice(0,150000);const blocks=txt.split(/\n\s*\n/),c=[];
  for(const part of blocks){const lines=part.split('\n');const idx=lines.findIndex(x=>x.includes('-->'));if(idx<0)continue;const [a,b]=lines[idx].split('-->');const s=srtTime(a),e=srtTime(b);const line=lines.slice(idx+1).join(' ').replace(/<[^>]*>/g,'').trim().slice(0,84);if(s!==null&&e!==null&&e>s&&e<=65&&line)c.push({start:s,end:e,text:line.toUpperCase()})}
@@ -29,7 +47,33 @@ $('apply').onclick=()=>{if(recording)return;updateDirector();engine.setOptions({
 $('reset').onclick=()=>{if(recording)return;$('script').value='';setDuration(18);engine.setOptions({captions:DEMO});updateDirector();render()};
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
 $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number($('seek').value);render();if(was)start(time)};
-$('voice').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>38e6){setStatus('Аудио должно быть меньше 38 МБ');return}stop();if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=URL.createObjectURL(file);voiceAudio=new Audio(sourceUrl);voiceAudio.preload='auto';voiceAudio.onloadedmetadata=()=>{if(!Number.isFinite(voiceAudio.duration)||voiceAudio.duration<6||voiceAudio.duration>60){setStatus('Для этой версии длительность голоса должна быть 6–60 секунд.');voiceAudio=null;return}setDuration(Math.ceil(voiceAudio.duration*10)/10);engine.setOptions({captions:makeCaptions($('script').value,duration)});setStatus('Озвучка загружена. При экспорте аудио войдёт в файл.');render()};voiceAudio.onerror=()=>setStatus('Формат аудио не воспроизводится в этом браузере.')};
+$('voice').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ if(file.size>38e6){setStatus('Аудио должно быть меньше 38 МБ');return}
+ const uploadId=++voiceUploadId;stop();engine.setOptions({voiceEnvelope:null});
+ if(sourceUrl)URL.revokeObjectURL(sourceUrl);
+ sourceUrl=URL.createObjectURL(file);voiceAudio=new Audio(sourceUrl);voiceAudio.preload='auto';
+ voiceAudio.onloadedmetadata=()=>{
+  if(uploadId!==voiceUploadId)return;
+  if(!Number.isFinite(voiceAudio.duration)||voiceAudio.duration<6||voiceAudio.duration>60){
+   setStatus('Для этой версии длительность голоса должна быть 6–60 секунд.');voiceAudio=null;return;
+  }
+  setDuration(Math.ceil(voiceAudio.duration*10)/10);
+  engine.setOptions({captions:makeCaptions($('script').value,duration)});
+  setStatus('Голос загружен. Анализирую громкость для движения рта…');render();
+ };
+ voiceAudio.onerror=()=>{if(uploadId===voiceUploadId)setStatus('Аудиофайл не воспроизводится в этом браузере.')};
+ try{
+  const ctx=new(window.AudioContext||window.webkitAudioContext)();
+  let envelope;
+  try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer());envelope=waveformEnvelope(decoded)}
+  finally{await ctx.close().catch(()=>{})}
+  if(uploadId!==voiceUploadId)return;
+  if(envelope.length){engine.setOptions({voiceEnvelope:envelope});setStatus('Голос загружен, движение рта по громкости готово (без фонемного липсинка).');render()}
+ }catch(error){
+  if(uploadId===voiceUploadId)setStatus('Голос загружен. Анализ рта недоступен в этом браузере — видео можно экспортировать.');
+ }
+};
 $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>500000){setStatus('SRT слишком большой');return}const lines=readSrt(await f.text());if(!lines.length){setStatus('В SRT не найдены подходящие таймкоды');return}engine.setOptions({captions:lines});setStatus(`Загружено титров: ${lines.length}. Используются точные таймкоды.`);render()};
 let converterBusy=false;
 $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
