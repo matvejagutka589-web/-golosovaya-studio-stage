@@ -50,7 +50,9 @@ function chooseMode(fragment,base,index,total,seed,prev){
  else chosen=route[(index+seed%3)%route.length];
  if(index===total-1)chosen='reveal';
  if(index<total-1&&chosen==='reveal')chosen='portrait';
- if(index<total-1&&chosen===prev){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
+ const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
+ if(index<total-1&&chosen===prev&&!semanticCue){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
 function actionFrom(text,mode){
