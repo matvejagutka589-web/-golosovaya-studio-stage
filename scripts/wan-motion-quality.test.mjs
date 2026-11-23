@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {inspectWanMotion,inspectWanSamples} from '../wan-motion-quality.mjs';
+import {inspectWanMotion,inspectWanSamples,compareWanReference} from '../wan-motion-quality.mjs';
 
 const FRAME=96*170;
 const ff=(file,source)=>{
@@ -99,4 +99,38 @@ test('independent object movement over stationary textured background is NOT mis
  const q=inspectWanSamples(frames);
  assert.ok(q.status!=='REJECT',JSON.stringify(q));
  assert.ok(q.cameraOnlyLikelihood<.3,JSON.stringify(q));
+});
+
+
+test('perceptual first-frame identity check flags an unrelated AI subject, not simple brightness shift',()=>{
+ const reference=Buffer.alloc(FRAME),same=Buffer.alloc(FRAME),different=Buffer.alloc(FRAME);
+ for(let y=0;y<170;y++)for(let x=0;x<96;x++){
+  const i=y*96+x,v=(x*5+y*3+((x*y)%19)*5)%256;
+  reference[i]=v;
+  same[i]=Math.min(255,Math.floor(v*.88+12));
+  different[i]=(255-v);
+ }
+ const match=compareWanReference(reference,same);
+ const mismatch=compareWanReference(reference,different);
+ assert.ok(match.correlation>.95,JSON.stringify(match));
+ assert.equal(match.warning,null);
+ assert.ok(mismatch.correlation<0,JSON.stringify(mismatch));
+ assert.match(mismatch.warning,/существенно отличается/);
+ assert.throws(()=>compareWanReference(Buffer.alloc(30),same),/normalized/);
+});
+test('decoded moving film is compared with its real original first frame and keeps media intact',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'wan-matching-ref-'));
+ try{
+  const file=join(dir,'first.jpg'),movie=join(dir,'movie.mp4');
+  const r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y',
+   '-f','lavfi','-i','testsrc2=s=720x1280:r=24:duration=3',
+   '-frames:v','1','-update','1','-q:v','3',file],{timeout:25000});
+  assert.equal(r.status,0,String(r.stderr));
+  ff(movie,'testsrc2=s=720x1280:r=24:d=3');
+  const quality=await inspectWanMotion(movie,{referenceImage:file});
+  assert.ok(quality.sourceIdentity);
+  assert.ok(quality.sourceIdentity.correlation>.65,JSON.stringify(quality.sourceIdentity));
+  assert.equal(quality.sourceIdentity.warning,null);
+  assert.equal(quality.status,'PASS');
+ }finally{await rm(dir,{force:true,recursive:true});}
 });
