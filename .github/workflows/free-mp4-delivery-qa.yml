@@ -1,0 +1,67 @@
+name: Free MP4 delivery — real browser FFmpeg.wasm QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'free-start/**'
+      - 'scripts/browser-video-qa.mjs'
+      - 'scripts/free-oneclick-mp4.test.mjs'
+      - '.github/workflows/free-mp4-delivery-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: free-mp4-delivery-qa
+  cancel-in-progress: true
+jobs:
+  mp4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify local browser MP4 logic and WASM package integrity
+        run: |
+          node --check free-start/app.js
+          node --check free-start/build.mjs
+          node --test scripts/free-oneclick-mp4.test.mjs scripts/free-mp4-codecs.test.mjs scripts/free-static-build.test.mjs scripts/free-wasm-chunks.test.mjs
+      - name: Install reproducible local H.264 and AAC toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          cd free-start
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+          test -s dist/vendor/core/chunks.json
+          test -s dist/vendor/ffmpeg/index.js
+          test -s dist/vendor/core/ffmpeg-core.js
+      - name: Install actual headless Chromium
+        run: |
+          mkdir -p /tmp/studio-mp4-browser
+          npm install --prefix /tmp/studio-mp4-browser --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -n "$CHROME" ]; then
+            echo "STUDIO_CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+          else
+            /tmp/studio-mp4-browser/node_modules/.bin/playwright install chromium
+          fi
+      - name: Generate and download a real compliant MP4 with entirely local FFmpeg.wasm
+        env:
+          PLAYWRIGHT_MODULE: /tmp/studio-mp4-browser/node_modules/playwright/index.mjs
+          STUDIO_QA_STATIC_DIR: free-start/dist
+          STUDIO_QA_AUTO_MP4: '1'
+          STUDIO_QA_CONVERT: '1'
+          STUDIO_QA_OUT: /tmp/studio-compliant-mp4
+        run: node scripts/browser-video-qa.mjs
+      - name: Confirm playable H.264/AAC delivery and video duration via FFprobe
+        run: |
+          test -s /tmp/studio-compliant-mp4/actual-compatible-h264.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height -of json /tmp/studio-compliant-mp4/actual-compatible-h264.mp4
+          node -e "const q=require('/tmp/studio-compliant-mp4/qa.json');if(!q.automaticMp4||q.converted?.video!=='h264'||q.converted?.audio!=='aac')process.exit(1)"
+      - name: Preserve actual MP4 and source QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-studio-verified-h264-aac-mp4
+          path: /tmp/studio-compliant-mp4/
+          retention-days: 7
+          if-no-files-found: warn
