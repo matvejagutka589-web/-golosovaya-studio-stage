@@ -1,6 +1,6 @@
-name: Motion V8 real MP4, acting and audio
+name: Motion V9 cinematic edit and MP4 QA
 concurrency:
-  group: motion-v8-preview-${{ github.ref }}
+  group: motion-v9-preview-${{ github.ref }}
   cancel-in-progress: true
 on:
   workflow_dispatch:
@@ -38,12 +38,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-      - name: Record V8 handoff MP4, eight actors and voice-backed export
+      - name: Record V9 cinematic transitions and full voice-backed site export
         run: node scripts/motion-v4-browser-render.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v8-browser-preview
-          path: motion-v8-artifacts/
+          name: motion-v9-browser-preview
+          path: motion-v9-artifacts/
           if-no-files-found: warn
           retention-days: 7
