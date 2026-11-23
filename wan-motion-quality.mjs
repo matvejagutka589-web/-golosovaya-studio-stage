@@ -108,7 +108,66 @@ function summary(frames){
  };
 }
 export function inspectWanSamples(frames){return summary(frames);}
-export async function inspectWanMotion(file,{spawnImpl=spawn,timeoutMs=18000}={}){
+
+export function compareWanReference(reference,firstFrame){
+ if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(firstFrame)||
+  reference.length!==PIXELS||firstFrame.length!==PIXELS)
+  throw Error('Need normalized reference and first-frame image buffers');
+ let sum1=0,sum2=0;
+ for(let i=0;i<PIXELS;i++){sum1+=reference[i];sum2+=firstFrame[i];}
+ const mean1=sum1/PIXELS,mean2=sum2/PIXELS;
+ let s1=0,s2=0,cross=0,mad=0;
+ for(let i=0;i<PIXELS;i++){
+  const a=reference[i]-mean1,b=firstFrame[i]-mean2;
+  s1+=a*a;s2+=b*b;cross+=a*b;
+  mad+=Math.abs(reference[i]-firstFrame[i]);
+ }
+ const corr=s1>3000&&s2>3000?cross/Math.sqrt(s1*s2):null;
+ return {
+  correlation:corr===null?null:r(corr),
+  meanAbsoluteDifference:r(mad/PIXELS),
+  reliability:corr===null?'uniform-image':'luma-structure',
+  warning:corr!==null&&corr<.23?
+   'Первый кадр анимации существенно отличается от исходного изображения: проверь лица, геометрию и костюмы':null
+ };
+}
+async function decodeReferenceImage(file,spawnImpl,timeoutMs){
+ if(typeof file!=='string'||!file.startsWith('/')||file.length>600||
+  !/\.(?:jpe?g|png)$/i.test(file))
+  throw Error('Invalid input still image path');
+ return await new Promise((resolve,reject)=>{
+  let child,done=false,parts=[],len=0,err='';
+  const finish=(error,value)=>{
+   if(done)return;done=true;clearTimeout(timer);
+   error?reject(error):resolve(value);
+  };
+  const timer=setTimeout(()=>{
+   child?.kill('SIGKILL');finish(Error('Исходное изображение декодируется слишком долго'));
+  },timeoutMs);
+  try{
+   child=spawnImpl('ffmpeg',['-hide_banner','-loglevel','error','-nostdin',
+    '-i',file,'-map','0:v:0','-vf',
+    'scale=96:170:flags=fast_bilinear,format=gray',
+    '-frames:v','1','-f','rawvideo','-pix_fmt','gray','pipe:1'],{
+     stdio:['ignore','pipe','pipe']
+    });
+   child.stdout.on('data',chunk=>{
+    len+=chunk.length;
+    if(len>PIXELS){child.kill('SIGKILL');return finish(Error('Некорректный размер изображения')); }
+    parts.push(chunk);
+   });
+   child.stderr?.on('data',data=>err=(err+String(data)).slice(-180));
+   child.once('error',e=>finish(e));
+   child.once('close',code=>{
+    if(code!==0)return finish(Error('Не удалось декодировать исходный кадр: '+err));
+    const bytes=Buffer.concat(parts,len);
+    finish(bytes.length===PIXELS?null:Error('Изображение имеет неверные размеры'),bytes);
+   });
+  }catch(e){finish(e);}
+ });
+}
+
+export async function inspectWanMotion(file,{spawnImpl=spawn,timeoutMs=18000,referenceImage=null}={}){
  if(typeof file!=='string'||!file.startsWith('/')||file.length>600)
   throw Error('Invalid private MP4 path');
  if(!Number.isFinite(timeoutMs)||timeoutMs<100||timeoutMs>120000)
@@ -145,5 +204,15 @@ export async function inspectWanMotion(file,{spawnImpl=spawn,timeoutMs=18000}={}
  });
  if(bytes.length%PIXELS!==0)throw Error('Повреждённый вывод проверочного декодера кадров');
  const count=bytes.length/PIXELS;
- return summary(Array.from({length:count},(_,i)=>bytes.subarray(i*PIXELS,(i+1)*PIXELS)));
+ const frames=Array.from({length:count},(_,i)=>bytes.subarray(i*PIXELS,(i+1)*PIXELS));
+ const result=summary(frames);
+ if(referenceImage){
+  const reference=await decodeReferenceImage(referenceImage,spawnImpl,timeoutMs);
+  result.sourceIdentity=compareWanReference(reference,frames[0]);
+  if(result.sourceIdentity.warning){
+   result.warnings.push(result.sourceIdentity.warning);
+   if(result.status==='PASS')result.status='REVIEW';
+  }
+ }
+ return result;
 }
