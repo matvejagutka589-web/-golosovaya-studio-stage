@@ -71,6 +71,12 @@ async function add(item,index,{automatic=false}={}){
  if(!Number.isInteger(index)||index<0||index>=plan().length)return false;
  const existing=assets.clips?.includes(sceneKey(index));
  if(existing&&automatic)return false;
+ const planner=window.__studioArchivePlan;
+ const relevance=planner?.evaluate?.(item,planner.queryFor(plan()[index],getModel().topic),getModel().topic);
+ if(automatic&&relevance&&!relevance.matched){
+  status('Сцена '+(index+1)+': архивный файл отклонён — '+relevance.reason);return false;
+ }
+ if(!automatic&&relevance&&!relevance.matched&&!confirm('ВНИМАНИЕ: название фото не подтверждает соответствие сюжету. '+relevance.reason+'. Импортировать вручную?'))return false;
  if(existing&&!automatic&&!confirm('Сцена '+(index+1)+' уже содержит кадр. Заменить его архивной фотографией?'))return false;
  if(!automatic){busy=true;await sync({refresh:false});}
  status('Загружаем архивный кадр для сцены '+(index+1)+'…');
@@ -86,21 +92,10 @@ async function add(item,index,{automatic=false}={}){
  finally{if(!automatic){busy=false;await sync({refresh:false});}}
 }
 async function fill(){
- if(busy)return;
- await sync();
- const missing=plan().map((_,i)=>i).filter(i=>!assets.clips?.includes(sceneKey(i)));
- if(!items.length||!missing.length)return flash('Сначала найди архивные фотографии и проверь пустые сцены.');
- const count=Math.min(items.length,missing.length);
- if(!confirm('Взять '+count+' проверенных архивных изображений и заполнить пустые сцены? Изображения могут отличаться от сюжета, проверь их перед публикацией.'))return;
- busy=true;await sync({refresh:false});let added=0,broken=false;
- try{
-  for(let i=0;i<count;i++){
-   if(await add(items[i],missing[i],{automatic:true})){added++;assets.clips.push(sceneKey(missing[i]));}
-   else{broken=true;break;}
-  }
-  await sync();await refreshAssets();
-  status('Добавлено '+added+' архивных изображений.'+(broken?' Дальнейший импорт остановлен из-за ошибки.':'')+' Проверь соответствие сцен сюжету.');
- }finally{busy=false;await sync({refresh:false});}
+ // Never fill scene slots by search ranking alone. Preview relevant photos
+ // and require explicit per-image acceptance first.
+ await suggestScenes();
+ status('Подбор готов: отметь только те фотографии, которые действительно соответствуют сценам.');
 }
 function resetSuggestions(){
  suggestions=[];
@@ -129,10 +124,13 @@ function drawSuggestions(){
    link.style.cssText='font-size:10px;color:#a7d9a6';
    const choose=document.createElement('label');
    choose.style.cssText='display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.5;color:#ddebd7';
-   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=true;
+   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=false;
    checkbox.addEventListener('change',()=>{suggestion.accepted=checkbox.checked;byId('commons-smart-apply').disabled=busy||!suggestions.some(x=>x.match&&x.accepted);});
-   choose.append(checkbox,document.createTextNode('Использовать после проверки'));
-   card.append(pic,name,link,choose);
+   choose.append(checkbox,document.createTextNode('Я просмотрел фото и подтверждаю сюжет'));
+   const caution=document.createElement('small');
+   caution.textContent=suggestion.reason||'Название совпало с запросом, проверь содержание фотографии';
+   caution.style.cssText='font-size:10px;line-height:1.4;color:#d2bb88';
+   card.append(pic,name,link,caution,choose);
   }else{
    const note=document.createElement('small');note.textContent='Не найдено достаточно релевантных фотографий. Уточни запрос в раскадровке.';
    note.style.cssText='color:#e5bc99;line-height:1.5';card.append(note);
@@ -172,12 +170,12 @@ async function suggestScenes(){
    scenes:shortlist.map(x=>x.scene),topic,resultsByQuery:lookup,
    existingTitles:Object.values(assets.clipSources||{}).map(x=>x.title).filter(Boolean)
   });
-  suggestions=proposals.map((x,i)=>({...x,index:shortlist[i].index,accepted:!!x.match}));
+  suggestions=proposals.map((x,i)=>({...x,index:shortlist[i].index,accepted:false}));
   drawSuggestions();
   const matches=suggestions.filter(x=>x.match).length;
-  status('Предложено '+matches+' из '+shortlist.length+' пустых сцен.'+
+  status('Найдено '+matches+' возможных совпадений из '+shortlist.length+' сцен. Ничего не выбрано автоматически.'+
    (errors?' Не удалось выполнить '+errors+' запросов.':'')+
-   ' Проверь каждый кадр и сними отметки с неподходящих перед импортом.');
+   ' Открой фотографии, убедись в сюжете и только затем отметь подходящие.');
  }catch(error){status('Подбор архивных кадров не удался: '+String(error.message).slice(0,170));}
  finally{busy=false;await sync({refresh:false});}
 }
