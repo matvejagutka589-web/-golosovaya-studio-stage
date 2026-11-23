@@ -17,6 +17,8 @@ on:
       - 'studio-preflight.mjs'
       - 'scripts/studio-preflight.test.mjs'
       - 'quality.mjs'
+      - 'smart-framing.mjs'
+      - 'scripts/smart-framing.test.mjs'
       - 'free-illustration.mjs'
       - 'free-pipeline-ui.js'
       - 'scripts/free-pipeline-ui.test.mjs'
@@ -24,7 +26,7 @@ on:
       - 'scripts/free-illustration.test.mjs'
       - 'server.mjs'
       - 'studio-storage.mjs'
-      - 'scripts/quality.test.mjs'
+      - 'scripts/quality.test.mjs scripts/smart-framing.test.mjs'
       - '.github/workflows/archive-editorial-audio-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -45,6 +47,7 @@ jobs:
           node --check voice-master.mjs
           node --check editorial-media.mjs
           node --check quality.mjs
+          node --check smart-framing.mjs
           node --check free-illustration.mjs
           node --check free-pipeline-ui.js
       - name: Prepare offline FFmpeg
