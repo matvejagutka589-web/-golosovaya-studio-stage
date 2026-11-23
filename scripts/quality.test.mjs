@@ -98,3 +98,23 @@ test('real ffmpeg output is decoded and inspected without external AI',async()=>
   assert.ok(report.checks.some(x=>x.key==='picture'&&x.status==='PASS'));
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('complete original narration plus a 280ms ending hold is not falsely flagged as clipped',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'golosovaya-qc-tail-'));
+ const voice=path.join(dir,'voice.wav'),video=path.join(dir,'tail.mp4');
+ try{
+  const a=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
+   'sine=frequency=300:sample_rate=48000:duration=2','-c:a','pcm_s16le',voice],{timeout:25000});
+  assert.equal(a.status,0,a.stderr?.toString());
+  const b=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y',
+   '-f','lavfi','-i','testsrc2=size=720x1280:rate=30:duration=2.28','-i',voice,
+   '-filter_complex','[1:a]apad=pad_dur=0.28,atrim=duration=2.28[a]',
+   '-map','0:v:0','-map','[a]','-c:v','libx264','-preset','ultrafast','-crf','32',
+   '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-t','2.28',video],{timeout:45000});
+  assert.equal(b.status,0,b.stderr?.toString());
+  const report=await inspectRenderedVideo({file:video,voiceFile:voice,expectedDuration:2.28});
+  assert.equal(report.status,'PASS',JSON.stringify(report));
+  assert.ok(!report.warnings.some(x=>x.includes('вплотную к концу')),
+    'A 280 ms quiet hold must not be treated as continuing speech');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
