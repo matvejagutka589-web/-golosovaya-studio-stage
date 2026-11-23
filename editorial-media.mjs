@@ -3,11 +3,12 @@
 const ART_RE=/\b(diagram|drawing|schematic|blueprint|cutaway|vector|illustration|draft|chart|map|stamp|insignia)\b|схем|чертеж|рисун|эскиз|плакат|марка/i;
 export function reviewClipSources(clips=[]){
  if(!Array.isArray(clips)||clips.length>30)throw Error('Expected up to 30 scene assets');
- const diagrams=[],duplicateScenes=[];
+ const diagrams=[],duplicateScenes=[],originalArtScenes=[];
  const titles=new Map();
  let archivalCount=0;
  for(let i=0;i<clips.length;i++){
   const clip=clips[i]||{};
+  if(clip.source==='original-illustration')originalArtScenes.push(i+1);
   const archive=clip.source==='commons'||clip.source==='parallax'&&clip.originSource==='commons';
   if(!archive)continue;
   archivalCount++;
@@ -20,6 +21,8 @@ export function reviewClipSources(clips=[]){
   }
  }
  const warnings=[];
+ if(originalArtScenes.length)
+  warnings.push('Сцены '+originalArtScenes.join(', ')+': использованы оригинальные художественные иллюстрации — они не являются историческими фотодокументами');
  if(clips.length>=4&&diagrams.length>=2)
   warnings.push('Сцены '+diagrams.join(', ')+': схемы или рисунки могут выглядеть статично; замени часть настоящими кадрами либо анимируй осознанно');
  if(duplicateScenes.length)
@@ -27,6 +30,7 @@ export function reviewClipSources(clips=[]){
  if(clips.length>=6&&archivalCount>=4&&titles.size<=Math.floor(archivalCount/2))
   warnings.push('Слишком мало уникальных архивных фотографий для динамичного видеоряда');
  return {verifiedHistorically:false,verifiedAesthetically:false,
-  archivalCount,diagramCount:diagrams.length,diagramSceneNumbers:diagrams,
+  archivalCount,originalArtCount:originalArtScenes.length,
+  originalArtSceneNumbers:originalArtScenes,diagramCount:diagrams.length,diagramSceneNumbers:diagrams,
   duplicateSceneNumbers:duplicateScenes,warnings};
 }
