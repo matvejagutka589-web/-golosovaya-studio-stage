@@ -1,4 +1,4 @@
-/* Golosovaya Motion Engine V10 — original procedural vector/character animation.
+/* Golosovaya Motion Engine V13 — original procedural vector/character animation.
    No image/video generation, external JS dependencies, or paid model calls. */
 (()=>{'use strict';
 const W=432,H=768,TAU=Math.PI*2;
@@ -225,12 +225,14 @@ class MotionEngine {
   }
   c.restore();
  }
- foreground(t,P,kind='workshop'){
+ // V13: independent near-plane graphics, moving faster than the far background.
+ // No photos, network fetch, animated sprites or extra shaders.
+ foreground(t,P,kind='workshop',motion=0,depth=true){
   const c=this.c;c.save();
   if(kind==='park'){
    c.globalAlpha=.35;
    for(let i=0;i<8;i++){
-    const x=i*63-21+Math.sin(t*.7+i)*7;
+    const x=i*63-21+Math.sin(t*.7+i)*7-(depth?motion*.75:0);
     polygon(c,[[x,488],[x+12,463],[x+24,488]],'#192f29');
    }
   }else if(kind==='alley'||kind==='station'){
@@ -239,6 +241,62 @@ class MotionEngine {
    rounded(c,0,340,180,220,0,bloom);
    c.globalAlpha=.42;line(c,0,502,432,508,'#677887',1);
   }
+  if(!depth){c.restore();return}
+  // A near layer tracks the camera in the opposite direction to distant scenery.
+  // It deliberately stays near the frame edges to avoid covering faces and captions.
+  c.translate(-motion*.7,0);
+  c.globalAlpha=.54;
+  c.filter='blur(1.6px)';
+  if(kind==='park'){
+   line(c,-32,116,-3,535,'#142d2d',32);
+   for(let i=0;i<8;i++){
+    const x=-38+Math.sin(i*2.9+t*.19)*17,y=130+i*36;
+    polygon(c,[[x,y],[x+46,y-15],[x+25,y+21]],i%2?'#245047':'#173f3c');
+   }
+   line(c,476,140,442,520,'#163330',30);
+   for(let i=0;i<7;i++){
+    const x=455+Math.sin(i*2.1+t*.22)*9,y=165+i*34;
+    polygon(c,[[x,y],[x-45,y-10],[x-23,y+20]],i%2?'#2c5b4d':'#183d37');
+   }
+  }else if(kind==='alley'){
+   polygon(c,[[-31,0],[13,0],[32,472],[-30,600]],'#0d1b2c');
+   line(c,12,0,29,471,'#3f4d64',5);
+   polygon(c,[[463,0],[421,0],[402,470],[471,605]],'#0f1b2d');
+   line(c,422,0,403,472,'#43506a',5);
+   for(let y=105;y<470;y+=75){
+    rounded(c,-10,y,38,4,1,'#7d6470');
+    rounded(c,405,y+17,38,4,1,'#6b7880');
+   }
+  }else if(kind==='station'){
+   rounded(c,-24,70,74,410,5,'#344657','#8c999e',6);
+   rounded(c,397,70,66,410,5,'#344657','#83939f',6);
+   rounded(c,-4,415,59,18,3,'#d1b789');
+   rounded(c,380,415,80,18,3,'#c8a57c');
+  }else if(kind==='archive'){
+   polygon(c,[[-28,60],[24,75],[18,520],[-30,555]],'#372b31','#997b62',4);
+   polygon(c,[[456,59],[411,75],[416,520],[461,557]],'#3a2f35','#977055',4);
+   for(let i=0;i<5;i++){
+    rounded(c,-11,131+i*71,38,7,2,'#8a6954');
+    rounded(c,410,144+i*69,43,7,2,'#987455');
+   }
+  }else if(kind==='cafe'||kind==='home'){
+   rounded(c,-38,202,59,350,18,'#3b2b38','#80604d',4);
+   rounded(c,416,234,67,314,15,'#422e39','#8b6852',4);
+   const glow=c.createRadialGradient(5,480,4,5,480,135);
+   glow.addColorStop(0,'#ffd7a433');glow.addColorStop(1,'#ffd7a400');
+   rounded(c,-30,330,130,265,0,glow);
+  }else{
+   polygon(c,[[-30,60],[18,93],[14,558],[-30,587]],'#18293a','#496077',3);
+   polygon(c,[[461,60],[416,92],[421,558],[465,584]],'#18283d','#536a7d',3);
+   line(c,17,110,16,521,P.secondary,2);
+   line(c,417,110,418,519,P.accent,2);
+  }
+  c.filter='none';
+  c.globalAlpha=.19;
+  const low=c.createLinearGradient(0,485,0,735);
+  low.addColorStop(0,'#00000000');
+  low.addColorStop(1,'#071323aa');
+  rounded(c,-50,480,540,260,0,low);
   c.restore();
  }
  desk(t,P){const c=this.c;polygon(c,[[-10,574],[444,568],[465,609],[-25,612]],'#be7952','#392337',7);rounded(c,-20,598,470,137,2,'#513044');
