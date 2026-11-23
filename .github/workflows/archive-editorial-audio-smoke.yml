@@ -20,7 +20,9 @@ on:
       - 'hook-quality.mjs'
       - 'scripts/hook-quality.test.mjs'
       - 'smart-framing.mjs'
-      - 'scripts/smart-framing.test.mjs'
+      - 'clip-pacing.mjs'
+      - 'scripts/clip-pacing.test.mjs'
+      - 'scripts/smart-framing.test.mjs scripts/clip-pacing.test.mjs'
       - 'free-illustration.mjs'
       - 'free-pipeline-ui.js'
       - 'scripts/free-pipeline-ui.test.mjs'
@@ -51,6 +53,7 @@ jobs:
           node --check quality.mjs
           node --check hook-quality.mjs
           node --check smart-framing.mjs
+          node --check clip-pacing.mjs
           node --check free-illustration.mjs
           node --check free-pipeline-ui.js
       - name: Prepare offline FFmpeg
