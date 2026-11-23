@@ -28,15 +28,24 @@ function actionHint(scene={},topic=''){
  return 'The main subject makes subtle natural physical movements and interacts with the scene; secondary objects move independently with believable inertia. A smooth, restrained cinematic camera move.';
 }
 function makePrompt(scene,topic){
+ // The first frame already gives the AI a face, clothing and set. Describe
+ // their APPEARANCE, not the famous person's name or an unrelated time era.
+ // Ambiguous generic motion makes a 5B model freeze the scene or morph faces.
+ const shot=safe(scene?.shot||'',280),visual=safe(scene?.prompt||'',330);
+ const describe=safe([shot,visual&&visual!==shot?visual:''].filter(Boolean).join('. '),490)
+  .replace(/\\b(?:yuri|yury|yuriy|iosif|joseph|josef)\\s+(?:gagarin|stalin)\\b/gi,'the person')
+  .replace(/\\b(?:gagarin|stalin|гагарин(?:а|ым)?|сталин(?:а|ым)?)\\b/gi,'the person')
+  .replace(/\\b(?:18|19|20)\\d{2}\\b/g,'the depicted historical era');
  return safe([
-  'Animate the supplied FIRST FRAME, do not redraw or replace the scene.',
-  'Actual physical subject motion, not a Ken Burns pan or still-image zoom.',
-  actionHint(scene,topic),
-  'Preserve the same recognizable people, faces, costumes, props, background geometry and historical period throughout.',
-  'Photorealistic documentary motion, stable identity and limbs, natural light and exposure, continuous physically plausible movement.',
-  'Vertical 9:16 sequence, 24fps, approximately four seconds. No text, logos, added crowds or new objects.',
-  'An artistic reconstruction, not original historical moving footage.'
- ].join(' '),1450);
+  'IMAGE-TO-VIDEO: The uploaded picture is frame ONE. Animate the visible contents only.',
+  'Visible subjects and framing: '+(describe||'Use only the people, objects and environment visible in the first frame')+'.',
+  'ACTION OVER FOUR SECONDS: '+actionHint(scene,topic),
+  'From the opening moment, animate body, fabric, hair, smoke, props, lights or environment as appropriate. The action should evolve smoothly and have a clear physical cause.',
+  'One continuous take: stable camera position or measured cinematic dolly, no cuts, dissolves, surprise angle shifts or artificial zoom as substitute for subject movement.',
+  'Identity LOCK: same facial features, same body proportions, same wardrobe, same number of people, unchanged background architecture, accurate object shapes.',
+  'Natural momentum and small realistic secondary motions; no morphing, sudden acceleration, hallucinated objects or captions.',
+  'Portrait 9:16 framing, realistic optics and temporal consistency. AI historical reconstruction, never original archive film.'
+ ].join(' '),1600);
 }
 const NEGATIVE='frozen subject, static still, zoom-only effect, slideshow, warped faces, face morphing, incorrect anatomy, extra fingers, duplicate people, jitter, flicker, temporal instability, melting objects, unnatural limb motion, new text, subtitle, watermark, logo, oversaturation, heavy blur, cropped face';
 function workflow({image='frame.jpg',prompt,seed=12345,width=704,height=1280,frames=97,steps=20}={}){
@@ -69,7 +78,9 @@ function manifest(model,sceneIndex,format='jpg'){
  if(!model||!/^[\w-]{10,80}$/.test(model.id||'')||!Number.isInteger(concept)||concept<0||concept>2||
     !Number.isInteger(index)||index<0||index>=10||!scene)throw Error('Сначала выбери сцену и проект Studio');
  if(!['jpg','png'].includes(format))throw Error('Unsupported first-frame image');
- const seed=100000+index*9511;
+ const fingerprint=new TextEncoder().encode(model.id+'|'+concept+'|'+index+'|'+(scene.shot||'')+'|'+(scene.prompt||''));
+ const hash=global.__studioGpuKit?.crc32?.(fingerprint);
+ const seed=typeof hash==='number'?10000+hash%2147472000:100000+index*9511;
  return {schema:SCHEMA,model:MODEL,mode:'actual-image-to-video-diffusion',
   projectId:model.id,conceptIndex:concept,sceneIndex:index,
   inputFile:'scene-first-frame.'+format,outputFile:'animated-scene-'+String(index+1).padStart(2,'0')+'.mp4',
