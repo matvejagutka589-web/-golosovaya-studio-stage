@@ -37,6 +37,13 @@ try{
  assert.ok(planning.locations.includes('cafe'),'Cafe missing from character interaction');
  assert.ok(planning.locations.includes('alley'),'Alley missing from chase sequence');
  assert.ok(planning.modes.includes('phone')&&planning.modes.includes('dialogue')&&planning.modes.includes('chase'),'Major plot beats missing');
+ // Verify the V8 demonstration is available to customers without entering a script.
+ await page.locator('#demo-v8').click();
+ const demoScript=await page.locator('#script').inputValue();
+ assert.match(demoScript,/передал.+конверт/i,'V8 demo button must load the prop-transfer story');
+ const demoPlan=await page.evaluate(text=>window.MotionDirector.create(text,15),demoScript);
+ assert.ok(demoPlan.scenes.some(x=>x.pose==='handoff'&&x.mode==='dialogue'),
+  'The one-click V8 demo must actually produce a two-person exchange shot');
  // Upload a locally synthesized 7s WAV through the actual site UI and verify browser lip-analysis.
  const samples=7*16000,pcm=Buffer.alloc(44+samples*2);
  pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);
