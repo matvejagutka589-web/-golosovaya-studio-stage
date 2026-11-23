@@ -9,7 +9,7 @@ export function reviewClipSources(clips=[]){
  for(let i=0;i<clips.length;i++){
   const clip=clips[i]||{};
   if(clip.source==='original-illustration')originalArtScenes.push(i+1);
-  const archive=clip.source==='commons'||clip.source==='parallax'&&clip.originSource==='commons';
+  const archive=clip.source==='commons'||clip.source==='commons-video'||clip.source==='parallax'&&clip.originSource==='commons';
   if(!archive)continue;
   archivalCount++;
   const title=String(clip.sourceTitle||'').trim();
