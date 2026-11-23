@@ -1,4 +1,4 @@
-// Pure local visual-storyboard QA for Motion V12: no speech model, audio, or paid services.
+// Pure local visual-storyboard QA for Motion V13: no speech model, audio, or paid services.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -7,7 +7,7 @@ for(const file of ['motion-director.js','motion-quality.js']){
  vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),sandbox,{filename:file,timeout:10000});
 }
 const D=sandbox.window.MotionDirector,Q=sandbox.window.MotionQuality;
-assert.equal(D.version,12);
+assert.equal(D.version,13);
 assert.equal(Q.version,12);
 const stories=[
  'В старом архиве исследователь нашёл письмо. Затем прочитал его. Потом побежал за преступником по тёмному переулку. Разгадка оказалась неожиданной.',
@@ -31,6 +31,12 @@ for(const story of stories){
  assert.equal(JSON.stringify(plan),JSON.stringify(D.create(story,18)),'Cinematography must be deterministic');
  assert.ok(Q.audit(plan,[]).ok,'Visual improvements must not invalidate timestamps');
 }
+// V13 near-plane camera metadata must remain deterministic across all visual plots.
+for(const story of stories){
+ const p=D.create(story,18);
+ assert.ok(p.scenes.some(scene=>['track','drift'].includes(scene.camera)),'Visual plan needs camera movement');
+ assert.ok(p.scenes.every(scene=>scene.composition&&Number.isFinite(scene.composition.horizontal)));
+}
 // Strong anti-repetition guarantee for hand-authored plans with two identical adjacent setups.
 const originals=Array.from({length:4},(_,i)=>({index:i,mode:'dialogue',location:'cafe',
  camera:'drift',shot:'two-shot',pose:'gesture',start:i*2,end:(i+1)*2,title:'Разговор'}));
@@ -53,4 +59,4 @@ originalIntro.scenes[1].start=5;originalIntro.scenes[1].end=6;
 originalIntro.scenes[2].start=6;originalIntro.scenes[2].end=7;
 originalIntro.scenes[3].start=7;originalIntro.scenes[3].end=8;
 assert.ok(Q.audit(originalIntro).warnings.some(x=>x.includes('Первый кадр')),'Long intro should be flagged');
-console.log('MOTION V12 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
+console.log('MOTION V13 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
