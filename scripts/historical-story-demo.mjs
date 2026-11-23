@@ -4,6 +4,7 @@ import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {resolve,join} from 'node:path';
+import {renderOriginalIllustration} from '../free-illustration.mjs';
 
 const base=process.env.DEMO_SITE||'http://127.0.0.1:18777';
 const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
@@ -144,29 +145,38 @@ for(let i=0;i<curated.length;i++){
    }
   }catch(err){console.log('[historical-demo] archive search failed: '+String(err.message).slice(0,130));}
  }
+
  if(!imported){
-  // Never imply an off-topic image depicts the actual historical mission.
-  const backs=['0x142d40','0x42352a','0x222b3d','0x244350','0x503b29','0x132c32','0x2a3a37','0x3d3429'];
-  const words=['ПУСТОЙ КОРАБЛЬ','ГАГАРИН','ВОСТОК','ОРБИТА','СПУСК','ПАРАШЮТ','ВОЗВРАЩЕНИЕ','108 МИНУТ'];
-  const file=join(out,'fallback-'+(i+1)+'.png');
-  const filter='drawbox=x=75:y=280:w=570:h=620:color=0xffffff@0.05:t=fill,'+
-   'drawbox=x=75:y=280:w=570:h=5:color=0xc8bd85:t=fill,'+
-   'drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='+words[i]+
-   ':fontsize=36:fontcolor=white:x=(w-text_w)/2:y=570';
-  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
-   'color=c='+backs[i]+':s=720x1280:r=1','-vf',filter,'-frames:v','1',file]);
-  await api('/api/video/render/upload?projectId='+id+'&kind=clip&conceptIndex=0&index='+i,{
-   method:'POST',bytes:await readFile(file),contentType:'image/png'});
-  credits.push({scene:i+1,source:'original topic-specific typographic placeholder',license:'original'});
+  // Offline ORIGINAL illustration via the REAL site API, not a flat title card.
+  // The original is credited as non-archival art, not a photo of this event.
+  const hints=[
+   'Empty Vostok spacecraft capsule', 'Cosmonaut portrait inside the cockpit',
+   'Vostok rocket launch', 'Earth orbit', 'Fiery spacecraft reentry',
+   'Capsule separation', 'Cosmonaut parachute descent', 'Earth from space'
+  ];
+  const art=await api('/api/video/free/illustration?projectId='+id,{
+   method:'POST',json:{conceptIndex:0,sceneIndex:i,topic:'Юрий Гагарин полёт в космос',
+    sceneHint:hints[i],kind:'auto'}
+  });
+  if(!art.ok||art.source!=='original-illustration')throw Error('No valid zero-cost fallback for scene '+(i+1));
+  const localPreview=join(out,'original-art-'+(i+1)+'.png');
+  await renderOriginalIllustration({topic:'Юрий Гагарин полёт в космос',
+   hint:hints[i],index:i,kind:art.kind,outputPath:localPreview});
+  credits.push({scene:i+1,source:'original non-archival storyboard artwork',
+   illustrationKind:art.kind,historicalPhoto:false,license:'original illustration',
+   importMode:'real Studio offline illustration route'});
+ }
+
  }
 }
 if(credits.some(c=>c.title&&!relevant(c.title)))throw Error('Unrelated archive source escaped relevance gate');
 report.archivalFrames=archiveCount;
-mark('Eight story-matched archive scenes',archiveCount===8,{archiveCount,offlineFallbacks:8-archiveCount});
+report.originalIllustrations=credits.filter(c=>c.historicalPhoto===false).length;
+mark('Eight story-based scenes, real licensed archive + original illustrated art',archiveCount===8,{archiveCount,originalIllustrations:report.originalIllustrations,blankTitleCards:0});
 await writeFile(join(out,'source-credits.json'),JSON.stringify(credits,null,2));
 
 const assets=await api('/api/video/render/assets?projectId='+id);
-if(!assets.voice||!assets.music||assets.clips.length!==8)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
+if(!assets.voice||!assets.music||assets.clips.length!==8||assets.originalArtScenes.length!==report.originalIllustrations)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
 mark('Site pre-render asset audit',true,{voice:assets.voice,scenes:assets.clips.length,music:assets.music});
 const preflight=await api('/api/video/render/preflight?projectId='+id+'&conceptIndex=0&sceneCount=8&allowRobotVoice=1&subtitles=on');
 mark('Server preflight',Boolean(preflight),{ready:preflight.ready??preflight.ok??null});
