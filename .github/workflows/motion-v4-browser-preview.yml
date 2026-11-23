@@ -1,0 +1,34 @@
+name: Motion V4 browser MP4 and frame quality
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-engine.js'
+      - 'motion-director.js'
+      - 'motion-lab-ui.js'
+      - 'motion-lab.html'
+      - 'scripts/motion-v4-browser-render.mjs'
+      - '.github/workflows/motion-v4-browser-preview.yml'
+permissions:
+  contents: read
+jobs:
+  browser-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated free Chromium renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends chromium ffmpeg
+          npm install --prefix /tmp/motion-v4-deps --no-package-lock --no-save playwright-core@1.56.1
+      - name: Record a real 12-second V4 video with browser Canvas and audio
+        run: node scripts/motion-v4-browser-render.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-v4-browser-preview
+          path: motion-v4-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
