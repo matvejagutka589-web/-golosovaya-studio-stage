@@ -1,4 +1,4 @@
-/* Golosovaya Motion Engine V8 — original procedural vector/character animation.
+/* Golosovaya Motion Engine V10 — original procedural vector/character animation.
    No image/video generation, external JS dependencies, or paid model calls. */
 (()=>{'use strict';
 const W=432,H=768,TAU=Math.PI*2;
@@ -263,6 +263,7 @@ class MotionEngine {
   const skin=['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
   const hair=['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
   const profile=CHARACTER_PROFILES[look];
+  const voiceEnergy=Number.isFinite(mouthOpen)?clamp(mouthOpen,0,1):0;
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
@@ -283,7 +284,7 @@ class MotionEngine {
   c.save();c.rotate((pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0));
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
-  c.scale(profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008),1);
+  c.scale(profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009),1);
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],coatHi);
   c.save();c.globalAlpha=.2;line(c,-50,44,-49,104,P.accent,3);
@@ -392,7 +393,9 @@ class MotionEngine {
   // independent head neck pivot
   c.save();c.translate(sw*.25,4+profile.neck);
   c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+(pose==='phone'?.045*Math.sin(t*2):0)+
-    (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0));
+    (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
+    // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
+    voiceEnergy*.024*Math.sin(t*3.7+look*.4));
   c.scale(profile.headX,profile.headY);
   rounded(c,-41,-104,83,119,31,skin,outline,6);
   c.save();c.globalAlpha=.15;const faceLight=c.createRadialGradient(-22,-77,5,0,-43,82);
