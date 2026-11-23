@@ -24,6 +24,12 @@ on:
       - 'scripts/clip-pacing.test.mjs'
       - 'scripts/smart-framing.test.mjs'
       - 'free-illustration.mjs'
+      - 'free-commons-video.mjs'
+      - 'scripts/free-commons-video.test.mjs'
+      - 'free-commons.mjs'
+      - 'free-commons-ui.js'
+      - 'public/free-commons-ui.js'
+      - 'public/index.html'
       - 'free-pipeline-ui.js'
       - 'scripts/free-pipeline-ui.test.mjs'
       - 'video.html'
@@ -54,6 +60,7 @@ jobs:
           node --check smart-framing.mjs
           node --check clip-pacing.mjs
           node --check free-illustration.mjs
+          node --check free-commons-video.mjs
           node --check free-pipeline-ui.js
       - name: Prepare offline FFmpeg
         run: |
@@ -61,4 +68,4 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
-          node --test --test-concurrency=2 scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs scripts/free-illustration.test.mjs scripts/free-pipeline-ui.test.mjs scripts/hook-quality.test.mjs scripts/smart-framing.test.mjs scripts/clip-pacing.test.mjs
+          node --test --test-concurrency=2 scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs scripts/free-illustration.test.mjs scripts/free-commons-video.test.mjs scripts/free-pipeline-ui.test.mjs scripts/hook-quality.test.mjs scripts/smart-framing.test.mjs scripts/clip-pacing.test.mjs
