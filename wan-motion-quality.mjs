@@ -10,6 +10,41 @@ const quantile=(arr,p)=>{
  return s.length?s[Math.min(s.length-1,Math.floor(p*(s.length-1)))]:0;
 };
 const r=n=>Number(n.toFixed(3));
+
+// A real animated shot should contain independent changes in people or
+// objects. Estimate how much frame motion is explainable by one global camera
+// translation/zoom. This is a heuristic, not optical flow or face recognition.
+function cameraOnlyLikelihood(a,b){
+ let raw=0,count=0;
+ const samples=[];
+ for(let y=20;y<HEIGHT-20;y+=5){
+  for(let x=15;x<WIDTH-15;x+=5){
+   samples.push([x,y]);
+   raw+=Math.abs(a[y*WIDTH+x]-b[y*WIDTH+x]);
+   count++;
+  }
+ }
+ raw/=count;
+ if(raw<1.65)return {raw,compensated:raw,isOnlyCamera:false};
+ let best=raw;
+ const scales=[.975,1,1.025];
+ for(const scale of scales){
+  for(let dy=-4;dy<=4;dy++){
+   for(let dx=-4;dx<=4;dx++){
+    if(scale===1&&dx===0&&dy===0)continue;
+    let err=0;
+    for(const [x,y] of samples){
+     const sx=Math.round((x-WIDTH/2)/scale+WIDTH/2+dx);
+     const sy=Math.round((y-HEIGHT/2)/scale+HEIGHT/2+dy);
+     err+=Math.abs(a[sy*WIDTH+sx]-b[y*WIDTH+x]);
+    }
+    best=Math.min(best,err/count);
+   }
+  }
+ }
+ return {raw,compensated:best,
+  isOnlyCamera:best<Math.min(2.0,raw*.27)&&raw>3};
+}
 function summary(frames){
  if(!Array.isArray(frames)||frames.length<10||frames.length>MAX_FRAMES||
   frames.some(f=>!Buffer.isBuffer(f)||f.length!==PIXELS))
@@ -33,6 +68,13 @@ function summary(frames){
  let flashes=0;
  for(let i=1;i<brightness.length;i++)
   if(Math.abs(brightness[i]-brightness[i-1])>42)flashes++;
+ // Sample a few evenly distributed frame pairs to bound CPU overhead.
+ const cameraPairs=[];
+ for(let i=1;i<frames.length;i+=2)
+  cameraPairs.push(cameraOnlyLikelihood(frames[i-1],frames[i]));
+ const cameraLikePairs=cameraPairs.filter(x=>x.isOnlyCamera).length;
+ const cameraOnlyFraction=cameraPairs.length?cameraLikePairs/cameraPairs.length:0;
+ const mostlyCameraOnly=cameraPairs.length>=6&&cameraOnlyFraction>=.68;
  const repeatedLumaJumps=flashes>=3;
  const manyHardCuts=changes.filter(x=>x>60).length>=2;
  // Reject only almost byte-identical streams. A blinking eye or fingers
@@ -45,7 +87,11 @@ function summary(frames){
  if(tailFrozen&&!frozen)warnings.push('Финальная секунда замерла: модель перестала оживлять сцену');
  if(repeatedLumaJumps)warnings.push('Обнаружены резкие перепады яркости: возможное мерцание');
  if(manyHardCuts)warnings.push('Резкие смены изображения: возможная потеря непрерывности сцены');
- const status=frozen?'REJECT':warnings.length?'REVIEW':'PASS';
+ if(mostlyCameraOnly)warnings.push('Большая часть изменений объясняется сдвигом или зумом целого кадра: персонажи и объекты могут оставаться неподвижными');
+ const cameraOnlyReject=mostlyCameraOnly&&cameraOnlyFraction>=.9&&
+  cameraPairs.filter(x=>x.isOnlyCamera).every(x=>x.compensated<.75);
+ if(cameraOnlyReject)warnings.push('Клип похож на простой сдвиг фотографии, а не на нейросетевую анимацию объектов');
+ const status=frozen||cameraOnlyReject?'REJECT':warnings.length?'REVIEW':'PASS';
  return {
   reviewed:'real-decoded-frames-grayscale',status,
   sampleRate:SAMPLE_FPS,samples:frames.length,
@@ -54,6 +100,7 @@ function summary(frames){
   maxDifference:r(max),lastSecondNearlyStatic:tailFrozen,
   brightnessMin:r(quantile(brightness,0)),brightnessMax:r(quantile(brightness,1)),
   flickerEvents:flashes,hardCutEvents:changes.filter(x=>x>60).length,
+  cameraOnlyLikelihood:r(cameraOnlyFraction),cameraOnlyPairs:cameraLikePairs,
   warnings,
   verifiedHistoricalAccuracy:false,verifiedArtisticQuality:false,
   requiresHumanVisualReview:true,
