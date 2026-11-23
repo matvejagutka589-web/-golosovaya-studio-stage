@@ -11,9 +11,9 @@ const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
 if(!secret||secret.length<24)throw Error('Missing isolated E2E access key');
 const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
-const id='qa-gagarin-site-e2e-030';
+const id='qa-gagarin-site-e2e-031';
 const auth={'X-Video-Access':secret};
-const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. А полёт длился всего сто восемь минут.";
+const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. Позже его встречали как героя. А полёт длился всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
 const mark=(name,ok,detail)=>{report.steps.push({name,ok,detail});console.log('[historical-demo] '+(ok?'PASS ':'WARN ')+name+' '+JSON.stringify(detail).slice(0,300));};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -90,7 +90,7 @@ const curated=[
 ];
 const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait'];
 const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок)/i.test(title);
-const used=new Set();let archiveCount=0;const credits=[];
+const used=new Set();let archiveCount=0,archivalVideoCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
  const u=new URL('https://commons.wikimedia.org/w/api.php');
  for(const [k,v] of Object.entries({action:'query',format:'json',formatversion:2,
@@ -118,6 +118,27 @@ const getCommonsLicensed=async title=>{
 };
 for(let i=0;i<curated.length;i++){
  let imported=false;
+ // The original post-flight Universal Newsreel shows Gagarin being greeted
+ // AFTER his flight, not the parachute landing itself. Use only in closing
+ // scene after the narration transitions to his hero's welcome.
+ if(i===7){
+  const reel='File:1961-04-19 First Pictures-Yuri Gagarin-selection.ogv';
+  try{
+   const got=await api('/api/video/free/commons-video/import',{method:'POST',json:{
+    projectId:id,conceptIndex:0,sceneIndex:i,title:reel,replace:false,
+    confirmedHistoricalContext:true,startSeconds:19,clipSeconds:4
+   }});
+   imported=true;archiveCount++;archivalVideoCount++;
+   credits.push({scene:i+1,title:reel,source:got.source,
+    license:got.license,medium:'genuine moving film',
+    editorialContext:'Public post-flight welcome and celebrations, not the touchdown',
+    importMode:'server-verified Wikimedia movie converted to H.264 without paid AI'});
+   mark('Original Gagarin celebration newsreel imported',true,{
+    scene:i+1,source:got.source,duration:got.duration});
+  }catch(error){mark('Original Gagarin newsreel unavailable; preserve approved fallback',false,
+    String(error?.message||error).slice(0,190));}
+ }
+ if(imported)continue;
  const tryTitle=async title=>{
   if(!relevant(title)||used.has(title))return false;
   try{
@@ -167,10 +188,11 @@ for(let i=0;i<curated.length;i++){
    importMode:'real Studio offline illustration route'});
  }
 }
-if(credits.some(c=>c.title&&!relevant(c.title)))throw Error('Unrelated archive source escaped relevance gate');
+if(credits.some(c=>c.title&&!relevant(c.title)&&c.medium!=='genuine moving film'))throw Error('Unrelated archive source escaped relevance gate');
 report.archivalFrames=archiveCount;
+report.historicalVideoScenes=archivalVideoCount;
 report.originalIllustrations=credits.filter(c=>c.historicalPhoto===false).length;
-mark('Eight story-based scenes, real licensed archive + original illustrated art',archiveCount===8,{archiveCount,originalIllustrations:report.originalIllustrations,blankTitleCards:0});
+mark('Eight story-based scenes with credited archive, optional original newsreel and non-archival art',archiveCount===8,{archiveCount,archivalVideoCount,originalIllustrations:report.originalIllustrations,blankTitleCards:0});
 await writeFile(join(out,'source-credits.json'),JSON.stringify(credits,null,2));
 
 const assets=await api('/api/video/render/assets?projectId='+id);
