@@ -16,6 +16,10 @@ on:
       - 'scripts/editorial-media.test.mjs'
       - 'studio-preflight.mjs'
       - 'quality.mjs'
+      - 'free-illustration.mjs'
+      - 'scripts/free-illustration.test.mjs'
+      - 'server.mjs'
+      - 'studio-storage.mjs'
       - 'scripts/quality.test.mjs'
       - '.github/workflows/archive-editorial-audio-smoke.yml'
   workflow_dispatch:
@@ -37,10 +41,11 @@ jobs:
           node --check voice-master.mjs
           node --check editorial-media.mjs
           node --check quality.mjs
+          node --check free-illustration.mjs
       - name: Prepare offline FFmpeg
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
-          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs
+          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs scripts/free-illustration.test.mjs
