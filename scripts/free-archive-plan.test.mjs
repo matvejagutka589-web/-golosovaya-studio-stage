@@ -82,3 +82,11 @@ test('archive page URL cannot be forged and missing subject stays unmatched',()=
  assert.equal(missing[0].match,null);
  assert.equal(missing[0].accepted,false);
 });
+
+test('documentary editor prefers photographs and never substitutes a rocket blueprint by default',()=>{
+ const p=createPlanner();
+ assert.equal(p.evaluate(archive('Vostok rocket drawing.png'),'Vostok rocket','Yuri Gagarin').matched,false);
+ assert.equal(p.evaluate(archive('Vostok rocket drawing.png'),'Vostok rocket drawing','Yuri Gagarin').matched,true);
+ assert.equal(p.evaluate(archive('Yuri Gagarin portrait.jpg'),'Yuri Gagarin','Юрий Гагарин').matched,true);
+ assert.equal(p.queryFor({},'История Юрия Гагарина'),'Yuri Gagarin');
+});
