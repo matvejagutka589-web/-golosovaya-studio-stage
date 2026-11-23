@@ -60,3 +60,26 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
   '['+bgo+']['+fgo+']overlay=x=(W-w)/2:y=(H-h)/2:shortest=1,'+
   'format=yuv420p,setsar=1,'+motion+tail;
 }
+
+
+// Wide real footage is just as vulnerable as historic photos: the default
+// vertical center crop could hide the subject for the entire moving clip.
+// Preserve its original frame with a soft moving backdrop, no AI invention.
+export function buildVideoSceneFilter({index,seconds,framing='classic'}={}){
+ if(!Number.isInteger(index)||index<0||index>11)throw Error('Invalid video-scene index');
+ if(!Number.isFinite(seconds)||seconds<.25||seconds>66)throw Error('Invalid video-scene length');
+ if(!['classic','preserve-wide'].includes(framing))throw Error('Unknown video framing');
+ const tail='tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
+  ',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+index+'];';
+ if(framing==='classic')
+  return '['+index+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,'+
+   'crop=720:1280,setsar=1,'+tail;
+ const bg='vbs'+index,fg='vfs'+index,bgo='vb'+index,fgo='vf'+index;
+ return '['+index+':v]fps=30,split=2['+bg+']['+fg+'];'+
+  '['+bg+']scale=180:320:force_original_aspect_ratio=increase,'+
+   'crop=180:320,boxblur=luma_radius=12:luma_power=1,'+
+   'scale=720:1280:flags=bicubic,eq=brightness=-0.16:saturation=0.74['+bgo+'];'+
+  '['+fg+']scale=720:1170:force_original_aspect_ratio=decrease,setsar=1['+fgo+'];'+
+  '['+bgo+']['+fgo+']overlay=x=(W-w)/2:y=(H-h)/2:shortest=1,'+
+  'format=yuv420p,setsar=1,'+tail;
+}
