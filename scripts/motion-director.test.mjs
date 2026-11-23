@@ -58,6 +58,31 @@ for(const scene of plan.scenes){
     assert.equal(people[1].variant,3,'Speaker two retains assigned outfit');
   }
 }
+// Regression: the director's chosen character action must reach the rig.
+for(const [mode,pose,emotion,want] of [
+  ['portrait','wave','happy','wave'],
+  ['portrait','think','focus','think'],
+  ['dialogue','wave','happy','wave'],
+  ['street','run','surprise','run'],
+  ['reveal','gesture','sad','gesture']
+]){
+  const short={
+    version:3,duration:6,seed:20,theme:'test',
+    scenes:[
+      {index:0,mode:'room',start:0,end:3,camera:'push',pose:'type',emotion:'focus',variant:1,secondaryVariant:2,title:'Вступление',text:'Вступление'},
+      {index:1,mode:'reveal',start:3,end:6,camera:'pull',pose:'gesture',emotion:'sad',variant:1,secondaryVariant:2,title:'Финал',text:'Финал'}
+    ]
+  };
+  if(mode==='reveal')short.scenes[1]={...short.scenes[1],pose,emotion};
+  else short.scenes[0]={...short.scenes[0],mode,pose,emotion};
+  assert.equal(director.validate(short),true);
+  engine.setOptions({duration:6,plan:short,captions:[]});
+  people=[];
+  const at=mode==='reveal'?4.5:1.5;
+  assert.doesNotThrow(()=>engine.draw(at),mode+' '+pose+' renders');
+  assert.ok(people.some(x=>x.pose===want),mode+' should animate '+want);
+  if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
+}
 const topics=[
   'Друзья встретились у дверей, сказали друг другу привет, затем услышали телефонный звонок.',
   'Историк нашёл в архиве старое секретное письмо, затем началась погоня.',
