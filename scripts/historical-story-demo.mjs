@@ -11,7 +11,7 @@ const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
 if(!secret||secret.length<24)throw Error('Missing isolated E2E access key');
 const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
-const id='qa-gagarin-site-e2e-010shot';
+const id='qa-gagarin-site-e2e-010shot-v2';
 const auth={'X-Video-Access':secret};
 const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. Позже его встречали как героя. А полёт длился всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
@@ -128,12 +128,12 @@ for(let i=0;i<curated.length;i++){
   try{
    const got=await api('/api/video/free/commons-video/import',{method:'POST',json:{
     projectId:id,conceptIndex:0,sceneIndex:i,title:reel,replace:false,
-    confirmedHistoricalContext:true,startSeconds:19,clipSeconds:4
+    confirmedHistoricalContext:true,startSeconds:33,clipSeconds:4
    }});
    imported=true;archiveCount++;archivalVideoCount++;
    credits.push({scene:i+1,title:reel,source:got.source,
     license:got.license,medium:'genuine moving film',
-    editorialContext:'Public post-flight welcome and celebrations, not the touchdown',
+    editorialContext:'Post-flight Moscow welcome, showing Gagarin saluting in uniform; not parachute landing',
     importMode:'server-verified Wikimedia movie converted to H.264 without paid AI'});
    mark('Original Gagarin celebration newsreel imported',true,{
     scene:i+1,source:got.source,duration:got.duration});
@@ -206,7 +206,7 @@ const req={projectId:id,conceptIndex:0,sceneCount:10,script,generateFreeVoice:fa
  musicMode:'uploaded',subtitles:'simple',musicVolume:0.11,layoutMode:'cinematic',
  language:'ru',wordsPerCard:3,alignmentMode:'script',voiceMasterMode:'standard',
  musicDuckingMode:'auto',transitionType:'fade',cameraMode:'cinematic',
- sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.6,1.25,1,1,1,1,1,1,1,1]};
+ sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.6,1.25,1,0.84,1,1,1,1,1,1]};
 const submitted=await api('/api/video/render/auto-submit?projectId='+id,{method:'POST',json:req});
 mark('Full site auto pipeline accepted',true,submitted);
 let final=null;
