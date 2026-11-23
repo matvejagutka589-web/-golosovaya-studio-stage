@@ -78,3 +78,17 @@ test('actual FFmpeg processing raises quiet voice, avoids clipping and preserves
   assert.ok(mastered.mean> -40,'Default noise reduction removed the test voice');
  }finally{await rm(folder,{force:true,recursive:true});}
 });
+
+test('optional 280 ms closing tail is silent padding, not stretched speech',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'studio-tail-'));
+ try{
+  const original=path.join(dir,'original.wav'),padded=path.join(dir,'padded.wav');
+  ffmpeg(['-f','lavfi','-i','sine=frequency=320:sample_rate=48000:duration=2.0',
+   '-ac','1','-c:a','pcm_s16le',original]);
+  const filter=buildVoiceMasterFilter({mode:'off',duration:2.28,tailSeconds:.28});
+  assert.match(filter,/apad=pad_dur=0\.280/);
+  assert.throws(()=>buildVoiceMasterFilter({duration:2,tailSeconds:.9}),/пауз/);
+  ffmpeg(['-i',original,'-af',filter,'-ac','1','-c:a','pcm_s16le',padded]);
+  assert.ok(Math.abs(probe(padded)-2.28)<.05,'Audio must include complete 280 ms finish hold');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
