@@ -1,0 +1,26 @@
+name: Offline original art — 8-scene visual preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/original-art-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-art:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render all thematic storyboards with zero paid API
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          node scripts/original-art-preview.mjs
+          ffprobe -v error -show_entries stream=width,height -of default=noprint_wrappers=1 art-preview/contact-sheet.png
+      - name: Publish eight art frames and contact sheet
+        uses: actions/upload-artifact@v4
+        with:
+          name: gagarin-original-art-preview
+          path: art-preview/
