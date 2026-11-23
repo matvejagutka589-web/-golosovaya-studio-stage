@@ -65,5 +65,5 @@ test('preflight calls out diagram-heavy archive without pretending to verify his
  p.clips['0-1']={...p.clips['0-1'],source:'commons',sourceTitle:'File:Vostok cutaway scheme.png'};
  const r=await inspectProjectForRender({project:p,conceptIndex:0,sceneCount:2,asrInstalled:true,checkFile});
  assert.equal(r.ready,true);
- assert.equal(r.stages.find(x=>x.id==='editorial').requiresReview,false,'small two-scene project uses threshold');
+ assert.equal(r.stages.find(x=>x.id==='editorial').requiresReview,true,'a diagram in the hook deserves an editorial warning even with two scenes');
 });
