@@ -93,6 +93,47 @@ try{
  assert.ok(Number(siteProbe.format.duration)>=6,'Site video truncated');
  assert.ok(siteProbe.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Site output is not 720p');
 
+ // V7: render eight original character portraits in an identical light rig.
+ // Also sample distinct gestures to catch frozen or clipped motion in exported assets.
+ const actorFrames=[];
+ for(let variant=0;variant<8;variant++){
+  const png=await page.evaluate(variant=>{
+   const canvas=document.createElement('canvas');canvas.width=432;canvas.height=768;
+   const c=canvas.getContext('2d',{alpha:false}),engine=new window.MotionEngine(canvas);
+   const g=c.createLinearGradient(0,0,432,768);
+   g.addColorStop(0,'#10253d');g.addColorStop(1,'#3c2e48');c.fillStyle=g;c.fillRect(0,0,432,768);
+   c.fillStyle='#223344';c.fillRect(0,590,432,178);
+   const light=c.createRadialGradient(216,340,30,216,350,280);
+   light.addColorStop(0,'#ffd9af55');light.addColorStop(1,'#ffd9af00');
+   c.fillStyle=light;c.fillRect(0,0,432,768);
+   engine.human(1.5,{x:216,y:439,scale:1.32,variant,pose:'gesture',emotion:'focus',
+     P:{accent:'#fbbf81',secondary:'#72cfd9'}});
+   const profile=engine.characterProfile(variant);
+   c.fillStyle='#f6e6cc';c.font='bold 22px sans-serif';c.fillText('ПЕРСОНАЖ '+(variant+1),31,100);
+   c.font='16px sans-serif';c.fillText(profile.jacket+' / '+profile.detail,31,125);
+   return canvas.toDataURL('image/png').split(',').pop();
+  },variant);
+  const bytes=Buffer.from(png,'base64'),file='actor-'+variant+'.png';
+  assert.ok(bytes.byteLength>9000,'Actor render unexpectedly small: '+variant);
+  await writeFile(join(target,file),bytes);
+  actorFrames.push({variant,file,hash:createHash('sha256').update(bytes).digest('hex').slice(0,16)});
+ }
+ assert.equal(new Set(actorFrames.map(x=>x.hash)).size,8,'V7 identities do not look distinct');
+ const motionFrames=[];
+ for(const [pose,time] of [['wave',.7],['wave',1.05],['run',1.3],['run',1.55]]){
+  const png=await page.evaluate(({pose,time})=>{
+   const canvas=document.createElement('canvas');canvas.width=432;canvas.height=768;
+   const c=canvas.getContext('2d'),engine=new window.MotionEngine(canvas);
+   c.fillStyle='#1b2839';c.fillRect(0,0,432,768);
+   engine.human(time,{x:216,y:435,scale:1.20,variant:6,pose,emotion:'happy',
+     walk:time*2.7,P:{accent:'#fbbf81',secondary:'#72cfd9'}});
+   return canvas.toDataURL('image/png').split(',').pop();
+  },{pose,time});
+  const bytes=Buffer.from(png,'base64'),file='motion-'+pose+'-'+String(time).replace('.','_')+'.png';
+  await writeFile(join(target,file),bytes);motionFrames.push({pose,time,file,hash:createHash('sha256').update(bytes).digest('hex').slice(0,16)});
+ }
+ assert.notEqual(motionFrames[0].hash,motionFrames[1].hash,'Wave animation is static');
+ assert.notEqual(motionFrames[2].hash,motionFrames[3].hash,'Run animation is static');
  // Record eight real browser-rendered environment shots to catch blank sets and duplicates.
  const setFrames=[];
  for(const location of ['archive','cafe','workshop','office','home','alley','station','park']){
@@ -164,7 +205,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V6 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V7 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
