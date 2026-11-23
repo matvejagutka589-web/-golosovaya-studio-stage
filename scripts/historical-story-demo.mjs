@@ -86,11 +86,11 @@ const curated=[
  ['File:Космонавт Юрий Гагарин.jpg','File:Гагарин в корабле.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Капсула спускаемого аппарата корабля "Восток" (Центральный дом авиации и космонавтики).jpg','File:Vostok 1 after landing.jpg','File:Vostok cutaway crew seating.jpg'],
  ['File:Vostok launch vehicle.jpg','File:Vostok spacecraft rocket.jpg','File:Gagarin 12 April 1961.jpg'],
- ['File:Yuri Gagarin portrait.png','File:Космонавт Юрий Гагарин.jpg','File:Гагарин перед полётом.jpg'],
- ['File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg','File:Yuri Gagarin.png'],
+ ['File:Gagarin April 1961.jpg','File:Yuri Gagarin portrait.png','File:Юрий Гагарин (12-04-1961).jpg'],
+ ['File:Yuri Gagarin welcome Warsaw 1961.jpg','File:Gagarin April 1961.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
-const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait historic','Gagarin 1961 Moscow homecoming','Gagarin portrait'];
+const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait 1961','Gagarin welcomed 1961 Warsaw Moscow','Gagarin portrait'];
 const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок)/i.test(title);
 const used=new Set();let archiveCount=0,archivalVideoCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
