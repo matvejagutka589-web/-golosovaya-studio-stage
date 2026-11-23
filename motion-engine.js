@@ -1,4 +1,4 @@
-/* Golosovaya Motion Engine V7 — original procedural vector/character animation.
+/* Golosovaya Motion Engine V8 — original procedural vector/character animation.
    No image/video generation, external JS dependencies, or paid model calls. */
 (()=>{'use strict';
 const W=432,H=768,TAU=Math.PI*2;
@@ -249,7 +249,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   // Contact shadow anchors the character to the scene plane (before legs/body).
   c.save();c.globalAlpha=.23;c.translate(0,169);c.scale(1,.25);
@@ -263,6 +263,9 @@ class MotionEngine {
   const skin=['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
   const hair=['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
   const profile=CHARACTER_PROFILES[look];
+  // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
+  const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
+  const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
@@ -277,7 +280,8 @@ class MotionEngine {
   // neck, head shadow
   rounded(c,-17,7,33,43,10,skin,outline,4);
   // torso slightly rotates while gesturing
-  c.save();c.rotate((pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035:0));
+  c.save();c.rotate((pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
+    (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0));
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   c.scale(profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008),1);
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
@@ -311,7 +315,14 @@ class MotionEngine {
   // arm joints: shoulder/elbow/wrist vary continuously with actions
   const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=pose==='walk'||pose==='run';
   function arm(side){const shX=side*48,shY=43;let elbowX,elbowY,handX,handY;
-   if(pose==='handshake'&&side===1){elbowX=77;elbowY=56;handX=98+Math.sin(t*5)*2;handY=58+Math.sin(t*8)*3;}
+   if(pose==='handoff'&&side===1){
+    elbowX=79;elbowY=56;
+    handX=98+Math.sin(Math.PI*phase)*3;
+    handY=58-6*Math.sin(Math.PI*phase);
+   }else if(pose==='handshake'&&side===1){
+    elbowX=77;elbowY=56;handX=98+Math.sin(t*5)*2*acting;
+    handY=58+Math.sin(t*8)*3*acting;
+   }
    else if(pose==='read'||pose==='hold'){elbowX=side*69;elbowY=72;handX=side*36;handY=77+Math.sin(t*1.7+side)*2;}
    else if(pose==='phone'){elbowX=side*(side===1?82:65);elbowY=side===1?28:78;handX=side===1?53:-63;handY=side===1?-24:105;}
    else if(pose==='think'){elbowX=side*(side===1?66:73);elbowY=side===1?58:86;handX=side===1?37:-70;handY=side===1?-8:111;}
@@ -337,6 +348,12 @@ class MotionEngine {
    }
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
+   // Blend all arm joints from neutral to the target pose. Smooth actionStrength
+   // avoids teleporting the hands at a scene start or cut.
+   elbowX=mix(side*65,elbowX,acting);
+   elbowY=mix(83,elbowY,acting);
+   handX=mix(side*60,handX,acting);
+   handY=mix(116,handY,acting);
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
    line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
    circle(c,handX,handY,12,skin,outline,3);line(c,handX-3,handY-4,handX+4,handY-5,'#be7f69',2);
@@ -373,7 +390,9 @@ class MotionEngine {
   }
   c.restore();
   // independent head neck pivot
-  c.save();c.translate(sw*.25,4+profile.neck);c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+(pose==='phone'?.045*Math.sin(t*2):0));
+  c.save();c.translate(sw*.25,4+profile.neck);
+  c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+(pose==='phone'?.045*Math.sin(t*2):0)+
+    (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0));
   c.scale(profile.headX,profile.headY);
   rounded(c,-41,-104,83,119,31,skin,outline,6);
   c.save();c.globalAlpha=.15;const faceLight=c.createRadialGradient(-22,-77,5,0,-43,82);
