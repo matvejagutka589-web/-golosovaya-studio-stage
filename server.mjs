@@ -30,7 +30,7 @@ import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,in
 import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
-import {probeStillDimensions,buildStillSceneFilter} from './smart-framing.mjs';
+import {probeStillDimensions,buildStillSceneFilter,buildVideoSceneFilter} from './smart-framing.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
 import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
 import {renderOriginalIllustration,makeOriginalIllustration} from './free-illustration.mjs';
@@ -394,9 +394,9 @@ async function render(proj,opts) {
     const camera=documentMode?'none':CAMERA_MODES.includes(opts.cameraMode)?opts.cameraMode:'cinematic';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
     // Preserve original faces and surrounding context in landscape/square
-    // archival photos. Never rewrite the source photo or force a paid model.
+    // archival photos and widescreen videos. Never rewrite the source photo or force a paid model.
     const framingPlans=await Promise.all(clips.map(c=>
-      !documentMode&&c.format!=='mp4'?probeStillDimensions(c.path):Promise.resolve(null)));
+      !documentMode?probeStillDimensions(c.path):Promise.resolve(null)));
     job.sceneFraming={
       mode:'automatic-offline',
       preservedWideSceneNumbers:framingPlans.map((p,i)=>p?.mode==='preserve-wide'?i+1:null).filter(Boolean),
@@ -424,7 +424,8 @@ async function render(proj,opts) {
         filters+='['+i+':v]fps=30,'+panel+hold+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else if(clip.format==='mp4'){
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
-        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
+        filters+=buildVideoSceneFilter({index:i,seconds:len,
+          framing:framingPlans[i]?.mode||'classic'});
       }else{
         filters+=buildStillSceneFilter({index:i,seconds:len,camera,
           framing:framingPlans[i]?.mode||'classic'});
