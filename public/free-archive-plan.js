@@ -47,8 +47,9 @@ function evaluate(item,query,topic){
  // descriptions allow one omission but never match on a single generic word.
  const need=q.length===1?1:q.length<=3?q.length:Math.max(2,Math.ceil(q.length*.7));
  if(matches.length<need)return {matched:false,score:0,reason:'Название не описывает выбранную сцену'};
- if(t.length&& !t.some(x=>hs.has(x)) && !q.some(x=>topicSet.has(x)))
-  return {matched:false,score:0,reason:'Нет подтверждённой связи с темой'};
+ // A precise scene-specific query may intentionally describe a different
+ // location or object than the general project topic. Do not reject it merely
+ // because its terms differ; named-person identity checks still apply below.
  // Famous surnames can refer to other individuals (e.g. Grigory Gagarin).
  // A Yuri-Gagarin story permits spacecraft titles when the scene query names
  // Vostok, but NEVER permits an unrelated Gagarin or surname-only portrait.
