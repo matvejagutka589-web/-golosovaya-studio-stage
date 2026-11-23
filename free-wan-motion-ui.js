@@ -99,8 +99,8 @@ async function exportKit(){
 }
 async function preview(){
  if(busy)return;
- release();
  const file=$('wan-import-file')?.files?.[0];
+ release();
  if(!file)return;
  const model=getModel(),index=Number($('wan-scene').value);
  if(!/\.mp4$/i.test(file.name)||file.size<5000||file.size>24*1024*1024)
