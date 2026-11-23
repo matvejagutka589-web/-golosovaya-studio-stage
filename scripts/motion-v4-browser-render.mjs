@@ -61,13 +61,16 @@ try{
   });
   recorder.stop();osc.stop();const webm=await done;await audio.close();
   const b64=await new Promise((resolve,reject)=>{
-   const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(webm);
+   const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).slice(String(reader.result).lastIndexOf(',')+1));reader.readAsDataURL(webm);
   });
   return {base64:b64,bytes:webm.size,type};
  });
  assert.ok(result.bytes>10000,'Recorded WebM is unexpectedly small');
  const webm=join(target,'motion-v4.webm'),mp4=join(target,'motion-v4.mp4');
- await writeFile(webm,Buffer.from(result.base64,'base64'));
+ const decoded=Buffer.from(result.base64,'base64');
+ assert.ok(decoded.length>10000,'Browser video bytes missing');
+ assert.equal(decoded.subarray(0,4).toString('hex'),'1a45dfa3','WebM EBML signature mismatch');
+ await writeFile(webm,decoded);
  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',webm,
   '-map','0:v:0','-map','0:a:0?','-vf','fps=30,format=yuv420p',
   '-c:v','libx264','-preset','veryfast','-crf','24','-c:a','aac','-b:a','128k',
