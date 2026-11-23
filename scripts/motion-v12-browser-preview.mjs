@@ -5,6 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 const require=createRequire(import.meta.url);
 const {chromium}=require('/tmp/motion-v12-deps/node_modules/playwright-core');
 const out=resolve('motion-v12-visual-preview');
@@ -102,10 +103,60 @@ try{
   return delta/Math.max(1,n);
  });
  assert.ok(difference>2,'Composition metadata does not change rendered pixels');
+ // Build an actual silent short movie using the same Canvas renderer: audio remains
+ // completely outside this workflow until the independent Голосовая integration.
+ const silent=await page.evaluate(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
+  const engine=new window.MotionEngine(canvas);engine.setResolution(720,1280);
+  const story='В старом архиве нашли секретное письмо. Исследователь прочитал документ. Затем началась погоня в переулке. Развязка удивила всех.';
+  const duration=8,plan=window.MotionDirector.create(story,duration);
+  if(!window.MotionDirector.validate(plan))throw Error('Silent film plan invalid');
+  engine.setOptions({plan,duration,style:'amber',captions:[],transitionStyle:'auto',depthMotion:true,showSceneLabels:false});
+  const stream=canvas.captureStream(24);
+  const mime=['video/webm;codecs=vp8','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
+  if(!mime)throw Error('WebM recorder not supported');
+  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2400000});
+  const chunks=[];
+  const done=new Promise((resolve,reject)=>{
+   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   recorder.onerror=()=>reject(Error('Silent capture error'));
+   recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));
+  });
+  recorder.start(350);
+  const started=performance.now();
+  await new Promise(resolve=>{
+   const frame=now=>{
+    const t=Math.min(duration,(now-started)/1000);
+    engine.draw(t);
+    if(t>=duration)resolve();else requestAnimationFrame(frame);
+   };requestAnimationFrame(frame);
+  });
+  recorder.stop();const blob=await done;
+  stream.getTracks().forEach(t=>t.stop());
+  const encoded=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onerror=reject;
+   reader.onload=()=>resolve(String(reader.result).slice(String(reader.result).lastIndexOf(',')+1));
+   reader.readAsDataURL(blob);
+  });
+  return {base64:encoded,bytes:blob.size,modes:plan.scenes.map(x=>x.mode)};
+ });
+ const webm=Buffer.from(silent.base64,'base64');
+ assert.ok(webm.length>60000,'V13 recorded too little video');
+ assert.equal(webm.subarray(0,4).toString('hex'),'1a45dfa3','Invalid silent WebM recording');
+ await writeFile(join(out,'motion-v13-silent.webm'),webm);
+ const movie=join(out,'motion-v13-silent.mp4');
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',join(out,'motion-v13-silent.webm'),
+  '-vf','fps=24,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf','24',
+  '-movflags','+faststart','-an',movie],{timeout:100000});
+ const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',movie],{encoding:'utf8'}));
+ const visual=probe.streams.find(x=>x.codec_type==='video');
+ assert.ok(visual&&visual.width===720&&visual.height===1280,'Silent MP4 dimensions incorrect');
+ assert.ok(Number(probe.format.duration)>=7.7,'Silent render truncated');
+ assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'No voice should be generated or added');
  assert.deepEqual(errors,[],'JavaScript error on browser render');
- const report={version:13,stories:stories.length,frames,depthComparisons,comparedPixelDelta:Number(difference.toFixed(3)),errors};
+ const report={version:13,stories:stories.length,frames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:webm.length,width:visual.width,height:visual.height,codec:visual.codec_name,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
  console.log('MOTION V13 VISUAL CHROMIUM PASS '+JSON.stringify({
-  stories:report.stories,frames:frames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta)
+  stories:report.stories,frames:frames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration
  }));
 }finally{await browser.close()}
