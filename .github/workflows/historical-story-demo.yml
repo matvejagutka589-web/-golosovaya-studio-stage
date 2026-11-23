@@ -46,7 +46,7 @@ jobs:
         run: |
           curl -L --silent --show-error --max-time 30 -o /tmp/studio-public-health.txt -w 'PUBLIC_HEALTH_HTTP=%{http_code}\n' https://studio-ffmpeg-production.up.railway.app/health
           curl -L --silent --show-error --max-time 30 -o /tmp/studio-public-ui.txt -w 'PUBLIC_UI_HTTP=%{http_code}\n' https://studio-ffmpeg-production.up.railway.app/video.html
-      - name: Make real topic, voice, licensed scenes, soundtrack, subtitles and MP4 via site APIs
+      - name: Make real voice, verified archive + ORIGINAL FREE ART, music, subtitles and finished MP4 via Studio API
         env:
           STUDIO_STAGING_ACCESS_CODE: INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11
           PLAYWRIGHT_MODULE: /tmp/studio-historical-playwright/node_modules/playwright/index.mjs
