@@ -97,9 +97,78 @@ class MotionEngine {
   // chair behind character
   rounded(c,163,390,177,207,29,'#101421','#4c5366',6);rounded(c,174,398,153,195,22,'#29334a','#5e5e72',3);
  }
+ // V13 architectural foundations: unlike a reused studio room, archive, cafe,
+ // home and office have genuinely different spatial layouts and floor/wall colors.
+ interiorBase(t,P,kind='studio'){
+  const c=this.c;
+  if(!['archive','cafe','home','office'].includes(kind)){this.room(t,P);return}
+  const tones={
+   archive:['#3c302f','#322831','#161a29','#5d413d'],
+   cafe:['#674839','#483744','#292932','#9d6d4d'],
+   home:['#4b3d43','#3b3441','#31293b','#8b6c61'],
+   office:['#182b3d','#192337','#161a2b','#37566d']
+  }[kind];
+  const wall=c.createLinearGradient(0,0,0,570);
+  wall.addColorStop(0,tones[0]);wall.addColorStop(.75,tones[1]);wall.addColorStop(1,tones[2]);
+  rounded(c,-40,-30,512,800,0,wall);
+  // Tall layered architectural panels suggest wall scale and depth.
+  for(let i=0;i<9;i++){
+   const x=16+i*52;
+   line(c,x,0,x,469,tones[3],kind==='office'?1.2:2.5);
+  }
+  if(kind==='archive'){
+   rounded(c,0,57,432,18,3,'#8a6652');
+   for(let i=0;i<5;i++){
+    line(c,0,118+i*75,432,118+i*75,'#5c4442',4);
+    for(let j=0;j<6;j++){const x=150+j*40;
+     rounded(c,x,87+i*74,27,31,2,['#7f594c','#646f68','#8e795b'][(i+j)%3],'#3e3035',1);}
+   }
+   rounded(c,179,107,89,173,8,'#2a2931','#ad825c',8);
+   rounded(c,190,121,66,140,3,'#765d50');
+   const beam=c.createRadialGradient(220,278,0,220,278,270);
+   beam.addColorStop(0,'#d9a2672b');beam.addColorStop(1,'#d9a26700');
+   rounded(c,-20,0,472,560,0,beam);
+  }else if(kind==='cafe'){
+   // Warm vaulted cafe window and a dedicated service counter.
+   rounded(c,160,56,225,278,84,'#263749','#b79476',11);
+   c.save();c.beginPath();c.roundRect(170,66,205,258,76);c.clip();
+   const window=c.createLinearGradient(0,67,0,330);
+   window.addColorStop(0,'#233a50');window.addColorStop(1,'#4d6362');
+   rounded(c,170,66,205,260,0,window);
+   circle(c,295,127,29,'#f6d0a1');
+   polygon(c,[[162,324],[212,241],[260,278],[313,222],[382,326]],'#283c45');
+   c.restore();
+   line(c,270,68,270,328,'#bc9275',7);
+   rounded(c,0,405,432,22,2,'#ac795f');
+  }else if(kind==='home'){
+   rounded(c,161,72,232,252,8,'#343e4f','#c4ab8f',9);
+   c.save();c.beginPath();c.rect(169,80,217,236);c.clip();
+   this.skyline(t,P);c.restore();
+   line(c,276,76,276,326,'#c1a68e',6);
+   rounded(c,0,411,432,18,3,'#c2a186');
+   rounded(c,81,470,270,160,55,'#65515e','#957c80',4);
+  }else if(kind==='office'){
+   // Modular ceiling, luminous wall strips and panoramic glass in place of home walls.
+   for(let j=0;j<7;j++)line(c,0,44+j*64,432,44+j*64,'#334d65',1);
+   rounded(c,120,80,276,298,4,'#0d1a2c','#7c9aa7',5);
+   c.save();c.beginPath();c.rect(127,86,263,282);c.clip();this.skyline(t,P);c.restore();
+   line(c,257,88,257,371,'#96abb5',5);
+   rounded(c,0,410,432,20,2,'#476176');
+  }
+  // Different material palettes for floor perspective; no shared studio chairs.
+  const floor=c.createLinearGradient(0,465,0,768);
+  floor.addColorStop(0,tones[2]);floor.addColorStop(1,'#121925');
+  rounded(c,0,465,432,303,0,floor);
+  const origin=kind==='office'?230:kind==='cafe'?272:kind==='archive'?190:220;
+  for(let i=-4;i<=7;i++){
+   const x=i*75;
+   line(c,origin,463,x*1.5,769,kind==='cafe'?'#6d5550':'#394151',1.6);
+  }
+  for(let y=505;y<=755;y+=45)line(c,0,y,432,y,kind==='archive'?'#49353d':'#3b414f',1.5);
+ }
  // Scene-sensitive environmental set dressing; light CPU canvas objects, no textures or API calls.
  interior(t,P,kind='studio'){
-  this.room(t,P);const c=this.c;
+  const c=this.c;this.interiorBase(t,P,kind);
   if(kind==='archive'){
    // Old library wall: depth from shelves, varied book spines and shaded desk lamp.
    c.save();c.globalAlpha=.91;
