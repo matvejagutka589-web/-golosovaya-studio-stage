@@ -139,6 +139,16 @@ $('demo-v8').onclick=()=>{
  setStatus('Режиссёр V8 создал демонстрацию передачи письма и диалога.');
 };
 
+$('demo-v14').onclick=()=>{
+ if(recording)return;stop();hasSrt=false;
+ $('script').value='Герой внимательно прислушался к шагам за дверью. Вдруг он вздрогнул и отшатнулся от неожиданного шума. Он задумался и попытался понять случившееся. Через мгновение он кивнул в знак согласия. Наконец друзья встретились и радостно улыбнулись.';
+ if(!voiceAudio)setDuration(18);
+ updateDirector();
+ engine.setOptions({captions:makeCaptions($('script').value,duration)});
+ time=0;render();
+ setStatus('V14: реакции персонажей и плавная мимика. Сцены можно посмотреть без озвучки.');
+};
+
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
 $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number($('seek').value);render();if(was)start(time)};
 $('voice').onchange=async e=>{
