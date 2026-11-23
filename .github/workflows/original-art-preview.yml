@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Render all thematic storyboards with zero paid API
+      - name: Recheck diverse rocket cockpit Earth and parachute art with zero paid API
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
