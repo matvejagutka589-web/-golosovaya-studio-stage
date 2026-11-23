@@ -1,0 +1,42 @@
+name: Motion V12 browser visual gallery (no voice)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-director.js'
+      - 'motion-engine.js'
+      - 'motion-lab.html'
+      - 'scripts/motion-v12-browser-preview.mjs'
+      - '.github/workflows/motion-v12-visual-browser.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v12-visual-gallery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  render-visual-gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use free preinstalled Chrome and isolated Playwright
+        run: |
+          npm install --prefix /tmp/motion-v12-deps --no-package-lock --no-save playwright-core@1.56.1
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium >/dev/null 2>&1; then
+            echo "CHROME_BIN=$(command -v chromium)" >> "$GITHUB_ENV"
+          else
+            echo "Chrome not found on free runner" >&2
+            exit 1
+          fi
+      - name: Render and inspect 16 storyboard frames without narration
+        run: node scripts/motion-v12-browser-preview.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-v12-visual-gallery
+          path: motion-v12-visual-preview/
+          if-no-files-found: warn
+          retention-days: 7
