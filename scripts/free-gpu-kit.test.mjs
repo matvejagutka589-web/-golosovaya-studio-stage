@@ -80,3 +80,33 @@ test('two distinct scene shots have distinct seeds and model prompts, no fake ar
  assert.match(m.scenes[0].prompt,/illustrative reconstruction/i);
  assert.match(m.scenes[1].prompt,/not an authenticated historical photograph/i);
 });
+
+test('cinematic first-frame direction uses photographic materials, varied lenses and actual subject action, not flat vector art',()=>{
+ const api=setup(),m=api.manifest(project());
+ assert.match(m.scenes[0].prompt,/PHOTOREALISTIC HISTORICAL FILM STILL/i);
+ assert.match(m.scenes[0].prompt,/85mm tight emotional close-up/);
+ assert.match(m.scenes[1].prompt,/50mm dynamic medium shot/);
+ assert.match(m.scenes[0].prompt,/skin pores|cloth stitching/i);
+ assert.match(m.scenes[0].prompt,/not a drawing or graphic design/i);
+ assert.match(m.scenes[0].prompt,/9:16/i);
+ assert.match(m.scenes[0].prompt,/attendant unlocks/i);
+ assert.match(m.scenes[1].prompt,/documents near a dusty window/i);
+ assert.match(m.scenes[0].prompt,/no.*captions|No extra people, captions/i);
+ assert.equal(m.scenes[0].seed,api.manifest(project()).scenes[0].seed);
+});
+test('explicit historical subject names and calendar dates are not passed to image generator prompts',()=>{
+ const api=setup(),p=project();
+ p.topic='Yuri Gagarin 1961';
+ p.concepts[1].world='USSR aerospace industry during 1961';
+ p.concepts[1].scenes=[{
+  shot:'Yuri Gagarin enters a period-correct spacecraft cabin',
+  prompt:'In 1961 Yuri Gagarin adjusts the orange pressure suit before launch, photorealistic medium portrait'
+ }];
+ const manifest=api.manifest(p);
+ const prompt=manifest.scenes[0].prompt;
+ assert.doesNotMatch(prompt,/Yuri Gagarin|1961/);
+ assert.match(prompt,/a Soviet cosmonaut/);
+ assert.match(prompt,/orange pressure suit/);
+ assert.match(prompt,/historical era depicted/);
+ assert.equal(manifest.noPaidApi,true);
+});
