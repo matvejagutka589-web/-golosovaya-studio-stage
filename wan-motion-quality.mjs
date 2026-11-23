@@ -35,7 +35,9 @@ function summary(frames){
   if(Math.abs(brightness[i]-brightness[i-1])>42)flashes++;
  const repeatedLumaJumps=flashes>=3;
  const manyHardCuts=changes.filter(x=>x>60).length>=2;
- const frozen=max<.36&&fractionalP90<.003;
+ // Reject only almost byte-identical streams. A blinking eye or fingers
+ // moving within a small region must remain REVIEW, not be discarded.
+ const frozen=max<.035&&fractionalP90<.0005;
  const warnings=[];
  if(frozen)warnings.push('Нейросеть почти не создала движения: видеоряд выглядит как неподвижное фото');
  else if(p90<1.9&&fractionalP90<.025)
