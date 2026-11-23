@@ -14,12 +14,12 @@ function updateDirector(){
    scene.secondaryVariant=(variant+3)%8;
   }
  }
- engine.setOptions({plan});
+ engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto'});
  const out=$('director-plan');
  if(out){
   const actor=choice==='auto'?'автовыбор':String(Number(choice)+1).padStart(2,'0');
   out.textContent='Главный герой: '+actor+'\n'+plan.scenes.map(s=>
-   `${s.index+1}. ${s.start.toFixed(1)}–${s.end.toFixed(1)}с · ${s.label} · ${s.shot||'общий'} · ${s.camera}`
+   `${s.index+1}. ${s.start.toFixed(1)}–${s.end.toFixed(1)}с · ${s.label} · ${s.shot||'общий'} · ${s.camera} · ${s.transition||'cut'}`
   ).join('\n');
  }
  return plan;
@@ -97,6 +97,7 @@ function readSrt(input){const txt=input.replace(/\r/g,'').replace(/\uFEFF/g,'').
 }
 $('theme').addEventListener('change',()=>{engine.setOptions({style:$('theme').value});render()});
 $('hero').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
+$('cuts').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({transitionStyle:$('cuts').value});render()});
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
 $('dur').addEventListener('change',()=>{if(voiceAudio){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});render()});
 $('apply').onclick=()=>{if(recording)return;hasSrt=false;updateDirector();engine.setOptions({captions:makeCaptions($('script').value,duration)});setStatus('Текст применён. Синхронизация без SRT — приблизительная.');render()};
