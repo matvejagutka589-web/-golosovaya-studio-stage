@@ -318,7 +318,14 @@ class MotionEngine {
    else if(pose==='wave'){const lift=Math.sin(t*6.1)*.7+Math.sin(t*2.05)*.3;elbowX=side*(side===1?70:55);elbowY=side===1?-8:84;handX=side===1?94+lift*11:-54;handY=side===1?-64+Math.sin(t*6.1+1.1)*7:112;}
    else if(point&&side===1){elbowX=80;elbowY=3;handX=131;handY=-33+Math.sin(t*5)*3;}
    else if(gesture){elbowX=side*79;elbowY=28;handX=side*98;handY=-22+Math.sin(t*4+side)*6;}
-   else if(walkpose){elbowX=side*(69+Math.sin(walk*TAU+side)*11);elbowY=91-(pose==='run'?10:0);handX=side*(83+Math.sin(walk*TAU+side)*19);handY=116-(pose==='run'?18:0);}
+   else if(walkpose){
+    // Arms counter-swing opposite to the stepping leg with deliberate elbow flexion.
+    const running=pose==='run',phase=walk*TAU+(side===1?Math.PI:0),drive=Math.sin(phase);
+    elbowX=side*65+drive*(running?24:15);
+    elbowY=running?70+Math.cos(phase)*5:89+Math.cos(phase)*3;
+    handX=side*72+drive*(running?39:26);
+    handY=running?78-Math.max(0,Math.cos(phase))*10:107-Math.max(0,Math.cos(phase))*5;
+   }
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
