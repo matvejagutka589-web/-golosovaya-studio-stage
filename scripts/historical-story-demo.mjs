@@ -79,7 +79,7 @@ await writeFile(join(out,'gagarin-music.wav'),await api('/api/video/free/music-f
 // external source license validated. Images are uploaded via the website's
 // ordinary clip upload route if the stricter archive importer rejects them.
 const curated=[
- ['File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg','File:Gagarin 12 April 1961.jpg'],
+ ['File:Gagarin April 1961.jpg','File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg'],
  ['File:Гагарин в корабле.jpg','File:Космонавт Юрий Гагарин.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Vostok spacecraft rocket.jpg','File:Vostok launch vehicle.jpg','File:Vostok rocket drawing.png'],
  ['File:Gagarin 12 April 1961.jpg','File:Космонавт Юрий Гагарин.jpg','File:Гагарин перед полётом.jpg'],
@@ -91,7 +91,7 @@ const curated=[
  ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
 const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait 1961','Gagarin welcomed 1961 Warsaw Moscow','Gagarin portrait'];
-const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок|smetanin|\b19(?:6[2-9]|[7-9][0-9])\b|\b20[0-9]{2}\b)/i.test(title);
+const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin April 1961|Юрий Гагарин|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок|smetanin|\b19(?:6[2-9]|[7-9][0-9])\b|\b20[0-9]{2}\b)/i.test(title);
 const used=new Set();let archiveCount=0,archivalVideoCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
  const u=new URL('https://commons.wikimedia.org/w/api.php');
