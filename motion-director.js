@@ -1,4 +1,4 @@
-/* Motion Director V8: deterministic offline scene planning from a Russian script.
+/* Motion Director V9: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -148,15 +148,21 @@ function create(text,duration=18){
   const mode=chooseMode(parts[i],overall,i,count,seed,prev);
   const cam=['push','drift','track','pull'][(seed+i*3)%4];
   const shot=i===count-1?'hero':shotFor(mode,parts[i],i,prev);
-  const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,
+  const previousScene=scenes[scenes.length-1];
+  const location=setFor(parts[i],overall,mode,previousScene?.location||'');
+  const transition=!previousScene?'cut':
+   mode==='chase'||mode==='street'?'slide':
+   previousScene.location===location?'dissolve':
+   mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
+  const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
    pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
-   location:setFor(parts[i],overall,mode,scenes.length?scenes[scenes.length-1].location:''),
+   location,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
  return {version:3,engine:'offline-rules',theme:overall,duration,seed,scenes};
 }
-function validate(plan){if(!plan||plan.version!==3||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
+function validate(plan){if(!plan||plan.version!==3||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||(scene.transition&&!['cut','dissolve','slide','wipe'].includes(scene.transition))||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
 function colorHex(c,from,to,n){const v=c.createLinearGradient(0,from,0,to);v.addColorStop(0,n[0]);v.addColorStop(1,n[1]);return v}
 function rect(c,x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}else c.fillRect(x,y,w,h)}
 function circle(c,x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()}
@@ -165,7 +171,7 @@ function panel(c,top,heading,sub,P){
  rect(c,35,top,362,89,'#0e1c2de8',11);c.lineWidth=2;c.strokeStyle=P.accent;c.strokeRect(35,top,362,89);
  text(c,heading,216,top+39,22,'#f3e8d5',327);text(c,sub,216,top+66,12,P.secondary,330);
 }
-function render(engine,seconds){
+function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
  if(!validate(plan))return false;
  const scene=plan.scenes.find(s=>seconds>=s.start&&seconds<s.end)||plan.scenes[plan.scenes.length-1];
@@ -299,10 +305,54 @@ function render(engine,seconds){
  engine.foreground(t,P,location);
  c.restore();
  // Scene identification remains in the user-facing storyboard, not in exported frames.
- const entering=Math.min(1,(seconds-scene.start)/.12);if(entering<1){c.fillStyle=P.accent;c.globalAlpha=(1-entering)*.15;c.fillRect(0,0,W,H);c.globalAlpha=1}
- const vignette=c.createRadialGradient(216,370,155,216,370,520);vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
- engine.caption(seconds,P);engine.grain(seconds);
+ // Scene transitions render a moving slice of the previous scene to a reusable
+ // low-res scratch canvas. No AI API, shader, network call or persistent memory growth.
+ // Subtitles are applied after the dissolve so they do not appear twice.
+ const sceneIndex=plan.scenes.indexOf(scene);
+ const preferred=engine.options.transitionStyle||'auto';
+ const type=preferred==='auto'?(scene.transition||'cut'):preferred;
+ const previous=sceneIndex>0?plan.scenes[sceneIndex-1]:null;
+ const entryDuration=previous?Math.min(.30,(scene.end-scene.start)*.16,(previous.end-previous.start)*.16):0;
+ const entryElapsed=Math.max(0,seconds-scene.start);
+ let subtitleAlpha=1;
+ if(!transitionPass&&previous&&type!=='cut'&&entryDuration>.01&&entryElapsed<entryDuration){
+  const progress=smooth(entryElapsed/entryDuration);
+  subtitleAlpha=progress;
+  const sourceCanvas=engine.canvas,sourceCtx=engine.c;
+  let buffer=engine._transitionBuffer;
+  if(!buffer){
+   if(typeof OffscreenCanvas!=='undefined')buffer=new OffscreenCanvas(W,H);
+   else if(typeof document!=='undefined'&&document.createElement)buffer=document.createElement('canvas');
+   if(buffer){buffer.width=W;buffer.height=H;engine._transitionBuffer=buffer}
+  }
+  if(buffer){
+   try{
+    engine.canvas=buffer;engine.c=buffer.getContext('2d',{alpha:false});
+    const movingTime=Math.min(previous.end-.002,Math.max(previous.start,previous.end-entryDuration+entryElapsed));
+    render(engine,movingTime,true);
+   }finally{engine.canvas=sourceCanvas;engine.c=sourceCtx}
+   c.save();c.setTransform(sourceCanvas.width/W,0,0,sourceCanvas.height/H,0,0);
+   if(type==='wipe'){
+    c.beginPath();c.rect(progress*W,0,(1-progress)*W,H);c.clip();
+    c.drawImage(buffer,0,0,W,H);
+   }else if(type==='slide'){
+    c.globalAlpha=1-progress;c.drawImage(buffer,-progress*W*.23,0,W,H);
+   }else{
+    c.globalAlpha=1-progress;c.drawImage(buffer,0,0,W,H);
+   }
+   c.restore();
+  }
+ }else if(!transitionPass&&previous&&type==='cut'&&entryElapsed<.10){
+  c.save();c.globalAlpha=(1-entryElapsed/.10)*.10;c.fillStyle=P.accent;c.fillRect(0,0,W,H);c.restore();
+ }
+ const vignette=c.createRadialGradient(216,370,155,216,370,520);
+ vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
+ if(!transitionPass){
+  if(subtitleAlpha<.999){c.save();c.globalAlpha=subtitleAlpha;engine.caption(seconds,P);c.restore()}
+  else engine.caption(seconds,P);
+  engine.grain(seconds);
+ }
  return true;
 }
-window.MotionDirector={create,render,validate,MODE_LABELS,version:8,SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,MODE_LABELS,version:9,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
