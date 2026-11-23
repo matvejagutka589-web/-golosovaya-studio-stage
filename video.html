@@ -444,6 +444,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <h4 style="margin:0 0 7px;font-size:15px">⚡ Единый бесплатный конвейер</h4>
   <p style="font-size:12px;line-height:1.65;color:#c5dbc4;margin:0 0 10px">Одна команда: проверка сцен и голоса → подбор недостающих архивных кадров на ручную проверку → оригинальная музыка → Whisper → FFmpeg. Если сцены готовы, монтаж запускается сразу. Дополнительная 2.5D-анимация включается отдельной галочкой. Никаких платных AI API и автоматической публикации.</p>
   <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px"><input id="free-pipeline-music" type="checkbox" checked> Создать бесплатный фон, если музыки пока нет</label>
+  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;margin-bottom:10px"><input id="free-pipeline-original-art" type="checkbox"><span><strong>Заполнить пустые сцены художественными иллюстрациями автоматически</strong> — бесплатно, без AI API и ручной загрузки. Это тематические рисунки, не подлинные архивные фото. Твои исходники не заменяются.</span></label>
   <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;margin-bottom:10px">
     <input id="free-pipeline-animate" type="checkbox">
     <span>Дополнительно анимировать все фото с людьми в 2.5D на телефоне (MediaPipe + FFmpeg, без API-ключей). JPG/PNG обрабатываются по очереди, готовые MP4 не меняются, неподходящие кадры остаются для обычного плавного движения камеры. Может занять время и расходовать ресурсы сервера.</span>
