@@ -27,6 +27,11 @@ class MotionEngine {
  this.randomStars=Array.from({length:55},(_,i)=>({x:((i*137.11+61)%390)+20,y:(i*83.73+27)%330,r:(i%4===0?1.3:.7)}));
  }
  setOptions(o){this.options={...this.options,...o};}
+ setResolution(width=432,height=768){
+  if(![[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported output resolution');
+  this.canvas.width=width;this.canvas.height=height;
+  this.c=this.canvas.getContext('2d',{alpha:false});
+ }
  clear(bg){const c=this.c;c.clearRect(0,0,W,H);c.fillStyle=bg;c.fillRect(0,0,W,H)}
  grain(t){const c=this.c;c.save();c.globalAlpha=.04;for(let i=0;i<150;i++){const x=(i*167+Math.floor(t*14)*53)%W,y=(i*239+Math.floor(t*14)*19)%H;c.fillStyle=i%2?'#fff':'#05060d';c.fillRect(x,y,1.5,1.5)}c.restore()}
  skyline(t,P){const c=this.c;
@@ -218,7 +223,7 @@ class MotionEngine {
   }
   c.restore();c.textAlign='left';line(c,65,706,367,706,'#6d6173',3);line(c,65,706,65+302*clamp(t/this.options.duration),706,P.accent,4);
  }
- draw(time){const realTime=clamp(Number(time)||0,0,Number(this.options.duration)||18);const t=realTime*18/(Number(this.options.duration)||18);const P=palettes[this.options.style]||palettes.amber;
+ draw(time){this.c.setTransform(this.canvas.width/W,0,0,this.canvas.height/H,0,0);const realTime=clamp(Number(time)||0,0,Number(this.options.duration)||18);const t=realTime*18/(Number(this.options.duration)||18);const P=palettes[this.options.style]||palettes.amber;
   this.clear(P.base);let scene= t<3.3?0:t<6.1?1:t<12.5?2:t<15.7?3:4;
   const c=this.c;c.save();
   if(scene===0)this.scene0(t,P);else if(scene===1)this.scene1(t,P);else if(scene===2)this.scene2(t,P);else if(scene===3)this.scene3(t,P);else this.scene4(t,P);
