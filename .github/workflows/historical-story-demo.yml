@@ -71,3 +71,5 @@ jobs:
       - name: Stop isolated site
         if: always()
         run: docker rm -f historical-studio 2>/dev/null || true
+
+# vetted visual sources required: Gagarin/Vostok; refuse unrelated spacecraft photographs
