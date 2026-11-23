@@ -152,7 +152,7 @@ for(let i=0;i<curated.length;i++){
   const hints=[
    'Empty Vostok spacecraft capsule', 'Cosmonaut portrait inside the cockpit',
    'Vostok rocket launch', 'Earth orbit', 'Fiery spacecraft reentry',
-   'Capsule separation', 'Cosmonaut parachute descent', 'Earth from space'
+   'Cockpit interior inside the spacecraft', 'Cosmonaut parachute descent', 'Earth from space'
   ];
   const art=await api('/api/video/free/illustration?projectId='+id,{
    method:'POST',json:{conceptIndex:0,sceneIndex:i,topic:'Юрий Гагарин полёт в космос',
