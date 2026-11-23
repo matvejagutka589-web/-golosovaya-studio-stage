@@ -188,7 +188,7 @@ function render(engine,seconds){
    const glow=c.createRadialGradient(241,365,6,241,365,200);
    glow.addColorStop(0,'#f3b87332');glow.addColorStop(1,'#f3b87300');
    rect(c,0,90,432,500,glow);
-   engine.human(t,{x:235,y:424,scale:1.31,pose:'read',emotion,variant:v,mouthOpen:mouth,P});
+   engine.human(t,{x:235,y:424,scale:1.31,pose:'read',emotion,variant:v,gazeY:.65,mouthOpen:mouth,P});
    panel(c,52,'ЧИТАЕТ ПИСЬМО',scene.title,P);
   }else{
    // Insert shot of a moving opened letter; hands and seal occupy foreground.
@@ -225,12 +225,12 @@ function render(engine,seconds){
  case 'device':engine.liveMonitor(6.6+p*2,P);engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
  case 'dialogue':{
   const handshake=pose==='handshake',leadPose=handshake?'handshake':['wave','think','read','phone','celebrate'].includes(pose)?pose:'gesture';
-  engine.human(t,{x:handshake?129:132,y:464,scale:.91,pose:leadPose,emotion:mouth!==null&&!handshake?'speak':emotion,variant:v,facing:1,mouthOpen:mouth,P});
-  engine.human(t,{x:handshake?303:313,y:468,scale:.91,pose:handshake?'handshake':p>.55?'point':'gesture',emotion:handshake?'happy':p>.55?'surprise':'focus',variant:second,facing:handshake?-1:1,mouthOpen:mouth===null?null:0,P});
+  engine.human(t,{x:handshake?129:132,y:464,scale:.91,pose:leadPose,emotion:mouth!==null&&!handshake?'speak':emotion,variant:v,facing:1,gazeX:.7,mouthOpen:mouth,P});
+  engine.human(t,{x:handshake?303:313,y:468,scale:.91,pose:handshake?'handshake':p>.55?'point':'gesture',emotion:handshake?'happy':p>.55?'surprise':'focus',variant:second,facing:handshake?-1:1,gazeX:handshake?.7:-.7,mouthOpen:mouth===null?null:0,P});
   if(handshake){circle(c,216,517,5,P.accent);c.save();c.globalAlpha=.33;circle(c,216,517,14,P.accent);c.restore();}
   panel(c,78,handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);break;
  }
- case 'portrait':{const closePose=['wave','think','celebrate','phone','read'].includes(pose)?pose:'point';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,mouthOpen:mouth,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
+ case 'portrait':{const closePose=['wave','think','celebrate','phone','read'].includes(pose)?pose:'point';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;}
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
  case 'evidence':{
