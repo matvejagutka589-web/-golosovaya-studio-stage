@@ -30,6 +30,10 @@ jobs:
           node --check public/free-commons-ui.js
           node --check server.mjs
           node --check voice-master.mjs
+      - name: Prepare offline FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
           node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs
