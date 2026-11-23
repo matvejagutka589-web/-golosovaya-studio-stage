@@ -27,6 +27,7 @@ import {BudgetGateError} from './production-budget.mjs';
 import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,adverseStripeEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
 import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,inspectCommonsSearch} from './free-commons.mjs';
+import {searchCommonsVideos,resolveCommonsVideo,downloadCommonsVideo,transcodeCommonsExcerpt,validateExtractWindow} from './free-commons-video.mjs';
 import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
@@ -935,6 +936,92 @@ const server=http.createServer(async (req,res)=>{
         await rm(target,{force:true}).catch(()=>{});
         return fail(res,422,'Не удалось создать бесплатный кадр: '+String(error?.message||error).slice(0,180));
       }finally{illustrationBusy=false;}
+    }
+    // Licensed historical MOVING footage. Source stays on trusted Wikimedia
+    // host, only a silent short segment is re-encoded with the local FFmpeg.
+    // Never pretend a newsreel depicts the moment described by the voice.
+    if(pathname.startsWith('/api/video/free/commons-video/')){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const action=pathname.slice('/api/video/free/commons-video/'.length);
+      const day=new Date().toISOString().slice(0,10);
+      if(commonsDay.day!==day)commonsDay={day,searches:0,imports:0};
+      if(action==='search'&&req.method==='GET'){
+        if(commonsBusy||imageBusy)return fail(res,409,'Выполняется предыдущий поиск');
+        if(commonsDay.searches>=30)return fail(res,429,'Дневной лимит поиска архива исчерпан');
+        commonsBusy=true;commonsDay.searches++;
+        try{
+          const items=await searchCommonsVideos(url.searchParams.get('q'));
+          // No scene auto-match: titles and permissions do not establish
+          // which exact people or historic moment a newsreel depicts.
+          return json(res,200,{source:'Wikimedia Commons',kind:'original-historical-video',
+            items,manualRelevanceApprovalRequired:true,noAiRequests:true});
+        }catch(error){return fail(res,502,'Поиск хроники: '+String(error?.message||error).slice(0,165));}
+        finally{commonsBusy=false;}
+      }
+      if(action==='import'&&req.method==='POST'){
+        if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy||parallaxBusy)
+          return fail(res,409,'Подожди окончания предыдущей обработки');
+        if(commonsDay.imports>=20)return fail(res,429,'Дневной лимит архивных файлов исчерпан');
+        let body;try{body=JSON.parse((await limitBody(req,3000)).toString('utf8'));}
+        catch{return fail(res,400,'Некорректный запрос импорта хроники');}
+        if(!matchId(body?.projectId))return fail(res,400,'Неверный проект');
+        const concept=Number(body.conceptIndex),index=Number(body.sceneIndex);
+        if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
+          return fail(res,400,'Неверный номер сцены');
+        if(body.confirmedHistoricalContext!==true)return fail(res,422,
+          'Перед импортом необходимо подтвердить, что хроника соответствует сюжету');
+        let excerpt;
+        try{excerpt=validateExtractWindow(body.startSeconds??0,body.clipSeconds??4);}
+        catch(error){return fail(res,422,error.message);}
+        const project=store(body.projectId),key=concept+'-'+index,previous=project.clips[key];
+        if(previous&&body.replace!==true)return fail(res,409,
+          'Сцена уже содержит файл: подтверждение замены обязательно');
+        if(Object.values(project.clips).filter(x=>x.source==='commons-video').length>=6&&!previous)
+          return fail(res,429,'Для одного проекта доступно не более шести импортов хроники');
+        commonsBusy=true;commonsDay.imports++;
+        const base=path.join(projectRoot(body.projectId),body.projectId+'-commons-motion-'+randomBytes(7).toString('hex'));
+        let saved=null;
+        try{
+          const video=await resolveCommonsVideo(body.title);
+          const bytes=await downloadCommonsVideo(video);
+          const rawFile=base+'.'+video.format;
+          saved=base+'.mp4';
+          try{
+            await writeFile(rawFile,bytes,{flag:'wx',mode:0o600});
+            await transcodeCommonsExcerpt(rawFile,saved,{
+              startSeconds:excerpt.start,clipSeconds:excerpt.duration});
+          }finally{await rm(rawFile,{force:true}).catch(()=>{});}
+          const duration=await secondsOf(saved);
+          if(!Number.isFinite(duration)||duration<1.9||duration>7.4)
+            throw Error('Выбранный отрывок не содержит нужной длительности видео');
+          const clip={
+            path:saved,format:'mp4',source:'commons-video',
+            sourceTitle:video.title,sourcePage:video.sourceUrl,license:video.license,
+            licenseUrl:video.licenseUrl,creator:video.creator,
+            attributionRequired:video.attributionRequired,
+            originalVideoDescription:video.description,
+            excerptStartSeconds:excerpt.start,excerptSeconds:duration
+          };
+          project.clips[key]=clip;project.formats[key]='mp4';
+          try{await persist(project);}
+          catch(error){
+            if(previous){project.clips[key]=previous;project.formats[key]=previous.format;}
+            else{delete project.clips[key];delete project.formats[key];}
+            throw error;
+          }
+          if(previous?.source==='commons-video'&&previous.path!==saved&&
+             path.dirname(previous.path)===projectRoot(body.projectId))
+            await rm(previous.path,{force:true}).catch(()=>{});
+          return json(res,200,{ok:true,scene:key,kind:'historical-footage',
+            source:video.sourceUrl,title:video.title,license:video.license,
+            attributionRequired:video.attributionRequired,duration,
+            originalAudioRemoved:true,size:(await stat(saved)).size,paidAIRequests:0});
+        }catch(error){
+          if(saved)await rm(saved,{force:true}).catch(()=>{});
+          return fail(res,502,'Не удалось импортировать хронику: '+String(error?.message||error).slice(0,185));
+        }finally{commonsBusy=false;}
+      }
+      return fail(res,404,'Неизвестный метод архива видео');
     }
     if(pathname.startsWith('/api/video/free/commons/')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
