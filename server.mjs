@@ -577,6 +577,9 @@ const freeImageUpscaleScript=await readFile(new URL('./free-image-upscale.js',im
 const freeGpuKitScript=await readFile(new URL('./free-gpu-kit.js',import.meta.url));
 const freeGpuKitUiScript=await readFile(new URL('./free-gpu-kit-ui.js',import.meta.url));
 const gpuZimageRunner=await readFile(new URL('./gpu-zimage-runner.py',import.meta.url));
+const wanMotionKitScript=await readFile(new URL('./free-wan-motion-kit.js',import.meta.url));
+const wanMotionUiScript=await readFile(new URL('./free-wan-motion-ui.js',import.meta.url));
+const gpuWanRunner=await readFile(new URL('./gpu-wan-runner.py',import.meta.url));
 const freePersonCutoutScript=await readFile(new URL('./free-person-cutout.js',import.meta.url));
 const freeParallaxUiScript=await readFile(new URL('./free-parallax-ui.js',import.meta.url));
 const freeMusicUiScript=await readFile(new URL('./free-music-ui.js',import.meta.url));
@@ -1099,7 +1102,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестный метод архива');
     }
-    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-image-batch-ui.js'||pathname==='/free-image-quality.js'||pathname==='/free-scene-prompt.js'||pathname==='/free-image-upscale.js'||pathname==='/free-gpu-kit.js'||pathname==='/free-gpu-kit-ui.js'||pathname==='/gpu-zimage-runner.py'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/free-topic-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
+    if(req.method==='GET'&&(pathname==='/manifest.webmanifest'||pathname==='/voice-share-sw.js'||pathname==='/voice-inbox.js'||pathname==='/free-qwen.js'||pathname==='/free-commons-ui.js'||pathname==='/free-archive-plan.js'||pathname==='/free-local-image.js'||pathname==='/free-local-image-ui.js'||pathname==='/free-image-batch-ui.js'||pathname==='/free-image-quality.js'||pathname==='/free-scene-prompt.js'||pathname==='/free-image-upscale.js'||pathname==='/free-gpu-kit.js'||pathname==='/free-gpu-kit-ui.js'||pathname==='/gpu-zimage-runner.py'||pathname==='/free-wan-motion-kit.js'||pathname==='/free-wan-motion-ui.js'||pathname==='/gpu-wan-runner.py'||pathname==='/free-person-cutout.js'||pathname==='/free-parallax-ui.js'||pathname==='/free-music-ui.js'||pathname==='/free-pipeline-ui.js'||pathname==='/free-topic-ui.js'||pathname==='/studio-icon.svg'||pathname==='/studio-icon-192.png'||pathname==='/studio-icon-512.png')){
       const list={
         '/manifest.webmanifest':[appManifest,'application/manifest+json'],
         '/voice-share-sw.js':[shareWorker,'text/javascript; charset=utf-8'],
@@ -1116,6 +1119,9 @@ const server=http.createServer(async (req,res)=>{
         '/free-gpu-kit.js':[freeGpuKitScript,'text/javascript; charset=utf-8'],
         '/free-gpu-kit-ui.js':[freeGpuKitUiScript,'text/javascript; charset=utf-8'],
         '/gpu-zimage-runner.py':[gpuZimageRunner,'text/plain; charset=utf-8'],
+        '/free-wan-motion-kit.js':[wanMotionKitScript,'text/javascript; charset=utf-8'],
+        '/free-wan-motion-ui.js':[wanMotionUiScript,'text/javascript; charset=utf-8'],
+        '/gpu-wan-runner.py':[gpuWanRunner,'text/plain; charset=utf-8'],
         '/free-person-cutout.js':[freePersonCutoutScript,'text/javascript; charset=utf-8'],
         '/free-parallax-ui.js':[freeParallaxUiScript,'text/javascript; charset=utf-8'],
         '/free-music-ui.js':[freeMusicUiScript,'text/javascript; charset=utf-8'],
