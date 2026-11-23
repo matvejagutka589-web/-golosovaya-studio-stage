@@ -166,8 +166,6 @@ for(let i=0;i<curated.length;i++){
    illustrationKind:art.kind,historicalPhoto:false,license:'original illustration',
    importMode:'real Studio offline illustration route'});
  }
-
- }
 }
 if(credits.some(c=>c.title&&!relevant(c.title)))throw Error('Unrelated archive source escaped relevance gate');
 report.archivalFrames=archiveCount;
