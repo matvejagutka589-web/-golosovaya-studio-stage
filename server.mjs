@@ -14,6 +14,7 @@ import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
+import {reviewClipSources} from './editorial-media.mjs';
 import {checkOpeningVisuals} from './hook-quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
 import {buildMusicMixFilter,musicDuckingMode} from './audio-mix.mjs';
@@ -474,6 +475,16 @@ async function render(proj,opts) {
         quality.checks.push({key:'openingDistinctness',status:openingVisuals.status,
           detail:openingVisuals.detail||openingVisuals.reason||''});
       }
+    }
+    // Technical PASS alone does not prove an attractive documentary.
+    // Flag repeated archival sources and excessive blueprints/diagrams.
+    const editorial=reviewClipSources(clips);
+    quality.editorial=editorial;
+    if(editorial.warnings.length){
+      quality.warnings.push(...editorial.warnings);
+      quality.checks.push({key:'editorialSources',status:'WARN',
+        detail:'Обнаружены схемы или повторения архивных кадров'});
+      if(quality.status==='PASS')quality.status='WARN';
     }
     job.quality=quality;
     job.quality.voiceMode=job.voiceMasterMode;
