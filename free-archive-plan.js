@@ -35,11 +35,10 @@ function evaluate(item,query,topic){
  const title=String(item?.title||'');
  if(!/^File:[^<>?#]{3,185}\.(?:jpe?g|png)$/i.test(title))
   return {matched:false,score:0,reason:'Нет подходящего файла JPEG/PNG'};
- let url;
- try{url=new URL(item.pageUrl);}
- catch{return {matched:false,score:0,reason:'Неизвестный источник'};}
- if(url.protocol!=='https:'||url.hostname!=='commons.wikimedia.org'||!url.pathname.startsWith('/wiki/File:')||
-    url.username||url.password)
+ // Validate the exact Commons host without relying on a browser URL global.
+ // The same code is exercised inside isolated server-side JS tests.
+ const archiveLink=String(item.pageUrl||'');
+ if(!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^/?#]{5,450}$/i.test(archiveLink))
   return {matched:false,score:0,reason:'Неподтверждённый URL архива'};
  const q=words(query),t=words(topic),h=words(title.replace(/^File:/i,'').replace(/\.[a-z0-9]+$/i,''));
  if(!q.length||!h.length)return {matched:false,score:0,reason:'Недостаточно признаков темы'};
