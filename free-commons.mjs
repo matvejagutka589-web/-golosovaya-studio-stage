@@ -14,7 +14,7 @@ const publicDomainLicense=license=>/^(?:CC0(?:\s*1\.0)?|Public domain|Public Dom
 const attributionLicense=license=>/^CC BY (?:2\.0|2\.5|3\.0|4\.0)(?: (?:[a-z]{2}(?:-[a-z]{2})?|unported))?$/i.test(license);
 const permittedLicense=license=>publicDomainLicense(license)||attributionLicense(license);
 const safeThumb=url=>{
- try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'&&!u.username&&!u.password&&u.pathname.startsWith('/wikipedia/commons/')?u.href:null;}
+ try{const u=new URL(url);return u.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org'].includes(u.hostname)&&!u.port&&!u.username&&!u.password&&u.pathname.startsWith('/wikipedia/commons/')?u.href:null;}
  catch{return null;}
 };
 const sourceUrl=title=>'https://commons.wikimedia.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_')).replace(/%3A/i,':');
