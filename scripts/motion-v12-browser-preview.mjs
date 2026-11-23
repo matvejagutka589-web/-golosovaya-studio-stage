@@ -1,4 +1,4 @@
-// Motion V12: real Chromium visuals, absolutely no audio or TTS.
+// Motion V13: real Chromium depth, action and parallax, absolutely no audio or TTS.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -56,6 +56,35 @@ try{
   }
  }
  assert.ok(new Set(frames.map(x=>x.hash)).size>=12,'Storyboard repeated too many pictures');
+ // Visual-only depth test: foreground changes the picture, while scene story and actors stay unchanged.
+ const depthComparisons=[];
+ for(const [key,story] of stories){
+  const check=await page.evaluate(story=>{
+   const canvas=document.createElement('canvas');canvas.width=432;canvas.height=768;
+   const engine=new window.MotionEngine(canvas);
+   const plan=window.MotionDirector.create(story,18);
+   engine.setOptions({plan,duration:18,style:'amber',captions:[],transitionStyle:'cut',showSceneLabels:false,depthMotion:true});
+   const item=plan.scenes.find(x=>['archive','alley','station','park','cafe','workshop','office','home'].includes(x.location));
+   const t=item.start+(item.end-item.start)*.61;
+   engine.draw(t);
+   const withDepth=canvas.getContext('2d').getImageData(0,0,432,768).data.slice();
+   engine.setOptions({depthMotion:false});engine.draw(t);
+   const withoutDepth=canvas.getContext('2d').getImageData(0,0,432,768).data;
+   let amount=0,n=0;
+   for(let y=110;y<590;y+=7){
+    for(let x=2;x<432;x+=7){
+     // Near layers should chiefly affect edges, not faces or caption region.
+     if(x>105&&x<325)continue;
+     const i=(y*432+x)*4;
+     for(let k=0;k<3;k++){amount+=Math.abs(withDepth[i+k]-withoutDepth[i+k]);n++;}
+    }
+   }
+   return {location:item.location,depthDelta:amount/Math.max(1,n)};
+  },story);
+  assert.ok(check.depthDelta>1.5,key+' parallax not visible');
+  depthComparisons.push({key,...check,depthDelta:Number(check.depthDelta.toFixed(3))});
+ }
+
  const difference=await page.evaluate(()=>{
   const {c,engine,plan}=window.__v12;
   const selected=plan.scenes.find(x=>Math.abs(x.composition.horizontal)>=10);
@@ -74,9 +103,9 @@ try{
  });
  assert.ok(difference>2,'Composition metadata does not change rendered pixels');
  assert.deepEqual(errors,[],'JavaScript error on browser render');
- const report={version:12,stories:stories.length,frames,comparedPixelDelta:Number(difference.toFixed(3)),errors};
+ const report={version:13,stories:stories.length,frames,depthComparisons,comparedPixelDelta:Number(difference.toFixed(3)),errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
- console.log('MOTION V12 VISUAL CHROMIUM PASS '+JSON.stringify({
-  stories:report.stories,frames:frames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta
+ console.log('MOTION V13 VISUAL CHROMIUM PASS '+JSON.stringify({
+  stories:report.stories,frames:frames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta)
  }));
 }finally{await browser.close()}
