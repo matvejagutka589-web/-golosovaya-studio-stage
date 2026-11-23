@@ -72,3 +72,31 @@ test('REAL FFmpeg encoded H264 with motion passes and real static MP4 is rejecte
   assert.equal(good.requiresHumanVisualReview,true);
  }finally{await rm(d,{force:true,recursive:true});}
 });
+
+
+test('synthetic Ken Burns-style photograph translation is detected and cannot pass as real subject animation',()=>{
+ const pattern=(x,y)=>(x*79+y*41+((x*y)%127)*13)%256;
+ const frames=Array.from({length:24},(_,i)=>{
+  const b=Buffer.alloc(FRAME);
+  for(let y=0;y<170;y++)for(let x=0;x<96;x++)b[y*96+x]=pattern(x+i*2,y);
+  return b;
+ });
+ const q=inspectWanSamples(frames);
+ assert.equal(q.status,'REJECT',JSON.stringify(q));
+ assert.ok(q.cameraOnlyLikelihood>.88);
+ assert.match(q.warnings.join(' '),/сдвиг фотографии/);
+});
+test('independent object movement over stationary textured background is NOT mistaken for whole-frame pan',()=>{
+ const pattern=(x,y)=>(x*17+y*13+((x*y)%29)*3)%120;
+ const frames=Array.from({length:24},(_,i)=>{
+  const b=Buffer.alloc(FRAME);
+  for(let y=0;y<170;y++)for(let x=0;x<96;x++)
+   b[y*96+x]=pattern(x,y);
+  const x0=15+i%18;
+  for(let y=35;y<100;y++)for(let x=x0;x<x0+28;x++)b[y*96+x]=215;
+  return b;
+ });
+ const q=inspectWanSamples(frames);
+ assert.ok(q.status!=='REJECT',JSON.stringify(q));
+ assert.ok(q.cameraOnlyLikelihood<.3,JSON.stringify(q));
+});
