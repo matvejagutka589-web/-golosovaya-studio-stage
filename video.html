@@ -386,9 +386,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
               <label style="display:flex;align-items:start;gap:8px;font-size:11px;color:#d9e7d7;line-height:1.6;margin:12px 0"><input id="wan-confirm-reconstruction" type="checkbox"> Я просмотрел анимацию, проверил лица, руки, движения и соответствие сюжету. Это AI-реконструкция, не историческая видеозапись.</label>
               <div style="display:flex;gap:9px;flex-wrap:wrap">
                 <button id="wan-import" type="button" class="primary-btn" disabled>✓ Заменить картинку анимированным MP4</button>
+                <button id="wan-play" type="button" class="ghost-btn" disabled>▶ Открыть анимацию</button>
+                <button id="wan-inspect" type="button" class="ghost-btn" disabled>◉ Проверить движение</button>
                 <button id="wan-revert" type="button" class="ghost-btn" disabled>↶ Восстановить исходный кадр</button>
               </div>
               <p style="font-size:11px;line-height:1.65;color:#bed0bd;margin:12px 0">Нет компьютера или своей GPU? Можно попробовать <a href="/wan-free-colab.ipynb" download="golosovaya-wan-free-colab.ipynb" style="color:#b9ffd4;font-weight:700">скачать блокнот для бесплатной Colab GPU</a> и запустить его с телефона. Бесплатная GPU выделяется не всегда; модель большая, а файлы обрабатываются в среде Google. Платный тариф не требуется соглашаться оформлять.</p>
+              <p id="wan-quality-report" role="status" style="font-size:11px;line-height:1.65;color:#eed4aa;margin:9px 0;white-space:pre-wrap">После импорта покажем конкретные дефекты движения и сходство первого кадра с оригиналом.</p>
               <p id="wan-status" role="status" aria-live="polite" style="font-size:11px;color:#b9d4c0;line-height:1.65;margin:12px 0 0">Нейросетевая анимация требует GPU; на Railway только подготовка и импорт готового MP4.</p>
             </section>
             <section id="client-admin-panel" hidden style="margin:18px 0;padding:16px;border:1px solid #5e705e;border-radius:14px;background:#10231a">
