@@ -1,0 +1,83 @@
+// Render Motion V4 in a real headless Chromium Canvas; publish actual MP4 and stills.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir,writeFile,stat} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_CORE_PATH||'/tmp/motion-v4-deps/node_modules/playwright-core');
+const target=resolve('motion-v4-artifacts');await mkdir(target,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',
+ args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=swiftshader']});
+const page=await browser.newPage({viewport:{width:1120,height:950},deviceScaleFactor:1});
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+try{
+ await page.goto(pathToFileURL(resolve('motion-lab.html')).href,{waitUntil:'load',timeout:30000});
+ await page.waitForFunction(()=>window.MotionEngine&&window.MotionDirector,{timeout:15000});
+ const script='В старом архиве исследователь нашёл секретное письмо. Он прочитал записку и задумался. Затем позвонил своему другу. Два друга встретились в кафе и пожали руки. Внезапно за ними началась погоня. Наконец они раскрыли главную тайну.';
+ const duration=12;
+ const planning=await page.evaluate(({script,duration})=>{
+  const canvas=document.createElement('canvas');canvas.id='motion-v4-qa-canvas';canvas.width=720;canvas.height=1280;
+  canvas.style.cssText='display:block;width:360px;height:640px;position:absolute;left:600px;top:90px;z-index:50;';
+  document.body.append(canvas);
+  const engine=new window.MotionEngine(canvas);engine.setResolution(720,1280);
+  const plan=window.MotionDirector.create(script,duration);
+  if(!window.MotionDirector.validate(plan))throw Error('Invalid scene plan');
+  const words=script.trim().split(/\s+/),captions=[];
+  for(let i=0;i<4;i++){captions.push({start:i*3,end:(i+1)*3,text:words.slice(Math.floor(i*words.length/4),Math.floor((i+1)*words.length/4)).join(' ').toUpperCase()});}
+  engine.setOptions({duration,style:'amber',plan,captions});
+  window.__motionV4QA={canvas,engine,plan,duration};
+  return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
+ },{script,duration});
+ assert.equal(planning.directorVersion,4);assert.ok(planning.modes.length>=3);
+ const snapshots=[];
+ for(const t of [0.8,2.5,4.5,6.5,8.5,10.5]){
+  const data=await page.evaluate(t=>{const q=window.__motionV4QA;q.engine.draw(t);return q.canvas.toDataURL('image/png').split(',')[1]},t);
+  const buf=Buffer.from(data,'base64');const name='frame-'+String(t).replace('.','_')+'.png';
+  await writeFile(join(target,name),buf);snapshots.push({name,hash:createHash('sha256').update(buf).digest('hex').slice(0,12)});
+ }
+ assert.ok(new Set(snapshots.map(x=>x.hash)).size>=5,'Too many identical scene frames');
+ const result=await page.evaluate(async()=>{
+  const {canvas,engine,duration}=window.__motionV4QA;
+  if(!canvas.captureStream||!window.MediaRecorder)throw Error('No browser MediaRecorder');
+  const type=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
+  if(!type)throw Error('Unsupported MediaRecorder formats');
+  const audio=new AudioContext();await audio.resume();
+  const destination=audio.createMediaStreamDestination();
+  const osc=audio.createOscillator(),vol=audio.createGain();osc.frequency.value=165;osc.type='sine';vol.gain.value=.018;osc.connect(vol).connect(destination);
+  const movie=canvas.captureStream(30);
+  const stream=new MediaStream([...movie.getVideoTracks(),...destination.stream.getAudioTracks()]);
+  const chunks=[],recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:3400000,audioBitsPerSecond:96000});
+  const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    recorder.onerror=()=>reject(Error('MediaRecorder failed'));recorder.onstop=()=>resolve(new Blob(chunks,{type}));});
+  recorder.start(250);osc.start();
+  const start=performance.now();
+  await new Promise(resolve=>{
+   function frame(now){const sec=Math.min(duration,(now-start)/1000);
+    engine.draw(sec);if(sec>=duration)resolve();else requestAnimationFrame(frame);
+   }requestAnimationFrame(frame);
+  });
+  recorder.stop();osc.stop();const webm=await done;await audio.close();
+  const b64=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(webm);
+  });
+  return {base64:b64,bytes:webm.size,type};
+ });
+ assert.ok(result.bytes>10000,'Recorded WebM is unexpectedly small');
+ const webm=join(target,'motion-v4.webm'),mp4=join(target,'motion-v4.mp4');
+ await writeFile(webm,Buffer.from(result.base64,'base64'));
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',webm,
+  '-map','0:v:0','-map','0:a:0?','-vf','fps=30,format=yuv420p',
+  '-c:v','libx264','-preset','veryfast','-crf','24','-c:a','aac','-b:a','128k',
+  '-movflags','+faststart',mp4],{timeout:120000,stdio:'pipe'});
+ const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_type,width,height,r_frame_rate','-show_entries','format=duration','-of','json',mp4],{encoding:'utf8'}));
+ const video=probe.streams.find(s=>s.codec_type==='video'),sound=probe.streams.find(s=>s.codec_type==='audio');
+ assert.equal(video.width,720);assert.equal(video.height,1280);
+ assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
+ assert.deepEqual(errors,[]);
+ const report={...planning,duration,webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
+ console.log('MOTION V4 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+}finally{await browser.close()}
