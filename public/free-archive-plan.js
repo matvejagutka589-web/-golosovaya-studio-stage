@@ -1,49 +1,97 @@
-// Lightweight, deterministic archive shot planning. The browser never calls AI
-// services for this: queries come from editable storyboards or topic fallback.
+// Deterministic scene-to-archive matching. Search results are UNVERIFIED
+// historical media: filename similarity is not proof of identity/authenticity.
+// A person with the same surname must never silently pass a named-subject check.
 (()=>{
 'use strict';
-const STOP=new Set('a an the and or with from into across near around over under by of at to on in for is are was were shot close up camera cinematic documentary view photograph photo image film russian russia soviet history historic historical archival archive scene frame people person someone something important key detail dramatic lighting motion perspective tracking opening closing low high angle time'.split(' '));
-const normalize=value=>String(value??'').normalize('NFKC').replace(/[^\p{L}\p{N}\s-]/gu,' ').replace(/\s+/g,' ').trim().toLowerCase();
-const words=value=>normalize(value).split(' ').filter(token=>token.length>=3&&!STOP.has(token));
+const STOP=new Set(('a an the and or with from into across near around over under by of at to on in for is are was were '+
+'shot close up camera cinematic documentary view photograph photo image film russian russia soviet history historic historical archival archive scene frame people person someone something important key detail dramatic lighting motion perspective tracking opening closing low high angle time original old version collection jpg jpeg png file '+
+'и в во на по за это этот этой для его её их был была было есть как уже ещё когда который от но над под что кто из не '+
+'кадр сцена кадры фото фотография фотографии архив архивный исторический история документальный кинематографический первый').split(/\s+/));
+const ALIASES=[
+ ['gagarin','gagarina','gagarine','гагарин','гагарина','гагариным'],
+ ['yuri','yury','yuriy','yurij','iuri','юрий','юрии','юрием','юрия'],
+ ['vostok','восток','востока','востоком'],
+ ['stalin','сталина','сталин'],
+ ['moscow','москва','москвы','москве'],
+ ['ussr','ссср','sovietunion'],
+ ['space','космос','космосе','космический'],
+ ['funeral','похороны','похорон'],
+ ['red','красная','красной','красный'],
+ ['square','площадь','площади']
+];
+const alias=new Map(ALIASES.flatMap(group=>group.map(term=>[term,group[0]])));
+const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
+ .replace(/[^\p{L}\p{N}\s-]/gu,' ').replace(/\s+/g,' ').trim();
+const words=value=>[...new Set(normalize(value).split(/[\s-]+/).filter(t=>t.length>=3&&!STOP.has(t)).map(t=>alias.get(t)||t))];
+const contains=(text,token)=>words(text).includes(token);
 function queryFor(scene,topic){
  const manual=String(scene?.archiveQuery||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
- if(manual.length>=3&&words(manual).length>=1)return manual;
- // A topical search is safer than claiming that generic movie-shot words
- // describe authentic historical content.
+ if(manual.length>=3&&words(manual).length)return manual;
  return String(topic||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,100);
 }
-function score(item,query,topic){
- const tokens=[...new Set([...words(query),...words(topic)])];
- const hay=normalize(item?.title?.replace(/^File:/i,'').replace(/\.[a-z0-9]{2,5}$/i,''));
- if(!tokens.length||!hay)return 0;
- const matched=tokens.filter(t=>hay.includes(t));
- const queryTokens=words(query);
- const mainMatched=queryTokens.filter(t=>hay.includes(t));
- const coverage=matched.length/Math.max(1,tokens.length);
- const base=matched.length*3 + mainMatched.length*4 + coverage*5;
- const preferred=/(histor|archiv|museum|collection|фото|архив)/i.test(hay)?0.5:0;
- return Number((base+preferred).toFixed(2));
+const BAD_GAGARINS=/\b(grigory|grigoriy|grigori|gregory|gregori|georgy|georgiy|fyodor|fedor|fedorovich|grigoriyevich|g g gagarin|s i gagarin|fedor|sokolov|rokotov|kreutzinger)\b|григор|федор|георги|князь|княгин/i;
+const BAD_MEDIA=/\b(stamp|postal|coin|medal|postcard|meme|cartoon|sketch|painting|illustration|diagram|schematic|blueprint|insignia|puzzle|toy|replica|vector)\b|марка|монета|медаль|карикатура|схема|чертеж|рисунок|игрушка/i;
+function evaluate(item,query,topic){
+ const title=String(item?.title||'');
+ if(!/^File:[^<>?#]{3,185}\.(?:jpe?g|png)$/i.test(title))
+  return {matched:false,score:0,reason:'Нет подходящего файла JPEG/PNG'};
+ let url;
+ try{url=new URL(item.pageUrl);}
+ catch{return {matched:false,score:0,reason:'Неизвестный источник'};}
+ if(url.protocol!=='https:'||url.hostname!=='commons.wikimedia.org'||!url.pathname.startsWith('/wiki/File:')||
+    url.username||url.password)
+  return {matched:false,score:0,reason:'Неподтверждённый URL архива'};
+ const q=words(query),t=words(topic),h=words(title.replace(/^File:/i,'').replace(/\.[a-z0-9]+$/i,''));
+ if(!q.length||!h.length)return {matched:false,score:0,reason:'Недостаточно признаков темы'};
+ const hs=new Set(h),topicSet=new Set(t),matches=q.filter(x=>hs.has(x));
+ // Require ALL terms for two- or three-word scene descriptions; for longer
+ // descriptions allow one omission but never match on a single generic word.
+ const need=q.length===1?1:q.length<=3?q.length:Math.max(2,Math.ceil(q.length*.7));
+ if(matches.length<need)return {matched:false,score:0,reason:'Название не описывает выбранную сцену'};
+ if(t.length&& !t.some(x=>hs.has(x)) && !q.some(x=>topicSet.has(x)))
+  return {matched:false,score:0,reason:'Нет подтверждённой связи с темой'};
+ // Famous surnames can refer to other individuals (e.g. Grigory Gagarin).
+ // A Yuri-Gagarin story permits spacecraft titles when the scene query names
+ // Vostok, but NEVER permits an unrelated Gagarin or surname-only portrait.
+ const subject=[...t,...q];
+ const yuri=subject.includes('yuri')&&subject.includes('gagarin');
+ if(yuri&&hs.has('gagarin')){
+  if(BAD_GAGARINS.test(normalize(title)))
+   return {matched:false,score:0,reason:'Это может быть другой человек с фамилией Гагарин'};
+  if(!hs.has('yuri'))
+   return {matched:false,score:0,reason:'У фотографии не подтверждено имя Юрия Гагарина'};
+ }
+ const subjectNamed=subject.includes('gagarin')&&subject.includes('yuri');
+ if(subjectNamed&&hs.has('gagarin')&&BAD_GAGARINS.test(normalize(title)))
+  return {matched:false,score:0,reason:'Найден другой носитель фамилии'};
+ const score=Number((8*matches.length+4*matches.length/q.length+
+   1.5*t.filter(x=>hs.has(x)).length-(BAD_MEDIA.test(normalize(title))?7:0)).toFixed(2));
+ return {matched:score>=9,score:Math.max(0,score),reason:BAD_MEDIA.test(normalize(title))?
+  'Возможно рисунок или схема: проверь, что подходит для сцены':
+  'Название совпадает с запросом, но содержимое фото нужно проверить вручную',
+  matchedTokens:matches};
 }
+function score(item,query,topic){return evaluate(item,query,topic).score;}
 function suggestForScenes({scenes=[],topic='',resultsByQuery={},existingTitles=[]}={}){
  const used=new Set(existingTitles.map(x=>String(x).toLowerCase()));
  const suggestions=[];
  for(const [index,scene] of scenes.entries()){
   const query=queryFor(scene,topic),pool=resultsByQuery[query]||[];
-  let pick=null,best=-1;
+  let pick=null,best=-1,quality=null;
   for(const item of pool){
-   if(!item||used.has(String(item.title).toLowerCase())||!/^https:\/\/commons\.wikimedia\.org\//.test(item.pageUrl||''))continue;
-   const ranking=score(item,query,topic);
-   if(ranking>best){best=ranking;pick=item;}
+   if(!item||used.has(String(item.title).toLowerCase()))continue;
+   const detail=evaluate(item,query,topic);
+   if(!detail.matched)continue;
+   if(detail.score>best){best=detail.score;pick=item;quality=detail;}
   }
-  // Without at least one meaningful search-token overlap, never label an
-  // archive photo as a matching scene. Suggest manual verification instead.
-  if(best<=0||!pick)suggestions.push({index,query,match:null,score:0});
+  if(!pick)suggestions.push({index,query,match:null,score:0,accepted:false,reason:'Нет достаточно точного архивного совпадения'});
   else{
    used.add(String(pick.title).toLowerCase());
-   suggestions.push({index,query,match:pick,score:best});
+   suggestions.push({index,query,match:pick,score:best,accepted:false,
+    reason:quality.reason,matchedTokens:quality.matchedTokens,requiresManualReview:true});
   }
  }
  return suggestions;
 }
-window.__studioArchivePlan=Object.freeze({queryFor,score,suggestForScenes});
+window.__studioArchivePlan=Object.freeze({queryFor,score,evaluate,suggestForScenes});
 })();
