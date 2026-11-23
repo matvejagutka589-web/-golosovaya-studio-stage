@@ -45,14 +45,14 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
   :cameraFilter(camera,index,Math.ceil(seconds*30)+4);
  if(framing==='classic'){
   if(camera==='none')
-   return '['+index+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,'+tail;
+   return '['+index+':v]'+input+'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,'+tail;
   return '['+index+':v]scale=900:1600:force_original_aspect_ratio=increase,'+
    'crop=900:1600,setsar=1,'+motion+tail;
  }
  // Branch at source: soft dark background respects vertical 9:16; sharp
  // uncropped photo stays fully visible in centre for old landscape originals.
  const bg='bgs'+index,fg='fgs'+index,bgo='bg'+index,fgo='fg'+index;
- return '['+index+':v]fps=30,split=2['+bg+']['+fg+'];'+
+ return '['+index+':v]'+input+'split=2['+bg+']['+fg+'];'+
   '['+bg+']scale=180:320:force_original_aspect_ratio=increase,'+
   'crop=180:320,boxblur=luma_radius=12:luma_power=1,'+
   'scale=900:1600:flags=bicubic,eq=brightness=-0.18:saturation=0.73['+bgo+'];'+
@@ -65,10 +65,12 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
 // Wide real footage is just as vulnerable as historic photos: the default
 // vertical center crop could hide the subject for the entire moving clip.
 // Preserve its original frame with a soft moving backdrop, no AI invention.
-export function buildVideoSceneFilter({index,seconds,framing='classic'}={}){
+export function buildVideoSceneFilter({index,seconds,framing='classic',slowdown=1}={}){
  if(!Number.isInteger(index)||index<0||index>11)throw Error('Invalid video-scene index');
  if(!Number.isFinite(seconds)||seconds<.25||seconds>66)throw Error('Invalid video-scene length');
  if(!['classic','preserve-wide'].includes(framing))throw Error('Unknown video framing');
+ if(!Number.isFinite(slowdown)||slowdown<1||slowdown>1.5)throw Error('Invalid video slowdown');
+ const input='fps=30,setpts='+slowdown.toFixed(5)+'*(PTS-STARTPTS),';
  const tail='tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
   ',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+index+'];';
  if(framing==='classic')
