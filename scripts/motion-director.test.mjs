@@ -151,6 +151,17 @@ assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Sc
 assert.ok(scripted.scenes.every(x=>allSets.includes(x.location)),'Every scene has a recognized V6 set');
 assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
 assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
+// V9 design regression: optional on-screen scene headers must be disabled by default.
+const headerTest=director.create('Друзья встретились и поговорили. Они передали письмо друг другу. В конце выяснилась вся правда.',12);
+const firstDialogue=headerTest.scenes.find(x=>x.mode==='dialogue');
+assert.ok(firstDialogue,'Requires a talk scene to test label visibility');
+engine.setOptions({duration:headerTest.duration,plan:headerTest,captions:[],showSceneLabels:false});
+operations=0;engine.draw((firstDialogue.start+firstDialogue.end)/2);
+const withoutLabels=operations;
+engine.setOptions({showSceneLabels:true});
+operations=0;engine.draw((firstDialogue.start+firstDialogue.end)/2);
+assert.ok(operations>withoutLabels+4,'Manual opt-in must render the extra top header details');
+engine.setOptions({showSceneLabels:false});
 // V9: meaningful shot transitions, reusable buffer, correct actor continuity.
 assert.deepEqual(Array.from(director.TRANSITIONS),['auto','cut','dissolve','slide','wipe']);
 const continuity=director.create(
