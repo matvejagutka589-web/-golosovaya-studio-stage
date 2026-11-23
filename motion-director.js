@@ -1,4 +1,4 @@
-/* Motion Director V2: deterministic offline scene planning from a Russian script.
+/* Motion Director V3: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -15,10 +15,10 @@ const MOTIFS=[
  {id:'numbers',rx:/\d|рубл|доллар|процент|миллион|тысяч|стоим|цена|выгод|прибыл|заказ|доход|плат|продаж/i},
  {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
 ];
-const MODE_LABELS={room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
-const MODE_POSE={room:'type',street:'walk',dialogue:'gesture',portrait:'point',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
-const MODE_EMOTION={room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
-const ROUTES={mystery:['evidence','portrait','street','history','history'],history:['history','street','evidence','dialogue','portrait'],studio:['device','room','data','dialogue','portrait'],people:['dialogue','portrait','room','street','dialogue'],travel:['street','portrait','dialogue','street','room'],numbers:['data','device','portrait','room','data'],emotion:['portrait','dialogue','street','room','portrait'],general:['room','dialogue','street','portrait','room']};
+const MODE_LABELS={letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
+const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'point',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
+const MODE_EMOTION={letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
+const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
 function pieces(text,count){
  const segments=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim().split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(s=>s.trim()).filter(Boolean);
  if(!segments.length)return ['Новая история'];
@@ -36,7 +36,11 @@ function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=(
 function chooseMode(fragment,base,index,total,seed,prev){
  let chosen=base;
  const route=ROUTES[base]||ROUTES.general;
- if(/(?:\d|цена|сумм|млн|миллион|тысяч|доллар|рубл|процент|доход)/i.test(fragment))chosen='data';
+ if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
+ else if(/(?:письмо|конверт|записк|телеграмм|бумаг|послани|запечат)/i.test(fragment))chosen='letter';
+ else if(/(?:звон|телефон|смартфон|сообщени|переписк)/i.test(fragment))chosen='phone';
+ else if(/(?:погон|преслед|догон|убежал|побеж|бежал|бежать)/i.test(fragment))chosen='chase';
+ else if(/(?:\d|цена|сумм|млн|миллион|тысяч|доллар|рубл|процент|доход)/i.test(fragment))chosen='data';
  else if(/(?:архив|войн|СССР|Сталин|истори|документ|революц)/i.test(fragment))chosen='history';
  else if(/(?:тайн|скрыл|исчез|загад|тёмн|секрет|неизвест|ужас)/i.test(fragment))chosen='evidence';
  else if(/(?:разговор|сказал|встрет|друг|люди|семья|человек|спросил)/i.test(fragment))chosen='dialogue';
@@ -47,6 +51,16 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  if(index<total-1&&chosen===prev){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
+}
+function actionFrom(text,mode){
+ const s=String(text||'');
+ if(/(?:телефон|звон|смартфон|сообщени|переписк)/i.test(s))return 'phone';
+ if(/(?:письмо|конверт|прочитал|читать|записк|бумаг|документ)/i.test(s))return 'read';
+ if(/(?:беж|погон|преслед|догон|убежал)/i.test(s))return 'run';
+ if(/(?:привет|помахал|прощал|встречал)/i.test(s))return 'wave';
+ if(/(?:думал|размышл|задум|вспомн|решил|сомнева)/i.test(s))return 'think';
+ if(/(?:радост|побед|праздн|счастл|обрад)/i.test(s))return 'celebrate';
+ return MODE_POSE[mode]||'gesture';
 }
 function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
 function create(text,duration=18){
@@ -62,15 +76,16 @@ function create(text,duration=18){
   const mode=chooseMode(parts[i],overall,i,count,seed,prev);
   const cam=['push','drift','track','pull'][(seed+i*3)%4];
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,
-   pose:MODE_POSE[mode],emotion:/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:(seed+i)%2,metric:metricFrom(parts[i]),
+   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%4,secondaryVariant:(seed%4+1)%4,metric:metricFrom(parts[i]),
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
- return {version:2,engine:'offline-rules',theme:overall,duration,seed,scenes};
+ return {version:3,engine:'offline-rules',theme:overall,duration,seed,scenes};
 }
-function validate(plan){if(!plan||plan.version!==2||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
+function validate(plan){if(!plan||plan.version!==3||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
 function colorHex(c,from,to,n){const v=c.createLinearGradient(0,from,0,to);v.addColorStop(0,n[0]);v.addColorStop(1,n[1]);return v}
 function rect(c,x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}else c.fillRect(x,y,w,h)}
+function circle(c,x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()}
 function text(c,value,x,y,sz=16,color='#f8ecdc',width=365){c.fillStyle=color;c.font=`800 ${sz}px "DejaVu Sans",sans-serif`;c.textAlign='center';c.fillText(String(value||''),x,y,width);c.textAlign='start'}
 function panel(c,top,heading,sub,P){
  rect(c,35,top,362,89,'#0e1c2de8',11);c.lineWidth=2;c.strokeStyle=P.accent;c.strokeRect(35,top,362,89);
@@ -90,7 +105,7 @@ function render(engine,seconds){
  const zoom=scene.camera==='push'?1+.09*p:scene.camera==='pull'?1.09-.09*p:1.025;
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
  c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
- const pose=scene.pose,emotion=scene.emotion,v=scene.variant;
+ const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4);
  if(['room','device','dialogue','portrait'].includes(scene.mode))engine.room(t,P);
  else engine.skyline(t,P);
  switch(scene.mode){
