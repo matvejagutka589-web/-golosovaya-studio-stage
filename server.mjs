@@ -22,7 +22,8 @@ import {detectNarrationPauses,planSceneTiming,sceneTimingMode,openingPaceMode} f
 import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
-import {createClientDeliverables,DeliveryError} from './client-deliverables.mjs';
+import {createClientDeliverables,DeliveryError,probeMp4,validateVideoBytes} from './client-deliverables.mjs';
+import {wanSourceGate,validateWanMotionMedia,wanSourceMetadata} from './wan-motion-verify.mjs';
 import {BudgetGateError} from './production-budget.mjs';
 import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,adverseStripeEvent,StripeBridgeError} from './stripe-checkout.mjs';
 import {paidAIAllowed,freeStackCapabilities,offlineVoiceAvailable,synthesizeOfflineVoice,normalizeNarration} from './free-stack.mjs';
@@ -1540,6 +1541,88 @@ const server=http.createServer(async (req,res)=>{
         return json(res,200,report);
       }catch(error){return fail(res,400,String(error?.message||error).slice(0,180));}
     }
+    // Genuine AI image-to-video is GENERATED OUTSIDE Railway on a user-owned
+    // GPU. The upload is manually reviewed, validated and reversible.
+    if(bodyRoute==='wan-import'&&req.method==='POST'){
+      const concept=Number(url.searchParams.get('conceptIndex')),
+        index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
+        return fail(res,400,'Некорректная сцена анимации');
+      if(url.searchParams.get('approved')!=='1'||url.searchParams.get('reconstruction')!=='1')
+        return fail(res,422,'Подтверди просмотр созданного клипа и статус AI-реконструкции');
+      if(running||autoBusy||asrBusy||motionBusy||imageBusy||parallaxBusy||voiceTransferBusy)
+        return fail(res,409,'Studio занята сборкой. Исходники не затронуты.');
+      const key=concept+'-'+index,lock=projectId+':'+key,project=store(projectId),old=project.clips[key];
+      if(guardedClipWrites.has(lock))return fail(res,409,'Сцена уже обновляется');
+      try{wanSourceGate(old,{manualDeclaration:url.searchParams.get('ownAiImage')==='1'});}
+      catch(error){return fail(res,422,String(error.message).slice(0,160));}
+      if(!['video/mp4','application/octet-stream'].includes(String(req.headers['content-type']||'').split(';')[0]))
+        return fail(res,415,'Требуется MP4 с H.264');
+      const max=24*1024*1024;
+      if(Number(req.headers['content-length']||0)>max)return fail(res,413,'Видео превышает 24 МБ');
+      guardedClipWrites.add(lock);
+      let staged=null;
+      try{
+        const bytes=await limitBody(req,max);
+        validateVideoBytes(bytes);
+        // Unique create-only path. Never overwrite the original image or MP4.
+        staged=path.join(projectRoot(projectId),projectId+'-wan-'+randomBytes(8).toString('hex')+'.mp4');
+        await writeFile(staged,bytes,{flag:'wx',mode:0o600});
+        const media=validateWanMotionMedia(await probeMp4(staged));
+        // Guard against concurrent manual uploads or archive replacements.
+        if(project.clips[key]!==old)throw Error('Сцена изменилась во время проверки');
+        const next=wanSourceMetadata(old,{
+          sourcePath:old.path,motionPath:staged,seconds:media.durationSeconds
+        });
+        project.clips[key]=next;project.formats[key]='mp4';
+        try{await persist(project);}
+        catch(error){project.clips[key]=old;project.formats[key]=old.format;throw error;}
+        return json(res,200,{ok:true,scene:key,source:'wan-image-to-video',
+          duration:media.durationSeconds,bytes:bytes.length,aiReconstruction:true,
+          realDiffusionAnimation:true,preservedOriginal:true,
+          generatedOnStudioGpu:false,automaticGpuBilling:false});
+      }catch(error){
+        if(staged)await rm(staged,{force:true}).catch(()=>{});
+        return fail(res,422,'Wan MP4: '+String(error?.message||error).slice(0,170));
+      }finally{guardedClipWrites.delete(lock);}
+    }
+    if(bodyRoute==='wan-revert'&&req.method==='POST'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
+        return fail(res,400,'Неверная сцена');
+      if(running||autoBusy||parallaxBusy||imageBusy)return fail(res,409,'Studio занята');
+      const project=store(projectId),key=concept+'-'+index,clip=project.clips[key],original=clip?.originalImagePath;
+      if(!clip||clip.source!=='wan-image-to-video'||typeof original!=='string'||
+         path.dirname(original)!==projectRoot(projectId)||!['jpg','png'].includes(clip.originalImageFormat))
+        return fail(res,404,'В сцене нет анимации Wan с сохранённым оригиналом');
+      let originalInfo;
+      try{originalInfo=await stat(original);}
+      catch{return fail(res,404,'Оригинал не найден');}
+      if(!originalInfo.isFile())return fail(res,404,'Оригинал повреждён');
+      const restored={...clip,path:original,format:clip.originalImageFormat,source:clip.originSource||'uploaded'};
+      for(const key of ['originalImagePath','originalImageFormat','originSource','isAiReconstruction',
+        'animationEngine','sourceHistoricallyAuthenticVideo','seconds'])delete restored[key];
+      project.clips[key]=restored;project.formats[key]=restored.format;
+      try{await persist(project);}
+      catch(error){project.clips[key]=clip;project.formats[key]='mp4';return fail(res,500,'Не удалось вернуть оригинал');}
+      if(typeof clip.path==='string'&&path.dirname(clip.path)===projectRoot(projectId))
+        await rm(clip.path,{force:true}).catch(()=>{});
+      return json(res,200,{ok:true,scene:key,restoredOriginal:true});
+    }
+    if(bodyRoute==='wan-preview'&&req.method==='GET'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
+        return fail(res,400,'Неверная сцена');
+      const clip=store(projectId).clips[concept+'-'+index];
+      if(!clip||clip.source!=='wan-image-to-video'||clip.format!=='mp4'||typeof clip.path!=='string'
+        ||path.dirname(clip.path)!==projectRoot(projectId))return fail(res,404,'Анимация отсутствует');
+      try{
+        const st=await stat(clip.path);
+        res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':st.size,
+          'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+        createReadStream(clip.path).pipe(res);return;
+      }catch{return fail(res,404,'Анимация недоступна');}
+    }
     if(bodyRoute==='parallax-source'&&req.method==='GET'){
       const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
       if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)return fail(res,400,'Некорректная сцена');
@@ -1646,7 +1729,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,illustrationScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='user-declared-ai-illustration'),originalArtScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='original-illustration'),clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||c.source==='commons-video'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,illustrationScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='user-declared-ai-illustration'),originalArtScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='original-illustration'),wanMotionScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='wan-image-to-video'),clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||c.source==='commons-video'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
