@@ -58,3 +58,12 @@ test('invalid project identifiers or extra scenes are safely rejected',async()=>
  await assert.rejects(inspectProjectForRender({project:project(),conceptIndex:0,sceneCount:11,checkFile}),/Неверный/);
  await assert.rejects(inspectProjectForRender({project:project(),conceptIndex:4,sceneCount:2,checkFile}),/Неверный/);
 });
+
+test('preflight calls out diagram-heavy archive without pretending to verify history',async()=>{
+ const p=project();
+ p.clips['0-0']={...p.clips['0-0'],source:'commons',sourceTitle:'File:Vostok spacecraft drawing.jpg'};
+ p.clips['0-1']={...p.clips['0-1'],source:'commons',sourceTitle:'File:Vostok cutaway scheme.png'};
+ const r=await inspectProjectForRender({project:p,conceptIndex:0,sceneCount:2,asrInstalled:true,checkFile});
+ assert.equal(r.ready,true);
+ assert.equal(r.stages.find(x=>x.id==='editorial').requiresReview,false,'small two-scene project uses threshold');
+});
