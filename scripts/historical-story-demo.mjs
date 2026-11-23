@@ -11,7 +11,7 @@ const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
 if(!secret||secret.length<24)throw Error('Missing isolated E2E access key');
 const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
-const id='qa-gagarin-site-e2e-031';
+const id='qa-gagarin-site-e2e-010shot';
 const auth={'X-Video-Access':secret};
 const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. Позже его встречали как героя. А полёт длился всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
@@ -86,9 +86,11 @@ const curated=[
  ['File:Космонавт Юрий Гагарин.jpg','File:Гагарин в корабле.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Капсула спускаемого аппарата корабля "Восток" (Центральный дом авиации и космонавтики).jpg','File:Vostok 1 after landing.jpg','File:Vostok cutaway crew seating.jpg'],
  ['File:Vostok launch vehicle.jpg','File:Vostok spacecraft rocket.jpg','File:Gagarin 12 April 1961.jpg'],
+ ['File:Yuri Gagarin portrait.png','File:Космонавт Юрий Гагарин.jpg','File:Гагарин перед полётом.jpg'],
+ ['File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg','File:Yuri Gagarin.png'],
  ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
-const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait'];
+const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait historic','Gagarin 1961 Moscow homecoming','Gagarin portrait'];
 const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок)/i.test(title);
 const used=new Set();let archiveCount=0,archivalVideoCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
@@ -121,7 +123,7 @@ for(let i=0;i<curated.length;i++){
  // The original post-flight Universal Newsreel shows Gagarin being greeted
  // AFTER his flight, not the parachute landing itself. Use only in closing
  // scene after the narration transitions to his hero's welcome.
- if(i===7){
+ if(i===9){
   const reel='File:1961-04-19 First Pictures-Yuri Gagarin-selection.ogv';
   try{
    const got=await api('/api/video/free/commons-video/import',{method:'POST',json:{
@@ -173,7 +175,7 @@ for(let i=0;i<curated.length;i++){
   const hints=[
    'Empty Vostok spacecraft capsule', 'Cosmonaut portrait inside the cockpit',
    'Vostok rocket launch', 'Earth orbit', 'Fiery spacecraft reentry',
-   'Cockpit interior inside the spacecraft', 'Cosmonaut parachute descent', 'Earth from space'
+   'Cockpit interior inside the spacecraft', 'Cosmonaut parachute descent', 'Gagarin astronaut portrait', 'Moscow crowds celebrating first spaceflight', 'Earth from space'
   ];
   const art=await api('/api/video/free/illustration?projectId='+id,{
    method:'POST',json:{conceptIndex:0,sceneIndex:i,topic:'Юрий Гагарин полёт в космос',
@@ -192,19 +194,19 @@ if(credits.some(c=>c.title&&!relevant(c.title)&&c.medium!=='genuine moving film'
 report.archivalFrames=archiveCount;
 report.historicalVideoScenes=archivalVideoCount;
 report.originalIllustrations=credits.filter(c=>c.historicalPhoto===false).length;
-mark('Eight story-based scenes with credited archive, optional original newsreel and non-archival art',archiveCount===8,{archiveCount,archivalVideoCount,originalIllustrations:report.originalIllustrations,blankTitleCards:0});
+mark('Ten story-based scenes with credited archive, original newsreel and non-archival art',archiveCount===10,{archiveCount,archivalVideoCount,originalIllustrations:report.originalIllustrations,blankTitleCards:0});
 await writeFile(join(out,'source-credits.json'),JSON.stringify(credits,null,2));
 
 const assets=await api('/api/video/render/assets?projectId='+id);
-if(!assets.voice||!assets.music||assets.clips.length!==8||assets.originalArtScenes.length!==report.originalIllustrations)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
+if(!assets.voice||!assets.music||assets.clips.length!==10||assets.originalArtScenes.length!==report.originalIllustrations)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
 mark('Site pre-render asset audit',true,{voice:assets.voice,scenes:assets.clips.length,music:assets.music});
-const preflight=await api('/api/video/render/preflight?projectId='+id+'&conceptIndex=0&sceneCount=8&allowRobotVoice=1&subtitles=on');
+const preflight=await api('/api/video/render/preflight?projectId='+id+'&conceptIndex=0&sceneCount=10&allowRobotVoice=1&subtitles=on');
 mark('Server preflight',Boolean(preflight),{ready:preflight.ready??preflight.ok??null});
-const req={projectId:id,conceptIndex:0,sceneCount:8,script,generateFreeVoice:false,
+const req={projectId:id,conceptIndex:0,sceneCount:10,script,generateFreeVoice:false,
  musicMode:'uploaded',subtitles:'simple',musicVolume:0.11,layoutMode:'cinematic',
  language:'ru',wordsPerCard:3,alignmentMode:'script',voiceMasterMode:'standard',
  musicDuckingMode:'auto',transitionType:'fade',cameraMode:'cinematic',
- sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.6,1.25,1,1,1,1,1,1]};
+ sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.6,1.25,1,1,1,1,1,1,1,1]};
 const submitted=await api('/api/video/render/auto-submit?projectId='+id,{method:'POST',json:req});
 mark('Full site auto pipeline accepted',true,submitted);
 let final=null;
