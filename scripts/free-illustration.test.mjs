@@ -11,6 +11,7 @@ test('scene-aware story art picks meaningful subjects without AI or paid service
  assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Vostok rocket launch',index:2}), 'rocket');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',index:0}), 'capsule');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',index:7}), 'earth');
+ assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Yuri Gagarin',index:6}), 'parachute');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Empty Vostok spacecraft capsule',index:0}), 'capsule');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Cockpit interior inside the spacecraft',index:5}), 'cockpit');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Earth seen from outer space',index:7}), 'earth');
