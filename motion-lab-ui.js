@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),canvas=$('stage'),engine=new window.MotionEngine(canvas);
-let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null,hasSrt=false;
+let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null,hasSrt=false,previewAudioCtx=null,cancelRequested=false;
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 function updateDirector(){
  const plan=window.MotionDirector.create($('script').value,duration);
@@ -29,8 +29,33 @@ const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padSta
 function setStatus(s){$('status').textContent=s}
 function render(){engine.draw(time);$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 function tick(now){if(!playing)return;time=Math.min(duration,(now-mark)/1000);render();if(time>=duration){stop();return}raf=requestAnimationFrame(tick)}
-function start(at=time,playVoice=true){stop();time=Math.min(at,duration);playing=true;mark=performance.now()-1000*time;if(playVoice&&voiceAudio){voiceAudio.currentTime=time;voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'))}raf=requestAnimationFrame(tick)}
-function stop(){playing=false;cancelAnimationFrame(raf);if(voiceAudio&&!voiceAudio.paused)voiceAudio.pause()}
+function start(at=time,playVoice=true){
+ stop();time=Math.min(at,duration);playing=true;mark=performance.now()-1000*time;
+ if(playVoice&&voiceAudio){
+  voiceAudio.currentTime=time;
+  voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'));
+ }
+ if(playVoice&&window.MotionSoundscape&&$('sfx').value!=='off'){
+  try{
+   const context=new(window.AudioContext||window.webkitAudioContext)();
+   previewAudioCtx=context;
+   context.resume().then(()=>{
+    if(previewAudioCtx!==context)return;
+    const cues=window.MotionSoundscape.events(engine.options.plan,duration);
+    window.MotionSoundscape.schedule(context,context.destination,cues,context.currentTime+.04,
+     {offset:time,level:$('sfx').value,voiceOn:!!voiceAudio});
+   }).catch(()=>{});
+  }catch{}
+ }
+ raf=requestAnimationFrame(tick);
+}
+function stop(){
+ playing=false;cancelAnimationFrame(raf);
+ if(voiceAudio&&!voiceAudio.paused)voiceAudio.pause();
+ if(previewAudioCtx){
+  const ctx=previewAudioCtx;previewAudioCtx=null;ctx.close().catch(()=>{});
+ }
+}
 function normalizeText(s){return s.replace(/\s+/g,' ').trim().slice(0,1600)}
 function makeCaptions(text,seconds){
  const words=normalizeText(text).split(' ').filter(Boolean);
@@ -143,6 +168,26 @@ $('voice').onchange=async e=>{
  }
 };
 $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>500000){setStatus('SRT слишком большой');return}const lines=readSrt(await f.text());if(!lines.length){setStatus('В SRT не найдены подходящие таймкоды');return}hasSrt=true;engine.setOptions({captions:lines});setStatus(`Загружено титров: ${lines.length}. Используются точные таймкоды.`);render()};
+function runPreflight(){
+ const report=window.MotionQuality.frameCheck(engine.options.plan,{
+  captions:engine.options.captions||[],style:$('theme').value,
+  transitionStyle:$('cuts').value,voiceDuration:voiceAudio?.duration||null,
+  voiceEnvelope:engine.options.voiceEnvelope||null
+ });
+ window.__motionLastQA=report;
+ $('qaReport').style.display='block';
+ $('qaReport').textContent=window.MotionQuality.summary(report)+
+  '\nСистема проверяет тайминги, наличие содержательных кадров и технические сбои; она не оценивает художественный уровень.';
+ return report;
+}
+$('qaCheck').onclick=()=>{
+ if(recording)return;
+ stop();updateDirector();
+ if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
+ const report=runPreflight();
+ setStatus(report.ok?'Техническая проверка сцен завершена.':'Исправь ошибки из отчёта перед экспортом.');
+ render();
+};
 let converterBusy=false;
 $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
  stop();updateDirector();if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});const outputWidth=Number($('quality').value)===1080?1080:720;engine.setResolution(outputWidth,Math.round(outputWidth*16/9));recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
