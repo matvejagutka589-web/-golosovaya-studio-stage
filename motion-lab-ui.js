@@ -101,6 +101,16 @@ function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur')
 $('dur').addEventListener('change',()=>{if(voiceAudio){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});render()});
 $('apply').onclick=()=>{if(recording)return;hasSrt=false;updateDirector();engine.setOptions({captions:makeCaptions($('script').value,duration)});setStatus('Текст применён. Синхронизация без SRT — приблизительная.');render()};
 $('reset').onclick=()=>{if(recording)return;hasSrt=false;$('script').value='';setDuration(18);engine.setOptions({captions:DEMO});updateDirector();render()};
+$('demo-v8').onclick=()=>{
+ if(recording)return;stop();hasSrt=false;
+ $('script').value='В кафе встретились два старых друга. Первый осторожно передал второму секретный конверт. Второй принял письмо и внимательно прочитал его. Внезапно зазвонил телефон. Они посмотрели друг на друга и поняли, что нашли разгадку.';
+ if(!voiceAudio)setDuration(15);
+ updateDirector();
+ engine.setOptions({captions:makeCaptions($('script').value,duration)});
+ time=0;render();
+ setStatus('Режиссёр V8 создал демонстрацию передачи письма и диалога.');
+};
+
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
 $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number($('seek').value);render();if(was)start(time)};
 $('voice').onchange=async e=>{
