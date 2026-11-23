@@ -61,12 +61,26 @@ def verified_project(base):
     return manifest, graph, path
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """ComfyUI must never redirect the uploaded face or input data to an outside host."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise RuntimeError('ComfyUI redirected to a different URL; denied to protect private scene files')
+
+
+_LOCAL_HTTP = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), NoRedirects())
+
+
 def request(url, body=None, content_type=None, timeout=15):
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or parsed.username or parsed.password or parsed.fragment):
+        raise ValueError('Model input must never leave this local ComfyUI runtime')
     headers = {'User-Agent': 'GolosovayaStudio-LocalWan/1.0'}
     if body is not None and content_type:
         headers['Content-Type'] = content_type
     req = urllib.request.Request(url, data=body, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as response:
+    with _LOCAL_HTTP.open(req, timeout=timeout) as response:
         if int(response.status) != 200:
             raise RuntimeError('ComfyUI returned HTTP ' + str(response.status))
         data = response.read(MAX_DOWNLOAD + 1)
