@@ -79,7 +79,7 @@ async function prepare({alreadyApproved=false}={}){
     const art=await request('free/illustration',project,{
      method:'POST',body:JSON.stringify({conceptIndex:concept,sceneIndex:index,
       topic:String(m.topic||'').slice(0,180),
-      sceneHint:String(scene.archiveQuery||scene.shot||scene.prompt||'').slice(0,260)})
+      sceneHint:String(scene.shot||scene.prompt||scene.archiveQuery||'').slice(0,260)})
     });
     if(!art.ok||art.source!=='original-illustration'||art.externalAIRequests!==0)
      throw Error('Нельзя подтвердить бесплатный источник иллюстрации для сцены '+(index+1));
