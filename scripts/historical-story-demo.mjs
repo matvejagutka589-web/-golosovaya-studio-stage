@@ -106,7 +106,7 @@ const getCommonsLicensed=async title=>{
  if(!/^(?:Public domain|CC0(?: 1\.0)?|CC BY (?:2\.0|3\.0|4\.0))$/i.test(license))throw Error('License not on allow-list: '+license);
  if(!['image/jpeg','image/png'].includes(img.mime))throw Error('Not an accepted image MIME');
  const imageUrl=new URL(img.thumburl||img.url||'');
- if(imageUrl.protocol!=='https:'||imageUrl.hostname!=='upload.wikimedia.org')
+ if(imageUrl.protocol!=='https:'||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(imageUrl.hostname)||imageUrl.port||!imageUrl.pathname.startsWith('/wikipedia/commons/'))
   throw Error('Image host not trusted');
  const rr=await fetch(imageUrl,{headers:{'Accept':'image/jpeg,image/png'},signal:AbortSignal.timeout(18000)});
  if(!rr.ok)throw Error('Commons image HTTP '+rr.status);
