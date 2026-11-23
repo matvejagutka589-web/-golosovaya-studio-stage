@@ -19,18 +19,44 @@ const MODE_LABELS={letter:'Письмо / улика',phone:'Телефон / с
 const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'point',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
 const MODE_EMOTION={letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
 const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
-function pieces(text,count){
- const segments=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim().split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(s=>s.trim()).filter(Boolean);
- if(!segments.length)return ['Новая история'];
- // Balance unequal paragraphs; retain chronological order and all words.
- const words=segments.join(' ').split(/\s+/).filter(Boolean);
- const result=[];let at=0;
- for(let k=0;k<count;k++){
-  const remaining=words.length-at,slots=count-k;
-  const n=Math.max(0,Math.ceil(remaining/slots));
-  result.push(words.slice(at,at+n).join(' '));at+=n;
+function pieces(text,targetCount){
+ const sentences=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim()
+  .split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(x=>x.trim()).filter(Boolean);
+ if(!sentences.length)return ['Новая история','Продолжение истории','Итог истории'];
+ const count=Math.max(3,Math.min(10,targetCount)),out=[];
+ // Join complete neighboring sentences if there are more sentences than available cuts.
+ if(sentences.length>=count){
+  let from=0;
+  for(let i=0;i<count;i++){
+   const n=Math.ceil((sentences.length-from)/(count-i));
+   out.push(sentences.slice(from,from+n).join(' '));from+=n;
+  }
+ }else{
+  // Preserve short sentences as beats; split only longer beats to fill the timeline.
+  const slots=sentences.map(()=>1);let assigned=slots.length;
+  while(assigned<count){
+   let best=-1,score=0;
+   for(let i=0;i<sentences.length;i++){
+    const words=sentences[i].split(/\s+/).filter(Boolean).length;
+    const capacity=words/slots[i];
+    if(words>=2*(slots[i]+1)&&capacity>score){best=i;score=capacity;}
+   }
+   if(best<0)break;slots[best]++;assigned++;
+  }
+  for(let i=0;i<sentences.length;i++){
+   // Word joiner keeps two-word interaction cues (e.g. handshake) in the same beat.
+   const safe=sentences[i].replace(/(пожали?|пожал)\s+(руки|руку)/ig,'$1\u2060$2')
+    .replace(/(протянул)\s+(руку)/ig,'$1\u2060$2');
+   const words=safe.split(/\s+/).filter(Boolean);let from=0;
+   for(let n=0;n<slots[i];n++){
+    const length=Math.ceil((words.length-from)/(slots[i]-n));
+    out.push(words.slice(from,from+length).join(' ').replace(/\u2060/g,' '));
+    from+=length;
+   }
+  }
  }
- return result;
+ while(out.length<3)out.push(out[out.length-1]||'Продолжение истории');
+ return out;
 }
 function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=([...String(text).matchAll(new RegExp(m.rx.source,'ig'))]).length;if(n>score){score=n;best=m.id}}return best}
 function chooseMode(fragment,base,index,total,seed,prev){
@@ -70,7 +96,9 @@ function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|
 function create(text,duration=18){
  text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
  duration=clamp(Number(duration)||18,6,60);
- const count=clamp(Math.floor(duration/3.1),3,10),parts=pieces(text,count);
+ const sentences=text.split(/[.!?…]+/).map(x=>x.trim()).filter(Boolean);
+ const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,10)),3,10);
+ const parts=pieces(text,planned),count=parts.length;
  const overall=theme(text),seed=hash(text||'Golosovaya');
  const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
  const minimum=1.4,free=duration-count*minimum;
