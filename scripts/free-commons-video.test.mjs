@@ -130,3 +130,17 @@ test('newsreel daily budget is separate from exhausted photo searches/imports',a
  assert.match(photos,/commonsDay\.imports\+\+/);
  assert.match(photos,/commonsDay\.searches\+\+/);
 });
+
+
+test('editorial full-vertical newsreel close-up requires explicit opt-in and leaves other clips untouched',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const server=await readFile(new URL('../server.mjs',import.meta.url),'utf8');
+ const ui=await readFile(new URL('../free-commons-ui.js',import.meta.url),'utf8');
+ const html=await readFile(new URL('../video.html',import.meta.url),'utf8');
+ assert.match(server,/body\.framingMode==='fill'\?'fill':'preserve'/);
+ assert.match(server,/clips\[i\]\.source==='commons-video'&&clips\[i\]\.videoFramingMode==='fill'/);
+ assert.match(server,/if\(body\.framingMode!==undefined&&!/);
+ assert.match(ui,/byId\('commons-video-fill'\)\?\.checked\?'fill':'preserve'/);
+ assert.match(html,/<input id="commons-video-fill" type="checkbox"/);
+ assert.doesNotMatch(html,/<input id="commons-video-fill" type="checkbox" checked/);
+});
