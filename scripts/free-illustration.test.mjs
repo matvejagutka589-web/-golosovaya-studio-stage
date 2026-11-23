@@ -11,6 +11,9 @@ test('scene-aware story art picks meaningful subjects without AI or paid service
  assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Vostok rocket launch',index:2}), 'rocket');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',index:0}), 'capsule');
  assert.equal(illustrationKind({topic:'Юрий Гагарин',index:7}), 'earth');
+ assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Empty Vostok spacecraft capsule',index:0}), 'capsule');
+ assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Cockpit interior inside the spacecraft',index:5}), 'cockpit');
+ assert.equal(illustrationKind({topic:'Юрий Гагарин',hint:'Earth seen from outer space',index:7}), 'earth');
  assert.equal(illustrationKind({topic:'Old Moscow',hint:'Crowd at the funeral',index:3}), 'crowd');
  const art=makeOriginalIllustration({topic:'Yuri Gagarin',hint:'The spacecraft returns to Earth',index:4});
  assert.equal(art.historicalPhoto,false);assert.equal(art.aiGenerated,false);
@@ -27,7 +30,7 @@ test('unsafe illustration options are rejected before file writes',async()=>{
 });
 test('six different scenes render as 720x1280 PNG using only local FFmpeg SVG decoder',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'studio-original-art-'));
- const types=['capsule','portrait','rocket','orbit','reentry','parachute'];
+ const types=['capsule','portrait','rocket','orbit','reentry','parachute','cockpit','earth'];
  try{
   const files=[];
   for(let i=0;i<types.length;i++){
