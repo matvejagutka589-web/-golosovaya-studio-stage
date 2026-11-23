@@ -1,4 +1,4 @@
-// Render Motion V9 temporal compositing and V8 two-actor choreography in real Chromium.
+// Render Motion V10 with local scene-synchronised SFX, frame QA, voice and video MP4.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_CORE_PATH||'/tmp/motion-v4-deps/node_modules/playwright-core');
-const target=resolve('motion-v9-artifacts');await mkdir(target,{recursive:true});
+const target=resolve('motion-v10-artifacts');await mkdir(target,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',
  args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=swiftshader']});
 const page=await browser.newPage({viewport:{width:1120,height:950},deviceScaleFactor:1});
@@ -83,6 +83,33 @@ try{
   'Dissolve should preserve outgoing picture better than an instant cut');
  assert.ok(transitionQA.previousToLate>transitionQA.previousToEarly*1.55,
   'Transition must reveal a visibly different shot after 300ms');
+ // V10: verify the cue planner and synth through an actual OfflineAudioContext.
+ const soundQA=await page.evaluate(async()=>{
+  const sound=window.MotionSoundscape;
+  if(sound?.version!==10)throw Error('Soundscape module not loaded');
+  const plan=window.__motionV4QA.plan;
+  const cues=sound.events(plan,12);
+  const present=[...new Set(cues.map(x=>x.type))];
+  if(!present.includes('paper')||!present.includes('ring')||!present.includes('footstep')||!present.includes('impact'))
+   throw Error('Storyboard lost essential sound events: '+present.join(','));
+  const sr=16000;
+  const ac=new OfflineAudioContext(1,sr*12,sr);
+  const result=sound.schedule(ac,ac.destination,cues,.01,{level:'cinematic',voiceOn:false});
+  const rendered=await ac.startRendering(),data=rendered.getChannelData(0);
+  let peak=0,energy=0;for(let i=0;i<data.length;i++){
+   const value=Math.abs(data[i]);peak=Math.max(peak,value);energy+=value*value;
+  }
+  const mute=new OfflineAudioContext(1,sr*12,sr);
+  const off=sound.schedule(mute,mute.destination,cues,.01,{level:'off'});
+  const muted=await mute.startRendering();
+  let peakMuted=0;for(let i=0;i<muted.length;i+=11)peakMuted=Math.max(peakMuted,Math.abs(muted.getChannelData(0)[i]));
+  return {total:cues.length,types:present,scheduled:result.scheduled,rms:Math.sqrt(energy/data.length),peak,peakMuted,offScheduled:off.scheduled};
+ });
+ assert.ok(soundQA.total>=5,'At least five distinct cues are expected');
+ assert.equal(soundQA.scheduled,soundQA.total);
+ assert.ok(soundQA.rms>.00004&&soundQA.peak>.001,'Original sound effects render silence');
+ assert.ok(soundQA.peak<.98,'Original sound effects risk clipping');
+ assert.equal(soundQA.offScheduled,0);assert.equal(soundQA.peakMuted,0,'Disabled effects must be silent');
  // Upload a locally synthesized 7s WAV through the actual site UI and verify browser lip-analysis.
  const samples=7*16000,pcm=Buffer.alloc(44+samples*2);
  pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);
@@ -112,6 +139,16 @@ try{
  await page.locator('#apply').click();
  assert.match(await page.locator('#director-plan').textContent(),/Главный герой: 08/,
   'Selected V8 actor must be retained in the production scene plan');
+ // Check that the actual customer preflight samples frames before exporting.
+ await page.locator('#sfx').selectOption('cinematic');
+ await page.locator('#qaCheck').click();
+ const qualityQA=await page.evaluate(()=>window.__motionLastQA&&{
+  ok:window.__motionLastQA.ok,checkedFrames:window.__motionLastQA.checkedFrames,
+  errors:window.__motionLastQA.errors,warnings:window.__motionLastQA.warnings
+ });
+ assert.ok(qualityQA?.ok,'Pre-export frame report failed: '+JSON.stringify(qualityQA));
+ assert.ok(qualityQA.checkedFrames>=6,'Quality gate must sample actual storyboard frames');
+ assert.match(await page.locator('#qaReport').textContent(),/контрольных кадров/);
  await page.locator('#quality').selectOption('720');
  await page.locator('#export').click();
  await page.waitForFunction(()=>{
@@ -302,7 +339,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,transitionQA,transitionFrames,interaction,handoffFrames,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,soundQA,qualityQA,transitionQA,transitionFrames,interaction,handoffFrames,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V9 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V10 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
