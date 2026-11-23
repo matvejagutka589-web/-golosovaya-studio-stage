@@ -1,4 +1,4 @@
-/* Golosovaya Motion Engine V4 — original procedural vector/character animation.
+/* Golosovaya Motion Engine V5 — original procedural vector/character animation.
    No image/video generation, external JS dependencies, or paid model calls. */
 (()=>{'use strict';
 const W=432,H=768,TAU=Math.PI*2;
@@ -27,6 +27,14 @@ class MotionEngine {
  this.randomStars=Array.from({length:55},(_,i)=>({x:((i*137.11+61)%390)+20,y:(i*83.73+27)%330,r:(i%4===0?1.3:.7)}));
  }
  setOptions(o){this.options={...this.options,...o};}
+ // Offline audio-reactive speaking intensity. Arrays contain ~50 ms energy samples.
+ // Returns null without uploaded narration; no network or paid speech models.
+ speechOpenAt(seconds){
+  const envelope=this.options.voiceEnvelope;
+  if(!Array.isArray(envelope)||!envelope.length)return null;
+  const t=Math.max(0,Math.min(envelope.length-1,Number(seconds)*20||0)),i=Math.floor(t),j=Math.min(envelope.length-1,i+1);
+  return clamp(mix(Number(envelope[i])||0,Number(envelope[j])||0,t-i));
+ }
  setResolution(width=432,height=768){
   if(![[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
   this.canvas.width=width;this.canvas.height=height;
@@ -126,7 +134,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,mouthOpen=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const bob=Math.sin(t*3.3)*1.35 + (walk?Math.abs(Math.sin(walk*TAU))*((pose==='run')?6:4):0);
   c.translate(0,bob);const sw=Math.sin(t*2.1)*2;
@@ -163,7 +171,7 @@ class MotionEngine {
    else if(pose==='read'||pose==='hold'){elbowX=side*69;elbowY=72;handX=side*36;handY=77+Math.sin(t*1.7+side)*2;}
    else if(pose==='phone'){elbowX=side*(side===1?82:65);elbowY=side===1?28:78;handX=side===1?53:-63;handY=side===1?-24:105;}
    else if(pose==='think'){elbowX=side*(side===1?66:73);elbowY=side===1?58:86;handX=side===1?37:-70;handY=side===1?-8:111;}
-   else if(pose==='wave'){elbowX=side*(side===1?70:55);elbowY=side===1?-8:84;handX=side===1?94+Math.sin(t*7)*11:-54;handY=side===1?-64+Math.sin(t*7)*9:112;}
+   else if(pose==='wave'){const lift=Math.sin(t*6.1)*.7+Math.sin(t*2.05)*.3;elbowX=side*(side===1?70:55);elbowY=side===1?-8:84;handX=side===1?94+lift*11:-54;handY=side===1?-64+Math.sin(t*6.1+1.1)*7:112;}
    else if(point&&side===1){elbowX=80;elbowY=3;handX=131;handY=-33+Math.sin(t*5)*3;}
    else if(gesture){elbowX=side*79;elbowY=28;handX=side*98;handY=-22+Math.sin(t*4+side)*6;}
    else if(walkpose){elbowX=side*(69+Math.sin(walk*TAU+side)*11);elbowY=91-(pose==='run'?10:0);handX=side*(83+Math.sin(walk*TAU+side)*19);handY=116-(pose==='run'?18:0);}
@@ -224,8 +232,16 @@ class MotionEngine {
   if(blink){line(c,-29,-35,-12,-35,'#45353b',3);line(c,11,-35,28,-35,'#45353b',3)}
   else{rounded(c,-29,-43,17,surprise?19:14,6,'#fff7df',outline,2);rounded(c,11,-43,17,surprise?19:14,6,'#fff7df',outline,2);circle(c,-18+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,22+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,-19+Math.sin(t*.9)*2,-37,1,'#fff');circle(c,21+Math.sin(t*.9)*2,-37,1,'#fff')}
   line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);
-  const speaking=emotion==='surprise'||(emotion==='speak'&&Math.sin(t*11+look*1.7)>.05)||(emotion==='happy'&&Math.sin(t*12+look*1.3)>.65);
-  if(speaking){rounded(c,-10,0,20,surprise?16:8,5,'#713e4b','#a56b65',2);if(!surprise)line(c,-5,3,5,3,'#e8a9a7',2)}
+  const audioDriven=Number.isFinite(mouthOpen)?clamp(mouthOpen):null;
+  const speaking=emotion==='surprise'||(audioDriven===null?
+    (emotion==='speak'&&Math.sin(t*11+look*1.7)>.05)||(emotion==='happy'&&Math.sin(t*12+look*1.3)>.65):
+    (audioDriven>.13&&(emotion==='speak'||emotion==='happy')));
+  if(speaking){
+   const openness=audioDriven===null?(surprise?1:.43):Math.max(.15,audioDriven);
+   const height=surprise?16:4+Math.round(openness*15);
+   rounded(c,-10,-1,20,height,5,'#713e4b','#a56b65',2);
+   if(!surprise&&height>7)line(c,-6,3+height*.42,6,3+height*.42,'#e8a9a7',2);
+  }
   else if(emotion==='happy'){c.strokeStyle='#703f48';c.lineWidth=3;c.beginPath();c.arc(0,-1,12,.1,Math.PI-.1);c.stroke()}
   else if(emotion==='sad'){c.strokeStyle='#703f48';c.lineWidth=3;c.beginPath();c.arc(0,8,9,Math.PI+.25,2*Math.PI-.25);c.stroke()}
   else line(c,-8,2,10,1,'#824c4a',2.8);
