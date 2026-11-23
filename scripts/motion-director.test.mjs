@@ -1,0 +1,77 @@
+// Browser-free Canvas smoke coverage for all 12 Motion Director V3 scene modes.
+// No AI API, screenshots, browser dependencies or network needed.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+let operations=0;
+const gradient=()=>({addColorStop(){}});
+const canvasContext=new Proxy({
+  createLinearGradient:gradient,createRadialGradient:gradient,
+  measureText:s=>({width:String(s).length*13})
+},{
+  get(target,key){
+    if(key in target)return target[key];
+    if(typeof key==='symbol')return undefined;
+    return (...args)=>{operations++;};
+  }
+});
+const canvas={width:432,height:768,getContext:()=>canvasContext};
+const sandbox={window:{},console};
+vm.createContext(sandbox);
+for(const file of ['motion-engine.js','motion-director.js']){
+  vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),sandbox,{filename:file,timeout:8000});
+}
+const engine=new sandbox.window.MotionEngine(canvas);
+const director=sandbox.window.MotionDirector;
+assert.ok(engine&&director,'Motion modules are loadable in browser-like context');
+const allModes=Object.keys(director.MODE_LABELS);
+assert.equal(allModes.length,12,'Keep every documented V3 scene mode under test');
+const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','reveal'];
+assert.equal(expected.every(k=>allModes.includes(k)),true);
+const duration=expected.length*1.5;
+const plan={
+  version:3,duration,seed:31,theme:'test',
+  scenes:expected.map((mode,index)=>({
+    index,mode,start:index*1.5,end:(index+1)*1.5,camera:'push',pose:{
+      letter:'read',phone:'phone',chase:'run'
+    }[mode]||'gesture',emotion:'focus',variant:2,secondaryVariant:3,
+    metric:'50%',title:'СЦЕНА '+index,label:director.MODE_LABELS[mode],text:'test'
+  }))
+};
+assert.equal(director.validate(plan),true,'Synthetic mode-complete plan validates');
+engine.setOptions({duration,plan,captions:[]});
+let people=[];
+const originalHuman=engine.human.bind(engine);
+engine.human=(time,options)=>{people.push(options);return originalHuman(time,options)};
+for(const scene of plan.scenes){
+  operations=0;people=[];
+  assert.doesNotThrow(()=>engine.draw((scene.start+scene.end)/2),'Scene '+scene.mode+' renders');
+  assert.ok(operations>40,scene.mode+' should draw real vector objects');
+  assert.ok(people.length>0,scene.mode+' must include visible character action');
+  if(scene.mode==='letter')assert.ok(people.some(x=>x.pose==='read'));
+  if(scene.mode==='phone')assert.ok(people.some(x=>x.pose==='phone'));
+  if(scene.mode==='chase')assert.ok(people.some(x=>x.pose==='run'));
+  if(scene.mode==='dialogue'){
+    assert.equal(people.length,2,'Two speakers should appear');
+    assert.equal(people[0].variant,2,'Speaker one retains assigned outfit');
+    assert.equal(people[1].variant,3,'Speaker two retains assigned outfit');
+  }
+}
+const topics=[
+  'Друзья встретились у дверей, сказали друг другу привет, затем услышали телефонный звонок.',
+  'Историк нашёл в архиве старое секретное письмо, затем началась погоня.',
+  'Компания получила доход 5000 рублей, продажи выросли на 40 процентов.',
+  'Программист создал приложение и проверил, как работает его компьютер.'
+];
+const actual=topics.map(t=>{
+  const p=director.create(t,18);
+  assert.ok(director.validate(p),'Story plan validates');
+  assert.equal(p.scenes.at(-1).mode,'reveal','Reveal only at ending');
+  assert.ok(p.scenes.slice(0,-1).every(x=>x.mode!=='reveal'));
+  engine.setOptions({plan:p,duration:p.duration});
+  for(const shot of p.scenes)assert.doesNotThrow(()=>engine.draw((shot.start+shot.end)/2));
+  return p.scenes.map(x=>x.mode).join(',');
+});
+assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
+console.log('PASS V3: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
