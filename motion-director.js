@@ -141,7 +141,18 @@ function composeShots(scenes,seed){
   const scene=scenes[i],previous=scenes[i-1];
   const repeated=Boolean(previous&&previous.mode===scene.mode&&previous.location===scene.location);
   let horizontal=positions[(i+seed%positions.length)%positions.length];
-  if(repeated)horizontal=previous.composition?.horizontal>0?-20:20;
+  if(repeated){
+   horizontal=previous.composition?.horizontal>0?-20:20;
+   // Stagger semantic close-ups and cutaways. The action is unchanged;
+   // only its visual presentation alternates when a scene type repeats.
+   if(scene.mode==='letter'&&scene.shot===previous.shot)
+    scene.shot=previous.shot==='reading'?'insert':'reading';
+   if(scene.mode==='chase')
+    scene.shot=previous.shot==='tracking'?'wide':
+      previous.shot==='wide'?'reaction':'tracking';
+   if(scene.mode==='device')
+    scene.shot=previous.shot==='insert'?'over-shoulder':'insert';
+  }
   if(scene.mode==='portrait'||scene.mode==='reveal')horizontal=clamp(horizontal,-8,8);
   if(scene.mode==='dialogue')horizontal=clamp(horizontal,-12,12);
   const zoom=scene.shot==='insert'?1.045:scene.shot==='close-up'?1.025:
@@ -277,12 +288,28 @@ function render(engine,seconds,transitionPass=false){
   for(let j=0;j<9;j++){const y=479+j*27,shift=(t*105+j*93)%460;
    rect(c,shift-65,y,48+(j%3)*5,2,j%2?'#bb8a77':'#596c82',1);}
   for(let j=0;j<5;j++)rect(c,35+j*90,530,48,7,'#7f7373',2);
-  engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,variant:v,P});
-  engine.bot(t,359-66*p,521,.55,P);
+  // Cinematic chase alternates pursuit, wide establishing, and character reaction.
+  const actionShot=scene.shot||'tracking';
+  if(actionShot==='wide'){
+   engine.human(t,{x:106+214*p,y:460,scale:.88,pose:'run',emotion:'surprise',walk:t*2.1,variant:v,P});
+   engine.bot(t,361-85*p,514,.36,P);
+  }else if(actionShot==='reaction'){
+   engine.human(t,{x:212+Math.sin(t*3)*14,y:500,scale:1.48,pose:'run',emotion:'surprise',
+     walk:t*2.5,variant:v,P});
+  }else{
+   engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,variant:v,P});
+   engine.bot(t,359-66*p,521,.55,P);
+  }
   panel(c,69,'ПОГОНЯ',scene.title,P);break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
- case 'device':engine.liveMonitor(6.6+p*2,P);engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
+ case 'device':{
+  engine.liveMonitor(6.6+p*2,P);
+  if(scene.shot==='over-shoulder')
+   engine.human(t,{x:340,y:508,scale:.99,pose:'type',emotion:'focus',variant:v,P});
+  else engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});
+  panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
+ }
  case 'dialogue':{
   const handshake=pose==='handshake',handoff=pose==='handoff';
   const interaction=handshake||handoff;
