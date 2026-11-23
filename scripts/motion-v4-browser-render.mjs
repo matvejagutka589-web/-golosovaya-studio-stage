@@ -1,4 +1,4 @@
-// Render Motion V6 in real Chromium Canvas; validate cinematography and voice-backed export.
+// Render Motion V8 with two-actor choreography, selected hero and a real audio-backed UI export.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_CORE_PATH||'/tmp/motion-v4-deps/node_modules/playwright-core');
-const target=resolve('motion-v4-artifacts');await mkdir(target,{recursive:true});
+const target=resolve('motion-v8-artifacts');await mkdir(target,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',
  args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=swiftshader']});
 const page=await browser.newPage({viewport:{width:1120,height:950},deviceScaleFactor:1});
@@ -31,7 +31,7 @@ try{
   window.__motionV4QA={canvas,engine,plan,duration};
   return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
  },{script,duration});
- assert.equal(planning.directorVersion,6);assert.ok(planning.modes.length>=6);
+ assert.equal(planning.directorVersion,8);assert.ok(planning.modes.length>=6);
  assert.deepEqual(planning.modes.slice(0,2),['evidence','letter'],'Discovery and reading must be different scenes');
  assert.ok(planning.locations.includes('archive'),'Archive missing from historical plot');
  assert.ok(planning.locations.includes('cafe'),'Cafe missing from character interaction');
@@ -53,11 +53,18 @@ try{
  assert.match(voiceCheck,/движение рта по громкости готово/,'Voice envelope analysis must run');
  // Run the actual site's Create Video button using the uploaded 7s voice test.
  // This covers the UI's real-time recorder, its speech-envelope renderer and audio mux.
- await page.locator('#script').fill(script);
+ const interactionStory='Два друга встретились в кафе. Курьер передал второму секретный конверт. Они вместе раскрыли важную тайну.';
+ const interaction=await page.evaluate(story=>{
+  const plan=window.MotionDirector.create(story,7);
+  return {valid:window.MotionDirector.validate(plan),scenes:plan.scenes.map(s=>({pose:s.pose,mode:s.mode,location:s.location,shot:s.shot}))};
+ },interactionStory);
+ assert.ok(interaction.valid,'V8 handoff script must produce a valid scene plan');
+ assert.ok(interaction.scenes.some(x=>x.pose==='handoff'&&x.mode==='dialogue'),'Actual UI export script must contain two-person handoff');
+ await page.locator('#script').fill(interactionStory);
  await page.locator('#hero').selectOption('7');
  await page.locator('#apply').click();
  assert.match(await page.locator('#director-plan').textContent(),/Главный герой: 08/,
-  'Selected V7 actor must be retained in the production scene plan');
+  'Selected V8 actor must be retained in the production scene plan');
  await page.locator('#quality').selectOption('720');
  await page.locator('#export').click();
  await page.waitForFunction(()=>{
@@ -96,6 +103,28 @@ try{
  assert.ok(Number(siteProbe.format.duration)>=6,'Site video truncated');
  assert.ok(siteProbe.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Site output is not 720p');
 
+ // V8 interaction contact sheet samples the complete actor-to-actor choreography.
+ const handoffFrames=[];
+ for(const sample of [0.06,0.20,0.35,0.50,0.65,0.82,0.96]){
+  const png=await page.evaluate(({story,sample})=>{
+   const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
+   const engine=new window.MotionEngine(canvas);engine.setResolution(720,1280);
+   const plan=window.MotionDirector.create(story,7);
+   if(!window.MotionDirector.validate(plan))throw Error('Invalid V8 dialogue plan');
+   for(const shot of plan.scenes){shot.variant=7;shot.secondaryVariant=2}
+   engine.setOptions({duration:7,style:'amber',plan,captions:[]});
+   const scene=plan.scenes.find(s=>s.pose==='handoff');
+   if(!scene)throw Error('No object exchange shot');
+   engine.draw(scene.start+(scene.end-scene.start)*sample);
+   return canvas.toDataURL('image/png').split(',').pop();
+  },{story:interactionStory,sample});
+  const data=Buffer.from(png,'base64');
+  const filename='handoff-'+String(sample).replace('.','_')+'.png';
+  assert.ok(data.byteLength>12000,'Blank V8 choreography frame');
+  await writeFile(join(target,filename),data);
+  handoffFrames.push({sample,filename,hash:createHash('sha256').update(data).digest('hex').slice(0,16)});
+ }
+ assert.ok(new Set(handoffFrames.map(x=>x.hash)).size>=6,'V8 handoff choreography is too static');
  // V7: render eight original character portraits in an identical light rig.
  // Also sample distinct gestures to catch frozen or clipped motion in exported assets.
  const actorFrames=[];
@@ -210,7 +239,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,interaction,handoffFrames,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V7 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V8 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
