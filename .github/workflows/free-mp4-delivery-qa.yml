@@ -65,3 +65,23 @@ jobs:
           path: /tmp/studio-compliant-mp4/
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Validate mixed real MP4 footage at 720x1280 and 30 FPS (experimental performance gate)
+        env:
+          PLAYWRIGHT_MODULE: /tmp/studio-mp4-browser/node_modules/playwright/index.mjs
+          STUDIO_QA_STATIC_DIR: free-start/dist
+          STUDIO_QA_AUTO_MP4: '1'
+          STUDIO_QA_CONVERT: '1'
+          STUDIO_QA_MIXED: '1'
+          STUDIO_QA_QUALITY: '720'
+          STUDIO_QA_FPS: '30'
+          STUDIO_QA_OUT: /tmp/studio-hd-mixed-mp4
+        run: node scripts/browser-video-qa.mjs
+      - name: Preserve HD motion stress test even when the browser cannot meet 30 FPS
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-studio-720p30-motion-stress-test
+          path: /tmp/studio-hd-mixed-mp4/
+          retention-days: 7
+          if-no-files-found: warn
