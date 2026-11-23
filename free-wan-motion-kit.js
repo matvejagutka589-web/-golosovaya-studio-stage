@@ -38,6 +38,7 @@ function makePrompt(scene,topic){
   .replace(/\b(?:18|19|20)\d{2}\b/g,'the depicted historical era');
  return safe([
   'IMAGE-TO-VIDEO: The uploaded picture is frame ONE. Animate the visible contents only.',
+  'Use actual physical subject motion, not a still image, digital pan or zoom.',
   'Visible subjects and framing: '+(describe||'Use only the people, objects and environment visible in the first frame')+'.',
   'ACTION OVER FOUR SECONDS: '+actionHint(scene,topic),
   'From the opening moment, animate body, fabric, hair, smoke, props, lights or environment as appropriate. The action should evolve smoothly and have a clear physical cause.',
