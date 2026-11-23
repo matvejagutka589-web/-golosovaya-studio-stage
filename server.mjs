@@ -353,8 +353,11 @@ async function render(proj,opts) {
     job.musicDuckingMode=musicDuckingMode(opts.musicDuckingMode);
     const rawTime=await secondsOf(proj.files.voice);
     if(!Number.isFinite(rawTime)||rawTime<1||rawTime>65)throw new Error('Voice duration must be 1–65 sec');
-    // Video ends with the voice, without the old 0.3 s of empty picture.
-    const duration=rawTime;
+    // Leave a short intentional closing hold so the final spoken syllable
+    // is not cut at the exact last video packet. Keep the final picture on
+    // screen (never a black frame) and do not exceed the 65-second limit.
+    const duration=Math.min(65,rawTime+0.28);
+    const voiceTailSeconds=Math.max(0,duration-rawTime);
     const documentMode=opts.layoutMode==='document';
     // Text-heavy screenshots use a dedicated caption panel and hard cuts to avoid ghosted labels.
     const transitionType=documentMode?'cut':['fade','smoothleft'].includes(opts.transitionType)?opts.transitionType:'cut';
@@ -446,7 +449,7 @@ async function render(proj,opts) {
       filters+='[vmerged]ass='+filepath+'[vfinal];';
     }else filters+='[vmerged]null[vfinal];';
     const audible=Math.max(.06,duration-.15).toFixed(3);
-    filters+='['+voiceIndex+':a]'+buildVoiceMasterFilter({mode:job.voiceMasterMode,duration})+'[voice];';
+    filters+='['+voiceIndex+':a]'+buildVoiceMasterFilter({mode:job.voiceMasterMode,duration,tailSeconds:voiceTailSeconds})+'[voice];';
     if(usingMusic){
       filters+=buildMusicMixFilter({musicIndex,duration,musicVolume:opts.musicVolume??.12,duckingMode:job.musicDuckingMode});
     }else filters+='[voice]anull[aout]';
