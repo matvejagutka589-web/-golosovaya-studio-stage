@@ -69,6 +69,7 @@ export function loadProjectState(id,root){
    voiceSource:files.voice?(saved.voiceSource==='espeak-ng'?'espeak-ng':'uploaded'):null,
    musicKind:files.music?(saved.musicKind==='procedural'?'procedural':'uploaded'):null,
    musicAttempts:Math.max(0,Math.min(4,Math.floor(Number(saved.musicAttempts)||0))),
+   illustrationAttempts:Math.max(0,Math.min(18,Math.floor(Number(saved.illustrationAttempts)||0))),
    voiceUpdatedAt:files.voice&&typeof saved.voiceUpdatedAt==='string'?saved.voiceUpdatedAt:null,
    output,
    imageAttempts:object(saved.imageAttempts),
@@ -86,6 +87,7 @@ export async function saveProjectState(project,root){
   subtitleOrigin:project.subtitleOrigin||null,voiceSource:project.voiceSource||null,
   voiceUpdatedAt:project.voiceUpdatedAt||null,
   musicKind:project.musicKind||null,musicAttempts:project.musicAttempts||0,
+  illustrationAttempts:project.illustrationAttempts||0,
   output:project.output||null,
   imageAttempts:project.imageAttempts,imageTotal:project.imageTotal,
   motionJobs:project.motionJobs,motionTotal:project.motionTotal
