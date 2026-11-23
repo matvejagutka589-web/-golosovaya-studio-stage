@@ -87,61 +87,82 @@ class MotionEngine {
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
  human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale,scale);
-  const bob=Math.sin(t*4)*1.5 + (walk?Math.abs(Math.sin(walk*TAU))*4:0);
+  const bob=Math.sin(t*3.3)*1.35 + (walk?Math.abs(Math.sin(walk*TAU))*((pose==='run')?6:4):0);
   c.translate(0,bob);const sw=Math.sin(t*2.1)*2;
-  const outline='#101321',coat=variant?'#5d345c':'#202c40',coatHi=variant?'#a25c86':'#34475e';
+  const outline='#101321',wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63']][variant%4];const coat=wardrobe[0],coatHi=wardrobe[1];
   // leg joint cycles, feet separated from body
-  const stride=walk?Math.sin(walk*TAU)*17:0;
+  const stride=walk?Math.sin(walk*TAU)*(pose==='run'?25:17):0;
   for(let i=-1;i<=1;i+=2){const hx=i*27,fy=165+Math.abs(stride)*(i===1?.15:.1);const fx=hx+(i===1?stride:-stride);
    line(c,hx,103,fx-3,fy-11,'#121724',26);line(c,hx,107,fx-3,fy-11,coat,19);
-   rounded(c,fx-22,fy-9,44,18,6,variant?'#ac7e85':'#e2d4b3',outline,5);
+   rounded(c,fx-22,fy-9,44,18,6,variant%2?'#ac7e85':'#e2d4b3',outline,5);
   }
   // neck, head shadow
   rounded(c,-17,7,33,43,10,'#d99573',outline,4);
   // torso slightly rotates while gesturing
-  c.save();c.rotate((pose==='gesture'?Math.sin(t*4)*.017:0));
+  c.save();c.rotate((pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035:0));
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],coatHi);
   polygon(c,[[-18,22],[18,22],[5,57],[-8,57]],'#172538');
   line(c,-15,42,-16,87,'#d7c4af',3);line(c,16,42,17,85,'#d7c4af',3);
   rounded(c,-22,98,43,13,5,'#29394d');
   // arm joints: shoulder/elbow/wrist vary continuously with actions
-  const type=pose==='type',point=pose==='point',gesture=pose==='gesture',walkpose=pose==='walk';
+  const type=pose==='type',point=pose==='point',gesture=pose==='gesture'||pose==='celebrate',walkpose=pose==='walk'||pose==='run';
   function arm(side){const shX=side*48,shY=43;let elbowX,elbowY,handX,handY;
-   if(point&&side===1){elbowX=80;elbowY=3;handX=131;handY=-33+Math.sin(t*5)*3;}
+   if(pose==='read'||pose==='hold'){elbowX=side*69;elbowY=72;handX=side*36;handY=77+Math.sin(t*1.7+side)*2;}
+   else if(pose==='phone'){elbowX=side*(side===1?82:65);elbowY=side===1?28:78;handX=side===1?53:-63;handY=side===1?-24:105;}
+   else if(pose==='think'){elbowX=side*(side===1?66:73);elbowY=side===1?58:86;handX=side===1?37:-70;handY=side===1?-8:111;}
+   else if(pose==='wave'){elbowX=side*(side===1?70:55);elbowY=side===1?-8:84;handX=side===1?94+Math.sin(t*7)*11:-54;handY=side===1?-64+Math.sin(t*7)*9:112;}
+   else if(point&&side===1){elbowX=80;elbowY=3;handX=131;handY=-33+Math.sin(t*5)*3;}
    else if(gesture){elbowX=side*79;elbowY=28;handX=side*98;handY=-22+Math.sin(t*4+side)*6;}
-   else if(walkpose){elbowX=side*(69+Math.sin(walk*TAU+side)*6);elbowY=91;handX=side*(83+Math.sin(walk*TAU+side)*11);handY=116;}
+   else if(walkpose){elbowX=side*(69+Math.sin(walk*TAU+side)*11);elbowY=91-(pose==='run'?10:0);handX=side*(83+Math.sin(walk*TAU+side)*19);handY=116-(pose==='run'?18:0);}
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
    line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
    circle(c,handX,handY,12,'#e8ad83',outline,3);line(c,handX-3,handY-4,handX+4,handY-5,'#be7f69',2);
-   if(gesture||point){line(c,handX+side*2,handY-8,handX+side*3,handY-22,'#e8ad83',7);}
+   if(gesture||point||pose==='wave'){line(c,handX+side*2,handY-8,handX+side*3,handY-22,'#e8ad83',7);}
   }
-  arm(-1);arm(1);c.restore();
+  arm(-1);arm(1);
+  // Props are anchored to the animated torso, not laid over a static background.
+  if(pose==='read'||pose==='hold'){
+   c.save();c.translate(0,75+Math.sin(t*1.8)*1.5);c.rotate(Math.sin(t*.95)*.035);
+   rounded(c,-38,-27,76,58,5,'#eed3a3','#664b40',3);
+   polygon(c,[[-36,-25],[0,-2],[36,-25]],'#d5b68a','#7e614c',1.5);
+   for(let i=0;i<3;i++)line(c,-24,6+i*7,24-i*5,6+i*7,'#92785e',2);
+   circle(c,19,-8,7,'#bd4f45');c.restore();
+  }else if(pose==='phone'){
+   c.save();c.translate(54,-28);c.rotate(-.12+Math.sin(t*2)*.018);
+   rounded(c,-11,-22,25,43,5,'#121927','#687d88',3);
+   rounded(c,-7,-15,18,27,2,'#398a9f');rounded(c,-4,-9,12,3,1,P.accent);
+   circle(c,2,17,2,'#adbfd0');c.restore();
+  }else if(pose==='think'){
+   c.save();c.globalAlpha=.68;circle(c,43,-66,4,P.secondary);circle(c,51,-88,6,P.secondary);c.restore();
+  }
+  c.restore();
   // independent head neck pivot
-  c.save();c.translate(sw*.25,4);c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:Math.sin(t*1.1)*.016));
+  c.save();c.translate(sw*.25,4);c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+(pose==='phone'?.045*Math.sin(t*2):0));
   rounded(c,-41,-104,83,119,31,'#edb18b',outline,6);
   // hair / colored shadow / ear details
   polygon(c,[[28,-94],[41,-75],[39,-16],[26,2],[20,-4],[29,-36]],'#c98971');
   circle(c,-40,-49,12,'#e5a17f',outline,3);circle(c,41,-47,12,'#e0a17f',outline,3);
-  polygon(c,[[-43,-82],[-40,-110],[-23,-126],[18,-123],[39,-106],[45,-76],[25,-87],[8,-88],[-15,-81]],variant?'#7f4076':'#202332');
+  polygon(c,[[-43,-82],[-40,-110],[-23,-126],[18,-123],[39,-106],[45,-76],[25,-87],[8,-88],[-15,-81]],variant%2?'#7f4076':'#202332');
   // stylish cap, colored badge, no copied beanie
-  polygon(c,[[-48,-82],[-43,-119],[-23,-134],[24,-134],[40,-118],[48,-80],[41,-71],[-42,-71]],variant?'#f1a9ba':'#d6e9e4',outline,5);
-  for(let i=-3;i<=3;i++)line(c,i*11,-125,i*10,-81,variant?'#cf7e9d':'#8eaaa9',2.2);
-  rounded(c,-47,-85,94,17,5,variant?'#ec91b0':'#b8d2d0',outline,3);
+  polygon(c,[[-48,-82],[-43,-119],[-23,-134],[24,-134],[40,-118],[48,-80],[41,-71],[-42,-71]],['#d6e9e4','#f1a9ba','#c0e2ac','#edc1ad'][variant%4],outline,5);
+  for(let i=-3;i<=3;i++)line(c,i*11,-125,i*10,-81,variant%2?'#cf7e9d':'#8eaaa9',2.2);
+  rounded(c,-47,-85,94,17,5,variant%2?'#ec91b0':'#b8d2d0',outline,3);
   rounded(c,-14,-140,28,10,3,P.accent);
   // expressive brows & eyes
-  const surprise=emotion==='surprise',angry=emotion==='angry';
-  line(c,-30,-48-(surprise?10:0),-9,-52+(angry?7:0),outline,4);
-  line(c,8,-52+(angry?7:0),30,-48-(surprise?10:0),outline,4);
-  const blink=Math.sin(t*2.8)>0.993||pulse(t,4.8,.06)>.65;
+  const surprise=emotion==='surprise',angry=emotion==='angry',sad=emotion==='sad';
+  line(c,-30,-48-(surprise?10:0)+(sad?3:0),-9,-52+(angry?7:0)-(sad?5:0),outline,4);
+  line(c,8,-52+(angry?7:0)-(sad?5:0),30,-48-(surprise?10:0)+(sad?3:0),outline,4);
+  const blink=Math.sin(t*2.8+variant)>0.993||pulse(t,4.8,.06)>.65;
   if(blink){line(c,-29,-35,-12,-35,'#45353b',3);line(c,11,-35,28,-35,'#45353b',3)}
-  else{rounded(c,-29,-43,17,surprise?19:14,6,'#fff7df',outline,2);rounded(c,11,-43,17,surprise?19:14,6,'#fff7df',outline,2);circle(c,-18,-35,4,'#18283d');circle(c,22,-35,4,'#18283d');circle(c,-19,-37,1,'#fff');circle(c,21,-37,1,'#fff')}
+  else{rounded(c,-29,-43,17,surprise?19:14,6,'#fff7df',outline,2);rounded(c,11,-43,17,surprise?19:14,6,'#fff7df',outline,2);circle(c,-18+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,22+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,-19+Math.sin(t*.9)*2,-37,1,'#fff');circle(c,21+Math.sin(t*.9)*2,-37,1,'#fff')}
   line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);
-  const speaking=emotion==='speak'||emotion==='surprise'||(emotion==='happy'&&Math.sin(t*12)>.4);
+  const speaking=emotion==='surprise'||(emotion==='speak'&&Math.sin(t*11)>.05)||(emotion==='happy'&&Math.sin(t*12)>.65);
   if(speaking){rounded(c,-10,0,20,surprise?16:8,5,'#713e4b','#a56b65',2);if(!surprise)line(c,-5,3,5,3,'#e8a9a7',2)}
   else if(emotion==='happy'){c.strokeStyle='#703f48';c.lineWidth=3;c.beginPath();c.arc(0,-1,12,.1,Math.PI-.1);c.stroke()}
+  else if(emotion==='sad'){c.strokeStyle='#703f48';c.lineWidth=3;c.beginPath();c.arc(0,8,9,Math.PI+.25,2*Math.PI-.25);c.stroke()}
   else line(c,-8,2,10,1,'#824c4a',2.8);
   circle(c,-29,-15,7,'#e5a28a');circle(c,27,-15,7,'#d8987e');
   c.restore();c.restore();
