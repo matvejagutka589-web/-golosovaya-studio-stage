@@ -84,7 +84,7 @@ for(const [mode,pose,emotion,want] of [
   if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
 }
 // V4: eight stable wardrobe identities, three environments, and paired handshake animation.
-assert.equal(director.version,4,'V4 director loaded');
+assert.equal(director.version,5,'V5 director loaded');
 for(let variant=0;variant<8;variant++){
   assert.doesNotThrow(()=>engine.human(1.2,{x:210,y:400,scale:1,pose:'walk',
     walk:1.2,variant,P:{accent:'#ebc37d',secondary:'#75d6c5'}}),'Rig look '+variant);
@@ -119,7 +119,25 @@ assert.ok(beats.scenes.length>=6,'Short stories need enough cuts for distinct ev
 for(const mode of ['letter','phone','dialogue','chase','reveal'])
  assert.ok(beats.scenes.some(s=>s.mode===mode),'Required action was lost: '+mode);
 assert.ok(beats.scenes.some(s=>s.mode==='dialogue'&&s.pose==='handshake'));
+assert.equal(beats.scenes[0].mode,'evidence','Discovery must not look like reading');
+assert.equal(beats.scenes[0].shot,'discovery');
+assert.equal(beats.scenes[1].mode,'letter','Reading must follow the discovery');
+assert.equal(beats.scenes[1].shot,'reading');
+assert.notEqual(beats.scenes[0].shot,beats.scenes[1].shot,'Consecutive letter shots must be visually distinct');
+assert.ok(beats.scenes.every(x=>typeof x.shot==='string'&&x.shot.length>2),'Every shot has an explicit framing type');
 assert.ok(beats.scenes.every(s=>s.end-s.start>=1.35),'Minimum scene hold');
+// Narration envelope: silence closes the mouth, real signal opens it.
+const voiced=new Array(121).fill(0);for(let i=25;i<35;i++)voiced[i]=.9;
+engine.setOptions({voiceEnvelope:voiced});
+assert.equal(engine.speechOpenAt(.5),0,'Silence closes mouth');
+assert.ok(engine.speechOpenAt(1.4)>.8,'Speech energy opens mouth');
+assert.equal(engine.speechOpenAt(5.2),0,'Mouth closes after speech');
+engine.setOptions({voiceEnvelope:null});
+assert.equal(engine.speechOpenAt(1.4),null,'No voice means demo expression remains available');
+engine.setOptions({voiceEnvelope:voiced,plan:beats,duration:beats.duration,captions:[]});
+people=[];engine.draw((beats.scenes[1].start+beats.scenes[1].end)/2);
+assert.ok(people.some(p=>Number.isFinite(p.mouthOpen)),'Speaking main actor receives decoded voice intensity');
+engine.setOptions({voiceEnvelope:null});
 const topics=[
   'Друзья встретились у дверей, сказали друг другу привет, затем услышали телефонный звонок.',
   'Историк нашёл в архиве старое секретное письмо, затем началась погоня.',
@@ -136,4 +154,4 @@ const actual=topics.map(t=>{
   return p.scenes.map(x=>x.mode).join(',');
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
-console.log('PASS V4: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+console.log('PASS V5: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
