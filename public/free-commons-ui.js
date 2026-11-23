@@ -4,7 +4,7 @@
 'use strict';
 const byId=id=>document.getElementById(id);
 const BASE='/api/video/free/commons/';
-let getModel=()=>({}),refreshAssets=async()=>{},autoAssemble=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]},suggestions=[];
+let getModel=()=>({}),refreshAssets=async()=>{},autoAssemble=async()=>{},flash=()=>{},items=[],busy=false,assets={clips:[]},suggestions=[],videos=[];
 const auth=()=>sessionStorage.getItem('golosovaya-video-access-code')||'';
 const sceneKey=i=>getModel().director+'-'+i;
 const plan=()=>getModel().concepts?.[getModel().director]?.scenes||[];
@@ -34,6 +34,7 @@ async function sync({refresh=true}={}){
  }
  pick.value=Number.isInteger(old)&&old>=0&&old<plan().length?String(old):'0';
  byId('commons-search').disabled=busy;
+ if(byId('commons-video-search'))byId('commons-video-search').disabled=busy;
  byId('commons-fill').disabled=busy||!items.length||!plan().some((_,i)=>!assets.clips?.includes(sceneKey(i)));
  byId('commons-credits').disabled=busy;
  byId('commons-smart').disabled=busy||!plan().length;
@@ -137,6 +138,88 @@ async function illustrateEmptyScenes(){
  }catch(error){status('Иллюстрация: '+String(error.message||error).slice(0,170));}
  finally{busy=false;await sync({refresh:false});}
 }
+
+function motionStatus(message){
+ const el=byId('commons-video-status');
+ if(el)el.textContent=String(message||'').slice(0,290);
+}
+async function videoRequest(route,init={}){
+ if(!auth()){byId('ai-code-open')?.click();throw Error('Сначала введи код Studio');}
+ const response=await fetch('/api/video/free/commons-video/'+route,{
+  ...init,headers:{'X-Video-Access':auth(),
+   ...(init.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(payload.error||'Ошибка импорта хроники '+response.status);
+ return payload;
+}
+function drawVideos(){
+ const root=byId('commons-video-results');if(!root)return;
+ root.replaceChildren();
+ for(const v of videos){
+  const card=document.createElement('div');
+  card.style.cssText='border:1px solid #36503b;border-radius:10px;padding:10px;display:grid;gap:8px;background:#101d16';
+  const title=document.createElement('strong');
+  title.textContent=v.title.replace(/^File:/,'').slice(0,130);
+  title.style.cssText='font-size:12px;overflow-wrap:anywhere;color:#d9ead4';
+  const note=document.createElement('small');
+  note.textContent=(v.description||'Описание видео не установлено').slice(0,180);
+  note.style.cssText='font-size:10px;color:#bdc8b5';
+  const source=document.createElement('a');
+  source.href=v.sourceUrl;source.target='_blank';source.rel='noopener noreferrer';
+  source.textContent='▶ Посмотреть оригинал · '+v.license+' · '+(v.sizeBytes/1024/1024).toFixed(1)+' МБ';
+  source.style.cssText='font-size:11px;color:#a1d8ad';
+  const approval=document.createElement('label');
+  approval.style.cssText='display:flex;align-items:center;gap:8px;font-size:11px;color:#dcebd6;line-height:1.4';
+  const check=document.createElement('input');check.type='checkbox';
+  approval.append(check,document.createTextNode('Я просмотрел оригинал и подтвердил соответствие сюжету и сцене'));
+  const btn=document.createElement('button');btn.type='button';btn.className='ghost-btn';
+  btn.textContent='Импортировать 4 секунды видео';btn.disabled=true;
+  check.addEventListener('change',()=>{btn.disabled=!check.checked||busy;});
+  btn.addEventListener('click',async()=>{
+   if(!check.checked||busy)return;
+   const index=Number(byId('commons-scene')?.value);
+   const current=plan();
+   if(!Number.isInteger(index)||index<0||index>=current.length)
+    return motionStatus('Сначала выбери сцену для хроники');
+   const existing=assets.clips?.includes(sceneKey(index));
+   if(existing&&!confirm('В сцене уже есть изображение или ролик. Заменить его выбранной хроникой?'))return;
+   const start=Number(byId('commons-video-start')?.value||0);
+   if(!Number.isFinite(start)||start<0||start>100)
+    return motionStatus('Начало отрывка должно быть от 0 до 100 секунд');
+   busy=true;btn.disabled=true;await sync({refresh:false});
+   motionStatus('Загружаем лицензированную кинохронику, преобразуем WebM/OGV в MP4 без платного API…');
+   try{
+    const response=await videoRequest('import',{method:'POST',body:JSON.stringify({
+     projectId:getModel().id,conceptIndex:getModel().director,
+     sceneIndex:index,title:v.title,replace:Boolean(existing),
+     confirmedHistoricalContext:true,startSeconds:start,clipSeconds:4
+    })});
+    await sync();await refreshAssets();
+    motionStatus('✓ В сцену '+(index+1)+' добавлено '+response.duration.toFixed(1)+
+     ' сек. настоящей хроники. Звук оригинала удалён; автор и лицензия сохранены.');
+    check.checked=false;
+   }catch(error){motionStatus(String(error.message).slice(0,220));}
+   finally{busy=false;await sync({refresh:false});}
+  });
+  card.append(title,note,source,approval,btn);root.append(card);
+ }
+}
+async function searchVideos(){
+ if(busy)return;
+ const query=String(byId('commons-video-query')?.value||getModel().topic||'').trim().slice(0,125);
+ if(query.length<3)return motionStatus('Напиши тему хроники, например Gagarin Universal Newsreel');
+ busy=true;await sync({refresh:false});
+ motionStatus('Ищем только видео с разрешённой лицензией на Wikimedia Commons…');
+ try{
+  const result=await videoRequest('search?'+new URLSearchParams({q:query}));
+  videos=Array.isArray(result.items)?result.items.slice(0,9):[];
+  drawVideos();
+  motionStatus(videos.length?'Найдено '+videos.length+
+   ' видеозаписей. Просмотри оригинал и проверь событие перед импортом.':
+   'Доступная хроника не найдена; попробуй другой запрос. Рисунки не выдаются за съёмку.');
+ }catch(error){videos=[];drawVideos();motionStatus('Ошибка архива видео: '+String(error.message).slice(0,210));}
+ finally{busy=false;await sync({refresh:false});}
+}
 function resetSuggestions(){
  suggestions=[];
  const panel=byId('commons-smart-panel');if(panel)panel.hidden=true;
@@ -216,6 +299,7 @@ async function suggestScenes(){
   status('Найдено '+matches+' возможных совпадений из '+shortlist.length+' сцен. Ничего не выбрано автоматически.'+
    (errors?' Не удалось выполнить '+errors+' запросов.':'')+
    ' Открой фотографии, убедись в сюжете и только затем отметь подходящие.');
+  return {found:matches,missing:shortlist.length,errors};
  }catch(error){status('Подбор архивных кадров не удался: '+String(error.message).slice(0,170));}
  finally{busy=false;await sync({refresh:false});}
 }
@@ -271,7 +355,8 @@ async function credits(){
 function reset(){
  resetSuggestions();
  if(byId('commons-auto-render'))byId('commons-auto-render').checked=false;
- items=[];assets={clips:[]};
+ items=[];videos=[];assets={clips:[]};
+ byId('commons-video-results')?.replaceChildren();
  byId('commons-query').value='';byId('commons-results').replaceChildren();
  status('Введите тему на русском или английском и нажмите «Найти кадры».');
  sync({refresh:false}).catch(()=>{});
@@ -280,6 +365,8 @@ function init(options){
  getModel=options.getModel;refreshAssets=options.refreshAssets;autoAssemble=options.autoAssemble||autoAssemble;flash=options.flash;
  resetSuggestions();
  byId('commons-search').addEventListener('click',search);
+ byId('commons-video-search')?.addEventListener('click',searchVideos);
+ byId('commons-video-query')?.addEventListener('keydown',event=>{if(event.key==='Enter')searchVideos();});
  byId('commons-fill').addEventListener('click',fill);
  byId('commons-credits').addEventListener('click',credits);
  byId('commons-smart').addEventListener('click',suggestScenes);
@@ -288,5 +375,5 @@ function init(options){
  const q=byId('commons-query');q.addEventListener('keydown',event=>{if(event.key==='Enter')search();});
  sync({refresh:false}).catch(()=>{});
 }
-window.__studioCommons=Object.freeze({init,reset,sync,resetSuggestions});
+window.__studioCommons=Object.freeze({init,reset,sync,resetSuggestions,suggestScenes});
 })();
