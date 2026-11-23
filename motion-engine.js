@@ -396,10 +396,10 @@ class MotionEngine {
   const hair=['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
   const profile=CHARACTER_PROFILES[look];
   const voiceEnergy=Number.isFinite(mouthOpen)?clamp(mouthOpen,0,1):0;
-  const bodyReaction=pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
+  const bodyReaction=pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
@@ -576,7 +576,7 @@ class MotionEngine {
   const blinkTime=((t+(look%4)*.19)%4.1+4.1)%4.1;
   const secondBlink=((t+look*.23)%6.8+6.8)%6.8;
   const closing=Math.max(smooth(pulse(blinkTime,1.87,.16)),smooth(pulse(secondBlink,5.4,.14)));
-  const squint=happy?.20:angry?.12:sad?.08:0;
+  const squint=happy ? .20 : angry ? .12 : sad ? .08 : 0;
   const eyeH=Math.max(2,(surprise?20:15)*(1-squint)*(1-closing*.91));
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
