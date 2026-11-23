@@ -10,24 +10,26 @@ const colors=[
  ['#061d28','#1d4053','#a1e9df','#ffa458'],['#101c2d','#344453','#ffce83','#ff8263'],
  ['#091b2b','#263a47','#b1dee2','#e9ad59'],['#16182b','#33414b','#f6b66a','#e8dbb0']
 ];
-const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const seeded=(i,n)=>{const a=Math.sin((i+1)*412.333+(n+1)*78.233)*43758.5453;return a-Math.floor(a)};
 export function illustrationKind({topic='',hint='',index=0,kind='auto'}={}){
- const valid=['capsule','portrait','rocket','orbit','reentry','parachute','earth','train','city','crowd','document'];
+ const valid=['capsule','cockpit','portrait','rocket','orbit','reentry','parachute','earth','train','city','crowd','document'];
  if(kind!=='auto'){if(!valid.includes(kind))throw Error('Неизвестная тема иллюстрации');return kind;}
  const h=String(hint||'').toLowerCase(),t=String(topic||'').toLowerCase();
  if(/parachut|парашют|eject|катапульт/.test(h))return 'parachute';
  if(/reentry|entry|plasma|плазм|спуск|return|возвращ|нагрев/.test(h))return 'reentry';
  if(/rocket|launch|ракета|старт|взлет|взлёт/.test(h))return 'rocket';
- if(/earth|orbit|орбит|земл|space|космос/.test(h))return 'orbit';
- if(/capsule|cockpit|ship|vostok|кабин|корабл|капсул|восток/.test(h))return 'capsule';
+ if(/\bcockpit\b|inside (?:the )?(?:ship|capsule)|interior|кабин|внутри корабл/.test(h))return 'cockpit';
+ if(/capsule|spacecraft|\bship\b|vostok|корабл|капсул|восток/.test(h))return 'capsule';
+ if(/\borbit\b|орбит/.test(h))return 'orbit';
+ if(/\bearth\b|земл/.test(h))return 'earth';
+ if(/\bspace\b|космос/.test(h))return 'orbit';
  if(/portrait|face|man|woman|cosmonaut|гагарин|космонавт|лицо|портрет|человек/.test(h))return 'portrait';
  if(/train|rail|поезд|вокзал|железнодорож/.test(h))return 'train';
  if(/crowd|people|похороны|толпа|митинг/.test(h))return 'crowd';
  if(/letter|file|paper|document|документ|секрет|письмо/.test(h))return 'document';
  if(/city|building|street|город|улица|москва/.test(h))return 'city';
  if(/гагарин|космос|vostok|космонавт|space|rocket/i.test(t))
-   return ['capsule','portrait','rocket','orbit','reentry','capsule','parachute','earth'][index%8];
+   return ['capsule','portrait','rocket','orbit','reentry','cockpit','parachute','earth'][index%8];
  if(/поезд|вокзал|железн|train|rail/.test(t))return ['train','city','portrait','train'][index%4];
  if(/сталин|похорон|crowd|митинг|ussr|ссср/.test(t))return ['crowd','portrait','city','document'][index%4];
  return ['city','portrait','crowd','document','train','city'][index%6];
@@ -74,6 +76,19 @@ function capsule(p){
  '<path d="M-155 113 Q0 186 155 113" fill="none" stroke="#06243a" stroke-width="24" opacity=".8"/>'+
  '<path d="M-155 164 Q0 237 155 164" fill="none" stroke="#e8ccaa" stroke-width="5" opacity=".6"/>'+
  '</g>';
+}
+function cockpit(p){
+ return '<path d="M0 1280 L0 320 Q360-10 720 320 L720 1280Z" fill="#06111e" stroke="#d4bd93" stroke-width="15"/>'+
+ '<ellipse cx="360" cy="510" rx="280" ry="245" fill="url(#glass)" stroke="#b9aa88" stroke-width="31"/>'+
+ '<circle cx="360" cy="690" r="310" fill="url(#planet)" opacity=".95"/>'+
+ '<path d="M100 735 Q362 320 620 735" fill="none" stroke="#60d8e3" stroke-width="20" opacity=".48"/>'+
+ '<path d="M-20 1090 Q310 770 740 1090 L720 1280 L0 1280Z" fill="#183b50" stroke="#f3ca90" stroke-width="11"/>'+
+ '<rect x="150" y="1040" width="420" height="135" rx="24" fill="#091827" stroke="#e8bc80" stroke-width="6"/>'+
+ '<circle cx="255" cy="1110" r="40" fill="#144359" stroke="#5fd4e1" stroke-width="5"/>'+
+ '<path d="M230 1120 L255 1080 L278 1120" fill="none" stroke="#e6c98e" stroke-width="7"/>'+
+ '<circle cx="455" cy="1110" r="40" fill="#164257" stroke="#59c7cb" stroke-width="5"/>'+
+ '<path d="M445 1095 L455 1125 L474 1094" fill="none" stroke="#ead2aa" stroke-width="6"/>'+
+ '<path d="M360 850 L360 1030" stroke="#b8b5a0" stroke-width="14" opacity=".35"/>';
 }
 function person(p){
  return '<g transform="translate(360 770)">'+
@@ -139,10 +154,15 @@ function content(kind,p,index){
  switch(kind){
   case 'rocket':return '<path d="M0 1005 Q360 760 720 1025 L720 1280 L0 1280Z" fill="#203749" opacity=".55"/>'+craft({x:370,y:665,scale:1.08,fire:true});
   case 'capsule':return capsule(p);
+  case 'cockpit':return cockpit(p);
   case 'orbit':return earth(p,index)+
    '<path d="M35 565 C190 320 522 350 690 595" fill="none" stroke="'+p[3]+'" stroke-width="4" stroke-dasharray="8 18" opacity=".6"/>'+craft({x:540,y:505,scale:.34});
-  case 'earth':return earth(p,index)+
-   '<circle cx="430" cy="538" r="38" fill="#d9e7d7" opacity=".9"/><path d="M330 555 Q405 350 550 540" stroke="'+p[3]+'" stroke-width="5" stroke-dasharray="10 18" fill="none"/>';
+  case 'earth':return '<circle cx="340" cy="870" r="508" fill="url(#planet)" stroke="'+p[2]+'" stroke-width="8"/>'+
+   '<path d="M70 810 Q210 685 300 760 T530 835 Q500 920 355 935 Q280 980 185 905Z" fill="#6bd1ba" opacity=".28"/>'+
+   '<path d="M230 1070 Q340 910 510 960 T610 1155" fill="#5cbe9d" opacity=".22"/>'+
+   '<path d="M-100 540 Q355 260 810 540" fill="none" stroke="'+p[3]+'" stroke-width="22" opacity=".45"/>'+
+   '<path d="M-100 550 Q355 285 810 550" fill="none" stroke="#ffffdd" stroke-width="2" opacity=".8"/>'+
+   '<circle cx="525" cy="385" r="38" fill="#e9d3a0" opacity=".87"/>';
   case 'reentry':return '<path d="M-80 240 Q255 350 690 1140" stroke="'+p[3]+'" stroke-width="140" opacity=".11" fill="none"/>'+
    '<path d="M-80 250 Q250 380 700 1150" stroke="url(#flame)" stroke-width="37" opacity=".88" fill="none"/>'+
    '<g transform="translate(365 675) rotate(-29)">'+
