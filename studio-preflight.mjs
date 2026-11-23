@@ -64,6 +64,7 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
   detail:editorial.warnings.length?editorial.warnings.join('. '):
    'Технических признаков повторяющихся архивных кадров и схем не обнаружено; достоверность проверяется отдельно',
   diagramSceneNumbers:editorial.diagramSceneNumbers,
+  originalArtSceneNumbers:editorial.originalArtSceneNumbers,
   duplicateSceneNumbers:editorial.duplicateSceneNumbers
  });
  const ready=entries.every(x=>x.ready);
