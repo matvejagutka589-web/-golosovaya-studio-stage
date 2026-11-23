@@ -76,6 +76,47 @@ class MotionEngine {
   // chair behind character
   rounded(c,163,390,177,207,29,'#101421','#4c5366',6);rounded(c,174,398,153,195,22,'#29334a','#5e5e72',3);
  }
+ // Scene-sensitive environmental set dressing; light CPU canvas objects, no textures or API calls.
+ interior(t,P,kind='studio'){
+  this.room(t,P);const c=this.c;
+  if(kind==='archive'){
+   // Old library wall: depth from shelves, varied book spines and shaded desk lamp.
+   c.save();c.globalAlpha=.91;
+   rounded(c,15,81,119,287,6,'#382b30','#9c775b',6);
+   for(let shelf=0;shelf<4;shelf++){
+    const yy=104+shelf*65;
+    for(let i=0;i<8;i++){const ht=27+(i*11+shelf*7)%24;
+     rounded(c,22+i*13.3,yy+49-ht,11,ht,2,['#9b6e4f','#71516b','#63776b','#b08659'][(i+shelf)%4],'#4e3740',1);
+    }
+    rounded(c,18,yy+51,114,7,2,'#a17750');
+   }
+   rounded(c,309,108,95,124,7,'#553d38','#c19a6b',5);
+   rounded(c,320,121,73,96,3,'#c5b28a');
+   for(let k=0;k<5;k++)line(c,332,144+k*12,382-(k%2)*13,144+k*12,'#807058',3);
+   c.restore();
+  }else if(kind==='cafe'){
+   // Warm hanging lamps, shallow wall signage and a coffee table.
+   c.save();c.globalAlpha=.95;
+   rounded(c,16,93,150,186,14,'#293746','#a78564',7);
+   rounded(c,26,107,131,157,8,'#435464');
+   for(let i=0;i<4;i++){line(c,30,241-i*27,152,241-i*27,'#96aa98',2)}
+   line(c,314,18,314,130,'#bc936a',4);
+   c.shadowColor=P.accent;c.shadowBlur=18;circle(c,314,150,29,'#f3bf71');c.shadowBlur=0;
+   rounded(c,272,340,132,44,12,'#704f46','#cc9471',5);
+   rounded(c,275,380,14,128,4,'#503c42');rounded(c,386,380,14,128,4,'#503c42');
+   rounded(c,305,321,42,21,8,'#e2c4a0');circle(c,350,332,11,null,'#e2c4a0',4);
+   c.restore();
+  }else if(kind==='workshop'){
+   c.save();c.globalAlpha=.95;
+   rounded(c,14,105,133,251,10,'#12243a','#508f9a',4);
+   rounded(c,26,120,109,116,6,'#14374d');
+   for(let i=0;i<7;i++){rounded(c,35,143+i*12,61+(i*17)%27,4,1,i%2?P.accent:P.secondary)}
+   for(let i=0;i<5;i++){circle(c,40+i*21,272,8,i%2?P.secondary:P.accent);line(c,40+i*21,279,40+i*21,297,'#738b91',2)}
+   rounded(c,276,96,137,57,9,'#19283e','#617a85',3);
+   c.fillStyle='#a4d8d2';c.font='bold 12px sans-serif';c.fillText('MOTION / LAB',284,129);
+   c.restore();
+  }
+ }
  desk(t,P){const c=this.c;polygon(c,[[-10,574],[444,568],[465,609],[-25,612]],'#be7952','#392337',7);rounded(c,-20,598,470,137,2,'#513044');
   for(let k=0;k<5;k++)line(c,0,619+k*26,W,623+k*26,'#6a4050',1);
   polygon(c,[[142,569],[283,569],[310,601],[123,600]],'#151c2c','#151321',5);
