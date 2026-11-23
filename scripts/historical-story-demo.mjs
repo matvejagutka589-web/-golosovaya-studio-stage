@@ -91,7 +91,7 @@ const curated=[
  ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
 const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait 1961','Gagarin welcomed 1961 Warsaw Moscow','Gagarin portrait'];
-const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок)/i.test(title);
+const relevant=title=>/(?:^File:(?:Yuri\b.*Gagarin|Gagarin 12 April 1961|Gagarin 12 April|Yuri Gagarin|Гагарин (?:в корабле|перед полётом)|Космонавт Юрий Гагарин|Vostok|Восток|Капсула.*Восток)|Гагарин в корабле)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp|drawing|diagram|cutaway|blueprint|schematic|illustration|эскиз|схем|чертеж|рисунок|smetanin|\b19(?:6[2-9]|[7-9][0-9])\b|\b20[0-9]{2}\b)/i.test(title);
 const used=new Set();let archiveCount=0,archivalVideoCount=0;const credits=[];
 const getCommonsLicensed=async title=>{
  const u=new URL('https://commons.wikimedia.org/w/api.php');
@@ -191,6 +191,7 @@ for(let i=0;i<curated.length;i++){
  }
 }
 if(credits.some(c=>c.title&&!relevant(c.title)&&c.medium!=='genuine moving film'))throw Error('Unrelated archive source escaped relevance gate');
+if(credits.some(c=>c.title&&c.medium!=='genuine moving film'&&/\b(?:196[2-9]|19[7-9]\d|20\d\d)\b/.test(c.title)))throw Error('Photos from later years cannot document first flight');
 report.archivalFrames=archiveCount;
 report.historicalVideoScenes=archivalVideoCount;
 report.originalIllustrations=credits.filter(c=>c.historicalPhoto===false).length;
