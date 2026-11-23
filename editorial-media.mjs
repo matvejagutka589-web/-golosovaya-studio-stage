@@ -21,6 +21,8 @@ export function reviewClipSources(clips=[]){
   }
  }
  const warnings=[];
+ if(diagrams.some(n=>n<=3))
+  warnings.push('В первых трёх сценах обнаружены схемы: для сильного старта нужны реальные лица или выразительные движения');
  if(originalArtScenes.length)
   warnings.push('Сцены '+originalArtScenes.join(', ')+': использованы оригинальные художественные иллюстрации — они не являются историческими фотодокументами');
  if(clips.length>=4&&diagrams.length>=2)
