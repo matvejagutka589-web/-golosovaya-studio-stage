@@ -1,4 +1,4 @@
-name: Motion Director V4 rendering QA
+name: Motion Director V8 acting regression QA
 on:
   workflow_dispatch:
   push:
@@ -23,5 +23,5 @@ jobs:
           node --check motion-engine.js
           node --check motion-director.js
           node --check motion-lab-ui.js
-      - name: Test every scene, eight character rigs and interactions offline
+      - name: Test V8 dialogue turns, document transfer and all character rigs
         run: node scripts/motion-director.test.mjs
