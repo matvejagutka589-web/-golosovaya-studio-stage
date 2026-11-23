@@ -111,6 +111,15 @@ assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Sc
 assert.ok(scripted.scenes.every(x=>['archive','cafe','workshop'].includes(x.location)),'Every scene has a recognized set');
 assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
 assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
+// V4 narrative density: six semantic events in twelve seconds must not collapse to three shots.
+const story='В старом архиве исследователь нашёл секретное письмо. Он прочитал записку и задумался. Затем позвонил своему другу. Два друга встретились в кафе и пожали руки. Внезапно за ними началась погоня. Наконец они раскрыли главную тайну.';
+const beats=director.create(story,12);
+assert.equal(director.validate(beats),true);
+assert.ok(beats.scenes.length>=6,'Short stories need enough cuts for distinct events');
+for(const mode of ['letter','phone','dialogue','chase','reveal'])
+ assert.ok(beats.scenes.some(s=>s.mode===mode),'Required action was lost: '+mode);
+assert.ok(beats.scenes.some(s=>s.mode==='dialogue'&&s.pose==='handshake'));
+assert.ok(beats.scenes.every(s=>s.end-s.start>=1.35),'Minimum scene hold');
 const topics=[
   'Друзья встретились у дверей, сказали друг другу привет, затем услышали телефонный звонок.',
   'Историк нашёл в архиве старое секретное письмо, затем началась погоня.',
