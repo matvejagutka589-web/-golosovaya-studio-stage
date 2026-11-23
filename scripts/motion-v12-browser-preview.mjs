@@ -86,6 +86,51 @@ try{
   depthComparisons.push({key,...check,depthDelta:Number(check.depthDelta.toFixed(3))});
  }
 
+ // V14: actual portraits and reaction stages, not mocked character flags.
+ const actingCases=[
+  {key:'happy',emotion:'happy',pose:'wave',variant:0},
+  {key:'sad',emotion:'sad',pose:'think',variant:1},
+  {key:'startled',emotion:'surprise',pose:'recoil',variant:2},
+  {key:'angry',emotion:'angry',pose:'point',variant:3},
+  {key:'listening',emotion:'focus',pose:'listen',variant:4},
+  {key:'agreement',emotion:'happy',pose:'nod',variant:5}
+ ];
+ const actingFrames=[];
+ for(const actor of actingCases){
+  for(const [stage,phase,at] of [['enter',.07,.68],['reaction',.52,1.43]]){
+   const data=await page.evaluate(({actor,phase,at})=>{
+    const canvas=document.createElement('canvas');canvas.width=432;canvas.height=768;
+    const c=canvas.getContext('2d'),engine=new window.MotionEngine(canvas);
+    const backdrop=c.createLinearGradient(0,0,432,768);
+    backdrop.addColorStop(0,'#17223b');backdrop.addColorStop(1,'#39415a');
+    c.fillStyle=backdrop;c.fillRect(0,0,432,768);
+    c.fillStyle='#1b2639';c.fillRect(0,625,432,143);
+    engine.human(at,{
+     x:216,y:440,scale:1.40,variant:actor.variant,pose:actor.pose,emotion:actor.emotion,
+     actionStrength:phase<.1?.12:1,actionPhase:phase,gazeX:actor.pose==='listen'?.8:0,
+     P:{accent:'#e8b77f',secondary:'#8acac5'}
+    });
+    const pixels=c.getImageData(0,0,432,768).data;
+    let mean=0,n=0;
+    for(let y=235;y<610;y+=9)for(let x=75;x<355;x+=9){
+     const k=(y*432+x)*4;mean+=.2126*pixels[k]+.7152*pixels[k+1]+.0722*pixels[k+2];n++;
+    }
+    return {b64:canvas.toDataURL('image/png').split(',').pop(),brightness:mean/n};
+   },{actor,phase,at});
+   const bytes=Buffer.from(data.b64,'base64');
+   assert.ok(bytes.byteLength>6500&&data.brightness>15,'Character pose did not render: '+actor.key);
+   const name='v14-actor-'+actor.key+'-'+stage+'.png';
+   await writeFile(join(out,name),bytes);
+   actingFrames.push({name,key:actor.key,stage,
+    hash:createHash('sha256').update(bytes).digest('hex').slice(0,14),brightness:Number(data.brightness.toFixed(1))});
+  }
+ }
+ for(const actor of actingCases){
+  const pair=actingFrames.filter(x=>x.key===actor.key);
+  assert.equal(pair.length,2);
+  assert.notEqual(pair[0].hash,pair[1].hash,'Reaction movement is visually frozen: '+actor.key);
+ }
+ assert.equal(new Set(actingFrames.map(x=>x.hash)).size,actingFrames.length,'Multiple acting examples are identical');
  const difference=await page.evaluate(()=>{
   const {c,engine,plan}=window.__v12;
   const selected=plan.scenes.find(x=>Math.abs(x.composition.horizontal)>=10);
@@ -148,9 +193,9 @@ try{
  assert.equal(frameCount,frameTotal,'Silent render must contain exactly 192 real frames');
  assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'Do not add a voice or audio track');
  assert.deepEqual(errors,[],'JavaScript error on browser render');
- const report={version:13,stories:stories.length,frames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
+ const report={version:14,stories:stories.length,frames,actingFrames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
- console.log('MOTION V13 VISUAL CHROMIUM PASS '+JSON.stringify({
-  stories:report.stories,frames:frames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration
+ console.log('MOTION V14 VISUAL CHROMIUM PASS '+JSON.stringify({
+  stories:report.stories,frames:frames.length,actingFrames:actingFrames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration
  }));
 }finally{await browser.close()}
