@@ -14,7 +14,11 @@ const seeded=(i,n)=>{const a=Math.sin((i+1)*412.333+(n+1)*78.233)*43758.5453;ret
 export function illustrationKind({topic='',hint='',index=0,kind='auto'}={}){
  const valid=['capsule','cockpit','portrait','rocket','orbit','reentry','parachute','earth','train','city','crowd','document'];
  if(kind!=='auto'){if(!valid.includes(kind))throw Error('Неизвестная тема иллюстрации');return kind;}
- const h=String(hint||'').toLowerCase(),t=String(topic||'').toLowerCase();
+ const rawHint=String(hint||'').trim().toLowerCase(),t=String(topic||'').toLowerCase();
+ // A generic archive search by a famous person's name is not a scene action.
+ // Fall back to the scene's editorial sequence instead of repeating portraits.
+ const h=/^(?:yuri(?:y)? gagarin|юрий гагарин|гагарин|stalin|сталин|ussr|ссср|soviet history)$/.test(rawHint)
+  ?'':rawHint;
  if(/parachut|парашют|eject|катапульт/.test(h))return 'parachute';
  if(/reentry|entry|plasma|плазм|спуск|return|возвращ|нагрев/.test(h))return 'reentry';
  if(/rocket|launch|ракета|старт|взлет|взлёт/.test(h))return 'rocket';
