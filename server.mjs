@@ -1576,7 +1576,7 @@ const server=http.createServer(async (req,res)=>{
         staged=path.join(projectRoot(projectId),projectId+'-wan-'+randomBytes(8).toString('hex')+'.mp4');
         await writeFile(staged,bytes,{flag:'wx',mode:0o600});
         const media=validateWanMotionMedia(await probeMp4(staged));
-        const motionQuality=await inspectWanMotion(staged);
+        const motionQuality=await inspectWanMotion(staged,{referenceImage:old.path});
         if(motionQuality.status==='REJECT')throw Error('AI-видео почти не содержит движения; статичный MP4 отклонён. Попробуй генерацию с более явным действием персонажа или объекта.');
         // Guard against concurrent manual uploads or archive replacements.
         if(project.clips[key]!==old)throw Error('Сцена изменилась во время проверки');
