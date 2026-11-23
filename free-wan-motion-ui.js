@@ -40,6 +40,8 @@ async function sync(){
  $('wan-export').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
  $('wan-import-file').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
  $('wan-revert').disabled=busy||!hasWan;
+ if($('wan-play'))$('wan-play').disabled=busy||!hasWan;
+ if($('wan-inspect'))$('wan-inspect').disabled=busy||!hasWan;
  $('wan-import').disabled=busy||!pending||!$('wan-confirm-reconstruction')?.checked;
  const hint=$('wan-source-hint');
  if(hint)hint.textContent=hasWan?'Эта сцена уже анимирована настоящей AI-моделью; оригинал можно восстановить.':
@@ -137,12 +139,46 @@ async function accept(){
   const result=await resp.json().catch(()=>({}));
   if(!resp.ok)throw Error(result.error||'Неверный MP4: '+resp.status);
   release();await refresh();await sync();
-  note('✓ Импортирована настоящая нейросетевая анимация сцены '+(index+1)+
-   ' ('+result.duration.toFixed(2)+' сек). Оригинальный кадр сохранён.');
+  const warnings=result.quality?.warnings||[];
+  note((warnings.length?'⚠ Анимация импортирована, но ИМЕЕТ ЗАМЕЧАНИЯ: ':'✓ Анимированный MP4 принят: ')+
+   'сцена '+(index+1)+' ('+result.duration.toFixed(2)+' сек). '+
+   (warnings.length?warnings.join('; '):'Обнаружено реальное движение; оригинал сохранён. Проверь лица и объекты вручную.'));
+  const report=$('wan-quality-report');
+  if(report)report.textContent='Контроль движения: '+(result.quality?.status||'НЕИЗВЕСТНО')+
+   '. '+(warnings.length?warnings.join('; '):'Серьёзных временных дефектов не обнаружено; эстетика не подтверждена.');
   flash('AI-анимация добавлена в монтаж, исходник можно восстановить');
   return {ok:true,scene:index+1};
  }catch(error){note('Wan-import: '+String(error.message||error).slice(0,280));return {ok:false,reason:'failed'};}
  finally{busy=false;await sync();}
+}
+async function inspect(){
+ if(busy||!getCode())return;
+ const m=getModel(),index=Number($('wan-scene')?.value);
+ const response=await fetch('/api/video/render/wan-quality?'+query(m,index),{
+  headers:{'X-Video-Access':getCode()},cache:'no-store'});
+ const data=await response.json().catch(()=>({}));
+ const quality=data.motionQuality||{},warnings=quality.warnings||[];
+ if(!response.ok)return note(String(data.error||'Отчёт недоступен').slice(0,200));
+ const label='Контроль анимации: '+(quality.status||'UNKNOWN')+
+  ' · '+(quality.samples||0)+' кадров проверки · движущийся пиксельный охват '+
+  Math.round((quality.activePixelFractionP90||0)*100)+'% · вероятный глобальный зум/сдвиг: '+
+  Math.round((quality.cameraOnlyLikelihood||0)*100)+'%. '+
+  (warnings.length?warnings.join('; '):'Обнаружено движение, но лица и физику нужно проверить вручную.');
+ if($('wan-quality-report'))$('wan-quality-report').textContent=label;
+ note('Отчёт по сцене '+(index+1)+' прочитан. Автопроверка не подтверждает эстетическое качество.');
+ return data;
+}
+async function play(){
+ if(busy||!getCode())return;
+ const m=getModel(),index=Number($('wan-scene')?.value);
+ const r=await fetch('/api/video/render/wan-preview?'+query(m,index),{
+  headers:{'X-Video-Access':getCode()},cache:'no-store'});
+ if(!r.ok)return note('Не удалось получить MP4 анимации ('+r.status+')');
+ if(previewUrl)global.URL.revokeObjectURL(previewUrl);
+ previewUrl=global.URL.createObjectURL(await r.blob());
+ const video=$('wan-preview');
+ video.src=previewUrl;video.hidden=false;video.load();
+ note('Готовый MP4 загружен в предпросмотр. Проверь выражение лица, руки, движение объектов и продолжительность.');
 }
 async function revert(){
  if(busy||!getCode())return;
@@ -170,8 +206,10 @@ function init(options){
  $('wan-confirm-reconstruction')?.addEventListener('change',sync);
  $('wan-import')?.addEventListener('click',accept);
  $('wan-revert')?.addEventListener('click',revert);
+ $('wan-inspect')?.addEventListener('click',inspect);
+ $('wan-play')?.addEventListener('click',play);
  sync();
  note('Выбери сгенерированный кадр. Wan2.2 создаст настоящие новые кадры только на внешней GPU, не на сервере Studio.');
 }
-global.__studioWanMotionUI=Object.freeze({init,sync,exportKit,preview,accept,revert,release});
+global.__studioWanMotionUI=Object.freeze({init,sync,exportKit,preview,accept,revert,inspect,play,release});
 })(window);
