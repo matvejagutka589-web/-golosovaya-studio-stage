@@ -93,6 +93,29 @@ try{
  assert.ok(Number(siteProbe.format.duration)>=6,'Site video truncated');
  assert.ok(siteProbe.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Site output is not 720p');
 
+ // Record eight real browser-rendered environment shots to catch blank sets and duplicates.
+ const setFrames=[];
+ for(const location of ['archive','cafe','workshop','office','home','alley','station','park']){
+  const image=await page.evaluate(location=>{
+   const canvas=document.createElement('canvas');canvas.width=432;canvas.height=768;
+   const engine=new window.MotionEngine(canvas);
+   const plan={version:3,duration:6,seed:101,theme:'people',scenes:[
+    {index:0,mode:'portrait',start:0,end:3,location,shot:'medium',camera:'push',
+     pose:'gesture',emotion:'focus',variant:5,secondaryVariant:1,title:'СЦЕНА',text:'Декорация'},
+    {index:1,mode:'reveal',start:3,end:6,location,shot:'hero',camera:'pull',
+     pose:'gesture',emotion:'happy',variant:5,secondaryVariant:1,title:'ИТОГ',text:'Итог'}
+   ]};
+   if(!window.MotionDirector.validate(plan))throw Error('V6 environment sample invalid');
+   engine.setOptions({duration:6,style:'amber',plan,captions:[]});
+   engine.draw(1.4);
+   return canvas.toDataURL('image/png').slice(canvas.toDataURL('image/png').indexOf(',')+1);
+  },location);
+  const buf=Buffer.from(image,'base64'),file='set-'+location+'.png';
+  assert.ok(buf.byteLength>4500,'Empty environment '+location);
+  await writeFile(join(target,file),buf);
+  setFrames.push({file,location,hash:createHash('sha256').update(buf).digest('hex').slice(0,14)});
+ }
+ assert.equal(new Set(setFrames.map(x=>x.hash)).size,8,'Environment previews should be visually different');
  const snapshots=[];
  for(const t of [0.8,2.5,4.5,6.5,8.5,10.5]){
   const data=await page.evaluate(t=>{const q=window.__motionV4QA;q.engine.draw(t);return q.canvas.toDataURL('image/png').split(',')[1]},t);
@@ -141,7 +164,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
  console.log('MOTION V6 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
