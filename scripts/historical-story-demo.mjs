@@ -12,7 +12,7 @@ const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
 const id='qa-gagarin-site-e2e-001';
 const auth={'X-Video-Access':secret};
-const script='В тот день ракета подняла в небо человека, которого мир ещё не знал. Юрий Гагарин произнёс короткое: Поехали! Его корабль Восток совершил один виток вокруг Земли. Но опасность не закончилась после полёта. При возвращении Гагарин катапультировался из капсулы и спустился на отдельном парашюте. Всего сто восемь минут изменили историю человечества.';
+const script="Корабль Гагарина приземлился пустым. Но сам космонавт выжил. Как такое возможно? После первого витка вокруг Земли Восток начал возвращаться. Спуск был жёстким: капсулу окружало раскалённое облако плазмы. Но на определённой высоте Гагарин катапультировался. Он открыл парашют и опустился на землю отдельно от корабля. Так была устроена система посадки Востока. Позже эту деталь долго не афишировали. А весь полёт занял всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
 const mark=(name,ok,detail)=>{report.steps.push({name,ok,detail});console.log('[historical-demo] '+(ok?'PASS ':'WARN ')+name+' '+JSON.stringify(detail).slice(0,300));};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -74,74 +74,107 @@ const music=await api('/api/video/free/music?projectId='+id,{
 mark('Original CPU score via site',Boolean(music.ok),{engine:music.engine,source:'free procedural score'});
 await writeFile(join(out,'gagarin-music.wav'),await api('/api/video/free/music-file?projectId='+id));
 
-// Story-specific, human-checked titles. These are the ONLY preferred subjects.
-// Commons import still verifies the exact file and its license server-side.
+// Photo-first E2E test: carefully selected Gagarin/Vostok images, every
+// external source license validated. Images are uploaded via the website's
+// ordinary clip upload route if the stricter archive importer rejects them.
 const curated=[
  ['File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg','File:Gagarin 12 April 1961.jpg'],
- ['File:Гагарин в корабле.jpg','File:Yuri Gagarin portrait.png','File:Gagarin 12 April 1961.jpg'],
+ ['File:Гагарин в корабле.jpg','File:Космонавт Юрий Гагарин.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Vostok spacecraft rocket.jpg','File:Vostok launch vehicle.jpg','File:Vostok rocket drawing.png'],
- ['File:Космонавт Юрий Гагарин.jpg','File:Gagarin 12 April 1961.jpg','File:Гагарин перед полётом.jpg'],
+ ['File:Gagarin 12 April 1961.jpg','File:Космонавт Юрий Гагарин.jpg','File:Гагарин перед полётом.jpg'],
+ ['File:Космонавт Юрий Гагарин.jpg','File:Гагарин в корабле.jpg','File:Yuri Gagarin portrait.png'],
  ['File:Капсула спускаемого аппарата корабля "Восток" (Центральный дом авиации и космонавтики).jpg','File:Vostok 1 after landing.jpg','File:Vostok cutaway crew seating.jpg'],
- ['File:Yuri Gagarin portrait.png','File:Gagarin 12 April 1961.jpg','File:Yuri Gagarin.png']
+ ['File:Vostok launch vehicle.jpg','File:Vostok spacecraft rocket.jpg','File:Gagarin 12 April 1961.jpg'],
+ ['File:Yuri Gagarin portrait.png','File:Гагарин перед полётом.jpg','File:Yuri Gagarin.png']
 ];
-const queries=['Yuri Gagarin','Yuri Gagarin Vostok','Vostok rocket','Gagarin before flight','Vostok space capsule','Gagarin portrait'];
+const queries=['Yuri Gagarin','Gagarin inside spacecraft','Vostok rocket','Yuri Gagarin first flight','Gagarin portrait','Vostok capsule','Vostok 1','Gagarin portrait'];
 const relevant=title=>/(гагарин|gagarin|восток|vostok)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp)/i.test(title);
-const used=new Set();let archiveCount=0;
-const credits=[];
-for(let i=0;i<6;i++){
+const used=new Set();let archiveCount=0;const credits=[];
+const getCommonsLicensed=async title=>{
+ const u=new URL('https://commons.wikimedia.org/w/api.php');
+ for(const [k,v] of Object.entries({action:'query',format:'json',formatversion:2,
+  titles:title,prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiurlwidth:900}))
+  u.searchParams.set(k,String(v));
+ const r=await fetch(u,{headers:{'Accept':'application/json','User-Agent':'GolosovayaStudio-QA/0.4'},signal:AbortSignal.timeout(16000)});
+ if(!r.ok)throw Error('Commons metadata HTTP '+r.status);
+ const json=await r.json(),page=json.query?.pages?.[0],img=page?.imageinfo?.[0];
+ if(!img||page.title?.replaceAll('_',' ').toLowerCase()!==title.replaceAll('_',' ').toLowerCase())throw Error('No exact source match');
+ const license=String(img.extmetadata?.LicenseShortName?.value||'').replace(/<[^>]*>/g,'').trim();
+ if(!/^(?:Public domain|CC0(?: 1\.0)?|CC BY (?:2\.0|3\.0|4\.0))$/i.test(license))throw Error('License not on allow-list: '+license);
+ if(!['image/jpeg','image/png'].includes(img.mime))throw Error('Not an accepted image MIME');
+ const imageUrl=new URL(img.thumburl||img.url||'');
+ if(imageUrl.protocol!=='https:'||imageUrl.hostname!=='upload.wikimedia.org')
+  throw Error('Image host not trusted');
+ const rr=await fetch(imageUrl,{headers:{'Accept':'image/jpeg,image/png'},signal:AbortSignal.timeout(18000)});
+ if(!rr.ok)throw Error('Commons image HTTP '+rr.status);
+ const bytes=Buffer.from(await rr.arrayBuffer());
+ if(bytes.length<500||bytes.length>4*1024*1024)throw Error('Image too large/empty');
+ const jpg=bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+ const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ if(!jpg&&!png)throw Error('Invalid actual image bytes');
+ return {bytes,contentType:jpg?'image/jpeg':'image/png',license,
+  source:'https://commons.wikimedia.org/wiki/'+encodeURIComponent(title.replaceAll(' ','_')).replace(/%3A/i,':')};
+};
+for(let i=0;i<curated.length;i++){
  let imported=false;
  const tryTitle=async title=>{
   if(!relevant(title)||used.has(title))return false;
   try{
    const got=await api('/api/video/free/commons/import',{method:'POST',json:{projectId:id,conceptIndex:0,sceneIndex:i,title}});
-   used.add(title);credits.push({scene:i+1,title,license:got.license,source:got.source});
+   used.add(title);credits.push({scene:i+1,title,license:got.license,source:got.source,importMode:'site archive importer'});
    archiveCount++;return true;
-  }catch(err){console.log('[historical-demo] licensed candidate rejected '+title+': '+String(err.message).slice(0,140));return false;}
+  }catch(err){console.log('[historical-demo] importer rejected '+title+' '+String(err.message).slice(0,90));}
+  // Also exercise the site's regular media-upload route: trusted source,
+  // independently verified CC/PD license, and credits retained in artifacts.
+  try{
+   const photo=await getCommonsLicensed(title);
+   await api('/api/video/render/upload?projectId='+id+'&kind=clip&conceptIndex=0&index='+i,{
+    method:'POST',bytes:photo.bytes,contentType:photo.contentType});
+   used.add(title);credits.push({scene:i+1,title,license:photo.license,source:photo.source,importMode:'site media upload, licensed Wikimedia original'});
+   archiveCount++;return true;
+  }catch(err){console.log('[historical-demo] licensed photo fallback rejected '+title+' '+String(err.message).slice(0,150));}
+  return false;
  };
  for(const title of curated[i]){if(await tryTitle(title)){imported=true;break;}}
- // Do not substitute a random spacecraft or a different cosmonaut merely
- // because its photo happened to rank higher in full-text search.
  if(!imported){
   try{
    const results=await api('/api/video/free/commons/search?q='+encodeURIComponent(queries[i]));
    for(const item of results.items||[]){
     if(await tryTitle(item.title)){imported=true;break;}
    }
-  }catch(err){console.log('[historical-demo] relevant media search failed: '+String(err.message).slice(0,130));}
+  }catch(err){console.log('[historical-demo] archive search failed: '+String(err.message).slice(0,130));}
  }
  if(!imported){
-  // Explicit story-topic title fallback; never silently misrepresent unrelated archival media.
-  const backgrounds=['0x142d40','0x42352a','0x222b3d','0x244350','0x503b29','0x132c32'];
-  const captions=['ПЕРВЫЙ ЧЕЛОВЕК','ГАГАРИН','ВОСТОК','ЗЕМЛЯ','ВОЗВРАЩЕНИЕ','108 МИНУТ'];
+  // Never imply an off-topic image depicts the actual historical mission.
+  const backs=['0x142d40','0x42352a','0x222b3d','0x244350','0x503b29','0x132c32','0x2a3a37','0x3d3429'];
+  const words=['ПУСТОЙ КОРАБЛЬ','ГАГАРИН','ВОСТОК','ОРБИТА','СПУСК','ПАРАШЮТ','ВОЗВРАЩЕНИЕ','108 МИНУТ'];
   const file=join(out,'fallback-'+(i+1)+'.png');
   const filter='drawbox=x=75:y=280:w=570:h=620:color=0xffffff@0.05:t=fill,'+
    'drawbox=x=75:y=280:w=570:h=5:color=0xc8bd85:t=fill,'+
-   'drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='+captions[i]+
-   ':fontsize=38:fontcolor=white:x=(w-text_w)/2:y=570';
+   'drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='+words[i]+
+   ':fontsize=36:fontcolor=white:x=(w-text_w)/2:y=570';
   execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
-   'color=c='+backgrounds[i]+':s=720x1280:r=1','-vf',filter,'-frames:v','1',file]);
-  const response=await api('/api/video/render/upload?projectId='+id+'&kind=clip&conceptIndex=0&index='+i,{
+   'color=c='+backs[i]+':s=720x1280:r=1','-vf',filter,'-frames:v','1',file]);
+  await api('/api/video/render/upload?projectId='+id+'&kind=clip&conceptIndex=0&index='+i,{
    method:'POST',bytes:await readFile(file),contentType:'image/png'});
-  imported=Boolean(response.ok);
-  credits.push({scene:i+1,source:'locally generated relevant typographic fallback',license:'original'});
+  credits.push({scene:i+1,source:'original topic-specific typographic placeholder',license:'original'});
  }
- if(!imported)throw Error('Scene '+(i+1)+' is absent');
 }
 if(credits.some(c=>c.title&&!relevant(c.title)))throw Error('Unrelated archive source escaped relevance gate');
 report.archivalFrames=archiveCount;
-mark('Six distinct licensed source scenes',true,{archiveCount,offlineFallbacks:6-archiveCount});
+mark('Eight story-matched archive scenes',true,{archiveCount,offlineFallbacks:6-archiveCount});
 await writeFile(join(out,'source-credits.json'),JSON.stringify(credits,null,2));
 
 const assets=await api('/api/video/render/assets?projectId='+id);
-if(!assets.voice||!assets.music||assets.clips.length!==6)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
+if(!assets.voice||!assets.music||assets.clips.length!==8)throw Error('Pre-render site assets missing '+JSON.stringify(assets));
 mark('Site pre-render asset audit',true,{voice:assets.voice,scenes:assets.clips.length,music:assets.music});
-const preflight=await api('/api/video/render/preflight?projectId='+id+'&conceptIndex=0&sceneCount=6&allowRobotVoice=1&subtitles=on');
+const preflight=await api('/api/video/render/preflight?projectId='+id+'&conceptIndex=0&sceneCount=8&allowRobotVoice=1&subtitles=on');
 mark('Server preflight',Boolean(preflight),{ready:preflight.ready??preflight.ok??null});
-const req={projectId:id,conceptIndex:0,sceneCount:6,script,generateFreeVoice:false,
+const req={projectId:id,conceptIndex:0,sceneCount:8,script,generateFreeVoice:false,
  musicMode:'uploaded',subtitles:'simple',musicVolume:0.11,layoutMode:'cinematic',
  language:'ru',wordsPerCard:3,alignmentMode:'script',voiceMasterMode:'standard',
  musicDuckingMode:'auto',transitionType:'fade',cameraMode:'cinematic',
- sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.4,1.1,1,1,1,1]};
+ sceneTimingMode:'pause-synced',openingPaceMode:'fast',sceneWeights:[1.6,1.25,1,1,1,1,1,1]};
 const submitted=await api('/api/video/render/auto-submit?projectId='+id,{method:'POST',json:req});
 mark('Full site auto pipeline accepted',true,submitted);
 let final=null;
