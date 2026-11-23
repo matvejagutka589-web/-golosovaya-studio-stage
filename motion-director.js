@@ -251,13 +251,14 @@ function render(engine,seconds){
   engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
     facing:-1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   if(handoff){
-   // The document is physically transferred between two hand rigs at screen center.
-   // Position, rotation and scale follow a single reversible scene-local timeline.
-   const emerge=smooth(clamp((localTime-.20)/.20));
-   const depart=smooth(clamp((.92-localTime)/.16));
+   // The prop enters in the giver's hand, meets the receiver at the midpoint,
+   // then remains attached near the receiver's chest as both arms retract.
+   const emerge=smooth(clamp((localTime-.16)/.16));
+   const depart=smooth(clamp((1.01-localTime)/.04));
+   const acquired=smooth(clamp((localTime-.52)/.34));
    c.save();c.globalAlpha=emerge*depart;
-   c.translate(216+(p-.5)*15,516-10*Math.sin(Math.PI*p));
-   c.rotate(-.15+.27*p);
+   c.translate(214+34*acquired,516+12*acquired-6*Math.sin(Math.PI*localTime));
+   c.rotate(-.15+.32*acquired);
    rect(c,-24,-13,48,29,'#dcbf91',3);rect(c,-20,-10,40,22,'#f4ddb0',2);
    c.lineWidth=2;c.strokeStyle='#9e785d';
    c.beginPath();c.moveTo(-20,-10);c.lineTo(0,4);c.lineTo(20,-10);c.stroke();
