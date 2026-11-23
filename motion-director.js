@@ -167,7 +167,9 @@ function colorHex(c,from,to,n){const v=c.createLinearGradient(0,from,0,to);v.add
 function rect(c,x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}else c.fillRect(x,y,w,h)}
 function circle(c,x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()}
 function text(c,value,x,y,sz=16,color='#f8ecdc',width=365){c.fillStyle=color;c.font=`800 ${sz}px "DejaVu Sans",sans-serif`;c.textAlign='center';c.fillText(String(value||''),x,y,width);c.textAlign='start'}
+let scenePanelsVisible=false;
 function panel(c,top,heading,sub,P){
+ if(!scenePanelsVisible)return;
  rect(c,35,top,362,89,'#0e1c2de8',11);c.lineWidth=2;c.strokeStyle=P.accent;c.strokeRect(35,top,362,89);
  text(c,heading,216,top+39,22,'#f3e8d5',327);text(c,sub,216,top+66,12,P.secondary,330);
 }
@@ -177,6 +179,11 @@ function render(engine,seconds,transitionPass=false){
  const scene=plan.scenes.find(s=>seconds>=s.start&&seconds<s.end)||plan.scenes[plan.scenes.length-1];
  if(!scene||!MODE_LABELS[scene.mode])return false;
  const c=engine.c,style=engine.options.style||'amber';
+ // Top-of-frame template labels are opt-in: captions and scene cards already
+ // communicate the plot. Default-off also prevents double-exposed label boxes
+ // during a cinematic dissolve.
+ const previousPanelVisibility=scenePanelsVisible;
+ scenePanelsVisible=engine.options.showSceneLabels===true;
  const P=(window.MotionPalettesObject&&window.MotionPalettesObject[style]) || {accent:style==='cyan'?'#5cebd2':style==='violet'?'#d9a8ff':'#ffb86c',secondary:'#61d6cc',sky:'#081831',base:'#201929',accentDark:'#e27942'};
  const localTime=clamp((seconds-scene.start)/(scene.end-scene.start),0,1);
  const p=smooth(localTime),t=seconds;
@@ -352,6 +359,7 @@ function render(engine,seconds,transitionPass=false){
   else engine.caption(seconds,P);
   engine.grain(seconds);
  }
+ scenePanelsVisible=previousPanelVisibility;
  return true;
 }
 window.MotionDirector={create,render,validate,MODE_LABELS,version:9,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
