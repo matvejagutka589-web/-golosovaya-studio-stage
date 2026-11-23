@@ -1,4 +1,7 @@
-name: Motion V4 browser MP4 and frame quality
+name: Motion V6 browser MP4 and eight-set preview
+concurrency:
+  group: motion-cinematic-preview-${{ github.ref }}
+  cancel-in-progress: true
 on:
   workflow_dispatch:
   push:
@@ -35,12 +38,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-      - name: Record a real 12-second V4 video with browser Canvas and audio
+      - name: Record a real 12-second V6 video with browser Canvas and audio
         run: node scripts/motion-v4-browser-render.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v4-browser-preview
+          name: motion-v6-browser-preview
           path: motion-v4-artifacts/
           if-no-files-found: warn
           retention-days: 7
