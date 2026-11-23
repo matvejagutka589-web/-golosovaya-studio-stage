@@ -83,8 +83,8 @@ for(const [mode,pose,emotion,want] of [
   assert.ok(people.some(x=>x.pose===want),mode+' should animate '+want);
   if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
 }
-// V6: eight stable wardrobe identities, eight environments, cinematic light and paired handshake animation.
-assert.equal(director.version,6,'V6 director loaded');
+// V8: eight stable wardrobe identities, eight environments, cinematic light and paired handshake animation.
+assert.equal(director.version,8,'V8 director loaded');
 // V7 identity designs are more than different colors: body and face geometry vary.
 const identities=Array.from({length:8},(_,i)=>engine.characterProfile(i));
 assert.equal(identities.length,8);
@@ -151,6 +151,46 @@ assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Sc
 assert.ok(scripted.scenes.every(x=>allSets.includes(x.location)),'Every scene has a recognized V6 set');
 assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
 assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
+// V8 regression: real handoff, exchanged glances and reversible arm choreography.
+const exchangeStory=[
+ 'Два старых друга встретились в кафе.',
+ 'Первый осторожно передал второму секретный конверт.',
+ 'Второй принял письмо и внимательно посмотрел на друга.',
+ 'После этого они долго разговаривали.',
+ 'Позже вместе раскрыли странную тайну.'
+].join(' ');
+const exchange=director.create(exchangeStory,17);
+assert.equal(director.validate(exchange),true);
+const handoff=exchange.scenes.find(s=>s.mode==='dialogue'&&s.pose==='handoff');
+assert.ok(handoff,'Letter transfer must be a two-person interaction, not a solo letter shot');
+assert.equal(handoff.location,'cafe','Actor exchange should inherit the preceding scene location');
+assert.equal(handoff.shot,'two-shot','Transfer must show both actors and the object');
+const midpoint=(handoff.start+handoff.end)/2;
+engine.setOptions({duration:exchange.duration,plan:exchange,captions:[]});
+for(const progress of [.015,.50,.965]){
+ people=[];engine.draw(handoff.start+(handoff.end-handoff.start)*progress);
+ assert.equal(people.length,2,'Two distinct protagonists must render during document exchange');
+ assert.equal(people[0].pose,'handoff');assert.equal(people[1].pose,'handoff');
+ assert.equal(people[0].facing,1);assert.equal(people[1].facing,-1);
+ assert.equal(people[0].variant,handoff.variant);assert.equal(people[1].variant,handoff.secondaryVariant);
+ assert.ok(people.every(x=>x.actionStrength>=0&&x.actionStrength<=1));
+ if(progress===.015)assert.ok(people[0].actionStrength<.10,'Hands start near neutral');
+ if(progress===.5)assert.ok(people[0].actionStrength>.95,'Hands meet at mid-scene');
+ if(progress===.965)assert.ok(people[0].actionStrength<.12,'Hands finish near neutral');
+}
+assert.ok(Number.isFinite(midpoint));
+const dialogueScene=exchange.scenes.find(s=>s.mode==='dialogue'&&s.pose!=='handoff');
+if(dialogueScene){
+ engine.setOptions({duration:exchange.duration,plan:exchange,voiceEnvelope:Array(500).fill(.8)});
+ for(const fraction of [.26,.72]){
+  people=[];engine.draw(dialogueScene.start+(dialogueScene.end-dialogueScene.start)*fraction);
+  assert.equal(people.length,2);
+  assert.equal(people[0].facing,1);assert.equal(people[1].facing,-1);
+  if(fraction<.5){assert.ok(people[0].mouthOpen>.5);assert.equal(people[1].mouthOpen,0)}
+  else{assert.equal(people[0].mouthOpen,0);assert.ok(people[1].mouthOpen>.5)}
+ }
+ engine.setOptions({voiceEnvelope:null});
+}
 // V4 narrative density: six semantic events in twelve seconds must not collapse to three shots.
 const story='В старом архиве исследователь нашёл секретное письмо. Он прочитал записку и задумался. Затем позвонил своему другу. Два друга встретились в кафе и пожали руки. Внезапно за ними началась погоня. Наконец они раскрыли главную тайну.';
 const beats=director.create(story,12);
@@ -194,4 +234,4 @@ const actual=topics.map(t=>{
   return p.scenes.map(x=>x.mode).join(',');
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
-console.log('PASS V7: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+console.log('PASS V8: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
