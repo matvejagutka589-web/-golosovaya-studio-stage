@@ -309,7 +309,7 @@ class MotionEngine {
    rounded(c,-31,91,62,13,5,'#172637','#687c8c',2);
   }
   // arm joints: shoulder/elbow/wrist vary continuously with actions
-  const type=pose==='type',point=pose==='point',gesture=pose==='gesture'||pose==='celebrate',walkpose=pose==='walk'||pose==='run';
+  const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=pose==='walk'||pose==='run';
   function arm(side){const shX=side*48,shY=43;let elbowX,elbowY,handX,handY;
    if(pose==='handshake'&&side===1){elbowX=77;elbowY=56;handX=98+Math.sin(t*5)*2;handY=58+Math.sin(t*8)*3;}
    else if(pose==='read'||pose==='hold'){elbowX=side*69;elbowY=72;handX=side*36;handY=77+Math.sin(t*1.7+side)*2;}
@@ -317,7 +317,16 @@ class MotionEngine {
    else if(pose==='think'){elbowX=side*(side===1?66:73);elbowY=side===1?58:86;handX=side===1?37:-70;handY=side===1?-8:111;}
    else if(pose==='wave'){const lift=Math.sin(t*6.1)*.7+Math.sin(t*2.05)*.3;elbowX=side*(side===1?70:55);elbowY=side===1?-8:84;handX=side===1?94+lift*11:-54;handY=side===1?-64+Math.sin(t*6.1+1.1)*7:112;}
    else if(point&&side===1){elbowX=80;elbowY=3;handX=131;handY=-33+Math.sin(t*5)*3;}
-   else if(gesture){elbowX=side*79;elbowY=28;handX=side*98;handY=-22+Math.sin(t*4+side)*6;}
+   else if(celebrate){elbowX=side*79;elbowY=18;handX=side*(91+Math.sin(t*4+side)*4);handY=-28+Math.sin(t*4+side)*6;}
+   else if(gesture){
+    // Conversational gestures keep the hands close to the torso;
+    // only one arm stresses the phrase while the other rests naturally.
+    if(side===1){
+     elbowX=75;elbowY=63;handX=82+Math.sin(t*2.5)*7;handY=31+Math.sin(t*3.2)*8;
+    }else{
+     elbowX=-72;elbowY=82;handX=-45+Math.sin(t*1.7)*3;handY=109;
+    }
+   }
    else if(walkpose){
     // Arms counter-swing opposite to the stepping leg with deliberate elbow flexion.
     const running=pose==='run',phase=walk*TAU+(side===1?Math.PI:0),drive=Math.sin(phase);
@@ -331,7 +340,20 @@ class MotionEngine {
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
    line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
    circle(c,handX,handY,12,skin,outline,3);line(c,handX-3,handY-4,handX+4,handY-5,'#be7f69',2);
-   if(gesture||point||pose==='wave'){line(c,handX+side*2,handY-8,handX+side*3,handY-22,'#e8ad83',7);}
+   if(point&&side===1){
+    line(c,handX+4,handY-7,handX+21,handY-16,skin,6);
+    circle(c,handX+21,handY-16,3,skin);
+   }else if(pose==='wave'&&side===1){
+    // A five-finger open palm instead of a single extended finger.
+    for(let k=-2;k<=2;k++){
+     const fx=handX+k*4;
+     line(c,fx,handY-5,fx+k*1.5,handY-17-(2-Math.abs(k))*2,skin,3.5);
+    }
+   }else if(celebrate){
+    for(let k=-1;k<=1;k++)line(c,handX+k*4,handY-6,handX+k*5,handY-14,skin,3);
+   }else if(gesture&&side===1){
+    line(c,handX+6,handY+1,handX+15,handY-3,skin,5);
+   }
   }
   arm(-1);arm(1);
   // Props are anchored to the animated torso, not laid over a static background.
