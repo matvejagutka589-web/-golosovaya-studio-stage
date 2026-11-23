@@ -74,30 +74,45 @@ const music=await api('/api/video/free/music?projectId='+id,{
 mark('Original CPU score via site',Boolean(music.ok),{engine:music.engine,source:'free procedural score'});
 await writeFile(join(out,'gagarin-music.wav'),await api('/api/video/free/music-file?projectId='+id));
 
-const queries=['Yuri Gagarin NASA','Vostok 1 spacecraft','Vostok rocket','Gagarin spaceflight','Earth horizon NASA','Yuri Gagarin astronaut'];
-const used=new Set();
-let archiveCount=0;
+// Story-specific, human-checked titles. These are the ONLY preferred subjects.
+// Commons import still verifies the exact file and its license server-side.
+const curated=[
+ ['File:Гагарин перед полётом.jpg','File:Космонавт Юрий Гагарин.jpg','File:Gagarin 12 April 1961.jpg'],
+ ['File:Гагарин в корабле.jpg','File:Yuri Gagarin portrait.png','File:Gagarin 12 April 1961.jpg'],
+ ['File:Vostok spacecraft rocket.jpg','File:Vostok launch vehicle.jpg','File:Vostok rocket drawing.png'],
+ ['File:Космонавт Юрий Гагарин.jpg','File:Gagarin 12 April 1961.jpg','File:Гагарин перед полётом.jpg'],
+ ['File:Капсула спускаемого аппарата корабля "Восток" (Центральный дом авиации и космонавтики).jpg','File:Vostok 1 after landing.jpg','File:Vostok cutaway crew seating.jpg'],
+ ['File:Yuri Gagarin portrait.png','File:Gagarin 12 April 1961.jpg','File:Yuri Gagarin.png']
+];
+const queries=['Yuri Gagarin','Yuri Gagarin Vostok','Vostok rocket','Gagarin before flight','Vostok space capsule','Gagarin portrait'];
+const relevant=title=>/(гагарин|gagarin|восток|vostok)/i.test(title)&&!/(soyuz|voskhod|new horizons|gidzenko|apollo|mir station|iss|modern crew|stamp)/i.test(title);
+const used=new Set();let archiveCount=0;
 const credits=[];
 for(let i=0;i<6;i++){
  let imported=false;
- for(let j=0;j<2&&!imported;j++){
-  const term=queries[(i+j)%queries.length];
+ const tryTitle=async title=>{
+  if(!relevant(title)||used.has(title))return false;
   try{
-   const results=await api('/api/video/free/commons/search?q='+encodeURIComponent(term));
-   for(const item of (results.items||[])){
-    if(used.has(item.title))continue;
-    try{
-     const got=await api('/api/video/free/commons/import',{method:'POST',json:{projectId:id,conceptIndex:0,sceneIndex:i,title:item.title}});
-     used.add(item.title);credits.push({scene:i+1,title:item.title,license:got.license,source:got.source});
-     archiveCount++;imported=true;break;
-    }catch(err){console.log('[historical-demo] commons import '+String(err.message).slice(0,135));}
+   const got=await api('/api/video/free/commons/import',{method:'POST',json:{projectId:id,conceptIndex:0,sceneIndex:i,title}});
+   used.add(title);credits.push({scene:i+1,title,license:got.license,source:got.source});
+   archiveCount++;return true;
+  }catch(err){console.log('[historical-demo] licensed candidate rejected '+title+': '+String(err.message).slice(0,140));return false;}
+ };
+ for(const title of curated[i]){if(await tryTitle(title)){imported=true;break;}}
+ // Do not substitute a random spacecraft or a different cosmonaut merely
+ // because its photo happened to rank higher in full-text search.
+ if(!imported){
+  try{
+   const results=await api('/api/video/free/commons/search?q='+encodeURIComponent(queries[i]));
+   for(const item of results.items||[]){
+    if(await tryTitle(item.title)){imported=true;break;}
    }
-  }catch(err){console.log('[historical-demo] commons search '+String(err.message).slice(0,125));}
+  }catch(err){console.log('[historical-demo] relevant media search failed: '+String(err.message).slice(0,130));}
  }
  if(!imported){
-  // Fully offline fallback: a distinct stylized documentary title card, not a fabricated archive photo.
+  // Explicit story-topic title fallback; never silently misrepresent unrelated archival media.
   const backgrounds=['0x142d40','0x42352a','0x222b3d','0x244350','0x503b29','0x132c32'];
-  const captions=['ПЕРВЫЙ ЧЕЛОВЕК','ГАГАРИН','ВОСТОК','ЗЕМЛЯ','108 МИНУТ','ВОЗВРАЩЕНИЕ'];
+  const captions=['ПЕРВЫЙ ЧЕЛОВЕК','ГАГАРИН','ВОСТОК','ЗЕМЛЯ','ВОЗВРАЩЕНИЕ','108 МИНУТ'];
   const file=join(out,'fallback-'+(i+1)+'.png');
   const filter='drawbox=x=75:y=280:w=570:h=620:color=0xffffff@0.05:t=fill,'+
    'drawbox=x=75:y=280:w=570:h=5:color=0xc8bd85:t=fill,'+
@@ -108,10 +123,11 @@ for(let i=0;i<6;i++){
   const response=await api('/api/video/render/upload?projectId='+id+'&kind=clip&conceptIndex=0&index='+i,{
    method:'POST',bytes:await readFile(file),contentType:'image/png'});
   imported=Boolean(response.ok);
-  credits.push({scene:i+1,source:'locally generated typographic fallback',license:'original'});
+  credits.push({scene:i+1,source:'locally generated relevant typographic fallback',license:'original'});
  }
  if(!imported)throw Error('Scene '+(i+1)+' is absent');
 }
+if(credits.some(c=>c.title&&!relevant(c.title)))throw Error('Unrelated archive source escaped relevance gate');
 report.archivalFrames=archiveCount;
 mark('Six distinct licensed source scenes',true,{archiveCount,offlineFallbacks:6-archiveCount});
 await writeFile(join(out,'source-credits.json'),JSON.stringify(credits,null,2));
