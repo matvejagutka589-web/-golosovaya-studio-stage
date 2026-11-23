@@ -972,6 +972,15 @@ function createRenderStudio({getModel,persist,flash,status,askCode}){
     qnode.append(heading);
     if(quality.voiceDescription){const voice=document.createElement('small');voice.textContent='Озвучка: '+quality.voiceDescription;qnode.append(voice);}
     if(job?.sceneTiming){const cuts=document.createElement('small');const t=job.sceneTiming;cuts.textContent=t.mode==='voice-pauses'?'Монтажный ритм: '+t.alignedCuts+' из '+t.totalCuts+' склеек по паузам диктора':t.mode==='weighted-fallback'?'Монтажный ритм: по длительности сцен (явных пауз не найдено)':'Монтажный ритм: заданные длительности сцен';qnode.append(cuts);if(t.hookCuts>0){const hook=document.createElement('small');hook.textContent='Хук: '+t.hookCuts+' '+(t.hookCuts===1?'быстрая смена кадра':'быстрые смены кадров')+' до третьей секунды · голос не ускорялся';qnode.append(hook);}}if(quality.musicDucking){const m=document.createElement('small');m.textContent='Музыка: '+quality.musicDucking;qnode.append(m);}
+    if(quality.framing?.preservedWideSceneNumbers?.length){const frame=document.createElement('small');frame.textContent='Кадрирование: '+quality.framing.preservedWideSceneNumbers.length+' широких фото/видео сохранены без потери краёв';qnode.append(frame);}
+    if(Array.isArray(quality.videoPacing?.scenes)){
+     const moving=quality.videoPacing.scenes.filter(x=>x.kind==='real-video');
+     const slowed=moving.filter(x=>x.known&&x.slowdown>1.01);
+     const freeze=quality.videoPacing.longHolds||[];
+     const pace=document.createElement('small');
+     pace.textContent='Ритм MP4: '+moving.length+' видеосцен, '+slowed.length+' с мягким замедлением изображения · голос без ускорения'+(freeze.length?' · ⚠ длинных остановок: '+freeze.length:' · затяжных остановок не обнаружено');
+     qnode.append(pace);
+    }
     for(const issue of [...(quality.critical||[]),...(quality.warnings||[])].slice(0,5)){
      const item=document.createElement('small');item.textContent='• '+issue;qnode.append(item);
     }
