@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../free-pipeline-ui.js',import.meta.url),'utf8');
 function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
- attempts=0,approved=true,found=2,animate=false,cutoutSupported=true,parallaxBlocked='',clipFormats={},script='A historically accurate documentary narration about Soviet architecture'}={}){
+ attempts=0,approved=true,found=2,animate=false,originalArt=false,cutoutSupported=true,parallaxBlocked='',clipFormats={},script='A historically accurate documentary narration about Soviet architecture'}={}){
  const nodes=new Map(),calls=[],flashes=[],trace={confirms:0,archive:0,auto:0,refresh:0,persist:0,scroll:0,parallax:0,events:[]};
  const el=id=>{
   if(!nodes.has(id))nodes.set(id,{id,checked:false,value:'',disabled:false,textContent:'',
@@ -16,6 +16,7 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
  };
  el('free-pipeline-music').checked=true;
  el('free-pipeline-animate').checked=animate;
+ el('free-pipeline-original-art').checked=originalArt;
  el('free-music-mood').value='tension';
  el('free-music-variant').value='17';
  el('render-music-source').value='none';
@@ -38,6 +39,16 @@ function app({ready=true,voice='uploaded',hasMusic=false,jobStatus='EMPTY',
   calls.push({url:String(url),options});
   if(String(url).includes('/render/assets?'))return{ok:true,json:async()=>assets};
   if(String(url).includes('/render/status?'))return{ok:true,json:async()=>({status:jobStatus,attempts})};
+  if(String(url).includes('/free/illustration?')){
+   const data=JSON.parse(options.body);
+   assert.equal(options.method,'POST');
+   assert.ok(data.sceneIndex===0||data.sceneIndex===1);
+   assert.equal(data.replace,undefined);
+   trace.events.push('original-art-'+data.sceneIndex);
+   const key=data.conceptIndex+'-'+data.sceneIndex;
+   assets={...assets,clips:[...assets.clips,key],clipFormats:{...assets.clipFormats,[key]:'png'}};
+   return {ok:true,json:async()=>({ok:true,source:'original-illustration',externalAIRequests:0})};
+  }
   if(String(url).includes('/free/music?')){
    trace.events.push('music');
    assets={...assets,music:true,musicKind:'procedural'};
@@ -166,4 +177,32 @@ test('user pressing Stop during portrait batch cancels downstream music and rend
  assert.equal(x.trace.auto,0);
  assert.deepEqual(x.trace.events,['parallax']);
  assert.match(x.el('free-pipeline-status').textContent,/остановлена/i);
+});
+
+test('opt-in one click generates missing original art, music, and starts video without archive search',async()=>{
+ const x=app({ready:false,originalArt:true});
+ const result=await x.window.__studioAutopilot.prepare();
+ assert.equal(result,true);
+ assert.equal(x.trace.archive,0);
+ assert.equal(x.trace.auto,1);
+ assert.equal(x.trace.confirms,1);
+ assert.deepEqual(x.trace.events,['original-art-0','original-art-1','music','auto']);
+ assert.equal(x.calls.filter(c=>c.options?.method==='POST').length,3);
+});
+test('one-click art preserves already uploaded scene and does not generate when voice unavailable',async()=>{
+ const x=app({ready:false,originalArt:true});
+ x.setAssets({voice:true,voiceSource:'uploaded',music:false,clips:['0-0'],clipFormats:{'0-0':'mp4'}});
+ const result=await x.window.__studioAutopilot.prepare();
+ assert.equal(result,true);
+ assert.deepEqual(x.trace.events,['original-art-1','music','auto']);
+ const noVoice=app({ready:false,originalArt:true,voice:'none'});
+ const rejected=await noVoice.window.__studioAutopilot.prepare();
+ assert.equal(rejected,false);
+ assert.equal(noVoice.trace.events.length,0);
+});
+test('no opt-in keeps human-reviewed archive workflow and never auto-generates illustrations',async()=>{
+ const x=app({ready:false,originalArt:false});
+ await x.window.__studioAutopilot.prepare();
+ assert.equal(x.trace.archive,1);
+ assert.equal(x.trace.events.length,0);
 });
