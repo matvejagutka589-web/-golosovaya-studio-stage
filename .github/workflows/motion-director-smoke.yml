@@ -1,0 +1,27 @@
+name: Motion Director V3 rendering QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-engine.js'
+      - 'motion-director.js'
+      - 'motion-lab-ui.js'
+      - 'motion-lab.html'
+      - 'scripts/motion-director.test.mjs'
+      - '.github/workflows/motion-director-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Motion Studio scripts
+        run: |
+          node --check motion-engine.js
+          node --check motion-director.js
+          node --check motion-lab-ui.js
+      - name: Test every scene and character continuity offline
+        run: node scripts/motion-director.test.mjs
