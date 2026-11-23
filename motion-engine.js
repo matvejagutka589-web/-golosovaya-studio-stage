@@ -237,8 +237,11 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,mouthOpen=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
+  // Contact shadow anchors the character to the scene plane (before legs/body).
+  c.save();c.globalAlpha=.23;c.translate(0,169);c.scale(1,.25);
+  circle(c,0,0,77,'#030915');c.restore();
   const bob=Math.sin(t*3.3)*1.35 + (walk?Math.abs(Math.sin(walk*TAU))*((pose==='run')?6:4):0);
   c.translate(0,bob);const sw=Math.sin(t*2.1)*2;
   const look=((Math.trunc(Number(variant)||0)%8)+8)%8;
@@ -264,6 +267,8 @@ class MotionEngine {
   c.save();c.rotate((pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035:0));
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],coatHi);
+  c.save();c.globalAlpha=.2;line(c,-50,44,-49,104,P.accent,3);
+  line(c,51,45,50,107,'#bcd8e0',2);c.restore();
   polygon(c,[[-18,22],[18,22],[5,57],[-8,57]],'#172538');
   line(c,-15,42,-16,87,'#d7c4af',3);line(c,16,42,17,85,'#d7c4af',3);
   rounded(c,-22,98,43,13,5,'#29394d');if(look>=4){line(c,-40,59,38,59,P.accent,2.4);circle(c,-37,59,3,P.accent)}
@@ -305,6 +310,9 @@ class MotionEngine {
   // independent head neck pivot
   c.save();c.translate(sw*.25,4);c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+(pose==='phone'?.045*Math.sin(t*2):0));
   rounded(c,-41,-104,83,119,31,skin,outline,6);
+  c.save();c.globalAlpha=.15;const faceLight=c.createRadialGradient(-22,-77,5,0,-43,82);
+  faceLight.addColorStop(0,'#fff6dd');faceLight.addColorStop(1,'#4b2335');
+  rounded(c,-37,-100,75,108,28,faceLight);c.restore();
   // hair / colored shadow / ear details
   polygon(c,[[28,-94],[41,-75],[39,-16],[26,2],[20,-4],[29,-36]],'#b8826f');
   circle(c,-40,-49,12,skin,outline,3);circle(c,41,-47,12,skin,outline,3);
@@ -333,7 +341,10 @@ class MotionEngine {
   line(c,8,-52+(angry?7:0)-(sad?5:0),30,-48-(surprise?10:0)+(sad?3:0),outline,4);
   const blink=Math.sin(t*(2.7+look*.07)+look*1.27)>0.993||pulse(t,4.8+.27*look,.06)>.65;
   if(blink){line(c,-29,-35,-12,-35,'#45353b',3);line(c,11,-35,28,-35,'#45353b',3)}
-  else{rounded(c,-29,-43,17,surprise?19:14,6,'#fff7df',outline,2);rounded(c,11,-43,17,surprise?19:14,6,'#fff7df',outline,2);circle(c,-18+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,22+Math.sin(t*.9)*2,-35,4,'#18283d');circle(c,-19+Math.sin(t*.9)*2,-37,1,'#fff');circle(c,21+Math.sin(t*.9)*2,-37,1,'#fff')}
+  else{rounded(c,-29,-43,17,surprise?19:14,6,'#fff7df',outline,2);rounded(c,11,-43,17,surprise?19:14,6,'#fff7df',outline,2);circle(c,-18+Math.sin(t*.9)*.8+clamp(gazeX,-1,1)*4,-35+clamp(gazeY,-1,1)*2,4,'#18283d');
+   circle(c,22+Math.sin(t*.9)*.8+clamp(gazeX,-1,1)*4,-35+clamp(gazeY,-1,1)*2,4,'#18283d');
+   circle(c,-19+Math.sin(t*.9)*.8+clamp(gazeX,-1,1)*4,-37+clamp(gazeY,-1,1)*2,1,'#fff');
+   circle(c,21+Math.sin(t*.9)*.8+clamp(gazeX,-1,1)*4,-37+clamp(gazeY,-1,1)*2,1,'#fff')}
   line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);
   const audioDriven=Number.isFinite(mouthOpen)?clamp(mouthOpen):null;
   const speaking=emotion==='surprise'||(audioDriven===null?
