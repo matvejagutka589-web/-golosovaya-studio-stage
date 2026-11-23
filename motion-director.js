@@ -1,4 +1,4 @@
-/* Motion Director V12: deterministic offline scene planning from a Russian script.
+/* Motion Director V13: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -370,7 +370,10 @@ function render(engine,seconds,transitionPass=false){
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
  case 'reveal':rect(c,0,400,432,368,'#101728');engine.human(t,{x:216,y:459,scale:1.22,pose:pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture',emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;
  }
- engine.foreground(t,P,location);
+ const nearMotion=(scene.camera==='track'?(p-.5)*42:
+  scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
+  (scene.composition?.horizontal||0)*.18;
+ engine.foreground(t,P,location,nearMotion,engine.options.depthMotion!==false);
  c.restore();
  // Scene identification remains in the user-facing storyboard, not in exported frames.
  // Scene transitions render a moving slice of the previous scene to a reusable
@@ -423,5 +426,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:12,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:13,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
