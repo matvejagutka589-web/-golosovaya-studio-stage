@@ -1,4 +1,4 @@
-/* Motion Director V3: deterministic offline scene planning from a Russian script.
+/* Motion Director V4: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -36,7 +36,8 @@ function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=(
 function chooseMode(fragment,base,index,total,seed,prev){
  let chosen=base;
  const route=ROUTES[base]||ROUTES.general;
- if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
+ if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(fragment))chosen='dialogue';
+ else if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
  else if(/(?:письмо|конверт|записк|телеграмм|бумаг|послани|запечат)/i.test(fragment))chosen='letter';
  else if(/(?:звон|телефон|смартфон|сообщени|переписк)/i.test(fragment))chosen='phone';
  else if(/(?:погон|преслед|догон|убежал|побеж|бежал|бежать)/i.test(fragment))chosen='chase';
@@ -54,6 +55,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
 }
 function actionFrom(text,mode){
  const s=String(text||'');
+ if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(s))return 'handshake';
  if(/(?:телефон|звон|смартфон|сообщени|переписк)/i.test(s))return 'phone';
  if(/(?:письмо|конверт|прочитал|читать|записк|бумаг|документ)/i.test(s))return 'read';
  if(/(?:беж|погон|преслед|догон|убежал)/i.test(s))return 'run';
@@ -76,7 +78,8 @@ function create(text,duration=18){
   const mode=chooseMode(parts[i],overall,i,count,seed,prev);
   const cam=['push','drift','track','pull'][(seed+i*3)%4];
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,
-   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%4,secondaryVariant:(seed%4+1)%4,metric:metricFrom(parts[i]),
+   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
+   location:/(архив|письмо|документ|военн|старин)/i.test(parts[i])||overall==='history'?'archive':/(кафе|кофе|друз|встреч|разговор|рукопожат|пожал руку)/i.test(parts[i])||overall==='people'?'cafe':'workshop',
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
@@ -106,7 +109,7 @@ function render(engine,seconds){
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
  c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4);
- if(['room','device','dialogue','portrait','letter','phone'].includes(scene.mode))engine.room(t,P);
+ if(['room','device','dialogue','portrait','letter','phone'].includes(scene.mode))engine.interior(t,P,scene.location||'workshop');
  else engine.skyline(t,P);
  switch(scene.mode){
 
@@ -141,7 +144,13 @@ function render(engine,seconds){
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
  case 'device':engine.liveMonitor(6.6+p*2,P);engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
- case 'dialogue':{const leadPose=['wave','think','read','phone','celebrate'].includes(pose)?pose:'gesture';engine.human(t,{x:132,y:464,scale:.91,pose:leadPose,emotion,variant:v,P});engine.human(t,{x:313,y:468,scale:.91,pose:p>.55?'point':'gesture',emotion:p>.55?'surprise':'focus',variant:second,P});panel(c,78,'РАЗГОВОР',scene.title,P);break;}
+ case 'dialogue':{
+  const handshake=pose==='handshake',leadPose=handshake?'handshake':['wave','think','read','phone','celebrate'].includes(pose)?pose:'gesture';
+  engine.human(t,{x:handshake?129:132,y:464,scale:.91,pose:leadPose,emotion,variant:v,facing:1,P});
+  engine.human(t,{x:handshake?303:313,y:468,scale:.91,pose:handshake?'handshake':p>.55?'point':'gesture',emotion:handshake?'happy':p>.55?'surprise':'focus',variant:second,facing:handshake?-1:1,P});
+  if(handshake){circle(c,216,517,5,P.accent);c.save();c.globalAlpha=.33;circle(c,216,517,14,P.accent);c.restore();}
+  panel(c,78,handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);break;
+ }
  case 'portrait':{const closePose=['wave','think','celebrate','phone','read'].includes(pose)?pose:'point';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion,variant:v,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;}
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
@@ -156,5 +165,5 @@ function render(engine,seconds){
  engine.caption(seconds,P);engine.grain(seconds);
  return true;
 }
-window.MotionDirector={create,render,validate,MODE_LABELS};
+window.MotionDirector={create,render,validate,MODE_LABELS,version:4};
 })();
