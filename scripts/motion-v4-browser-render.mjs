@@ -109,11 +109,13 @@ try{
    const light=c.createRadialGradient(216,340,30,216,350,280);
    light.addColorStop(0,'#ffd9af55');light.addColorStop(1,'#ffd9af00');
    c.fillStyle=light;c.fillRect(0,0,432,768);
-   engine.human(1.5,{x:216,y:439,scale:1.32,variant,pose:'gesture',emotion:'focus',
+   const poses=['gesture','wave','think','read','phone','point','celebrate','gesture'];
+   const pose=poses[variant],emotion=['speak','happy','focus','focus','surprise','focus','happy','speak'][variant];
+   engine.human(1.5,{x:216,y:439,scale:1.32,variant,pose,emotion,
      P:{accent:'#fbbf81',secondary:'#72cfd9'}});
    const profile=engine.characterProfile(variant);
    c.fillStyle='#f6e6cc';c.font='bold 22px sans-serif';c.fillText('ПЕРСОНАЖ '+(variant+1),31,100);
-   c.font='16px sans-serif';c.fillText(profile.jacket+' / '+profile.detail,31,125);
+   c.font='16px sans-serif';c.fillText(profile.jacket+' / '+profile.detail+' / '+pose,31,125);
    return canvas.toDataURL('image/png').split(',').pop();
   },variant);
   const bytes=Buffer.from(png,'base64'),file='actor-'+variant+'.png';
