@@ -7,11 +7,12 @@ export const DEFAULT_VOICE_MASTER_MODE='balanced';
 export function voiceMasterMode(value){
  return VOICE_MASTER_MODES.includes(value)?value:DEFAULT_VOICE_MASTER_MODE;
 }
-export function buildVoiceMasterFilter({mode=DEFAULT_VOICE_MASTER_MODE,duration}){
+export function buildVoiceMasterFilter({mode=DEFAULT_VOICE_MASTER_MODE,duration,tailSeconds=0}){
  const selected=voiceMasterMode(mode);
- const seconds=Number(duration);
+ const seconds=Number(duration),tail=Number(tailSeconds);
  if(!Number.isFinite(seconds)||seconds<.5||seconds>66)
   throw Error('Некорректная длительность аудиофрагмента');
+ if(!Number.isFinite(tail)||tail<0||tail>.5)throw Error('Некорректная пауза в конце аудио');
  const chain=['aresample=48000'];
  if(selected!=='off'){
   // 75 Hz rumble removal: speech fundamentals remain largely intact.
@@ -30,6 +31,9 @@ export function buildVoiceMasterFilter({mode=DEFAULT_VOICE_MASTER_MODE,duration}
   // explicit stereo float output before atrim/amix.
   chain.push('aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo');
  }
+ // A short silence after the final word prevents Android/TikTok players from
+ // cutting off the last syllable. This does NOT alter the original voice file.
+ if(tail>0.001)chain.push('apad=pad_dur='+tail.toFixed(3));
  // Preserve the exact project timing and remove any filter startup offset.
  chain.push('atrim=duration='+seconds.toFixed(3),'asetpts=PTS-STARTPTS');
  return chain.join(',');
