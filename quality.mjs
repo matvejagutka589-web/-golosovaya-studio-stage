@@ -179,7 +179,18 @@ export async function inspectRenderedVideo({file,voiceFile,expectedDuration,subt
  if(voiceFile){
   const reference=await measuredCommand('ffmpeg',['-hide_banner','-nostats','-nostdin','-loglevel','info','-i',voiceFile,
    '-map','0:a:0','-af','silencedetect=noise=-39dB:d=0.25,volumedetect','-f','null','-'],40000).catch(()=>({stderr:''}));
-  original=parseAudioMetrics(reference.stderr,expectedDuration||durationForFilter);
+  // The narration WAV is shorter than the final video when Studio holds
+  // the last frame for a safe 280 ms tail. Measuring original speech against
+  // video length made parseAudioMetrics invent speech in that extra silence.
+  let sourceDuration=durationForFilter;
+  try{
+   const voiceProbe=await measuredCommand('ffprobe',['-v','error',
+    '-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',
+    voiceFile],12000);
+   const actual=Number(voiceProbe.stdout.trim());
+   if(Number.isFinite(actual)&&actual>.2&&actual<=70)sourceDuration=actual;
+  }catch{/* Keep conservative bounded fallback if ffprobe is unavailable */}
+  original=parseAudioMetrics(reference.stderr,sourceDuration);
  }
  let captions=null;
  if(subtitleFile){
