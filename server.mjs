@@ -30,6 +30,7 @@ import {searchCommons,resolveCommonsPhoto,downloadCommonsPhoto,commonsCredits,in
 import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
+import {probeStillDimensions,buildStillSceneFilter} from './smart-framing.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
 import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
 import {renderOriginalIllustration,makeOriginalIllustration} from './free-illustration.mjs';
@@ -392,6 +393,16 @@ async function render(proj,opts) {
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
     const camera=documentMode?'none':CAMERA_MODES.includes(opts.cameraMode)?opts.cameraMode:'cinematic';
     const captionMode=['simple','top','off'].includes(opts.subtitles)?opts.subtitles:'off';
+    // Preserve original faces and surrounding context in landscape/square
+    // archival photos. Never rewrite the source photo or force a paid model.
+    const framingPlans=await Promise.all(clips.map(c=>
+      !documentMode&&c.format!=='mp4'?probeStillDimensions(c.path):Promise.resolve(null)));
+    job.sceneFraming={
+      mode:'automatic-offline',
+      preservedWideSceneNumbers:framingPlans.map((p,i)=>p?.mode==='preserve-wide'?i+1:null).filter(Boolean),
+      details:framingPlans.map((p,i)=>({scene:i+1,mode:p?.mode||'unchanged',aspect:p?.aspect??null}))
+    };
+
     const args=['-hide_banner','-y','-nostdin','-loglevel','error'];
     for(let i=0;i<clips.length;i++){
       const c=clips[i];
@@ -414,11 +425,9 @@ async function render(proj,opts) {
       }else if(clip.format==='mp4'){
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
         filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,tpad=stop_mode=clone:stop_duration=65,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
-      }else if(camera==='none'){
-        filters+='['+i+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
       }else{
-        const frames=Math.ceil(len*30)+4;
-        filters+='['+i+':v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,setsar=1,'+cameraFilter(camera,i,frames)+'trim=duration='+end+',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+i+'];';
+        filters+=buildStillSceneFilter({index:i,seconds:len,camera,
+          framing:framingPlans[i]?.mode||'classic'});
       }
     }
     if(!hasTransition){
@@ -490,6 +499,7 @@ async function render(proj,opts) {
       if(quality.status==='PASS')quality.status='WARN';
     }
     job.quality=quality;
+    job.quality.framing=job.sceneFraming;
     job.quality.voiceMode=job.voiceMasterMode;
     job.quality.voiceDescription=voiceModeDescription(job.voiceMasterMode);
     job.quality.musicDucking=usingMusic?(job.musicDuckingMode==='auto'?'Автоматическое приглушение музыки во время речи':'Музыка без автоприглушения'):'Без музыки';
