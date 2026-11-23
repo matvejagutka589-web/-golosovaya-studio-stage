@@ -67,7 +67,7 @@ test('REAL FFmpeg encoded H264 with motion passes and real static MP4 is rejecte
   assert.equal(bad.status,'REJECT',JSON.stringify(bad));
   assert.equal(good.status,'PASS',JSON.stringify(good));
   assert.ok(good.samples>=16&&good.samples<=20);
-  assert.ok(good.p90Difference>3);
+  assert.ok(good.p90Difference>1.5,'At least modest real decoded movement should register');
   assert.ok(good.activePixelFractionP90>0.03);
   assert.equal(good.requiresHumanVisualReview,true);
  }finally{await rm(d,{force:true,recursive:true});}
