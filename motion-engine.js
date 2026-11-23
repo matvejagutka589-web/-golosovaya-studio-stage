@@ -28,7 +28,7 @@ class MotionEngine {
  }
  setOptions(o){this.options={...this.options,...o};}
  setResolution(width=432,height=768){
-  if(![[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported output resolution');
+  if(![[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
   this.canvas.width=width;this.canvas.height=height;
   this.c=this.canvas.getContext('2d',{alpha:false});
  }
@@ -238,7 +238,7 @@ class MotionEngine {
   c.restore();c.textAlign='left';line(c,65,716,367,716,'#6d6173',3);
   line(c,65,716,65+302*clamp(t/this.options.duration),716,P.accent,4);
  }
- draw(time){this.c.setTransform(this.canvas.width/W,0,0,this.canvas.height/H,0,0);const realTime=clamp(Number(time)||0,0,Number(this.options.duration)||18);const t=realTime*18/(Number(this.options.duration)||18);const P=palettes[this.options.style]||palettes.amber;
+ draw(time){if(this.options.plan&&window.MotionDirector?.render(this,Number(time)||0))return;this.c.setTransform(this.canvas.width/W,0,0,this.canvas.height/H,0,0);const realTime=clamp(Number(time)||0,0,Number(this.options.duration)||18);const t=realTime*18/(Number(this.options.duration)||18);const P=palettes[this.options.style]||palettes.amber;
   this.clear(P.base);let scene= t<3.3?0:t<6.1?1:t<12.5?2:t<15.7?3:4;
   const c=this.c;c.save();
   if(scene===0)this.scene0(t,P);else if(scene===1)this.scene1(t,P);else if(scene===2)this.scene2(t,P);else if(scene===3)this.scene3(t,P);else this.scene4(t,P);

@@ -1,0 +1,115 @@
+/* Motion Director V2: deterministic offline scene planning from a Russian script.
+ * No model calls. This is a rule-based storyboard, not natural-language understanding.
+ * Scene plans are plain JSON and always validated before rendering. */
+(()=>{'use strict';
+const W=432,H=768;
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+const hash=s=>{let h=2166136261;for(const c of s){h=Math.imul(h^c.charCodeAt(0),16777619)}return h>>>0};
+const MOTIFS=[
+ {id:'mystery',rx:/тайн|загад|неизвест|исчез|скры|страш|подозр|секрет|почему|вдруг|вопрос|тайно|ужас|неожидан|загадк/i},
+ {id:'history',rx:/истори|архив|войн|ссср|совет|солдат|прошл|импер|сталин|царь|год|век|револю|секретн|документ/i},
+ {id:'studio',rx:/компьютер|сайт|технолог|программ|код|робот|нейросет|анимаци|телефон|экран|нажим|созда|монтаж|видео|интернет/i},
+ {id:'people',rx:/человек|люди|друз|мужчин|женщин|парен|девуш|семья|разговор|встреч|сказал|говор|слышал|поссор|решил/i},
+ {id:'travel',rx:/беж|идёт|улиц|город|дорог|уход|пошёл|поехал|машин|путешест|бежать|движ|шёл|путь/i},
+ {id:'numbers',rx:/\d|рубл|доллар|процент|миллион|тысяч|стоим|цена|выгод|прибыл|заказ|доход|плат|продаж/i},
+ {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
+];
+const MODE_LABELS={room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
+const MODE_POSE={room:'type',street:'walk',dialogue:'gesture',portrait:'point',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
+const MODE_EMOTION={room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
+const ROUTES={mystery:['evidence','portrait','street','history','history'],history:['history','street','evidence','dialogue','portrait'],studio:['device','room','data','dialogue','portrait'],people:['dialogue','portrait','room','street','dialogue'],travel:['street','portrait','dialogue','street','room'],numbers:['data','device','portrait','room','data'],emotion:['portrait','dialogue','street','room','portrait'],general:['room','dialogue','street','portrait','room']};
+function pieces(text,count){
+ const segments=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim().split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(s=>s.trim()).filter(Boolean);
+ if(!segments.length)return ['Новая история'];
+ // Balance unequal paragraphs; retain chronological order and all words.
+ const words=segments.join(' ').split(/\s+/).filter(Boolean);
+ const result=[];let at=0;
+ for(let k=0;k<count;k++){
+  const remaining=words.length-at,slots=count-k;
+  const n=Math.max(0,Math.ceil(remaining/slots));
+  result.push(words.slice(at,at+n).join(' '));at+=n;
+ }
+ return result;
+}
+function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=([...String(text).matchAll(new RegExp(m.rx.source,'ig'))]).length;if(n>score){score=n;best=m.id}}return best}
+function chooseMode(fragment,base,index,total,seed,prev){
+ let chosen=base;
+ const route=ROUTES[base]||ROUTES.general;
+ if(/(?:\d|цена|сумм|млн|миллион|тысяч|доллар|рубл|процент|доход)/i.test(fragment))chosen='data';
+ else if(/(?:архив|войн|СССР|Сталин|истори|документ|революц)/i.test(fragment))chosen='history';
+ else if(/(?:тайн|скрыл|исчез|загад|тёмн|секрет|неизвест|ужас)/i.test(fragment))chosen='evidence';
+ else if(/(?:разговор|сказал|встрет|друг|люди|семья|человек|спросил)/i.test(fragment))chosen='dialogue';
+ else if(/(?:телефон|код|компьютер|программ|видео|экран|нейросет)/i.test(fragment))chosen='device';
+ else if(/(?:бежал|улиц|город|поехал|дорог|двигал|пошёл|шёл)/i.test(fragment))chosen='street';
+ else chosen=route[(index+seed%3)%route.length];
+ if(index===total-1)chosen='reveal';
+ if(index<total-1&&chosen==='reveal')chosen='portrait';
+ if(index<total-1&&chosen===prev){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ return chosen;
+}
+function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
+function create(text,duration=18){
+ text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
+ duration=clamp(Number(duration)||18,6,60);
+ const count=clamp(Math.floor(duration/3.1),3,10),parts=pieces(text,count);
+ const overall=theme(text),seed=hash(text||'Golosovaya');
+ const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
+ const minimum=1.4,free=duration-count*minimum;
+ let position=0,prev='';const scenes=[];
+ for(let i=0;i<count;i++){
+  const end=i===count-1?duration:position+minimum+free*weights[i]/total;
+  const mode=chooseMode(parts[i],overall,i,count,seed,prev);
+  const cam=['push','drift','track','pull'][(seed+i*3)%4];
+  const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,
+   pose:MODE_POSE[mode],emotion:/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:(seed+i)%2,metric:metricFrom(parts[i]),
+   title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
+  scenes.push(item);prev=mode;position=end;
+ }
+ return {version:2,engine:'offline-rules',theme:overall,duration,seed,scenes};
+}
+function validate(plan){if(!plan||plan.version!==2||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
+function colorHex(c,from,to,n){const v=c.createLinearGradient(0,from,0,to);v.addColorStop(0,n[0]);v.addColorStop(1,n[1]);return v}
+function rect(c,x,y,w,h,color,r=0){c.fillStyle=color;if(r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}else c.fillRect(x,y,w,h)}
+function text(c,value,x,y,sz=16,color='#f8ecdc',width=365){c.fillStyle=color;c.font=`800 ${sz}px "DejaVu Sans",sans-serif`;c.textAlign='center';c.fillText(String(value||''),x,y,width);c.textAlign='start'}
+function panel(c,top,heading,sub,P){
+ rect(c,35,top,362,89,'#0e1c2de8',11);c.lineWidth=2;c.strokeStyle=P.accent;c.strokeRect(35,top,362,89);
+ text(c,heading,216,top+39,22,'#f3e8d5',327);text(c,sub,216,top+66,12,P.secondary,330);
+}
+function render(engine,seconds){
+ const plan=engine.options.plan;
+ if(!validate(plan))return false;
+ const scene=plan.scenes.find(s=>seconds>=s.start&&seconds<s.end)||plan.scenes[plan.scenes.length-1];
+ if(!scene||!MODE_LABELS[scene.mode])return false;
+ const c=engine.c,style=engine.options.style||'amber';
+ const P=(window.MotionPalettesObject&&window.MotionPalettesObject[style]) || {accent:style==='cyan'?'#5cebd2':style==='violet'?'#d9a8ff':'#ffb86c',secondary:'#61d6cc',sky:'#081831',base:'#201929',accentDark:'#e27942'};
+ const p=smooth((seconds-scene.start)/(scene.end-scene.start)),t=seconds;
+ c.setTransform(engine.canvas.width/W,0,0,engine.canvas.height/H,0,0);engine.clear(P.base);
+ c.save();
+ // Shots share the character rig, but use different arrangements and camera paths.
+ const zoom=scene.camera==='push'?1+.09*p:scene.camera==='pull'?1.09-.09*p:1.025;
+ const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
+ c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
+ const pose=scene.pose,emotion=scene.emotion,v=scene.variant;
+ if(['room','device','dialogue','portrait'].includes(scene.mode))engine.room(t,P);
+ else engine.skyline(t,P);
+ switch(scene.mode){
+ case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
+ case 'device':engine.liveMonitor(6.6+p*2,P);engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
+ case 'dialogue':engine.human(t,{x:132,y:464,scale:.91,pose:'gesture',emotion:'speak',variant:0,P});engine.human(t,{x:313,y:468,scale:.91,pose:p>.55?'point':'gesture',emotion:p>.55?'surprise':'focus',variant:1,P});panel(c,78,'РАЗГОВОР',scene.title,P);break;
+ case 'portrait':engine.human(t,{x:220,y:460,scale:1.6,pose:'point',emotion:emotion,variant:v,P});panel(c,86,scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;
+ case 'street':rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*160,y:440,scale:1.22,pose:'walk',emotion:'happy',walk:t*1.55,P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;
+ case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
+ case 'evidence':rect(c,44,99,342,414,'#19243b',14);rect(c,60,119,311,273,'#29394b',7);for(let i=0;i<6;i++){const xx=92+(i%3)*100,yy=151+Math.floor(i/3)*109;rect(c,xx,yy,72,83,i%2?'#957660':'#7d8b8b',4);rect(c,xx+10,yy+13,50,52,'#24354e');}c.strokeStyle=P.accent;c.lineWidth=4;c.beginPath();c.moveTo(102,220);c.lineTo(227,264);c.lineTo(329,174);c.stroke();engine.human(t,{x:247,y:496,scale:.76,pose:'point',emotion:'surprise',P,variant:v});panel(c,40,'В ПОИСКАХ ОТВЕТА',scene.title,P);break;
+ case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
+ case 'reveal':rect(c,0,400,432,368,'#101728');engine.human(t,{x:216,y:459,scale:1.22,pose:'gesture',emotion:'happy',P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;
+ }
+ c.restore();
+ // Scene identification remains in the user-facing storyboard, not in exported frames.
+ const entering=Math.min(1,(seconds-scene.start)/.12);if(entering<1){c.fillStyle=P.accent;c.globalAlpha=(1-entering)*.15;c.fillRect(0,0,W,H);c.globalAlpha=1}
+ const vignette=c.createRadialGradient(216,370,155,216,370,520);vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
+ engine.caption(seconds,P);engine.grain(seconds);
+ return true;
+}
+window.MotionDirector={create,render,validate,MODE_LABELS};
+})();
