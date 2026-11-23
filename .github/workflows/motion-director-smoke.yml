@@ -1,4 +1,4 @@
-name: Motion Director V9 scene-continuity QA
+name: Motion V10 scene, audio and technical quality regression
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,9 @@ on:
     paths:
       - 'motion-engine.js'
       - 'motion-director.js'
+      - 'motion-soundscape.js'
+      - 'motion-quality.js'
+      - 'scripts/motion-v10.test.mjs'
       - 'motion-lab-ui.js'
       - 'motion-lab.html'
       - 'scripts/motion-director.test.mjs'
@@ -22,6 +25,10 @@ jobs:
         run: |
           node --check motion-engine.js
           node --check motion-director.js
+          node --check motion-soundscape.js
+          node --check motion-quality.js
           node --check motion-lab-ui.js
-      - name: Test V9 edit styles, joint animation, captions and 12 scene modes
+      - name: Test V10 synthesis and quality checks without external API
+        run: node scripts/motion-v10.test.mjs
+      - name: Test all stage modes, transitions and character gestures
         run: node scripts/motion-director.test.mjs
