@@ -3,7 +3,7 @@
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
 const W=432,H=768;
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 const hash=s=>{let h=2166136261;for(const c of s){h=Math.imul(h^c.charCodeAt(0),16777619)}return h>>>0};
 const MOTIFS=[
@@ -46,7 +46,10 @@ function pieces(text,targetCount){
   for(let i=0;i<sentences.length;i++){
    // Word joiner keeps two-word interaction cues (e.g. handshake) in the same beat.
    const safe=sentences[i].replace(/(пожали?|пожал)\s+(руки|руку)/ig,'$1\u2060$2')
-    .replace(/(протянул)\s+(руку)/ig,'$1\u2060$2');
+    .replace(/(протянул)\s+(руку)/ig,'$1\u2060$2')
+    // Preserve a complete verb-to-object handoff cue even if a sentence is split.
+    .replace(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули)(?:\s+[^\s.!?]+){0,5}\s+(?:письмо|письма|конверт|документ|записку|пакет|ключ|предмет)/ig,
+      phrase=>phrase.replace(/\s+/g,'\u2060'));
    const words=safe.split(/\s+/).filter(Boolean);let from=0;
    for(let n=0;n<slots[i];n++){
     const length=Math.ceil((words.length-from)/(slots[i]-n));
@@ -169,7 +172,7 @@ function render(engine,seconds){
  if(!scene||!MODE_LABELS[scene.mode])return false;
  const c=engine.c,style=engine.options.style||'amber';
  const P=(window.MotionPalettesObject&&window.MotionPalettesObject[style]) || {accent:style==='cyan'?'#5cebd2':style==='violet'?'#d9a8ff':'#ffb86c',secondary:'#61d6cc',sky:'#081831',base:'#201929',accentDark:'#e27942'};
- const localTime=clamp((seconds-scene.start)/(scene.end-scene.start));
+ const localTime=clamp((seconds-scene.start)/(scene.end-scene.start),0,1);
  const p=smooth(localTime),t=seconds;
  // Acting fades in and out independently of the shot framing; individual arm
  // joints interpolate between neutral and story-specific poses.
