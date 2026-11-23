@@ -7,7 +7,7 @@ for(const file of ['motion-director.js','motion-quality.js']){
  vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),sandbox,{filename:file,timeout:10000});
 }
 const D=sandbox.window.MotionDirector,Q=sandbox.window.MotionQuality;
-assert.equal(D.version,13);
+assert.equal(D.version,14);
 assert.equal(Q.version,12);
 const stories=[
  'В старом архиве исследователь нашёл письмо. Затем прочитал его. Потом побежал за преступником по тёмному переулку. Разгадка оказалась неожиданной.',
@@ -30,6 +30,19 @@ for(const story of stories){
  }
  assert.equal(JSON.stringify(plan),JSON.stringify(D.create(story,18)),'Cinematography must be deterministic');
  assert.ok(Q.audit(plan,[]).ok,'Visual improvements must not invalidate timestamps');
+}
+// V14 emotional actions remain bound to their intended story beats (no voice required).
+const emotionCases=[
+ ['Он кивнул в знак согласия. После этого посмотрел на собеседника.', 'nod'],
+ ['Он вздрогнул и отшатнулся, когда дверь открылась. В комнате стало тихо.', 'recoil'],
+ ['Герой внимательно прислушался к шагам. Вдруг он понял, кто рядом.', 'listen']
+];
+for(const [story,pose] of emotionCases){
+ const plan=D.create(story,14);
+ assert.ok(D.validate(plan),'Emotional storyboard has valid scene boundaries: '+pose);
+ const actions=plan.scenes.filter(x=>x.pose===pose);
+ assert.ok(actions.length>0,'Director did not interpret the reaction: '+pose);
+ assert.ok(actions.some(x=>x.mode==='portrait'),'Close-up should preserve face and action: '+pose);
 }
 // V13 near-plane camera metadata must remain deterministic across all visual plots.
 for(const story of stories){
@@ -59,4 +72,4 @@ originalIntro.scenes[1].start=5;originalIntro.scenes[1].end=6;
 originalIntro.scenes[2].start=6;originalIntro.scenes[2].end=7;
 originalIntro.scenes[3].start=7;originalIntro.scenes[3].end=8;
 assert.ok(Q.audit(originalIntro).warnings.some(x=>x.includes('Первый кадр')),'Long intro should be flagged');
-console.log('MOTION V13 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
+console.log('MOTION V14 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
