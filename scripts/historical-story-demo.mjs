@@ -11,9 +11,9 @@ const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
 if(!secret||secret.length<24)throw Error('Missing isolated E2E access key');
 const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
-const id='qa-gagarin-site-e2e-001';
+const id='qa-gagarin-site-e2e-030';
 const auth={'X-Video-Access':secret};
-const script="Корабль Гагарина приземлился пустым. Но сам космонавт выжил. Как такое возможно? После первого витка вокруг Земли Восток начал возвращаться. Спуск был жёстким: капсулу окружало раскалённое облако плазмы. Но на определённой высоте Гагарин катапультировался. Он открыл парашют и опустился на землю отдельно от корабля. Так была устроена система посадки Востока. Позже эту деталь долго не афишировали. А весь полёт занял всего сто восемь минут.";
+const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. А полёт длился всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
 const mark=(name,ok,detail)=>{report.steps.push({name,ok,detail});console.log('[historical-demo] '+(ok?'PASS ':'WARN ')+name+' '+JSON.stringify(detail).slice(0,300));};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -198,7 +198,7 @@ const outputFile=join(out,'gagarin-studio-full.mp4');
 await writeFile(outputFile,await api('/api/video/render/file?projectId='+id));
 const probe=ffprobe(outputFile),video=probe.streams.find(x=>x.codec_type==='video'),audio=probe.streams.find(x=>x.codec_type==='audio');
 const duration=Number(probe.format?.duration),bytes=Number(probe.format?.size);
-if(!video||!audio||video.codec_name!=='h264'||audio.codec_name!=='aac'||video.width!==720||video.height!==1280||duration<10||bytes<150000)
+if(!video||!audio||video.codec_name!=='h264'||audio.codec_name!=='aac'||video.width!==720||video.height!==1280||duration<25||duration>38||bytes<150000)
  throw Error('Final video is not a valid vertical H264+AAC movie: '+JSON.stringify({video,audio,duration,bytes}).slice(0,550));
 const inspect=await api('/api/video/render/quality?projectId='+id).catch(err=>({error:String(err.message)}));
 const srt=await api('/api/video/render/subtitle-file?projectId='+id).catch(()=>null);
