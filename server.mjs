@@ -32,6 +32,7 @@ import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-hando
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
 import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
+import {renderOriginalIllustration,makeOriginalIllustration} from './free-illustration.mjs';
 
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.STUDIO_STAGING_ACCESS_CODE || '';
@@ -72,6 +73,8 @@ const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY
 let freeVoiceBusy=false;
 let freeMusicBusy=false;
 let freeMusicDay={day:'',count:0};
+let illustrationBusy=false;
+let illustrationDay={day:'',count:0};
 const voiceHandoffs=createVoiceHandoffRegistry();
 let voiceTransferBusy=false;
 let parallaxBusy=false;
@@ -833,6 +836,66 @@ const server=http.createServer(async (req,res)=>{
     if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable(),freeMusic:true});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,freeMusic:true,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'},browserImage:{engine:'onnx-community/Janus-Pro-1B-ONNX',status:'experimental-unverified-on-device',requiresApiKey:false,execution:'client-WebGPU',downloadGBApprox:2.4,sourceResolution:'384x384'},personMotion:{engine:'MediaPipe-SelfieSegmenter+FFmpeg',status:'CPU-2.5d-implemented-on-device-segmentation-unverified',requiresApiKey:false,execution:'browser-CPU-plus-server-FFmpeg',modelDownloadApproxKB:250,articulatedAnimation:false},proceduralMusic:{engine:'original-cpu-instrumental',status:'ready',moods:MUSIC_MOODS,requiresApiKey:false,externalAIRequests:0,aiGenerated:false}});
+    // Offline original ART, never represented as factual archive material or AI.
+    // Generates PNG with local FFmpeg and the built-in SVG rasterizer.
+    if(pathname==='/api/video/free/illustration'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа');
+      const projectId=url.searchParams.get('projectId');
+      if(!matchId(projectId))return fail(res,400,'Неверный проект');
+      if(illustrationBusy||commonsBusy||freeVoiceBusy||freeMusicBusy||autoBusy||
+         motionBusy||running||asrBusy||parallaxBusy||imageBusy||voiceTransferBusy)
+        return fail(res,409,'Сервер занят обработкой другого материала');
+      let body;
+      try{body=JSON.parse((await limitBody(req,1300)).toString('utf8'));}
+      catch{return fail(res,400,'Некорректные параметры иллюстрации');}
+      const concept=Number(body?.conceptIndex),index=Number(body?.sceneIndex);
+      if(!Number.isInteger(concept)||concept<0||concept>2||
+         !Number.isInteger(index)||index<0||index>11)
+        return fail(res,400,'Некорректный номер сцены');
+      let generated;
+      try{generated=makeOriginalIllustration({topic:body.topic||'',
+        hint:body.sceneHint||'',index,kind:body.kind||'auto'});}
+      catch(error){return fail(res,400,String(error?.message||error).slice(0,150));}
+      const project=store(projectId),key=concept+'-'+index,previous=project.clips[key];
+      if(previous&&body.replace!==true)
+        return fail(res,409,'Кадр уже существует. Без явного разрешения не заменяем');
+      if(previous&&previous.source!=='original-illustration')
+        return fail(res,409,'Нельзя случайно заменить архивное фото или исходник клиента. Выбери другой способ редактирования');
+      if((project.illustrationAttempts||0)>=18)
+        return fail(res,429,'Лимит оригинальных иллюстраций в проекте — 18');
+      const today=new Date().toISOString().slice(0,10);
+      if(illustrationDay.day!==today)illustrationDay={day:today,count:0};
+      if(illustrationDay.count>=40)
+        return fail(res,429,'Дневной лимит бесплатных иллюстраций исчерпан');
+      illustrationBusy=true;illustrationDay.count++;
+      const target=path.join(projectRoot(projectId),projectId+'-original-art-'+randomBytes(9).toString('hex')+'.png');
+      const oldFormat=project.formats[key],oldAttempts=project.illustrationAttempts||0;
+      try{
+        const art=await renderOriginalIllustration({topic:body.topic||'',
+          hint:body.sceneHint||'',index,kind:generated.kind,outputPath:target});
+        project.clips[key]={path:target,format:'png',source:'original-illustration',
+          illustrationKind:art.kind,accurateHistoricalArchive:false,aiGenerated:false};
+        project.formats[key]='png';
+        project.illustrationAttempts=oldAttempts+1;
+        try{await persist(project);}
+        catch(error){
+          if(previous)project.clips[key]=previous;else delete project.clips[key];
+          if(oldFormat)project.formats[key]=oldFormat;else delete project.formats[key];
+          project.illustrationAttempts=oldAttempts;
+          throw error;
+        }
+        if(previous&&previous.source==='original-illustration'&&previous.path!==target&&
+           path.dirname(previous.path)===projectRoot(projectId))
+          await rm(previous.path,{force:true}).catch(()=>{});
+        return json(res,200,{ok:true,scene:key,kind:art.kind,
+          source:'original-illustration',historicalPhoto:false,aiGenerated:false,
+          externalAIRequests:0,license:'original illustration',bytes:art.bytes,
+          note:'Оригинальный рисунок не является архивным доказательством событий'});
+      }catch(error){
+        await rm(target,{force:true}).catch(()=>{});
+        return fail(res,422,'Не удалось создать бесплатный кадр: '+String(error?.message||error).slice(0,180));
+      }finally{illustrationBusy=false;}
+    }
     if(pathname.startsWith('/api/video/free/commons/')){
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const action=pathname.slice('/api/video/free/commons/'.length);
@@ -1443,7 +1506,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(bodyRoute==='assets'&&req.method==='GET'){
       const p=store(projectId);
-      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,illustrationScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='user-declared-ai-illustration'),clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
+      return json(res,200,{voice:!!p.files.voice,voiceSource:p.voiceSource||null,voiceUpdatedAt:p.voiceUpdatedAt||null,music:!!p.files.music,musicKind:p.musicKind||null,subtitle:!!p.files.subtitle,subtitleOrigin:p.subtitleOrigin||null,clips:Object.keys(p.clips),clipFormats:p.formats,illustrationScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='user-declared-ai-illustration'),originalArtScenes:Object.keys(p.clips).filter(key=>p.clips[key]?.source==='original-illustration'),clipSources:Object.fromEntries(Object.entries(p.clips).filter(([,c])=>c.source==='commons'||(c.source==='parallax'&&c.originSource==='commons')).map(([key,c])=>[key,{source:c.source,title:c.sourceTitle,license:c.license,pageUrl:c.sourcePage}]))});
     }
     if(bodyRoute==='quality'&&req.method==='GET'){
       const p=store(projectId);
