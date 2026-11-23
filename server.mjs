@@ -1599,6 +1599,16 @@ const server=http.createServer(async (req,res)=>{
         return fail(res,422,'Wan MP4: '+String(error?.message||error).slice(0,170));
       }finally{guardedClipWrites.delete(lock);}
     }
+    if(bodyRoute==='wan-quality'&&req.method==='GET'){
+      const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
+      if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
+        return fail(res,400,'Неверная сцена');
+      const clip=store(projectId).clips[concept+'-'+index];
+      if(!clip||clip.source!=='wan-image-to-video')return fail(res,404,'В сцене нет проверенной анимации Wan');
+      return json(res,200,{scene:concept+'-'+index,kind:'AI-reconstruction',
+        modelExecutionNotIndependentlyVerified:true,originalStillPreserved:true,
+        motionQuality:clip.motionQuality||null,engine:clip.animationEngine||null});
+    }
     if(bodyRoute==='wan-revert'&&req.method==='POST'){
       const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
       if(!Number.isInteger(concept)||concept<0||concept>2||!Number.isInteger(index)||index<0||index>11)
