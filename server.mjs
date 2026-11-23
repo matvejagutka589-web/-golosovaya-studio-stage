@@ -83,6 +83,7 @@ let illustrationDay={day:'',count:0};
 const voiceHandoffs=createVoiceHandoffRegistry();
 let voiceTransferBusy=false;
 let parallaxBusy=false;
+let motionLabConvertBusy=false;
 let parallaxDay={day:'',count:0};
 const guardedClipWrites=new Set();
 let commonsBusy=false;
@@ -596,6 +597,15 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
+    // Motion Lab is a standalone code-animation canvas. No external AI requests.
+    if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-lab-ui.js'].includes(pathname)){
+      const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
+      res.writeHead(200,{'Content-Type':pathname.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
+        'Content-Length':content.length,'Cache-Control':'no-store',
+        'X-Content-Type-Options':'nosniff',
+        'Content-Security-Policy':"default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; media-src 'self' blob:; img-src 'self' data: blob:; frame-ancestors 'none'"});
+      res.end(content);return;
+    }
     if(req.method==='GET'&&['/free-start','/free-start/','/free-start/index.html',
       '/free-start/logic.js','/free-start/wasm.js','/free-start/app.js','/free-start/sw.js',
       '/free-start/icon.svg','/free-start/manifest.webmanifest'].includes(pathname)){
@@ -1446,6 +1456,60 @@ const server=http.createServer(async (req,res)=>{
         await rm(target,{force:true}).catch(()=>{});
         return fail(res,422,String(error.message||error).slice(0,180));
       }finally{freeVoiceBusy=false;}
+    }
+    // Free code-motion conversion: authenticated CPU-only FFmpeg, no paid AI services.
+    if(pathname==='/api/video/motion-lab/convert'){
+      if(req.method!=='POST')return fail(res,405,'Метод не поддерживается');
+      if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
+      if(motionLabConvertBusy||running||autoBusy||motionBusy||asrBusy)
+        return fail(res,409,'Видеоконвейер занят; повтори конвертацию позже');
+      if(!/^video\/webm(?:;|$)/i.test(String(req.headers['content-type']||'')))
+        return fail(res,415,'Конвертация принимает только WebM из браузера');
+      if(Number(req.headers['content-length']||0)>32*1024*1024)
+        return fail(res,413,'WebM слишком большой (максимум 32 МБ)');
+      motionLabConvertBusy=true;
+      const job=randomBytes(10).toString('hex');
+      const input=path.join(qaTemp,'motion-lab-'+job+'.webm');
+      const output=path.join(qaTemp,'motion-lab-'+job+'.mp4');
+      try{
+        const bytes=await limitBody(req,32*1024*1024);
+        if(bytes.length<5000||bytes.length>32*1024*1024)
+          return fail(res,422,'Пустой или слишком большой WebM');
+        await writeFile(input,bytes,{flag:'wx',mode:0o600});
+        const duration=await secondsOf(input);
+        if(!Number.isFinite(duration)||duration<2||duration>62)
+          return fail(res,422,'Видео должно длиться от 2 до 60 секунд');
+        const geometry=await new Promise((resolve,reject)=>{
+          const proc=spawn('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','csv=s=x:p=0',input]);
+          let buff='';proc.stdout.on('data',b=>buff=(buff+String(b)).slice(0,100));
+          proc.on('error',reject);proc.on('close',code=>code===0?resolve(buff.trim()):reject(Error('Нет видеопотока')));
+        });
+        const [w,h]=geometry.split('x').map(Number);
+        if(!Number.isInteger(w)||!Number.isInteger(h)||w<180||h<320||w>2160||h>3840)
+          return fail(res,422,'Неверное разрешение WebM');
+        await new Promise((resolve,reject)=>{
+          const args=['-hide_banner','-y','-nostdin','-loglevel','error','-i',input,
+            '-map','0:v:0','-map','0:a:0?','-t','61','-vf',
+            'fps=30,scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
+            '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p',
+            '-c:a','aac','-b:a','128k','-movflags','+faststart',output];
+          const proc=spawn('ffmpeg',args,{stdio:['ignore','ignore','pipe']});
+          let error='',done=false;
+          const finish=e=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve();};
+          const timer=setTimeout(()=>{proc.kill('SIGKILL');finish(Error('Конвертация превысила 2 минуты'));},120000);
+          proc.stderr.on('data',b=>error=(error+String(b)).slice(-400));
+          proc.on('error',finish);
+          proc.on('close',code=>finish(code===0?null:Error('FFmpeg: '+(error||code))));
+        });
+        const result=await readFile(output);
+        if(result.length<1000||result.length>45*1024*1024)
+          return fail(res,422,'Не удалось сформировать MP4');
+        res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':result.length,
+          'Content-Disposition':'attachment; filename="motion-lab.mp4"','Cache-Control':'no-store',
+          'X-Content-Type-Options':'nosniff'});
+        res.end(result);return;
+      }catch(error){return fail(res,422,'Конвертация: '+String(error?.message||error).slice(0,160));}
+      finally{motionLabConvertBusy=false;await Promise.all([rm(input,{force:true}),rm(output,{force:true})]);}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');
