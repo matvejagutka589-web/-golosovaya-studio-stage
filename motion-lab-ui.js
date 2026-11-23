@@ -6,7 +6,7 @@ const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padSta
 function setStatus(s){$('status').textContent=s}
 function render(){engine.draw(time);$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 function tick(now){if(!playing)return;time=Math.min(duration,(now-mark)/1000);render();if(time>=duration){stop();return}raf=requestAnimationFrame(tick)}
-function start(at=time){stop();time=Math.min(at,duration);playing=true;mark=performance.now()-1000*time;if(voiceAudio){voiceAudio.currentTime=time;voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'))}raf=requestAnimationFrame(tick)}
+function start(at=time,playVoice=true){stop();time=Math.min(at,duration);playing=true;mark=performance.now()-1000*time;if(playVoice&&voiceAudio){voiceAudio.currentTime=time;voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'))}raf=requestAnimationFrame(tick)}
 function stop(){playing=false;cancelAnimationFrame(raf);if(voiceAudio&&!voiceAudio.paused)voiceAudio.pause()}
 function normalizeText(s){return s.replace(/\s+/g,' ').trim().slice(0,1600)}
 function makeCaptions(text,seconds){const words=normalizeText(text).split(' ').filter(Boolean);if(!words.length)return DEMO;
@@ -35,7 +35,7 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
  engine.setResolution(outputWidth,Math.round(outputWidth*16/9));
  recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}recorded=null;
- let ctx,streams=[],dest,mic,toneNodes=[];
+ let ctx,dest,mic,exportVoice=null,toneNodes=[];
  try{
   const browserFmt=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
   if(!browserFmt)throw Error('MediaRecorder не поддерживает доступные видеокодеки');
@@ -49,20 +49,21 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
    gain.gain.setValueAtTime(0,startAudio);gain.gain.linearRampToValueAtTime(j===0?.024:.006,startAudio+.2);gain.gain.setValueAtTime(j===0?.024:.006,startAudio+duration-.3);gain.gain.linearRampToValueAtTime(0,startAudio+duration);
    osc.connect(gain).connect(dest);osc.start(startAudio);osc.stop(startAudio+duration+.05);toneNodes.push(osc);
   }
-  if(voiceAudio){voiceAudio.pause();voiceAudio.currentTime=0;mic=ctx.createMediaElementSource(voiceAudio);mic.connect(dest);mic.connect(ctx.destination)}
+  if(voiceAudio){voiceAudio.pause();exportVoice=new Audio(sourceUrl);exportVoice.preload='auto';exportVoice.currentTime=0;mic=ctx.createMediaElementSource(exportVoice);mic.connect(dest);mic.connect(ctx.destination)}
   const vtrack=stream.getVideoTracks()[0];const atrack=dest.stream.getAudioTracks()[0];const combined=new MediaStream([vtrack,atrack]);
-  recorder=new MediaRecorder(combined,{mimeType:browserFmt,videoBitsPerSecond:5_500_000,audioBitsPerSecond:128000});const chunks=[];
+  const safeBitrate=Math.max(1_800_000,Math.min(5_000_000,Math.floor(27*1024*1024*8/duration-160_000)));
+  recorder=new MediaRecorder(combined,{mimeType:browserFmt,videoBitsPerSecond:safeBitrate,audioBitsPerSecond:128000});const chunks=[];
   const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>resolve(new Blob(chunks,{type:browserFmt}));recorder.onerror=e=>reject(new Error('Ошибка MediaRecorder'))});
   recorder.start(250);setStatus('Идёт запись. Не сворачивай вкладку, пока видео создаётся.');
   // Browser may throttle background tabs: requestAnimationFrame records what actually draws.
-  start(0);if(voiceAudio)await voiceAudio.play();
+  start(0,false);if(exportVoice)await exportVoice.play();
   await new Promise((resolve,reject)=>{let checker=setInterval(()=>{if(!recording){clearInterval(checker);resolve()}else if(!playing||time>=duration-.01){clearInterval(checker);resolve()}},140);});
   stop();if(recorder.state!=='inactive')recorder.stop();recorded=await done;setStatus(`Видео записано: ${(recorded.size/1e6).toFixed(1)} МБ. Проверь результат после скачивания.`);
   activeUrl=URL.createObjectURL(recorded);const name='golosovaya-motion-'+Date.now()+'.'+recordFormat;
   $('result').innerHTML='';const a=document.createElement('a');a.href=activeUrl;a.download=name;a.textContent='Скачать '+name;$('result').append(a);$('result').style.display='block';$('mp4').disabled=recordFormat==='mp4';
   if(recordFormat==='mp4')setStatus('MP4 создан прямо в браузере.');
  }catch(e){setStatus('Ошибка экспорта: '+String(e.message||e).slice(0,200))}
- finally{recording=false;$('export').disabled=false;$('cancel').disabled=true;try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
+ finally{recording=false;$('export').disabled=false;$('cancel').disabled=true;exportVoice?.pause();if(exportVoice)exportVoice.src='';try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
 };
 $('cancel').onclick=()=>{recording=false;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись остановлена.')};
 $('mp4').onclick=async()=>{if(!recorded||converterBusy)return;const key=$('access').value.trim();if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;$('mp4').disabled=true;setStatus('Конвертация в MP4 через FFmpeg.');try{
