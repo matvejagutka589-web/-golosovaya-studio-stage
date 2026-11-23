@@ -61,14 +61,25 @@ function makeStudio({existing=[],voice=false,voiceSource='uploaded'}={}){
  return {nodes,window,calls,imports,completed,clipKeys,model,element};
 }
 
+function approveAll(x){
+ for(const card of x.element('commons-smart-results').children){
+  for(const el of card.children){
+   for(const child of (el.children||[])){
+    if(child.type==='checkbox'){child.checked=true;child.listeners.change?.();}
+   }
+  }
+ }
+}
+
 test('scene-by-scene gallery searches independently and never imports before confirmation',async()=>{
  const x=makeStudio();
  await x.element('commons-smart').listeners.click();
  assert.equal(x.element('commons-smart-panel').hidden,false);
  assert.equal(x.element('commons-smart-results').children.length,2);
- assert.equal(x.element('commons-smart-apply').disabled,false);
+ assert.equal(x.element('commons-smart-apply').disabled,true,'all archive photos require manual review');
  assert.equal(x.imports.length,0,'search must not upload images without explicit confirmation');
  assert.equal(x.calls.filter(x=>x.url.includes('/commons/search')).length,2);
+ approveAll(x);
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,2);
  assert.deepEqual(x.imports.map(v=>v.sceneIndex),[0,1]);
@@ -80,6 +91,7 @@ test('already uploaded scenes are preserved and never replaced',async()=>{
  const x=makeStudio({existing:['0-0']});
  await x.element('commons-smart').listeners.click();
  assert.equal(x.element('commons-smart-results').children.length,1);
+ approveAll(x);
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,1);
  assert.equal(x.imports[0].sceneIndex,1);
@@ -91,6 +103,7 @@ test('unmatched archival media remain empty and no import occurs',async()=>{
  x.model.concepts[0].scenes[1].archiveQuery='Martian colony';
  await x.element('commons-smart').listeners.click();
  assert.equal(x.element('commons-smart-results').children.length,2);
+ approveAll(x);
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,1);
  assert.equal(x.imports[0].sceneIndex,0);
@@ -102,6 +115,7 @@ test('approved archive import starts ONE MP4 job when original voice and all sce
  x.element('commons-auto-render').checked=true;
  await x.element('commons-smart').listeners.click();
  assert.equal(x.completed.length,0,'searching must never trigger a montage');
+ approveAll(x);
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,2);
  assert.equal(x.completed.length,1);
@@ -112,13 +126,15 @@ test('robotic test narration and missing voice cannot start automatic final MP4'
   const x=makeStudio(opts);
   x.element('commons-auto-render').checked=true;
   await x.element('commons-smart').listeners.click();
-  await x.element('commons-smart-apply').listeners.click();
+  approveAll(x);
+ await x.element('commons-smart-apply').listeners.click();
   assert.equal(x.completed.length,0);
  }
 });
 test('final MP4 is never started unless user explicitly opted in',async()=>{
  const x=makeStudio({voice:true});
  await x.element('commons-smart').listeners.click();
+ approveAll(x);
  await x.element('commons-smart-apply').listeners.click();
  assert.equal(x.imports.length,2);
  assert.equal(x.completed.length,0);
