@@ -113,3 +113,20 @@ test('site requires manual source review and cannot auto-replace uploads',async(
  assert.match(ui,/confirmedHistoricalContext:true/);
  assert.match(docker,/free-commons-video\.mjs/);
 });
+
+
+test('newsreel daily budget is separate from exhausted photo searches/imports',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const server=await readFile(new URL('../server.mjs',import.meta.url),'utf8');
+ const begin=server.indexOf("if(pathname.startsWith('/api/video/free/commons-video/'))");
+ const end=server.indexOf("if(pathname.startsWith('/api/video/free/commons/'))",begin+1);
+ assert.ok(begin>0&&end>begin,'Both independently authenticated archive routes exist');
+ const movie=server.slice(begin,end),photos=server.slice(end);
+ assert.match(server,/let commonsDay=\{day:'',searches:0,imports:0\};/);
+ assert.match(server,/let commonsVideoDay=\{day:'',searches:0,imports:0\};/);
+ assert.match(movie,/commonsVideoDay\.imports\+\+/);
+ assert.match(movie,/commonsVideoDay\.searches\+\+/);
+ assert.doesNotMatch(movie,/commonsDay\./);
+ assert.match(photos,/commonsDay\.imports\+\+/);
+ assert.match(photos,/commonsDay\.searches\+\+/);
+});
