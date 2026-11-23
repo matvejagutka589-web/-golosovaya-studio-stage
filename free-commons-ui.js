@@ -116,7 +116,7 @@ async function illustrateEmptyScenes(){
     headers:{'X-Video-Access':auth(),'Content-Type':'application/json'},
     body:JSON.stringify({conceptIndex:m.director,sceneIndex:index,
       topic:String(m.topic||'').slice(0,180),
-      sceneHint:String(scene.archiveQuery||scene.shot||scene.prompt||'').slice(0,260)})
+      sceneHint:String(scene.shot||scene.prompt||scene.archiveQuery||'').slice(0,260)})
    });
    const data=await response.json().catch(()=>({}));
    if(!response.ok||data.source!=='original-illustration'){
