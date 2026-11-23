@@ -15,6 +15,7 @@ on:
       - 'editorial-media.mjs'
       - 'scripts/editorial-media.test.mjs'
       - 'studio-preflight.mjs'
+      - 'scripts/studio-preflight.test.mjs'
       - 'quality.mjs'
       - 'free-illustration.mjs'
       - 'free-pipeline-ui.js'
