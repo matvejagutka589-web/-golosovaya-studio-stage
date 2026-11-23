@@ -56,3 +56,57 @@ export async function checkOpeningVisuals(files,{threshold=5.5}={}){
   return {status:'SKIP',reason:'Cannot inspect first frames: '+String(error?.message||error).slice(0,100)};
  }
 }
+
+
+// Full-story audit. Two differently named archive files may contain the same
+// image, so titles alone cannot catch repeats. Small RGB thumbnails are only
+// a heuristic; this does not evaluate artistic or historical truth.
+export function frameLuminanceDeviation(rgb){
+ if(!Buffer.isBuffer(rgb)||rgb.length!==PIXELS)throw Error('Unexpected thumbnail');
+ let sum=0,square=0;
+ const total=PIXELS/3;
+ for(let i=0;i<PIXELS;i+=3){
+  const value=.2126*rgb[i]+.7152*rgb[i+1]+.0722*rgb[i+2];
+  sum+=value;square+=value*value;
+ }
+ const average=sum/total;
+ return Number(Math.sqrt(Math.max(0,square/total-average*average)).toFixed(2));
+}
+export async function checkMontageVisuals(clips,{duplicateThreshold=4.5,flatThreshold=7}={}){
+ if(!Array.isArray(clips)||clips.length===0||clips.length>10)
+  throw Error('Expected between 1 and 10 scene clips');
+ if(!Number.isFinite(duplicateThreshold)||duplicateThreshold<.5||duplicateThreshold>20||
+    !Number.isFinite(flatThreshold)||flatThreshold<1||flatThreshold>20)
+  throw Error('Invalid visual audit threshold');
+ if(clips.some(x=>!x||typeof x.path!=='string'||!x.path))
+  return {status:'SKIP',reason:'Some clips have no readable path'};
+ try{
+  const thumbnails=[];
+  // Cap simultaneous FFmpeg decoders for small Railway CPUs.
+  for(let i=0;i<clips.length;i+=3)
+   thumbnails.push(...await Promise.all(clips.slice(i,i+3).map(c=>frameRgb(c.path))));
+  const flatSceneNumbers=[],pairs=[];
+  for(let i=0;i<thumbnails.length;i++){
+   const detail=frameLuminanceDeviation(thumbnails[i]);
+   if(detail<flatThreshold)flatSceneNumbers.push(i+1);
+   for(let j=0;j<i;j++){
+    const d=rgbFrameDifference(thumbnails[j],thumbnails[i]);
+    if(d<duplicateThreshold){
+     pairs.push({first:j+1,second:i+1,difference:d});
+     break;
+    }
+   }
+  }
+  const problems=flatSceneNumbers.length>0||pairs.length>0;
+  return {status:problems?'WARN':'PASS',auditedScenes:thumbnails.length,
+   flatSceneNumbers,duplicatePairs:pairs,
+   detail:problems?
+    'Похожие кадры: '+(pairs.map(x=>x.first+'/'+x.second).join(', ')||'нет')+
+     '; низкая детализация: '+(flatSceneNumbers.join(', ')||'нет'):
+    'Повторов кадров и почти однотонных изображений не обнаружено',
+   note:'Автоматическая проверка пикселей, не оценка красоты или достоверности'};
+ }catch(error){
+  return {status:'SKIP',reason:'Не удалось проверить все кадры: '+
+   String(error?.message||error).slice(0,110)};
+ }
+}
