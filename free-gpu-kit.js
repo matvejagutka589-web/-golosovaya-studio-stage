@@ -9,20 +9,48 @@ function crc32(data){
  for(const b of data){v^=b;for(let i=0;i<8;i++)v=(v>>>1)^((v&1)?0xedb88320:0);}
  return (v^0xffffffff)>>>0;
 }
+// The first-frame QUALITY determines the ceiling for all later video animation.
+// Prompts specify physical subjects, photo-real surface detail, composition,
+// historical props and coherent visual direction rather than generic "4k".
+const photoLanguage=Object.freeze([
+ '85mm tight emotional close-up. Keep the primary face or key object fully readable in the first second.',
+ '50mm dynamic medium shot, one visible subject action with hands and objects, room for physical motion.',
+ '28mm cinematic environmental shot with deep foreground, middle distance and historically credible background.',
+ '65mm detail shot with selective depth of field, important physical evidence or expressive emotion.',
+ '35mm decisive documentary moment. Keep the moving subject within the safe center of a 9:16 frame.'
+]);
+function scrubNames(value){
+ return clean(value,1100)
+  .replace(/\b(?:yuri|yuriy|yury|iuri)\s+gagarin\b/gi,'a Soviet cosmonaut in the depicted era')
+  .replace(/\b(?:joseph|iosif|josef)\s+stalin\b/gi,'a Soviet statesman in the depicted era')
+  .replace(/(?:юрий|юрия)\s+гагарин(?:а|ым)?/gi,'советский космонавт в эпохе сюжета')
+  .replace(/(?:иосиф|иосифа)\s+сталин(?:а|ым)?/gi,'советский государственный деятель')
+  .replace(/\b(?:18|19|20)\d{2}\b/g,'the historical era depicted');
+}
 function makePrompt(scene,topic,world,index,style){
- const shot=clean(scene?.shot,330),visual=clean(scene?.prompt,1050);
+ const shot=scrubNames(scene?.shot),visual=scrubNames(scene?.prompt);
  if(shot.length<15&&visual.length<15)throw Error('Сцене '+(index+1)+' нужен подробный промпт.');
+ const subject=visual||shot;
+ const pose=photoLanguage[index%photoLanguage.length];
  return clean([
-  'Cinematic illustrative reconstruction, single vertical 9:16 image.',
-  topic?'Story context: '+topic+'.':'',
-  world?'Coherent art direction and environment: '+world+'.':'',
-  'Visual style: '+style+'.',
-  'Scene shot: '+(visual||shot)+'.',
-  shot&&shot!==visual?'Action and framing: '+shot+'.':'',
-  'Natural facial expressions, believable body proportions, coherent lighting, no logos, captions, letters, watermarks or collages.',
-  'This is an illustrative reconstruction, not an authenticated historical photograph.'
+  'CINEMATIC PHOTOREALISTIC HISTORICAL FILM STILL, not a drawing or graphic design, single vertical 9:16 image.',
+  'Practical set, documentary credibility, expressive human action in a believable physical environment.',
+  'Shot: '+pose,
+  'Story context: '+scrubNames(topic)+'.',
+  'Consistent production design across adjacent scenes: '+scrubNames(world)+'.',
+  'Art direction: '+scrubNames(style)+'.',
+  'Specific visible action and subject: '+subject+'.',
+  shot&&shot!==visual?'Action and camera blocking: '+shot+'.':'',
+  'Analog cinema realism: fine skin pores, natural wrinkles and hair strands, believable cloth stitching and folds, scratched period-correct metal and glass, atmospheric depth.',
+  'Physically motivated light with controlled highlight rolloff, deep but detailed shadows, restrained complementary color palette, subtle realistic 35mm film grain. Preserve fine natural detail; no plastic skin.',
+  'The exact historical time period must be coherent in clothing, technology, architecture and vehicles; avoid generic fantasy or contemporary artifacts.',
+  'Place clear foreground, middle distance and background; maintain a clean silhouette, correct perspective, hands with five fingers and realistic eyes, no limbs cropped or deformed.',
+  'Premium dramatic visual hierarchy. Frame the main face or key action in the central safe region for vertical video. One single still, not a poster, montage or collage.',
+  'No extra people, captions, dates, titles, signatures, watermarks, text or logos.',
+  'It is an illustrative reconstruction, not an authenticated historical photograph.'
  ].filter(Boolean).join(' '),2300);
 }
+
 function manifest(model){
  if(!model||!/^[\w-]{10,80}$/.test(model.id||''))
   throw Error('Выбери действующий проект Studio.');
