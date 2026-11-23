@@ -62,10 +62,27 @@ function draw(){
   const img=document.createElement('img');
   img.src=d.url;img.alt='Сгенерированная Z-Image иллюстрация сцены '+(d.index+1);
   img.style.cssText='width:100%;height:215px;object-fit:contain;border-radius:8px;background:#0c1711';
+  const q=d.quality;
+  if(q?.checked){
+   const summary=document.createElement('small');
+   summary.style.cssText='font-size:10px;line-height:1.6;color:'+(
+    q.critical?'#ffb4a2':q.flags?.length?'#f1d49b':'#b5e7c8');
+   summary.textContent=(q.critical?'✕ Технический брак · ':q.flags?.length?'△ Проверь · ':'✓ Кадр прошёл технический контроль · ')+
+    (q.flags?.join('; ')||'контраст и уникальность кадров приемлемы');
+   card.append(summary);
+  }else if(q?.checked===false){
+   const unverified=document.createElement('small');
+   unverified.textContent='Техническая оценка недоступна на этом устройстве — проверь вручную';
+   unverified.style.cssText='font-size:10px;color:#f1d49b';
+   card.append(unverified);
+  }
   const box=document.createElement('label');box.style.cssText='font-size:11px;display:flex;gap:7px;align-items:start';
   const chk=document.createElement('input');chk.type='checkbox';chk.checked=d.accepted;
-  chk.addEventListener('change',()=>{d.accepted=chk.checked;sync();});
-  const txt=document.createElement('span');txt.textContent='Проверил сюжет, лица и анатомию. Использовать как AI-реконструкцию';
+  chk.disabled=Boolean(d.quality?.critical);
+  chk.addEventListener('change',()=>{d.accepted=!d.quality?.critical&&chk.checked;sync();});
+  const txt=document.createElement('span');txt.textContent=d.quality?.critical?
+   'Кадр заблокирован: перегенерируй без однотонности и дублей':
+   'Проверил сюжет, лица и анатомию. Использовать как AI-реконструкцию';
   box.append(chk,txt);card.append(name,img,box);target.append(card);
  }
  sync();
@@ -116,7 +133,8 @@ async function review(){
   const picked=files.filter(f=>f.name!=='studio-gpu-manifest.json');
   if(!picked.length||picked.length>10)throw Error('Выбери от 1 до 10 PNG-файлов.');
   const known=new Set();
-  const draftsNew=[];
+  const draftsNew=[];const prior=[];
+  const qualityTool=global.__studioImageQuality;
   for(const f of picked){
    const matched=/^scene_(0[1-9]|10)\.png$/.exec(f.name);
    if(!matched)throw Error('Неизвестный файл '+f.name+'. Нужен scene_01.png и т.д.');
@@ -124,7 +142,12 @@ async function review(){
    if(index>=expected.scenes.length||known.has(index))throw Error('Неверная или повторная сцена '+f.name);
    known.add(index);
    await pngDimensions(f);
-   draftsNew.push({index,file:f,accepted:true});
+   let quality={checked:false,critical:false,flags:['Автоматическая проверка недоступна']};
+   if(typeof qualityTool?.inspectBlob==='function'){
+    quality=await qualityTool.inspectBlob(f,prior);
+    if(quality.checked&&quality.fingerprint)prior.push({scene:index,fingerprint:quality.fingerprint});
+   }
+   draftsNew.push({index,file:f,accepted:!quality.critical,quality});
   }
   if(getModel().id!==expected.projectId||Number(getModel().director)!==expected.conceptIndex)
    throw Error('Проект изменился при проверке файлов.');
@@ -134,7 +157,10 @@ async function review(){
    urls.push(item.url);drafts.push(item);
   }
   drafts.sort((a,b)=>a.index-b.index);draw();
-  note('Проверено '+drafts.length+' GPU-кадров. Просмотри их и только после этого нажми подтверждение. Готовые фото и видео не будут перезаписаны.');
+  const rejected=drafts.filter(x=>x.quality?.critical).length;
+  note('GPU-кадры: '+drafts.length+'; технически забраковано: '+rejected+
+    '. Бракованные, однотонные и почти повторяющиеся кадры нельзя импортировать; '+
+    'остальные просмотри на ошибки лиц и рук. Загруженные фото/MP4 не будут перезаписаны.');
   return {prepared:drafts.length};
  }catch(error){clear();note('Проверка GPU-результатов: '+String(error?.message||error));return {prepared:0,blocked:'invalid'};}
  finally{busy=false;sync();}
@@ -150,7 +176,7 @@ async function assets(projectId){
 async function accept(){
  if(busy||!drafts.length||!same())return {uploaded:0,blocked:'no-valid-review'};
  if(!getCode()){askCode();return {uploaded:0,blocked:'access'};}
- const selected=drafts.filter(x=>x.accepted);
+ const selected=drafts.filter(x=>x.accepted&&!x.quality?.critical);
  if(!selected.length)return {uploaded:0,blocked:'nothing-selected'};
  let actual;
  try{actual=global.__studioGpuKit.manifest(getModel());
