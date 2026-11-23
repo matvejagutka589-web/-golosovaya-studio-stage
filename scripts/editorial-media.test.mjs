@@ -10,7 +10,8 @@ test('two schematic archive sources create an honest visual-quality warning',()=
  ]);
  assert.equal(r.diagramCount,2);
  assert.deepEqual(r.diagramSceneNumbers,[2,3]);
- assert.equal(r.warnings.length,1);
+ assert.equal(r.warnings.length,2);
+ assert.ok(r.warnings.some(x=>x.includes('первых трёх сценах')));
  assert.equal(r.verifiedAesthetically,false);
  assert.equal(r.verifiedHistorically,false);
 });
