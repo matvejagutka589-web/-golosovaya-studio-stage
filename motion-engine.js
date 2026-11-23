@@ -47,8 +47,9 @@ class MotionEngine {
   const t=Math.max(0,Math.min(envelope.length-1,Number(seconds)*20||0)),i=Math.floor(t),j=Math.min(envelope.length-1,i+1);
   return clamp(mix(Number(envelope[i])||0,Number(envelope[j])||0,t-i));
  }
+ // 144×256 is reserved for the internal low-cost scene-quality probe, not offered for export.
  setResolution(width=432,height=768){
-  if(![[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
+  if(![[144,256],[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
   this.canvas.width=width;this.canvas.height=height;
   this.c=this.canvas.getContext('2d',{alpha:false});
  }
