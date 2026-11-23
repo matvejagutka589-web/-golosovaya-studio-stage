@@ -1,0 +1,35 @@
+name: Cinema image generator — real pixel quality, duplicates and safe GPU candidates
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'free-gpu-kit.js'
+      - 'free-gpu-kit-ui.js'
+      - 'free-image-quality.js'
+      - 'gpu-zimage-runner.py'
+      - 'scripts/free-gpu-kit.test.mjs'
+      - 'scripts/free-gpu-kit-ui.test.mjs'
+      - 'scripts/zimage-candidates-qa.test.mjs'
+      - '.github/workflows/zimage-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: image-candidates-regression
+  cancel-in-progress: true
+jobs:
+  image-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install open-source image inspection library only (no paid GPU)
+        run: |
+          python3 -m pip install --quiet --break-system-packages Pillow
+          python3 -m py_compile gpu-zimage-runner.py
+          node --check free-gpu-kit.js
+          node --check free-gpu-kit-ui.js
+          node --check free-image-quality.js
+      - name: Verify real PNG scoring, manifest safety and the Studio reviewed importer
+        run: |
+          node --test scripts/free-gpu-kit.test.mjs scripts/free-gpu-kit-ui.test.mjs scripts/zimage-candidates-qa.test.mjs
