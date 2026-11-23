@@ -28,7 +28,7 @@ on:
       - 'scripts/free-illustration.test.mjs'
       - 'server.mjs'
       - 'studio-storage.mjs'
-      - 'scripts/quality.test.mjs scripts/smart-framing.test.mjs'
+      - 'scripts/quality.test.mjs'
       - '.github/workflows/archive-editorial-audio-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -59,4 +59,4 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
-          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs scripts/free-illustration.test.mjs scripts/free-pipeline-ui.test.mjs scripts/hook-quality.test.mjs
+          node --test --test-concurrency=2 scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs scripts/free-illustration.test.mjs scripts/free-pipeline-ui.test.mjs scripts/hook-quality.test.mjs scripts/smart-framing.test.mjs
