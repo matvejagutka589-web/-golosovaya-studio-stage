@@ -9,6 +9,7 @@ const MAX_BYTES=4*1024*1024;
 
 const meta=(info,key)=>String(info?.extmetadata?.[key]?.value??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
 const validFileName=title=>typeof title==='string'&&/^File:[^\\/?#<>\x00-\x1f]{3,165}\.(?:jpg|jpeg|png)$/i.test(title)&&!title.includes('..');
+const validVideoName=title=>typeof title==='string'&&/^File:[^\\/?#<>\x00-\x1f]{3,170}\.(?:ogv|webm)$/i.test(title)&&!title.includes('..');
 const publicDomainLicense=license=>/^(?:CC0(?:\s*1\.0)?|Public domain|Public Domain Mark(?:\s*1\.0)?|PDM(?:\s*1\.0)?)$/i.test(license);
 const attributionLicense=license=>/^CC BY (?:2\.0|2\.5|3\.0|4\.0)(?: (?:[a-z]{2}(?:-[a-z]{2})?|unported))?$/i.test(license);
 const permittedLicense=license=>publicDomainLicense(license)||attributionLicense(license);
@@ -155,7 +156,7 @@ export async function downloadCommonsPhoto(item,{fetchImpl=fetch}={}){
 export function commonsCredits(clips){
  const result=[];
  for(const [slot,clip] of Object.entries(clips||{})){
-  if(!(clip?.source==='commons'||clip?.source==='parallax'&&clip?.originSource==='commons')||!validFileName(clip.sourceTitle)||!clip.sourcePage)continue;
+  if(!(clip?.source==='commons'||clip?.source==='commons-video'||clip?.source==='parallax'&&clip?.originSource==='commons')||!(validFileName(clip.sourceTitle)||validVideoName(clip.sourceTitle))||!clip.sourcePage)continue;
   result.push({
    scene:slot,title:clip.sourceTitle,sourcePage:clip.sourcePage,
    license:clip.license,licenseUrl:clip.licenseUrl||null,attributionRequired:attributionLicense(clip.license),creator:clip.creator||'Wikimedia Commons'
