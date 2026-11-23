@@ -286,10 +286,14 @@ class MotionEngine {
    glow.addColorStop(0,'#ffd7a433');glow.addColorStop(1,'#ffd7a400');
    rounded(c,-30,330,130,265,0,glow);
   }else{
-   polygon(c,[[-30,60],[18,93],[14,558],[-30,587]],'#18293a','#496077',3);
-   polygon(c,[[461,60],[416,92],[421,558],[465,584]],'#18283d','#536a7d',3);
-   line(c,17,110,16,521,P.secondary,2);
-   line(c,417,110,418,519,P.accent,2);
+   // Workshop and office: a wide foreground portal with independent movement.
+   // The subjects remain inside an unobstructed central 300-pixel safe region.
+   polygon(c,[[-34,58],[63,88],[47,557],[-33,596]],'#18293a','#496077',3);
+   polygon(c,[[469,58],[365,89],[380,556],[470,590]],'#18283d','#536a7d',3);
+   line(c,59,109,50,527,P.secondary,3.5);
+   line(c,372,109,380,523,P.accent,3.5);
+   rounded(c,-12,327,51,12,3,'#708c99');
+   rounded(c,394,302,53,12,3,'#b88f66');
   }
   c.filter='none';
   c.globalAlpha=.19;
