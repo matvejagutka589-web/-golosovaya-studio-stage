@@ -1,0 +1,35 @@
+name: Editorial archive + narration regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'free-archive-plan.js'
+      - 'public/free-archive-plan.js'
+      - 'free-commons-ui.js'
+      - 'public/free-commons-ui.js'
+      - 'voice-master.mjs'
+      - 'server.mjs'
+      - 'scripts/archive-ui-flow.test.mjs'
+      - 'scripts/free-archive-plan.test.mjs'
+      - 'scripts/voice-master.test.mjs'
+      - '.github/workflows/archive-editorial-audio-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editorial-and-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify scripts compile
+        run: |
+          node --check free-archive-plan.js
+          node --check public/free-archive-plan.js
+          node --check free-commons-ui.js
+          node --check public/free-commons-ui.js
+          node --check server.mjs
+          node --check voice-master.mjs
+      - name: Test scene matching, identity, manual review and real narration tail
+        run: |
+          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs
