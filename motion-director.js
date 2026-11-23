@@ -106,12 +106,42 @@ function render(engine,seconds){
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
  c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4);
- if(['room','device','dialogue','portrait'].includes(scene.mode))engine.room(t,P);
+ if(['room','device','dialogue','portrait','letter','phone'].includes(scene.mode))engine.room(t,P);
  else engine.skyline(t,P);
  switch(scene.mode){
+
+ case 'letter':{
+  rect(c,43,104,345,427,'#20283a',14);
+  rect(c,65,121,300,280,'#d7bd94',9);
+  rect(c,83,139,265,248,'#e9d4aa',5);
+  for(let j=0;j<6;j++)rect(c,102,187+j*28,214-(j%3)*24,5,'#8c7960',2);
+  circle(c,319,352,16,'#aa5952');
+  engine.human(t,{x:232,y:474,scale:1.04,pose:'read',emotion:'focus',variant:v,P});
+  panel(c,51,'ЗАПИСКА',scene.title,P);break;
+ }
+ case 'phone':{
+  rect(c,36,91,360,403,'#13253b',14);
+  rect(c,62,128,309,270,'#1e394d',12);
+  for(let j=0;j<3;j++){const y=151+j*66,left=j%2?147:82,w=j%2?192:216;
+   rect(c,left,y,w,43,j%2?'#386976':'#34465e',11);
+   rect(c,left+13,y+14,w-37,5,'#b6cacb',2);
+   rect(c,left+13,y+26,w-63,4,'#839cb2',2);}
+  circle(c,329,377,13,P.accent);
+  engine.human(t,{x:236,y:473,scale:1.1,pose:'phone',emotion:p>.6?'surprise':emotion,variant:v,P});
+  panel(c,51,'СООБЩЕНИЕ',scene.title,P);break;
+ }
+ case 'chase':{
+  rect(c,0,457,432,311,'#172239');
+  for(let j=0;j<9;j++){const y=479+j*27,shift=(t*105+j*93)%460;
+   rect(c,shift-65,y,48+(j%3)*5,2,j%2?'#bb8a77':'#596c82',1);}
+  for(let j=0;j<5;j++)rect(c,35+j*90,530,48,7,'#7f7373',2);
+  engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,variant:v,P});
+  engine.bot(t,359-66*p,521,.55,P);
+  panel(c,69,'ПОГОНЯ',scene.title,P);break;
+ }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
  case 'device':engine.liveMonitor(6.6+p*2,P);engine.human(t,{x:353,y:530,scale:.7,pose:'type',emotion:'focus',variant:v,P});panel(c,65,'НА ЭКРАНЕ',scene.title,P);break;
- case 'dialogue':engine.human(t,{x:132,y:464,scale:.91,pose:'gesture',emotion:'speak',variant:0,P});engine.human(t,{x:313,y:468,scale:.91,pose:p>.55?'point':'gesture',emotion:p>.55?'surprise':'focus',variant:1,P});panel(c,78,'РАЗГОВОР',scene.title,P);break;
+ case 'dialogue':engine.human(t,{x:132,y:464,scale:.91,pose:'gesture',emotion:'speak',variant:v,P});engine.human(t,{x:313,y:468,scale:.91,pose:p>.55?'point':'gesture',emotion:p>.55?'surprise':'focus',variant:second,P});panel(c,78,'РАЗГОВОР',scene.title,P);break;
  case 'portrait':engine.human(t,{x:220,y:460,scale:1.6,pose:'point',emotion:emotion,variant:v,P});panel(c,86,scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;
  case 'street':rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*160,y:440,scale:1.22,pose:'walk',emotion:'happy',walk:t*1.55,P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
