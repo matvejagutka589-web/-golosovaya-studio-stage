@@ -11,6 +11,7 @@ on:
       - 'free-wan-motion-ui.js'
       - 'gpu-wan-runner.py'
       - 'scripts/wan-motion-http-e2e.mjs'
+      - 'scripts/wan-runner-protocol.test.mjs'
       - 'scripts/wan-motion.test.mjs'
       - 'scripts/wan-motion-quality.test.mjs'
       - 'Dockerfile'
@@ -35,7 +36,7 @@ jobs:
           node --check free-wan-motion-ui.js
           node --check wan-motion-quality.mjs
           node --check scripts/wan-motion-http-e2e.mjs
-          node --test scripts/wan-motion.test.mjs scripts/wan-motion-quality.test.mjs
+          node --test --test-concurrency=2 scripts/wan-motion.test.mjs scripts/wan-motion-quality.test.mjs scripts/wan-runner-protocol.test.mjs
       - name: Build actual Studio service with motion importer
         run: docker build --progress=plain -t wan-studio-qa .
       - name: Start isolated real Studio server with no production credentials
