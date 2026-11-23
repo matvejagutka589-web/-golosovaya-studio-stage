@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
-import {checkOpeningVisuals,rgbFrameDifference} from '../hook-quality.mjs';
+import {checkOpeningVisuals,checkMontageVisuals,frameLuminanceDeviation,rgbFrameDifference} from '../hook-quality.mjs';
 
 const run=args=>{
  const result=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y',...args],
@@ -36,4 +36,28 @@ test('real FFmpeg image inspection warns about duplicated opening shots',async()
   const unreadable=await checkOpeningVisuals([{path:first},{path:'/does/not/exist.jpg'},{path:third}]);
   assert.equal(unreadable.status,'SKIP');
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('real frame thumbnail audit finds reused images under different file names and flat filler',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'golosovaya-visual-reuse-'));
+ const first=path.join(dir,'scene-a.png'),second=path.join(dir,'solid.png'),
+  third=path.join(dir,'scene-same-photo-different-name.png');
+ try{
+  run(['-f','lavfi','-i','testsrc2=size=720x1280:rate=1','-frames:v','1','-update','1',first]);
+  run(['-f','lavfi','-i','color=c=0x151a24:s=720x1280:r=1','-frames:v','1','-update','1',second]);
+  await copyFile(first,third);
+  const result=await checkMontageVisuals([{path:first},{path:second},{path:third}]);
+  assert.equal(result.status,'WARN',JSON.stringify(result));
+  assert.equal(result.auditedScenes,3);
+  assert.ok(result.duplicatePairs.some(p=>p.first===1&&p.second===3));
+  assert.deepEqual(result.flatSceneNumbers,[2]);
+  assert.equal(frameLuminanceDeviation(Buffer.alloc(24*24*3,140)),0);
+  assert.throws(()=>frameLuminanceDeviation(Buffer.alloc(10)),/thumbnail/);
+  assert.equal((await checkMontageVisuals([{path:'/missing/not-found.jpg'}])).status,'SKIP');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('visual auditor rejects impossible threshold and out of range number of scenes',async()=>{
+ await assert.rejects(checkMontageVisuals([],{}),/Expected/);
+ await assert.rejects(checkMontageVisuals([{path:'/none.jpg'}],{duplicateThreshold:90}),/threshold/);
+ await assert.rejects(checkMontageVisuals(Array.from({length:11},()=>({path:'/none.jpg'}))),/Expected/);
 });
