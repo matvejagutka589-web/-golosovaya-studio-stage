@@ -1,4 +1,4 @@
-name: Motion V10 scene, audio and technical quality regression
+name: Motion V11 voice mix and video quality regression
 on:
   workflow_dispatch:
   push:
@@ -7,6 +7,8 @@ on:
       - 'motion-engine.js'
       - 'motion-director.js'
       - 'motion-soundscape.js'
+      - 'motion-audio-mixer.js'
+      - 'scripts/motion-v11-audio.test.mjs'
       - 'motion-quality.js'
       - 'scripts/motion-v10.test.mjs'
       - 'motion-lab-ui.js'
@@ -26,9 +28,12 @@ jobs:
           node --check motion-engine.js
           node --check motion-director.js
           node --check motion-soundscape.js
+          node --check motion-audio-mixer.js
           node --check motion-quality.js
           node --check motion-lab-ui.js
       - name: Test V10 synthesis and quality checks without external API
         run: node scripts/motion-v10.test.mjs
+      - name: V11 test voice normalization and ducking without external APIs
+        run: node scripts/motion-v11-audio.test.mjs
       - name: Test all stage modes, transitions and character gestures
         run: node scripts/motion-director.test.mjs
