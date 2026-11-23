@@ -1,6 +1,6 @@
-name: Motion V9 cinematic edit and MP4 QA
+name: Motion V10 full browser MP4, sound mix and quality
 concurrency:
-  group: motion-v9-preview-${{ github.ref }}
+  group: motion-v10-preview-${{ github.ref }}
   cancel-in-progress: true
 on:
   workflow_dispatch:
@@ -9,6 +9,8 @@ on:
     paths:
       - 'motion-engine.js'
       - 'motion-director.js'
+      - 'motion-soundscape.js'
+      - 'motion-quality.js'
       - 'motion-lab-ui.js'
       - 'motion-lab.html'
       - 'scripts/motion-v4-browser-render.mjs'
@@ -38,12 +40,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-      - name: Record V9 cinematic transitions and full voice-backed site export
+      - name: Record V10 sound cues, QA and actual voice-backed client video
         run: node scripts/motion-v4-browser-render.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v9-browser-preview
-          path: motion-v9-artifacts/
+          name: motion-v10-browser-preview
+          path: motion-v10-artifacts/
           if-no-files-found: warn
           retention-days: 7
