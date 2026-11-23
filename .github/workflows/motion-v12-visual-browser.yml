@@ -1,4 +1,4 @@
-name: Motion V13 silent cinematic video and depth QA
+name: Motion V14 expressive characters and silent video QA
 on:
   workflow_dispatch:
   push:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v13-visual-gallery-${{ github.ref }}
+  group: v14-visual-gallery-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render-visual-gallery:
@@ -37,12 +37,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Render 16 visual frames and actual silent V13 MP4
+      - name: Render 16 storyframes, 12 acting portraits and silent MP4
         run: node scripts/motion-v12-browser-preview.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v13-visual-gallery
+          name: motion-v14-visual-gallery
           path: motion-v12-visual-preview/
           if-no-files-found: warn
           retention-days: 7
