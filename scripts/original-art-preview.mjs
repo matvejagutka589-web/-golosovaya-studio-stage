@@ -6,7 +6,7 @@ const dir=path.resolve('art-preview');await mkdir(dir,{recursive:true});
 const hints=[
  'Empty Vostok spacecraft capsule','Cosmonaut portrait',
  'Vostok rocket launch','Earth orbit',
- 'Spacecraft fiery reentry','Vostok spacecraft capsule',
+ 'Spacecraft fiery reentry','Cockpit interior inside Vostok spacecraft',
  'Cosmonaut parachute descent','Earth seen from outer space'
 ];
 const metrics=[];
