@@ -31,7 +31,9 @@ $('voice').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(
 $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>500000){setStatus('SRT слишком большой');return}const lines=readSrt(await f.text());if(!lines.length){setStatus('В SRT не найдены подходящие таймкоды');return}engine.setOptions({captions:lines});setStatus(`Загружено титров: ${lines.length}. Используются точные таймкоды.`);render()};
 let converterBusy=false;
 $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
- stop();recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
+ stop();const outputWidth=Number($('quality').value)===(1080)?1080:720;
+ engine.setResolution(outputWidth,Math.round(outputWidth*16/9));
+ recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}recorded=null;
  let ctx,streams=[],dest,mic,toneNodes=[];
  try{
@@ -60,7 +62,7 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
   $('result').innerHTML='';const a=document.createElement('a');a.href=activeUrl;a.download=name;a.textContent='Скачать '+name;$('result').append(a);$('result').style.display='block';$('mp4').disabled=recordFormat==='mp4';
   if(recordFormat==='mp4')setStatus('MP4 создан прямо в браузере.');
  }catch(e){setStatus('Ошибка экспорта: '+String(e.message||e).slice(0,200))}
- finally{recording=false;$('export').disabled=false;$('cancel').disabled=true;try{await ctx?.close()}catch{}}
+ finally{recording=false;$('export').disabled=false;$('cancel').disabled=true;try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
 };
 $('cancel').onclick=()=>{recording=false;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись остановлена.')};
 $('mp4').onclick=async()=>{if(!recorded||converterBusy)return;const key=$('access').value.trim();if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;$('mp4').disabled=true;setStatus('Конвертация в MP4 через FFmpeg.');try{
