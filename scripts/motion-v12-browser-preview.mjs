@@ -203,10 +203,73 @@ try{
  const frameCount=Number(framesProbe.streams?.[0]?.nb_read_frames)||0;
  assert.equal(frameCount,frameTotal,'Silent render must contain exactly 192 real frames');
  assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'Do not add a voice or audio track');
+ // V14 silent motion reel: actual full-frame rig movement, not interpolated screenshots.
+ const reelFps=24,reelSeconds=9,reelTotal=reelFps*reelSeconds;
+ const reelDir=resolve('/tmp/motion-v14-acting');
+ await mkdir(reelDir,{recursive:true});
+ await page.evaluate(()=>{
+  const c=document.createElement('canvas');c.width=720;c.height=1280;
+  const engine=new window.MotionEngine(c);engine.setResolution(720,1280);
+  window.__v14Reel={canvas:c,engine,cases:[
+   ['РАДОСТЬ','happy','wave',0],
+   ['ГРУСТЬ','sad','think',1],
+   ['ИСПУГ','surprise','recoil',2],
+   ['ЗЛОСТЬ','angry','point',3],
+   ['ПРИСЛУШИВАЕТСЯ','focus','listen',4],
+   ['КИВАЕТ','happy','nod',5]
+  ]};
+ });
+ for(let first=0;first<reelTotal;first+=12){
+  const encoded=await page.evaluate(({first,count,fps})=>{
+   const {canvas,engine,cases}=window.__v14Reel;
+   const c=canvas.getContext('2d',{alpha:false}),result=[];
+   const smooth=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+   for(let k=first;k<first+count;k++){
+    const seconds=k/fps,index=Math.min(5,Math.floor(seconds/1.5)),local=(seconds-index*1.5)/1.5;
+    const [label,emotion,pose,variant]=cases[index];
+    c.setTransform(1,0,0,1,0,0);c.fillStyle='#18243b';c.fillRect(0,0,720,1280);
+    c.save();c.setTransform(720/432,0,0,1280/768,0,0);
+    const wash=c.createRadialGradient(218,282,6,218,300,350);
+    wash.addColorStop(0,['#505268','#3e415f','#54415a','#593a48','#2b5060','#5a4f41'][index]);
+    wash.addColorStop(1,'#142236');
+    c.fillStyle=wash;c.fillRect(0,0,432,768);
+    c.fillStyle='#202a3c';c.fillRect(0,610,432,158);
+    const intro=smooth(local/.25),exit=smooth((1-local)/.16),acting=intro*exit;
+    engine.human(seconds,{
+      x:216,y:439,scale:1.32+.07*smooth(local),variant,pose,emotion,actionStrength:acting,
+      actionPhase:local,gazeX:pose==='listen'?.7:0,
+      P:{accent:'#f7c98f',secondary:'#8acccb'}
+    });
+    c.fillStyle='#f4e7d3';c.font='bold 22px sans-serif';c.textAlign='center';
+    c.fillText(label,216,105);
+    c.font='12px sans-serif';c.fillStyle='#b6c6d4';c.fillText('MOTION ENGINE V14 · CHARACTER ACTING',216,126);
+    c.restore();
+    result.push(canvas.toDataURL('image/jpeg',.82).split(',').pop());
+   }
+   return result;
+  },{first,count:Math.min(12,reelTotal-first),fps:reelFps});
+  for(let i=0;i<encoded.length;i++){
+   const name='frame-'+String(first+i).padStart(4,'0')+'.jpg';
+   await writeFile(join(reelDir,name),Buffer.from(encoded[i],'base64'));
+  }
+ }
+ const reelMovie=join(out,'motion-v14-acting.mp4');
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate',String(reelFps),
+  '-start_number','0','-i',join(reelDir,'frame-%04d.jpg'),
+  '-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p',
+  '-movflags','+faststart','-an',reelMovie],{timeout:120000});
+ const reelProbe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames',
+  '-show_entries','stream=codec_type,nb_read_frames,width,height','-show_entries','format=duration',
+  '-of','json',reelMovie],{encoding:'utf8'}));
+ const reelVideo=reelProbe.streams.find(x=>x.codec_type==='video');
+ assert.ok(reelVideo&&reelVideo.width===720&&reelVideo.height===1280);
+ assert.equal(Number(reelVideo.nb_read_frames),reelTotal,'V14 acting reel frame count');
+ assert.ok(Number(reelProbe.format.duration)>=8.95);
+ assert.equal(reelProbe.streams.some(x=>x.codec_type==='audio'),false,'Keep acting reel silent');
  assert.deepEqual(errors,[],'JavaScript error on browser render');
- const report={version:14,stories:stories.length,scripted,frames,actingFrames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
+ const report={version:14,stories:stories.length,scripted,frames,actingFrames,depthComparisons,actingVideo:{seconds:reelSeconds,frames:reelTotal,bytes:(await stat(reelMovie)).size},silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
  console.log('MOTION V14 VISUAL CHROMIUM PASS '+JSON.stringify({
-  stories:report.stories,frames:frames.length,actingFrames:actingFrames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration
+  stories:report.stories,frames:frames.length,actingFrames:actingFrames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration,actingReelSeconds:report.actingVideo.seconds
  }));
 }finally{await browser.close()}
