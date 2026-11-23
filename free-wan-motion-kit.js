@@ -33,9 +33,9 @@ function makePrompt(scene,topic){
  // Ambiguous generic motion makes a 5B model freeze the scene or morph faces.
  const shot=safe(scene?.shot||'',280),visual=safe(scene?.prompt||'',330);
  const describe=safe([shot,visual&&visual!==shot?visual:''].filter(Boolean).join('. '),490)
-  .replace(/\\b(?:yuri|yury|yuriy|iosif|joseph|josef)\\s+(?:gagarin|stalin)\\b/gi,'the person')
-  .replace(/\\b(?:gagarin|stalin|гагарин(?:а|ым)?|сталин(?:а|ым)?)\\b/gi,'the person')
-  .replace(/\\b(?:18|19|20)\\d{2}\\b/g,'the depicted historical era');
+  .replace(/\b(?:yuri|yury|yuriy|iosif|joseph|josef)\s+(?:gagarin|stalin)\b/gi,'the person')
+  .replace(/\b(?:gagarin|stalin|гагарин(?:а|ым)?|сталин(?:а|ым)?)\b/gi,'the person')
+  .replace(/\b(?:18|19|20)\d{2}\b/g,'the depicted historical era');
  return safe([
   'IMAGE-TO-VIDEO: The uploaded picture is frame ONE. Animate the visible contents only.',
   'Visible subjects and framing: '+(describe||'Use only the people, objects and environment visible in the first frame')+'.',
