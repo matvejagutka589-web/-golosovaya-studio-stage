@@ -4,7 +4,7 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import {framingDecision,probeStillDimensions,buildStillSceneFilter} from '../smart-framing.mjs';
+import {framingDecision,probeStillDimensions,buildStillSceneFilter,buildVideoSceneFilter} from '../smart-framing.mjs';
 
 const ffmpeg=(args,timeout=30000)=>{
  const r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y',...args],
@@ -72,4 +72,38 @@ test('all motion directions preserve output bindings and parameter safeguards',(
  assert.throws(()=>buildStillSceneFilter({index:0,seconds:0}),/length/);
  assert.throws(()=>buildStillSceneFilter({index:0,seconds:1,framing:'invented'}),/framing/);
  assert.throws(()=>buildStillSceneFilter({index:0,seconds:1,camera:'unknown'}),/camera/);
+});
+
+test('actual widescreen footage is preserved during full portrait MP4 encoding',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'studio-video-reframe-'));
+ const source=path.join(dir,'wide.mp4'),output=path.join(dir,'portrait.mp4');
+ try{
+  ffmpeg(['-f','lavfi','-i','color=c=green:s=1280x720:r=30:d=0.5',
+   '-vf','drawbox=x=0:y=0:w=350:h=720:color=red:t=fill,'+
+     'drawbox=x=930:y=0:w=350:h=720:color=blue:t=fill',
+   '-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p',source]);
+  assert.equal((await probeStillDimensions(source)).mode,'preserve-wide');
+  const graph=buildVideoSceneFilter({index:0,seconds:1.0,framing:'preserve-wide'})+'[v0]null[out]';
+  ffmpeg(['-i',source,'-filter_complex',graph,'-map','[out]',
+   '-frames:v','30','-c:v','libx264','-preset','ultrafast','-crf','25',
+   '-pix_fmt','yuv420p',output],45000);
+  const frame=ffmpeg(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
+  assert.equal(frame.length,720*1280*3);
+  const rgb=(x,y)=>[...frame.subarray((y*720+x)*3,(y*720+x)*3+3)];
+  const left=rgb(40,640),right=rgb(680,640);
+  assert.ok(left[0]>left[2]+45,'Widescreen video cropped out its left subject: '+left);
+  assert.ok(right[2]>right[0]+40,'Widescreen video cropped out its right subject: '+right);
+  const j=spawnSync('ffprobe',['-v','error','-show_entries','format=duration','-of',
+    'default=noprint_wrappers=1:nokey=1',output],{encoding:'utf8'});
+  assert.equal(j.status,0);
+  assert.ok(Number(j.stdout.trim())>=.92,'Short clip should hold last frame instead of turning black');
+ }finally{await rm(dir,{force:true,recursive:true});}
+});
+test('video framing is validated, and portrait footage remains ordinary full-frame video',()=>{
+ assert.match(buildVideoSceneFilter({index:2,seconds:2.5,framing:'classic'}),/crop=720:1280/);
+ assert.match(buildVideoSceneFilter({index:2,seconds:2.5,framing:'preserve-wide'}),/overlay=/);
+ assert.match(buildVideoSceneFilter({index:2,seconds:2.5,framing:'preserve-wide'}),/tpad=stop_mode=clone/);
+ assert.throws(()=>buildVideoSceneFilter({index:20,seconds:1}),/index/);
+ assert.throws(()=>buildVideoSceneFilter({index:0,seconds:0}),/length/);
+ assert.throws(()=>buildVideoSceneFilter({index:0,seconds:1,framing:'invented'}),/framing/);
 });
