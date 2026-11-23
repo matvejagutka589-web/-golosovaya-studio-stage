@@ -1,4 +1,4 @@
-// Render Motion V4 in a real headless Chromium Canvas; publish actual MP4 and stills.
+// Render Motion V5 in real Chromium Canvas; publish actual MP4, scene frames and voice analysis.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -31,7 +31,23 @@ try{
   window.__motionV4QA={canvas,engine,plan,duration};
   return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
  },{script,duration});
- assert.equal(planning.directorVersion,4);assert.ok(planning.modes.length>=3);
+ assert.equal(planning.directorVersion,5);assert.ok(planning.modes.length>=6);
+ assert.deepEqual(planning.modes.slice(0,2),['evidence','letter'],'Discovery and reading must be different scenes');
+ assert.ok(planning.modes.includes('phone')&&planning.modes.includes('dialogue')&&planning.modes.includes('chase'),'Major plot beats missing');
+ // Upload a locally synthesized 7s WAV through the actual site UI and verify browser lip-analysis.
+ const samples=7*16000,pcm=Buffer.alloc(44+samples*2);
+ pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);
+ pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);
+ pcm.writeUInt32LE(16000,24);pcm.writeUInt32LE(32000,28);
+ pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(samples*2,40);
+ for(let k=0;k<samples;k++){
+  const t=k/16000,level=t>.65&&t<2.6||t>3.1&&t<6.4?.25:0;
+  pcm.writeInt16LE(Math.round(Math.sin(t*2*Math.PI*185)*level*32760),44+k*2);
+ }
+ await page.locator('#voice').setInputFiles({name:'narration-test.wav',mimeType:'audio/wav',buffer:pcm});
+ await page.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('движение рта по громкости готово'),{timeout:15000});
+ const voiceCheck=await page.locator('#status').textContent();
+ assert.match(voiceCheck,/движение рта по громкости готово/,'Voice envelope analysis must run');
  const snapshots=[];
  for(const t of [0.8,2.5,4.5,6.5,8.5,10.5]){
   const data=await page.evaluate(t=>{const q=window.__motionV4QA;q.engine.draw(t);return q.canvas.toDataURL('image/png').split(',')[1]},t);
@@ -80,7 +96,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,voiceCheck,webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V4 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V5 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
