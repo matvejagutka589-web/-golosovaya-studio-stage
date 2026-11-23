@@ -299,14 +299,14 @@ button:disabled{opacity:.5;cursor:not-allowed}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
                   <label style="color:#a8b9ab;font-size:11px">Для сцены <select id="commons-scene" style="padding:8px;border-radius:8px;background:#0e1811;color:#edf5ec;border:1px solid #526950"></select></label>
-                  <button id="commons-fill" type="button" class="ghost-btn" disabled>✦ Заполнить пустые сцены</button>
+                  <button id="commons-fill" type="button" class="ghost-btn" disabled>✦ Проверить кадры для сцен</button>
                   <button id="commons-smart" type="button" class="primary-btn">✧ Подобрать по сценам</button>
                   <button id="commons-credits" type="button" class="ghost-btn">⇩ Источники кадров</button>
                 </div>
                 <p id="commons-status" role="status" aria-live="polite" style="font-size:11px;line-height:1.65;color:#a7c5a6;margin:12px 0">Введите тему на русском или английском и нажмите «Найти кадры».</p>
                 <div id="commons-results" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px"></div>
                 <div id="commons-smart-panel" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid #364b39">
-                 <p style="font-size:11px;color:#bad0b8;line-height:1.6;margin:0 0 10px">Проверь фотографии: названия файлов не подтверждают историческую достоверность. Пустые и неподходящие сцены можно заполнить вручную.</p>
+                 <p style="font-size:11px;color:#bad0b8;line-height:1.6;margin:0 0 10px">Система отсекает совпадения только по фамилии и не выбирает фотографии за тебя. Открой каждый кадр и отметь подходящие изображения перед импортом.</p>
                  <div id="commons-smart-results" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px"></div>
                  <button id="commons-smart-apply" type="button" class="primary-btn" disabled style="margin-top:12px">✓ Применить подобранные кадры</button>
                  <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;color:#c5dac6;line-height:1.55"><input type="checkbox" id="commons-auto-render"> После импорта собрать MP4, если все кадры и качественная озвучка готовы</label>
