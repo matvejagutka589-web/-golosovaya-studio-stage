@@ -159,6 +159,7 @@ export function commonsCredits(clips){
   if(!(clip?.source==='commons'||clip?.source==='commons-video'||clip?.source==='parallax'&&clip?.originSource==='commons')||!(validFileName(clip.sourceTitle)||validVideoName(clip.sourceTitle))||!clip.sourcePage)continue;
   result.push({
    scene:slot,title:clip.sourceTitle,sourcePage:clip.sourcePage,
+   medium:clip.source==='commons-video'?'genuine-video':'archival-photograph',
    license:clip.license,licenseUrl:clip.licenseUrl||null,attributionRequired:attributionLicense(clip.license),creator:clip.creator||'Wikimedia Commons'
   });
  }
