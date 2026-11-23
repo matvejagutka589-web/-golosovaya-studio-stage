@@ -84,7 +84,7 @@ for(const [mode,pose,emotion,want] of [
   if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
 }
 // V8: eight stable wardrobe identities, eight environments, cinematic light and paired handshake animation.
-assert.equal(director.version,8,'V8 director loaded');
+assert.equal(director.version,9,'V9 director loaded');
 // V7 identity designs are more than different colors: body and face geometry vary.
 const identities=Array.from({length:8},(_,i)=>engine.characterProfile(i));
 assert.equal(identities.length,8);
@@ -151,6 +151,33 @@ assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Sc
 assert.ok(scripted.scenes.every(x=>allSets.includes(x.location)),'Every scene has a recognized V6 set');
 assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
 assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
+// V9: meaningful shot transitions, reusable buffer, correct actor continuity.
+assert.deepEqual(Array.from(director.TRANSITIONS),['auto','cut','dissolve','slide','wipe']);
+const continuity=director.create(
+ 'Учёный нашёл архивный документ. Он внимательно прочитал письмо и позвонил другу. В городе началась погоня. Затем они встретились и обменялись секретом.',18);
+assert.equal(director.validate(continuity),true);
+assert.ok(continuity.scenes.every((shot,i)=>i===0?shot.transition==='cut':director.TRANSITIONS.includes(shot.transition)));
+assert.ok(continuity.scenes.some(x=>x.transition==='slide'),'Chase uses dynamic motion continuity');
+assert.ok(continuity.scenes.some(x=>x.transition==='dissolve'),'Drama uses matching scene dissolve');
+const faulty={...continuity,scenes:continuity.scenes.map(x=>({...x}))};faulty.scenes[1].transition='unknown';
+assert.equal(director.validate(faulty),false,'Unsupported transition type must be rejected');
+engine.setOptions({duration:continuity.duration,plan:continuity,transitionStyle:'dissolve',captions:[]});
+const incoming=continuity.scenes[1];
+const savedCanvas=engine.canvas,savedContext=engine.c;
+engine._transitionBuffer={width:432,height:768,getContext:()=>canvasContext};
+let captionCount=0;
+const originalCaption=engine.caption.bind(engine);
+engine.caption=(...args)=>{captionCount++;return originalCaption(...args)};
+people=[];operations=0;captionCount=0;
+engine.draw(incoming.start+.065);
+assert.ok(people.length>=2,'During a dissolve both the incoming and outgoing actors must render');
+assert.equal(engine.canvas,savedCanvas,'Original canvas must survive scratch rendering');
+assert.equal(engine.c,savedContext,'Original context must be restored');
+assert.equal(captionCount,1,'Subtitles must render once after compositing, not twice');
+assert.ok(operations>65,'Composite should invoke actual drawing');
+engine._transitionBuffer=null;
+engine.caption=originalCaption;
+engine.setOptions({transitionStyle:'auto'});
 // V8 regression: real handoff, exchanged glances and reversible arm choreography.
 const exchangeStory=[
  'Два старых друга встретились в кафе.',
@@ -234,4 +261,4 @@ const actual=topics.map(t=>{
   return p.scenes.map(x=>x.mode).join(',');
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
-console.log('PASS V8: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+console.log('PASS V9: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
