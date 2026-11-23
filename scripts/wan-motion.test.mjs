@@ -37,7 +37,8 @@ test('Wan workflow uses TRUE first-frame-conditioned diffusion, not slideshow, K
  assert.equal(graph['3'].inputs.steps,20);
  assert.equal(graph['8'].class_type,'VAEDecode');
  assert.equal(graph['58'].class_type,'SaveVideo');
- assert.match(m.prompt,/actual physical subject motion/i);
+ assert.match(m.prompt,/animate the visible contents only/i);
+ assert.match(m.prompt,/blinks once|physically plausible|subtle/i);
  assert.doesNotMatch(m.prompt,/\bGagarin\b|\bStalin\b|\b\d{4}\b/);
  assert.equal(m.studioPaysGpu,false);
  assert.equal(m.automaticBillingEnabled,false);
