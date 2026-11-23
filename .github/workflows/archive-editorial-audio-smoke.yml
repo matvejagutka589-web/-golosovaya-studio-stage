@@ -12,6 +12,9 @@ on:
       - 'scripts/archive-ui-flow.test.mjs'
       - 'scripts/free-archive-plan.test.mjs'
       - 'scripts/voice-master.test.mjs'
+      - 'editorial-media.mjs'
+      - 'scripts/editorial-media.test.mjs'
+      - 'studio-preflight.mjs'
       - '.github/workflows/archive-editorial-audio-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -30,10 +33,11 @@ jobs:
           node --check public/free-commons-ui.js
           node --check server.mjs
           node --check voice-master.mjs
+          node --check editorial-media.mjs
       - name: Prepare offline FFmpeg
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
-          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs
+          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs
