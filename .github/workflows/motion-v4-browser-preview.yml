@@ -1,6 +1,6 @@
-name: Motion V6 browser MP4 and eight-set preview
+name: Motion V8 real MP4, acting and audio
 concurrency:
-  group: motion-cinematic-preview-${{ github.ref }}
+  group: motion-v8-preview-${{ github.ref }}
   cancel-in-progress: true
 on:
   workflow_dispatch:
@@ -38,12 +38,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-      - name: Record a real 12-second V6 video with browser Canvas and audio
+      - name: Record V8 handoff MP4, eight actors and voice-backed export
         run: node scripts/motion-v4-browser-render.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v6-browser-preview
-          path: motion-v4-artifacts/
+          name: motion-v8-browser-preview
+          path: motion-v8-artifacts/
           if-no-files-found: warn
           retention-days: 7
