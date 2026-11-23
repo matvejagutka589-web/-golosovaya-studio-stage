@@ -1,4 +1,4 @@
-// Browser-free Canvas smoke coverage for all 12 Motion Director V3 scene modes.
+// Offline Canvas and rig regression for Motion V7, all director scenes, eight identities and poses.
 // No AI API, screenshots, browser dependencies or network needed.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -85,6 +85,22 @@ for(const [mode,pose,emotion,want] of [
 }
 // V6: eight stable wardrobe identities, eight environments, cinematic light and paired handshake animation.
 assert.equal(director.version,6,'V6 director loaded');
+// V7 identity designs are more than different colors: body and face geometry vary.
+const identities=Array.from({length:8},(_,i)=>engine.characterProfile(i));
+assert.equal(identities.length,8);
+assert.equal(new Set(identities.map(x=>x.shoulder)).size,8,'Every profile has a distinct shoulder silhouette');
+assert.ok(new Set(identities.map(x=>x.jacket)).size>=4,'Different garment construction required');
+assert.ok(new Set(identities.map(x=>x.detail)).size>=6,'Distinct face accessories required');
+for(const x of identities){
+ assert.ok(x.headX>.82&&x.headX<1.2&&x.headY>.88&&x.headY<1.2);
+}
+assert.deepEqual(JSON.parse(JSON.stringify(engine.characterProfile(1))),JSON.parse(JSON.stringify(engine.characterProfile(9))),'Identity wraps consistently');
+for(const pose of ['wave','think','read','phone','run','handshake','point','gesture']){
+ for(let look=0;look<8;look++){
+  assert.doesNotThrow(()=>engine.human(1.25,{x:220,y:420,scale:.8,pose,variant:look,walk:1.4,
+    P:{accent:'#ffd28a',secondary:'#5dcbdb'}}),'Pose '+pose+' on look '+look);
+ }
+}
 for(let variant=0;variant<8;variant++){
   assert.doesNotThrow(()=>engine.human(1.2,{x:210,y:400,scale:1,pose:'walk',
     walk:1.2,variant,P:{accent:'#ebc37d',secondary:'#75d6c5'}}),'Rig look '+variant);
@@ -178,4 +194,4 @@ const actual=topics.map(t=>{
   return p.scenes.map(x=>x.mode).join(',');
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
-console.log('PASS V6: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+console.log('PASS V7: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
