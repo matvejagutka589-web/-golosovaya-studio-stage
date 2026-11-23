@@ -52,11 +52,11 @@ async function prepare({alreadyApproved=false}={}){
  if(m.topicTemplateBase&&String(m.script||'').trim()===String(m.topicTemplateBase).trim()){
   status('Нельзя монтировать неотредактированный шаблон без фактического содержания.');return false;
  }
- if(!alreadyApproved&&!confirm('Запустить бесплатный конвейер для '+scenes.length+' сцен? При необходимости Studio предложит лицензированные архивные кадры на проверку. Если всё готово, создаст музыкальный фон, субтитры и MP4. Ничего не публикуется автоматически.'))return false;
+ if(!alreadyApproved&&!confirm('Запустить бесплатный конвейер для '+scenes.length+' сцен? При необходимости Studio предложит лицензированные архивные кадры на проверку. Если включены оригинальные иллюстрации, Studio заполнит пустые сцены рисунками (НЕ архивными фото). Затем создаст фон, субтитры и MP4. Ничего не публикуется автоматически.'))return false;
  busy=true;sync();
  try{
   status('1/4 · Проверяем озвучку, сцены и лимиты проекта…');
-  const [assets,job]=await Promise.all([
+  let [assets,job]=await Promise.all([
    request('render/assets',project),
    request('render/status',project)
   ]);
@@ -64,7 +64,31 @@ async function prepare({alreadyApproved=false}={}){
   if(activeJob(job))throw Error('Монтаж уже выполняется. Дождись готового MP4.');
   if(Number(job.attempts||0)>=3)throw Error('Исчерпано три попытки монтажа. Исходный проект сохранён.');
   const missing=scenes.map((_,i)=>i).filter(i=>!assets.clips?.includes(concept+'-'+i));
-  if(missing.length){
+
+  if(missing.length&&option('free-pipeline-original-art')){
+   // User opted into non-archival ART in the same one-click approval.
+   // We never replace existing files or masquerade art as historic evidence.
+   if(!assets.voice||assets.voiceSource==='espeak-ng'){
+    status('Прежде чем создавать иллюстрации и MP4, добавь качественную озвучку из «Голосовой».');
+    return false;
+   }
+   for(const index of missing){
+    ensureSame(project,concept);
+    status('2/5 · Иллюстрация '+(index+1)+' из '+scenes.length+'; локальный SVG/FFmpeg без AI API…');
+    const scene=scenes[index]||{};
+    const art=await request('free/illustration',project,{
+     method:'POST',body:JSON.stringify({conceptIndex:concept,sceneIndex:index,
+      topic:String(m.topic||'').slice(0,180),
+      sceneHint:String(scene.archiveQuery||scene.shot||scene.prompt||'').slice(0,260)})
+    });
+    if(!art.ok||art.source!=='original-illustration'||art.externalAIRequests!==0)
+     throw Error('Нельзя подтвердить бесплатный источник иллюстрации для сцены '+(index+1));
+   }
+   assets=await request('render/assets',project);
+   if(scenes.some((_,i)=>!assets.clips?.includes(concept+'-'+i)))
+    throw Error('После подготовки иллюстраций не все сцены доступны');
+   status('✓ Все пустые сцены заполнены оригинальными художественными кадрами. Продолжаем сборку.');
+  }else if(missing.length){
    const commons=global.__studioCommons;
    if(typeof commons?.suggestScenes!=='function')throw Error('Модуль поиска архива недоступен');
    review={project,concept,sceneCount:scenes.length};
