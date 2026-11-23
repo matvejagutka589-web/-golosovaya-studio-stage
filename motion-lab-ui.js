@@ -158,8 +158,8 @@ $('voice').onchange=async e=>{
  voiceAudio.onerror=()=>{if(uploadId===voiceUploadId)setStatus('Аудиофайл не воспроизводится в этом браузере.')};
  try{
   const ctx=new(window.AudioContext||window.webkitAudioContext)();
-  let envelope;
-  try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer());envelope=waveformEnvelope(decoded)}
+  let envelope,decoded;
+  try{decoded=await ctx.decodeAudioData(await file.arrayBuffer());envelope=waveformEnvelope(decoded)}
   finally{await ctx.close().catch(()=>{})}
   if(uploadId!==voiceUploadId)return;
   if(envelope.length){
