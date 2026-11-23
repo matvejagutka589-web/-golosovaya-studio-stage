@@ -1,4 +1,4 @@
-/* Motion Director V5: deterministic offline scene planning from a Russian script.
+/* Motion Director V6: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -94,6 +94,24 @@ function shotFor(mode,fragment,index,previous){
  if(mode==='reveal')return 'hero';
  return ['wide','medium','close-up'][index%3];
 }
+function setFor(fragment,overall,mode){
+ const str=String(fragment||'');
+ // Prefer the location explicitly named in the current beat; global topic is fallback.
+ if(/(?:станци|вокзал|метро|платформ|поезд|перрон)/i.test(str))return 'station';
+ if(/(?:парке|парка|парк|сад|лес|дерев|природ|сквер)/i.test(str))return 'park';
+ if(/(?:переул|погон|преслед|темн.*улиц|ночн.*улиц|бежал)/i.test(str))return 'alley';
+ if(/(?:архив|письм|записк|документ|историч|секретн.*бумаг)/i.test(str))return 'archive';
+ if(/(?:кафе|кофе|ресторан|встрет|друз|рукопожат|пожал руку)/i.test(str))return 'cafe';
+ if(/(?:квартир|дом|комнат|спальн|семья|домой)/i.test(str))return 'home';
+ if(/(?:офис|бизнес|компан|сотруд|менеджер|банк|сделк|доход)/i.test(str))return 'office';
+ if(/(?:мастерск|робот|компьютер|программ|код|технолог|лаборатор)/i.test(str))return 'workshop';
+ if(mode==='chase')return 'alley';
+ if(mode==='history'||mode==='letter'||mode==='evidence'||overall==='history')return 'archive';
+ if(overall==='people'||overall==='emotion')return 'cafe';
+ if(overall==='numbers')return 'office';
+ if(overall==='travel')return 'station';
+ return 'workshop';
+}
 function actionFrom(text,mode){
  const s=String(text||'');
  if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(s))return 'handshake';
@@ -123,7 +141,7 @@ function create(text,duration=18){
   const shot=i===count-1?'hero':shotFor(mode,parts[i],i,prev);
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,
    pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
-   location:/(архив|письмо|документ|военн|старин)/i.test(parts[i])||overall==='history'?'archive':/(кафе|кофе|друз|встреч|разговор|рукопожат|пожал руку)/i.test(parts[i])||overall==='people'?'cafe':'workshop',
+   location:setFor(parts[i],overall,mode),
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
@@ -154,8 +172,11 @@ function render(engine,seconds){
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
  c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
- if(['room','device','dialogue','portrait','letter','phone'].includes(scene.mode))engine.interior(t,P,scene.location||'workshop');
+ const location=scene.location||'workshop';
+ if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
+ else if(['room','device','dialogue','portrait','letter','phone','history','evidence'].includes(scene.mode))engine.interior(t,P,location);
  else engine.skyline(t,P);
+ engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
  switch(scene.mode){
 
  case 'letter':{
@@ -234,6 +255,7 @@ function render(engine,seconds){
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
  case 'reveal':rect(c,0,400,432,368,'#101728');engine.human(t,{x:216,y:459,scale:1.22,pose:pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture',emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;
  }
+ engine.foreground(t,P,location);
  c.restore();
  // Scene identification remains in the user-facing storyboard, not in exported frames.
  const entering=Math.min(1,(seconds-scene.start)/.12);if(entering<1){c.fillStyle=P.accent;c.globalAlpha=(1-entering)*.15;c.fillRect(0,0,W,H);c.globalAlpha=1}
@@ -241,5 +263,5 @@ function render(engine,seconds){
  engine.caption(seconds,P);engine.grain(seconds);
  return true;
 }
-window.MotionDirector={create,render,validate,MODE_LABELS,version:5};
+window.MotionDirector={create,render,validate,MODE_LABELS,version:6,SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
