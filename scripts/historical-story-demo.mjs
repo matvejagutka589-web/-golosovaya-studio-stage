@@ -11,7 +11,7 @@ const secret=process.env.STUDIO_STAGING_ACCESS_CODE;
 if(!secret||secret.length<24)throw Error('Missing isolated E2E access key');
 const out=resolve(process.env.DEMO_OUTPUT||'demo-output');
 await mkdir(out,{recursive:true});
-const id='qa-gagarin-site-e2e-010shot-v2';
+const id='qa-gagarin-site-e2e-010shot-v3';
 const auth={'X-Video-Access':secret};
 const script="Корабль первого космонавта приземлился пустым. А где же был Гагарин? После витка вокруг Земли Восток вошёл в атмосферу. Капсулу окружило раскалённое облако плазмы. Затем на высоте семи километров отстрелился люк. Гагарин катапультировался и раскрыл парашют. Его корабль опускался отдельно. На земле космонавта увидели женщина с дочерью: перед ними стоял незнакомец в ярком оранжевом скафандре. Всё было запланировано: удар при посадке капсулы мог быть опасным для человека. Но советская сторона долго не раскрывала этот способ возвращения. Позже его встречали как героя. А полёт длился всего сто восемь минут.";
 const report={topic:'Первый полёт человека в космос',script,projectId:id,mode:'same-site local test instance',liveSiteCheck:null,steps:[],freeOnly:true};
@@ -128,7 +128,7 @@ for(let i=0;i<curated.length;i++){
   try{
    const got=await api('/api/video/free/commons-video/import',{method:'POST',json:{
     projectId:id,conceptIndex:0,sceneIndex:i,title:reel,replace:false,
-    confirmedHistoricalContext:true,startSeconds:33,clipSeconds:4
+    confirmedHistoricalContext:true,startSeconds:33,clipSeconds:4,framingMode:'fill'
    }});
    imported=true;archiveCount++;archivalVideoCount++;
    credits.push({scene:i+1,title:reel,source:got.source,
