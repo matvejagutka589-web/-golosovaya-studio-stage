@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),canvas=$('stage'),engine=new window.MotionEngine(canvas);
-let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null,hasSrt=false,previewAudioCtx=null,cancelRequested=false;
+let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceMetrics=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null,hasSrt=false,previewAudioCtx=null,cancelRequested=false;
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 function updateDirector(){
  const plan=window.MotionDirector.create($('script').value,duration);
@@ -143,7 +143,7 @@ $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number(
 $('voice').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  if(file.size>38e6){setStatus('Аудио должно быть меньше 38 МБ');return}
- const uploadId=++voiceUploadId;let envelopeProcessed=false;stop();engine.setOptions({voiceEnvelope:null});
+ const uploadId=++voiceUploadId;let envelopeProcessed=false;voiceMetrics=null;stop();engine.setOptions({voiceEnvelope:null});
  if(sourceUrl)URL.revokeObjectURL(sourceUrl);
  sourceUrl=URL.createObjectURL(file);voiceAudio=new Audio(sourceUrl);voiceAudio.preload='auto';
  voiceAudio.onloadedmetadata=()=>{
@@ -162,7 +162,14 @@ $('voice').onchange=async e=>{
   try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer());envelope=waveformEnvelope(decoded)}
   finally{await ctx.close().catch(()=>{})}
   if(uploadId!==voiceUploadId)return;
-  if(envelope.length){envelopeProcessed=true;engine.setOptions({voiceEnvelope:envelope});setStatus('Голос загружен, движение рта по громкости готово (без фонемного липсинка).');render()}
+  if(envelope.length){
+   voiceMetrics=window.MotionAudioMixer?.measure(decoded)||null;
+   envelopeProcessed=true;
+   engine.setOptions({voiceEnvelope:envelope});
+   const gain=voiceMetrics?(' · рекомендуемое усиление '+voiceMetrics.autoGain+'×'):'';
+   setStatus('Голос загружен, движение рта по громкости готово'+gain+' (без фонемного липсинка).');
+   render()
+  }
  }catch(error){
   if(uploadId===voiceUploadId)setStatus('Голос загружен. Анализ рта недоступен в этом браузере — видео можно экспортировать.');
  }
@@ -207,17 +214,23 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
   ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();dest=ctx.createMediaStreamDestination();
   // Offline synthesized ambient soundtrack (no copyrighted tracks and no model calls).
   const startAudio=ctx.currentTime+.05;
+  // V11: one protected sum with independent voice, FX, and music busses.
+  // The voice envelope attenuates the soundtrack only while speech is active.
+  const mix=window.MotionAudioMixer.build(ctx,dest,duration,{
+    startAt:startAudio,voiceEnvelope:voiceAudio?engine.options.voiceEnvelope:null,
+    metrics:voiceMetrics,preset:$('voiceMix').value
+  });
   // Storyboard -> original sound design -> same recording mixer as narration.
   // Quieter behind narration; accents remain optional for the customer.
   const soundEvents=window.MotionSoundscape.events(engine.options.plan,duration);
-  window.MotionSoundscape.schedule(ctx,dest,soundEvents,startAudio,
-   {level:$('sfx').value,voiceOn:!!voiceAudio});
+  window.MotionSoundscape.schedule(ctx,mix.fx,soundEvents,startAudio,
+   {level:$('sfx').value,voiceOn:false});
   for(const [j,f] of [110,164.81,220,329.63].entries()){
    const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=j%2?'triangle':'sine';osc.frequency.value=f;
    gain.gain.setValueAtTime(0,startAudio);gain.gain.linearRampToValueAtTime(j===0?.024:.006,startAudio+.2);gain.gain.setValueAtTime(j===0?.024:.006,startAudio+duration-.3);gain.gain.linearRampToValueAtTime(0,startAudio+duration);
-   osc.connect(gain).connect(dest);osc.start(startAudio);osc.stop(startAudio+duration+.05);toneNodes.push(osc);
+   osc.connect(gain).connect(mix.music);osc.start(startAudio);osc.stop(startAudio+duration+.05);toneNodes.push(osc);
   }
-  if(voiceAudio){voiceAudio.pause();exportVoice=new Audio(sourceUrl);exportVoice.preload='auto';exportVoice.currentTime=0;mic=ctx.createMediaElementSource(exportVoice);mic.connect(dest);mic.connect(ctx.destination)}
+  if(voiceAudio){voiceAudio.pause();exportVoice=new Audio(sourceUrl);exportVoice.preload='auto';exportVoice.currentTime=0;mic=ctx.createMediaElementSource(exportVoice);mic.connect(mix.voiceInput)}
   const vtrack=stream.getVideoTracks()[0];const atrack=dest.stream.getAudioTracks()[0];const combined=new MediaStream([vtrack,atrack]);
   const safeBitrate=Math.max(1_800_000,Math.min(5_000_000,Math.floor(27*1024*1024*8/duration-160_000)));
   recorder=new MediaRecorder(combined,{mimeType:browserFmt,videoBitsPerSecond:safeBitrate,audioBitsPerSecond:128000});const chunks=[];
