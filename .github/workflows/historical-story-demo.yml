@@ -1,0 +1,71 @@
+name: Historical story — complete voice-to-MP4 through Studio
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/historical-story-demo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  complete-story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Russian neural voice page (browser Piper)
+        run: |
+          cd free-start
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm install --prefix /tmp/studio-historical-playwright --ignore-scripts --no-audit --no-fund playwright@latest
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME" ]; then
+            /tmp/studio-historical-playwright/node_modules/.bin/playwright install chromium
+          fi
+      - name: Build the actual Studio server including offline Whisper
+        run: docker build --progress=plain -t historical-studio-qa .
+      - name: Start local copy of the real Studio website
+        run: |
+          docker run -d --name historical-studio --cpus=2 -p 18777:10000 \
+            -e PORT=10000 \
+            -e STUDIO_STAGING_ACCESS_CODE="INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11" \
+            -e STUDIO_RUN_BOOT_QA=0 \
+            historical-studio-qa
+          python3 -m http.server 18877 --directory free-start/dist >/tmp/historical-static.log 2>&1 &
+          for n in {1..50}; do
+            if curl -fsS http://127.0.0.1:18777/health >/dev/null &&
+               curl -fsS http://127.0.0.1:18877/voice.html >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent --show-error http://127.0.0.1:18777/health
+      - name: Check actual public URL without sending protected access code
+        continue-on-error: true
+        run: |
+          curl -L --silent --show-error --max-time 30 -o /tmp/studio-public-health.txt -w 'PUBLIC_HEALTH_HTTP=%{http_code}\n' https://studio-ffmpeg-production.up.railway.app/health
+          curl -L --silent --show-error --max-time 30 -o /tmp/studio-public-ui.txt -w 'PUBLIC_UI_HTTP=%{http_code}\n' https://studio-ffmpeg-production.up.railway.app/video.html
+      - name: Make real topic, voice, licensed scenes, soundtrack, subtitles and MP4 via site APIs
+        env:
+          STUDIO_STAGING_ACCESS_CODE: INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11
+          PLAYWRIGHT_MODULE: /tmp/studio-historical-playwright/node_modules/playwright/index.mjs
+          DEMO_OUTPUT: demo-output
+        run: |
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
+          if [ -n "$CHROME" ]; then export CHROME_PATH="$CHROME"; fi
+          node scripts/historical-story-demo.mjs
+      - name: Upload finished film and quality evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gagarin-full-studio-test
+          path: demo-output/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Investigate site errors
+        if: failure()
+        run: |
+          docker logs historical-studio 2>&1 | tail -140 || true
+          cat /tmp/historical-static.log || true
+      - name: Stop isolated site
+        if: always()
+        run: docker rm -f historical-studio 2>/dev/null || true
