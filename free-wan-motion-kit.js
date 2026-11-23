@@ -1,0 +1,111 @@
+// Real Wan 2.2 image-to-video preparation (not fake camera zoom).
+// The renderer is a separate user-controlled GPU running local ComfyUI.
+// This browser module makes a reproducible package with an input frame and
+// OFFLINE API graph. It never contacts commercial image/video endpoints.
+(function(global){
+'use strict';
+const MODEL='Wan2.2-TI2V-5B';
+const SCHEMA='golosovaya-wan-motion-v1';
+const safe=(s,n=350)=>String(s||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);
+function actionHint(scene={},topic=''){
+ const words=(String(scene.shot||'')+' '+String(scene.prompt||'')+' '+String(topic||'')).toLowerCase();
+ if(/rocket|launch|ракет|старт косм|пламя|взлёт/.test(words))
+  return 'The rocket rises steadily; bright engine flame pulses and rolling exhaust smoke spreads outward, sparks drift downward. The camera tracks its ascent without abrupt jumps.';
+ if(/parachut|парашют|приземл|спуск/.test(words))
+  return 'The parachute canopy gently ripples in the wind as the suspended figure descends, fabric and suspension lines move independently. Camera follows the descent smoothly.';
+ if(/cockpit|capsule|cosmonaut|astronaut|скафандр|космонавт|кабина|портрет|person|face|лицо/.test(words))
+  return 'The person breathes naturally, blinks once, subtly shifts gaze and turns their head a few degrees; clothing creases respond gently, tiny reflections move in the background. Camera remains nearly stationary.';
+ if(/crowd|people|parade|толп|похорон|демонстрац|народ/.test(words))
+  return 'Individual people naturally walk, turn heads, adjust their clothing and exchange glances. The background crowd moves independently. Slow handheld documentary camera movement.';
+ if(/train|railway|station|поезд|вокзал|паровоз/.test(words))
+  return 'The train begins moving along the tracks, wheels turn, steam and smoke drift with the wind, fabric and passengers move naturally. Side-follow camera move.';
+ if(/street|city|urban|улиц|город|москв/.test(words))
+  return 'Several pedestrians walk at distinct speeds while coats flutter in the breeze, traffic moves in the distance, shadows change softly. Smooth lateral dolly.';
+ if(/document|newspaper|paper|письм|газет|документ/.test(words))
+  return 'A hand carefully turns a paper page, edges flutter subtly and natural light shifts. The focus gently racks between foreground and background.';
+ if(/earth|orbit|space|планет|орбит|космос/.test(words))
+  return 'Cloud formations slowly move over the Earth, illuminated atmosphere shimmers, and the spacecraft changes orientation with physically coherent inertia.';
+ return 'The main subject makes subtle natural physical movements and interacts with the scene; secondary objects move independently with believable inertia. A smooth, restrained cinematic camera move.';
+}
+function makePrompt(scene,topic){
+ return safe([
+  'Animate the supplied FIRST FRAME, do not redraw or replace the scene.',
+  'Actual physical subject motion, not a Ken Burns pan or still-image zoom.',
+  actionHint(scene,topic),
+  'Preserve the same recognizable people, faces, costumes, props, background geometry and historical period throughout.',
+  'Photorealistic documentary motion, stable identity and limbs, natural light and exposure, continuous physically plausible movement.',
+  'Vertical 9:16 sequence, 24fps, approximately four seconds. No text, logos, added crowds or new objects.',
+  'An artistic reconstruction, not original historical moving footage.'
+ ].join(' '),1450);
+}
+const NEGATIVE='frozen subject, static still, zoom-only effect, slideshow, warped faces, face morphing, incorrect anatomy, extra fingers, duplicate people, jitter, flicker, temporal instability, melting objects, unnatural limb motion, new text, subtitle, watermark, logo, oversaturation, heavy blur, cropped face';
+function workflow({image='frame.jpg',prompt,seed=12345,width=704,height=1280,frames=97,steps=20}={}){
+ if(!/^[\w-]{1,50}\.(?:jpe?g|png)$/i.test(image))throw Error('Bad source image');
+ if(![704,480].includes(width)||![1280,864].includes(height)||(
+   width===704&&height!==1280)||(width===480&&height!==864))
+   throw Error('Wan portrait render must use a supported resolution');
+ if(!Number.isSafeInteger(frames)||frames<49||frames>121||(frames-1)%4!==0)throw Error('Wan requires 4n+1 frames');
+ if(!Number.isInteger(steps)||steps<12||steps>36)throw Error('Invalid sampling steps');
+ if(!Number.isSafeInteger(seed)||seed<1||seed>2147483646)throw Error('Invalid seed');
+ if(typeof prompt!=='string'||prompt.length<70||prompt.length>1600)throw Error('Empty or excessively long motion prompt');
+ const node=(class_type,inputs)=>({class_type,inputs});
+ return {
+  '37':node('UNETLoader',{unet_name:'wan2.2_ti2v_5B_fp16.safetensors',weight_dtype:'default'}),
+  '38':node('CLIPLoader',{clip_name:'umt5_xxl_fp8_e4m3fn_scaled.safetensors',type:'wan',device:'default'}),
+  '39':node('VAELoader',{vae_name:'wan2.2_vae.safetensors'}),
+  '56':node('LoadImage',{image}),
+  '6':node('CLIPTextEncode',{clip:['38',0],text:prompt}),
+  '7':node('CLIPTextEncode',{clip:['38',0],text:NEGATIVE}),
+  '48':node('ModelSamplingSD3',{model:['37',0],shift:8}),
+  '55':node('Wan22ImageToVideoLatent',{width,height,length:frames,batch_size:1,vae:['39',0],start_image:['56',0]}),
+  '3':node('KSampler',{model:['48',0],positive:['6',0],negative:['7',0],latent_image:['55',0],seed,steps,cfg:5,sampler_name:'uni_pc',scheduler:'simple',denoise:1}),
+  '8':node('VAEDecode',{samples:['3',0],vae:['39',0]}),
+  '57':node('CreateVideo',{images:['8',0],fps:24,codec:'none',color_space:'sRGB',bit_depth:'auto'}),
+  '58':node('SaveVideo',{video:['57',0],filename_prefix:'video/golosovaya_wan',format:'auto','format.codec':'auto'})
+ };
+}
+function manifest(model,sceneIndex,format='jpg'){
+ const index=Number(sceneIndex),concept=Number(model?.director),scene=model?.concepts?.[concept]?.scenes?.[index];
+ if(!model||!/^[\w-]{10,80}$/.test(model.id||'')||!Number.isInteger(concept)||concept<0||concept>2||
+    !Number.isInteger(index)||index<0||index>=10||!scene)throw Error('Сначала выбери сцену и проект Studio');
+ if(!['jpg','png'].includes(format))throw Error('Unsupported first-frame image');
+ const seed=100000+index*9511;
+ return {schema:SCHEMA,model:MODEL,mode:'actual-image-to-video-diffusion',
+  projectId:model.id,conceptIndex:concept,sceneIndex:index,
+  inputFile:'scene-first-frame.'+format,outputFile:'animated-scene-'+String(index+1).padStart(2,'0')+'.mp4',
+  prompt:makePrompt(scene,model.topic),seed,width:704,height:1280,frames:97,fps:24,steps:20,
+  externalAIRequestsFromStudio:0,studioPaysGpu:false,automaticBillingEnabled:false,
+  note:'Generative reconstruction. GPU not provided by Studio. Confirm visual accuracy before importing as reconstructed motion.'};
+}
+async function pack(model,index,frameBytes,format,runner){
+ const m=manifest(model,index,format);
+ if(!(frameBytes instanceof Uint8Array)||frameBytes.length<1000||frameBytes.length>2_000_000)
+  throw Error('Кадр для Wan должен иметь размер от 1 КБ до 2 МБ. Уменьши разрешение локально.');
+ if(typeof runner!=='string'||!runner.includes('ComfyUI')||runner.length<2000)
+  throw Error('Проверенный локальный ComfyUI runner не загрузился');
+ const graph=workflow({image:m.inputFile,prompt:m.prompt,seed:m.seed,width:m.width,height:m.height,frames:m.frames,steps:m.steps});
+ const zip=global.__studioGpuKit?.zipFiles;
+ if(typeof zip!=='function')throw Error('Встроенный бесплатный ZIP модуль не найден');
+ const instructions='ГОЛОСОВАЯ STUDIO · WAN 2.2 IMAGE-TO-VIDEO\n\n'+
+  'Это НАСТОЯЩАЯ AI анимация: сеть синтезирует новые кадры, а не двигает фото.\n'+
+  'Studio не предоставляет GPU, не оплачивает GPU и не подключает платные API.\n'+
+  'Нужны локальный ComfyUI и три открытых файла модели Wan 2.2 5B, VAE, UMT5.\n'+
+  'Шаги:\n1. Запусти ComfyUI на собственной или разрешённой бесплатной GPU с локальным API 127.0.0.1:8188.\n'+
+  '2. Распакуй ZIP, запусти python gpu-wan-runner.py\n'+
+  '3. Скрипт загрузит стартовый кадр в ЛОКАЛЬНЫЙ ComfyUI и запустит workflow один раз.\n'+
+  '4. Проверь animated-scene-XX.mp4 перед переносом назад в Studio.\n'+
+  '5. В Studio загрузи MP4 и подтверди замену статичного кадра.\n'+
+  'Для первого запуска ComfyUI должен быть установлен и настроен, видеокарта обязательна.\n'+
+  'Оригиналы и лицензии сохраняются в Studio; AI анимация не является подлинной хроникой.\n'+
+  'Никакого автоматического обращения в Comfy Cloud или платные сервисы нет.\n';
+ const bytes=zip([
+  ['motion-manifest.json',JSON.stringify(m,null,2)],
+  ['wan22-api-workflow.json',JSON.stringify(graph,null,2)],
+  [m.inputFile,frameBytes],
+  ['gpu-wan-runner.py',runner],
+  ['README.txt',instructions]
+ ]);
+ return {manifest:m,bytes,filename:'golosovaya-wan-motion-scene-'+String(index+1).padStart(2,'0')+'.zip'};
+}
+global.__studioWanMotionKit=Object.freeze({manifest,makePrompt,actionHint,workflow,pack});
+})(window);
