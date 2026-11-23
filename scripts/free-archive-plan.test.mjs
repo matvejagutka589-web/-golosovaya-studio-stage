@@ -56,3 +56,29 @@ test('do not reselect previously imported Commons photos or hostile source links
  });
  assert.equal(suggestions[0].match,null);
 });
+
+test('Yuri Gagarin and Grigory Gagarin are not confused by surname',()=>{
+ const p=createPlanner();
+ const query='Yuri Gagarin',topic='Юрий Гагарин первый космонавт';
+ const results=[archive('Grigory Gagarin portrait.jpg'),archive('Gagarin 1867.jpg'),archive('Yuri Gagarin official portrait.jpg')];
+ assert.equal(p.evaluate(results[0],query,topic).matched,false);
+ assert.equal(p.evaluate(results[1],query,topic).matched,false);
+ assert.equal(p.evaluate(results[2],query,topic).matched,true);
+ const suggestions=p.suggestForScenes({scenes:[{archiveQuery:query}],topic,resultsByQuery:{[query]:results}});
+ assert.equal(suggestions[0].match.title,results[2].title);
+ assert.equal(suggestions[0].accepted,false,'even good metadata requires checking actual image');
+});
+test('single shared word is insufficient for a named archive scene',()=>{
+ const p=createPlanner();
+ assert.equal(p.evaluate(archive('Vostok mission insignia.jpg'),'Vostok rocket launch','Yuri Gagarin').matched,false);
+ assert.equal(p.evaluate(archive('Stalin archives.jpg'),'Stalin funeral','Soviet history').matched,false);
+ assert.equal(p.evaluate(archive('Stalin funeral procession.jpg'),'Stalin funeral','Soviet history').matched,true);
+});
+test('archive page URL cannot be forged and missing subject stays unmatched',()=>{
+ const p=createPlanner(),query='Soviet railway station';
+ const evil={...archive('Soviet railway station.jpg'),pageUrl:'https://commons.wikimedia.org.evil.example/wiki/File:test.jpg'};
+ assert.equal(p.evaluate(evil,query,query).matched,false);
+ const missing=p.suggestForScenes({scenes:[{archiveQuery:'Yuri Gagarin'}],topic:'Юрий Гагарин',resultsByQuery:{'Yuri Gagarin':[archive('Grigory Gagarin.jpg')]}});
+ assert.equal(missing[0].match,null);
+ assert.equal(missing[0].accepted,false);
+});
