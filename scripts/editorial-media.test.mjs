@@ -27,3 +27,15 @@ test('authentic diverse photo set has no metadata warnings but does not claim ve
  assert.equal(r.verifiedHistorically,false);
  assert.throws(()=>reviewClipSources(Array.from({length:31},()=>({}))),/up to 30/);
 });
+
+test('offline original art is explicitly identified as illustration, not fabricated archive',()=>{
+ const r=reviewClipSources([
+  {source:'original-illustration',illustrationKind:'capsule'},
+  {source:'original-illustration',illustrationKind:'parachute'},
+  {source:'uploaded',format:'mp4'}
+ ]);
+ assert.equal(r.originalArtCount,2);
+ assert.deepEqual(r.originalArtSceneNumbers,[1,2]);
+ assert.ok(r.warnings.some(x=>x.includes('не являются историческими')));
+ assert.equal(r.verifiedHistorically,false);
+});
