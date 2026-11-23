@@ -143,7 +143,7 @@ $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number(
 $('voice').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  if(file.size>38e6){setStatus('Аудио должно быть меньше 38 МБ');return}
- const uploadId=++voiceUploadId;stop();engine.setOptions({voiceEnvelope:null});
+ const uploadId=++voiceUploadId;let envelopeProcessed=false;stop();engine.setOptions({voiceEnvelope:null});
  if(sourceUrl)URL.revokeObjectURL(sourceUrl);
  sourceUrl=URL.createObjectURL(file);voiceAudio=new Audio(sourceUrl);voiceAudio.preload='auto';
  voiceAudio.onloadedmetadata=()=>{
@@ -153,7 +153,7 @@ $('voice').onchange=async e=>{
   }
   setDuration(Math.ceil(voiceAudio.duration*10)/10);
   engine.setOptions({captions:makeCaptions($('script').value,duration)});
-  setStatus('Голос загружен. Анализирую громкость для движения рта…');render();
+  setStatus(envelopeProcessed?'Голос загружен, движение рта по громкости готово (без фонемного липсинка).':'Голос загружен. Анализирую громкость для движения рта…');render();
  };
  voiceAudio.onerror=()=>{if(uploadId===voiceUploadId)setStatus('Аудиофайл не воспроизводится в этом браузере.')};
  try{
@@ -162,7 +162,7 @@ $('voice').onchange=async e=>{
   try{const decoded=await ctx.decodeAudioData(await file.arrayBuffer());envelope=waveformEnvelope(decoded)}
   finally{await ctx.close().catch(()=>{})}
   if(uploadId!==voiceUploadId)return;
-  if(envelope.length){engine.setOptions({voiceEnvelope:envelope});setStatus('Голос загружен, движение рта по громкости готово (без фонемного липсинка).');render()}
+  if(envelope.length){envelopeProcessed=true;engine.setOptions({voiceEnvelope:envelope});setStatus('Голос загружен, движение рта по громкости готово (без фонемного липсинка).');render()}
  }catch(error){
   if(uploadId===voiceUploadId)setStatus('Голос загружен. Анализ рта недоступен в этом браузере — видео можно экспортировать.');
  }
