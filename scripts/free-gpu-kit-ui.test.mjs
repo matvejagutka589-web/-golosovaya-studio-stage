@@ -26,7 +26,7 @@ function jsonFile(manifest){
  const body=JSON.stringify(manifest);
  return {name:'studio-gpu-manifest.json',type:'application/json',size:body.length,text:async()=>body};
 }
-function setup({approval=true,existing=[],conflict=false}={}){
+function setup({approval=true,existing=[],conflict=false,imageQuality=null}={}){
  const elements=new Map(),events=[],trace={confirm:0,uploads:0,assets:0,refresh:0,runner:0,revoke:0,downloaded:0,downloadedBytes:0};
  function el(tag='div'){
   const ev={};
@@ -48,6 +48,7 @@ function setup({approval=true,existing=[],conflict=false}={}){
    },
    revokeObjectURL:()=>{trace.revoke++;}
  }};
+ if(imageQuality)win.__studioImageQuality={inspectBlob:imageQuality};
  const doc={getElementById:get,createElement:el,body:{append:()=>{}}};
  const fetch=async(url,options={})=>{
   events.push({url:String(url),options});
@@ -161,5 +162,43 @@ test('no manifest means no untrusted batch import',async()=>{
  s.el('gpu-kit-import-files').files=[pngFile(1)];
  const r=await s.win.__studioGpuKitUI.review();
  assert.equal(r.blocked,'manifest');
+ assert.equal(s.trace.uploads,0);
+});
+
+test('GPU image review blocks automatically detected blank or near-duplicate images instead of uploading them',async()=>{
+ let inspected=0;
+ const q=async(file,prior)=>{
+  inspected++;
+  if(file.name==='scene_02.png')return {
+   checked:true,critical:true,flags:['Похож на AI-кадр сцены 1'],
+   fingerprint:'1'.repeat(64),similarScene:0
+  };
+  return {checked:true,critical:false,flags:[],fingerprint:'0'.repeat(64)};
+ };
+ const s=setup({imageQuality:q});
+ const manifest=s.win.__studioGpuKit.manifest(s.project);
+ s.el('gpu-kit-import-files').files=[jsonFile(manifest),pngFile(1),pngFile(2)];
+ const result=await s.win.__studioGpuKitUI.review();
+ assert.equal(result.prepared,2);
+ assert.equal(inspected,2);
+ const cards=s.el('gpu-kit-gallery').children;
+ assert.equal(cards.length,2);
+ const badCard=cards[1];
+ assert.ok(badCard.children.some(x=>x.textContent?.includes('Технический брак')));
+ const badCheckbox=badCard.children.find(x=>x.tagName==='LABEL')?.children[0];
+ assert.equal(badCheckbox?.disabled,true);
+ const accept=await s.win.__studioGpuKitUI.accept();
+ assert.equal(accept.uploaded,1);
+ assert.equal(s.trace.uploads,1);
+ assert.match(s.el('gpu-kit-status').textContent,/1 кадр/);
+});
+test('GPU image review requires genuine image inspect before auto-approval when browser supports image decoder',async()=>{
+ const s=setup({imageQuality:async()=>({checked:true,critical:true,flags:['Почти однотонный кадр'],fingerprint:'0'.repeat(64)})});
+ s.el('gpu-kit-import-files').files=[jsonFile(s.win.__studioGpuKit.manifest(s.project)),pngFile(1)];
+ const r=await s.win.__studioGpuKitUI.review();
+ assert.equal(r.prepared,1);
+ assert.equal(s.el('gpu-kit-import-review').disabled,true);
+ const result=await s.win.__studioGpuKitUI.accept();
+ assert.equal(result.blocked,'nothing-selected');
  assert.equal(s.trace.uploads,0);
 });
