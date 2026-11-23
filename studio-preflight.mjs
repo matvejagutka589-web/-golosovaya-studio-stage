@@ -1,6 +1,7 @@
 // Read-only preflight for the no-metered-AI pipeline.
 // Never starts inference, never mutates project state, and never charges money.
 import {stat} from 'node:fs/promises';
+import {reviewClipSources} from './editorial-media.mjs';
 const busyStatuses=new Set(['SUBMITTING','SPEAKING','QUEUED','PROCESSING','CHECKING','TRANSCRIBING','UPLOADING']);
 const validProject=id=>typeof id==='string'&&/^[\w-]{10,80}$/.test(id);
 const validIndex=i=>Number.isInteger(i)&&i>=0&&i<=2;
@@ -57,6 +58,13 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
     (!archives.length&&!illustrations.length?'Учитывай права на все добавленные изображения':''),
   requiresAttribution:attribution.length>0,
   aiIllustrationCount:illustrations.length
+ });
+ const editorial=reviewClipSources(indices.map(key=>project.clips?.[key]));
+ entries.push({id:'editorial',ready:true,requiresReview:editorial.warnings.length>0,
+  detail:editorial.warnings.length?editorial.warnings.join('. '):
+   'Технических признаков повторяющихся архивных кадров и схем не обнаружено; достоверность проверяется отдельно',
+  diagramSceneNumbers:editorial.diagramSceneNumbers,
+  duplicateSceneNumbers:editorial.duplicateSceneNumbers
  });
  const ready=entries.every(x=>x.ready);
  const blocker=entries.find(x=>!x.ready);
