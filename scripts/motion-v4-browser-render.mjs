@@ -1,4 +1,4 @@
-// Render Motion V8 with two-actor choreography, selected hero and a real audio-backed UI export.
+// Render Motion V9 temporal compositing and V8 two-actor choreography in real Chromium.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_CORE_PATH||'/tmp/motion-v4-deps/node_modules/playwright-core');
-const target=resolve('motion-v8-artifacts');await mkdir(target,{recursive:true});
+const target=resolve('motion-v9-artifacts');await mkdir(target,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',
  args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=swiftshader']});
 const page=await browser.newPage({viewport:{width:1120,height:950},deviceScaleFactor:1});
@@ -31,7 +31,7 @@ try{
   window.__motionV4QA={canvas,engine,plan,duration};
   return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
  },{script,duration});
- assert.equal(planning.directorVersion,8);assert.ok(planning.modes.length>=6);
+ assert.equal(planning.directorVersion,9);assert.ok(planning.modes.length>=6);
  assert.deepEqual(planning.modes.slice(0,2),['evidence','letter'],'Discovery and reading must be different scenes');
  assert.ok(planning.locations.includes('archive'),'Archive missing from historical plot');
  assert.ok(planning.locations.includes('cafe'),'Cafe missing from character interaction');
@@ -44,6 +44,45 @@ try{
  const demoPlan=await page.evaluate(text=>window.MotionDirector.create(text,15),demoScript);
  assert.ok(demoPlan.scenes.some(x=>x.pose==='handoff'&&x.mode==='dialogue'),
   'The one-click V8 demo must actually produce a two-person exchange shot');
+ // V9: compare the real browser output on both sides of an edit boundary.
+ // A dissolve at the start of a shot must preserve the outgoing image more than a hard cut.
+ const transitionQA=await page.evaluate(()=>{
+  const {engine,plan,duration}=window.__motionV4QA;
+  const s=plan.scenes.find((x,i)=>i>0&&x.transition!=='cut');
+  if(!s)throw Error('No timeline transition');
+  const sample=t=>{
+   engine.draw(t);
+   const c=engine.c,raw=c.getImageData(0,0,engine.canvas.width,engine.canvas.height).data;
+   // Exclude subtitles (lower 15%) to compare picture continuity, not text timing.
+   const out=[];
+   for(let y=140;y<Math.floor(engine.canvas.height*.75);y+=36){
+    for(let x=60;x<engine.canvas.width-60;x+=36){
+     const n=(y*engine.canvas.width+x)*4;out.push(raw[n],raw[n+1],raw[n+2]);
+    }
+   }
+   return out;
+  };
+  const difference=(a,b)=>{
+   let d=0;for(let i=0;i<a.length;i++)d+=Math.abs(a[i]-b[i]);
+   return d/a.length;
+  };
+  engine.setOptions({transitionStyle:'dissolve'});
+  const outgoing=sample(s.start-.02),early=sample(s.start+.012),middle=sample(s.start+.12),late=sample(s.start+.36);
+  engine.setOptions({transitionStyle:'cut'});
+  const hardCut=sample(s.start+.012);
+  engine.setOptions({transitionStyle:'auto'});
+  return {
+   at:s.start,transition:s.transition,previousToEarly:difference(outgoing,early),
+   previousToHardCut:difference(outgoing,hardCut),
+   previousToLate:difference(outgoing,late),
+   earlyToMid:difference(early,middle),midToLate:difference(middle,late)
+  };
+ });
+ assert.ok(transitionQA.previousToHardCut>3,'Edit boundary must visibly change its image');
+ assert.ok(transitionQA.previousToEarly<transitionQA.previousToHardCut*.83,
+  'Dissolve should preserve outgoing picture better than an instant cut');
+ assert.ok(transitionQA.previousToLate>transitionQA.previousToEarly*1.55,
+  'Transition must reveal a visibly different shot after 300ms');
  // Upload a locally synthesized 7s WAV through the actual site UI and verify browser lip-analysis.
  const samples=7*16000,pcm=Buffer.alloc(44+samples*2);
  pcm.write('RIFF',0);pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);
@@ -69,6 +108,7 @@ try{
  assert.ok(interaction.scenes.some(x=>x.pose==='handoff'&&x.mode==='dialogue'),'Actual UI export script must contain two-person handoff');
  await page.locator('#script').fill(interactionStory);
  await page.locator('#hero').selectOption('7');
+ await page.locator('#cuts').selectOption('dissolve');
  await page.locator('#apply').click();
  assert.match(await page.locator('#director-plan').textContent(),/Главный герой: 08/,
   'Selected V8 actor must be retained in the production scene plan');
@@ -110,6 +150,22 @@ try{
  assert.ok(Number(siteProbe.format.duration)>=6,'Site video truncated');
  assert.ok(siteProbe.streams.some(x=>x.codec_type==='video'&&x.width===720&&x.height===1280),'Site output is not 720p');
 
+ // Collect transition pictures at the precise edit boundary for visual auditing.
+ const transitionFrames=[];
+ for(const offset of [-.04,.01,.09,.18,.32]){
+  const png=await page.evaluate(({seconds,offset})=>{
+   const qa=window.__motionV4QA;
+   const target=qa.plan.scenes.find((x,i)=>i>0&&x.transition!=='cut');
+   qa.engine.setOptions({transitionStyle:'dissolve'});
+   qa.engine.draw(target.start+offset);
+   qa.engine.setOptions({transitionStyle:'auto'});
+   return qa.canvas.toDataURL('image/png').split(',').pop();
+  },{seconds:12,offset});
+  const bytes=Buffer.from(png,'base64'),name='transition-'+String(offset).replace('-','minus').replace('.','_')+'.png';
+  await writeFile(join(target,name),bytes);
+  transitionFrames.push({offset,name,hash:createHash('sha256').update(bytes).digest('hex').slice(0,14)});
+ }
+ assert.ok(new Set(transitionFrames.map(x=>x.hash)).size>=4,'V9 transition frames repeated');
  // V8 interaction contact sheet samples the complete actor-to-actor choreography.
  const handoffFrames=[];
  for(const sample of [0.06,0.20,0.35,0.50,0.65,0.82,0.96]){
@@ -246,7 +302,7 @@ try{
  assert.equal(video.width,720);assert.equal(video.height,1280);
  assert.ok(sound,'Audio track missing');assert.ok(Number(probe.format.duration)>=11);
  assert.deepEqual(errors,[]);
- const report={...planning,duration,interaction,handoffFrames,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
+ const report={...planning,duration,transitionQA,transitionFrames,interaction,handoffFrames,actorFrames,motionFrames,setFrames,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V8 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V9 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
