@@ -1,0 +1,25 @@
+name: Motion V12 visual storyboard QA (no voice)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-director.js'
+      - 'motion-quality.js'
+      - 'scripts/motion-v12-visual.test.mjs'
+      - '.github/workflows/motion-v12-visual.yml'
+permissions:
+  contents: read
+jobs:
+  visual-storyboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate visual composer scripts
+        run: |
+          node --check motion-director.js
+          node --check motion-quality.js
+          node --check scripts/motion-v12-visual.test.mjs
+      - name: Check diverse storyboard compositions without audio
+        run: node scripts/motion-v12-visual.test.mjs
