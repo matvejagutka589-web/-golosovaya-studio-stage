@@ -54,7 +54,10 @@ try{
  // Run the actual site's Create Video button using the uploaded 7s voice test.
  // This covers the UI's real-time recorder, its speech-envelope renderer and audio mux.
  await page.locator('#script').fill(script);
+ await page.locator('#hero').selectOption('7');
  await page.locator('#apply').click();
+ assert.match(await page.locator('#director-plan').textContent(),/Главный герой: 08/,
+  'Selected V7 actor must be retained in the production scene plan');
  await page.locator('#quality').selectOption('720');
  await page.locator('#export').click();
  await page.waitForFunction(()=>{
