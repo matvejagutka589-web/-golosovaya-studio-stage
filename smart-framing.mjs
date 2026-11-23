@@ -52,7 +52,7 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
  // Branch at source: soft dark background respects vertical 9:16; sharp
  // uncropped photo stays fully visible in centre for old landscape originals.
  const bg='bgs'+index,fg='fgs'+index,bgo='bg'+index,fgo='fg'+index;
- return '['+index+':v]'+input+'split=2['+bg+']['+fg+'];'+
+ return '['+index+':v]fps=30,split=2['+bg+']['+fg+'];'+
   '['+bg+']scale=180:320:force_original_aspect_ratio=increase,'+
   'crop=180:320,boxblur=luma_radius=12:luma_power=1,'+
   'scale=900:1600:flags=bicubic,eq=brightness=-0.18:saturation=0.73['+bgo+'];'+
@@ -74,10 +74,10 @@ export function buildVideoSceneFilter({index,seconds,framing='classic',slowdown=
  const tail='tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
   ',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+index+'];';
  if(framing==='classic')
-  return '['+index+':v]fps=30,scale=720:1280:force_original_aspect_ratio=increase,'+
+  return '['+index+':v]'+input+'scale=720:1280:force_original_aspect_ratio=increase,'+
    'crop=720:1280,setsar=1,'+tail;
  const bg='vbs'+index,fg='vfs'+index,bgo='vb'+index,fgo='vf'+index;
- return '['+index+':v]fps=30,split=2['+bg+']['+fg+'];'+
+ return '['+index+':v]'+input+'split=2['+bg+']['+fg+'];'+
   '['+bg+']scale=180:320:force_original_aspect_ratio=increase,'+
    'crop=180:320,boxblur=luma_radius=12:luma_power=1,'+
    'scale=720:1280:flags=bicubic,eq=brightness=-0.16:saturation=0.74['+bgo+'];'+
