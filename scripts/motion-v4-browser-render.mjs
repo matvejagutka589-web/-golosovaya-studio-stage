@@ -1,4 +1,4 @@
-// Render Motion V5 in real Chromium Canvas; publish actual MP4, scene frames and voice analysis.
+// Render Motion V6 in real Chromium Canvas; validate cinematography and voice-backed export.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -31,8 +31,11 @@ try{
   window.__motionV4QA={canvas,engine,plan,duration};
   return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
  },{script,duration});
- assert.equal(planning.directorVersion,5);assert.ok(planning.modes.length>=6);
+ assert.equal(planning.directorVersion,6);assert.ok(planning.modes.length>=6);
  assert.deepEqual(planning.modes.slice(0,2),['evidence','letter'],'Discovery and reading must be different scenes');
+ assert.ok(planning.locations.includes('archive'),'Archive missing from historical plot');
+ assert.ok(planning.locations.includes('cafe'),'Cafe missing from character interaction');
+ assert.ok(planning.locations.includes('alley'),'Alley missing from chase sequence');
  assert.ok(planning.modes.includes('phone')&&planning.modes.includes('dialogue')&&planning.modes.includes('chase'),'Major plot beats missing');
  // Upload a locally synthesized 7s WAV through the actual site UI and verify browser lip-analysis.
  const samples=7*16000,pcm=Buffer.alloc(44+samples*2);
@@ -140,5 +143,5 @@ try{
  assert.deepEqual(errors,[]);
  const report={...planning,duration,voiceCheck,siteExport:{status:exportedStatus,bytes:fromSite.bytes,codec:fromSite.type,duration:siteProbe.format.duration,mp4Bytes:(await stat(siteMp4)).size},webmBytes:result.bytes,mp4Bytes:(await stat(mp4)).size,probe,snapshots,errors};
  await writeFile(join(target,'qa.json'),JSON.stringify(report,null,2));
- console.log('MOTION V5 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
+ console.log('MOTION V6 BROWSER QA PASS: '+JSON.stringify({modes:planning.modes,mp4Bytes:report.mp4Bytes,duration:probe.format.duration,snapshotCount:snapshots.length}));
 }finally{await browser.close()}
