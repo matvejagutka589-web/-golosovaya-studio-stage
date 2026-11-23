@@ -1,4 +1,4 @@
-/* Motion Director V9: deterministic offline scene planning from a Russian script.
+/* Motion Director V12: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -133,6 +133,30 @@ function actionFrom(text,mode){
  return MODE_POSE[mode]||'gesture';
 }
 function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
+// V12: deterministic scene composition. Keep actors in frame while varying visual
+// framing of repeated shots; avoid semantic changes to actions, location and story.
+function composeShots(scenes,seed){
+ const positions=[-18,0,18,-10,12],cameras=['push','drift','track','pull'];
+ for(let i=0;i<scenes.length;i++){
+  const scene=scenes[i],previous=scenes[i-1];
+  const repeated=Boolean(previous&&previous.mode===scene.mode&&previous.location===scene.location);
+  let horizontal=positions[(i+seed%positions.length)%positions.length];
+  if(repeated)horizontal=previous.composition?.horizontal>0?-20:20;
+  if(scene.mode==='portrait'||scene.mode==='reveal')horizontal=clamp(horizontal,-8,8);
+  if(scene.mode==='dialogue')horizontal=clamp(horizontal,-12,12);
+  const zoom=scene.shot==='insert'?1.045:scene.shot==='close-up'?1.025:
+    scene.mode==='portrait'?1.015:scene.mode==='chase'?1.025:
+    scene.mode==='reveal'?1.015:1;
+  const vertical=scene.mode==='portrait'?-7:
+    scene.mode==='data'||scene.mode==='device'?3:0;
+  const tilt=scene.mode==='chase'?.008:
+    scene.mode==='portrait'||scene.mode==='dialogue'?0:(i%2===0?.003:-.003);
+  if(previous&&previous.mode===scene.mode&&previous.camera===scene.camera)
+   scene.camera=cameras[(cameras.indexOf(scene.camera)+1)%cameras.length];
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0};
+ }
+ return scenes;
+}
 function create(text,duration=18){
  text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
  duration=clamp(Number(duration)||18,6,60);
@@ -160,6 +184,7 @@ function create(text,duration=18){
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
+ composeShots(scenes,seed);
  return {version:3,engine:'offline-rules',theme:overall,duration,seed,scenes};
 }
 function validate(plan){if(!plan||plan.version!==3||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||(scene.transition&&!['cut','dissolve','slide','wipe'].includes(scene.transition))||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
@@ -195,8 +220,17 @@ function render(engine,seconds,transitionPass=false){
  // Shots share the character rig, but use different arrangements and camera paths.
  const shotZoom=scene.shot==='close-up'?1.13:scene.shot==='reading'?1.075:scene.shot==='insert'?1.045:1;
  const zoom=(scene.camera==='push'?1+.09*p:scene.camera==='pull'?1.09-.09*p:1.025)*shotZoom;
+ const framing=scene.composition||{};
+ const offsetX=clamp(Number(framing.horizontal)||0,-24,24);
+ const offsetY=clamp(Number(framing.vertical)||0,-12,12);
+ const crop=clamp(Number(framing.zoom)||1,1,1.06);
+ const roll=clamp(Number(framing.tilt)||0,-.014,.014);
+ const hookPush=framing.hook?1+.025*(1-smooth(clamp(localTime/.32))):1;
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
- c.translate(216+dx,315);c.scale(zoom,zoom);c.translate(-216,-315);
+ c.translate(216+dx+offsetX,315+offsetY);
+ c.rotate(roll*Math.sin(Math.PI*localTime));
+ c.scale(zoom*crop*hookPush,zoom*crop*hookPush);
+ c.translate(-216,-315);
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
  const location=scene.location||'workshop';
  if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
@@ -362,5 +396,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,MODE_LABELS,version:9,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:12,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
