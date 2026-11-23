@@ -23,6 +23,17 @@ try{
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto(pathToFileURL(resolve('motion-lab.html')).href,{waitUntil:'load',timeout:25000});
  await page.waitForFunction(()=>window.MotionEngine&&window.MotionDirector,{timeout:12000});
+ // Verify the public V14 example really activates three expressive actions.
+ await page.locator('#demo-v14').click();
+ const scripted=await page.evaluate(()=>{
+  const script=document.getElementById('script').value;
+  const d=window.MotionDirector.create(script,18);
+  if(!window.MotionDirector.validate(d))throw Error('Invalid V14 demo story');
+  return {poses:d.scenes.map(x=>x.pose),modes:d.scenes.map(x=>x.mode)};
+ });
+ for(const pose of ['nod','recoil','listen']){
+  assert.ok(scripted.poses.includes(pose),'Public V14 demo did not contain '+pose);
+ }
  const frames=[];
  for(const [key,story] of stories){
   const planned=await page.evaluate(story=>{
@@ -193,7 +204,7 @@ try{
  assert.equal(frameCount,frameTotal,'Silent render must contain exactly 192 real frames');
  assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'Do not add a voice or audio track');
  assert.deepEqual(errors,[],'JavaScript error on browser render');
- const report={version:14,stories:stories.length,frames,actingFrames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
+ const report={version:14,stories:stories.length,scripted,frames,actingFrames,depthComparisons,silentVideo:{duration:Number(probe.format.duration),bytes:(await stat(movie)).size,width:visual.width,height:visual.height,codec:visual.codec_name,frames:frameCount,modes:silent.modes},comparedPixelDelta:Number(difference.toFixed(3)),errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
  console.log('MOTION V14 VISUAL CHROMIUM PASS '+JSON.stringify({
   stories:report.stories,frames:frames.length,actingFrames:actingFrames.length,uniqueFrames:new Set(frames.map(x=>x.hash)).size,delta:report.comparedPixelDelta,depth:depthComparisons.map(x=>x.depthDelta),silentMovieSeconds:report.silentVideo.duration
