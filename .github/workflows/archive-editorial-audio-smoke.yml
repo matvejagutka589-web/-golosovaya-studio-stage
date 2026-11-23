@@ -15,6 +15,8 @@ on:
       - 'editorial-media.mjs'
       - 'scripts/editorial-media.test.mjs'
       - 'studio-preflight.mjs'
+      - 'quality.mjs'
+      - 'scripts/quality.test.mjs'
       - '.github/workflows/archive-editorial-audio-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -34,10 +36,11 @@ jobs:
           node --check server.mjs
           node --check voice-master.mjs
           node --check editorial-media.mjs
+          node --check quality.mjs
       - name: Prepare offline FFmpeg
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
       - name: Test scene matching, identity, manual review and real narration tail
         run: |
-          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs
+          node --test scripts/free-archive-plan.test.mjs scripts/archive-ui-flow.test.mjs scripts/voice-master.test.mjs scripts/editorial-media.test.mjs scripts/studio-preflight.test.mjs scripts/quality.test.mjs
