@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/historical-story-demo.yml'
+      - 'scripts/historical-story-demo.mjs'
+      - 'scripts/historical-render-qa.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,6 +57,15 @@ jobs:
           CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
           if [ -n "$CHROME" ]; then export CHROME_PATH="$CHROME"; fi
           node scripts/historical-story-demo.mjs
+      - name: Verify film duration, opening shot changes, frame repetition and create visual contact sheet
+        env:
+          DEMO_OUTPUT: demo-output
+        run: |
+          node --check scripts/historical-render-qa.mjs
+          node scripts/historical-render-qa.mjs
+          test -s demo-output/gagarin-studio-full.mp4
+          test -s demo-output/opening-3-seconds.mp4
+          test -s demo-output/story-contact-sheet.png
       - name: Upload finished film and quality evidence
         if: always()
         uses: actions/upload-artifact@v4
