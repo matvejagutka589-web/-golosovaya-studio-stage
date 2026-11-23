@@ -85,6 +85,9 @@ let parallaxDay={day:'',count:0};
 const guardedClipWrites=new Set();
 let commonsBusy=false;
 let commonsDay={day:'',searches:0,imports:0};
+// Video imports have a separate budget: failed photo lookups must not exhaust
+// the genuine-newsreel pipeline before its scene is reached.
+let commonsVideoDay={day:'',searches:0,imports:0};
 let writerBusy = false;
 let writerDay = {date:'',used:0};
 const maxWritingDaily=Math.max(1,Math.min(24,Number(process.env.STUDIO_WRITER_DAILY_LIMIT)||12));
@@ -944,11 +947,11 @@ const server=http.createServer(async (req,res)=>{
       if(!authed(req))return fail(res,401,'Неверный код доступа');
       const action=pathname.slice('/api/video/free/commons-video/'.length);
       const day=new Date().toISOString().slice(0,10);
-      if(commonsDay.day!==day)commonsDay={day,searches:0,imports:0};
+      if(commonsVideoDay.day!==day)commonsVideoDay={day,searches:0,imports:0};
       if(action==='search'&&req.method==='GET'){
         if(commonsBusy||imageBusy)return fail(res,409,'Выполняется предыдущий поиск');
-        if(commonsDay.searches>=30)return fail(res,429,'Дневной лимит поиска архива исчерпан');
-        commonsBusy=true;commonsDay.searches++;
+        if(commonsVideoDay.searches>=30)return fail(res,429,'Дневной лимит поиска архива исчерпан');
+        commonsBusy=true;commonsVideoDay.searches++;
         try{
           const items=await searchCommonsVideos(url.searchParams.get('q'));
           // No scene auto-match: titles and permissions do not establish
@@ -961,7 +964,7 @@ const server=http.createServer(async (req,res)=>{
       if(action==='import'&&req.method==='POST'){
         if(commonsBusy||imageBusy||autoBusy||motionBusy||running||asrBusy||parallaxBusy)
           return fail(res,409,'Подожди окончания предыдущей обработки');
-        if(commonsDay.imports>=20)return fail(res,429,'Дневной лимит архивных файлов исчерпан');
+        if(commonsVideoDay.imports>=20)return fail(res,429,'Дневной лимит архивных файлов исчерпан');
         let body;try{body=JSON.parse((await limitBody(req,3000)).toString('utf8'));}
         catch{return fail(res,400,'Некорректный запрос импорта хроники');}
         if(!matchId(body?.projectId))return fail(res,400,'Неверный проект');
@@ -978,7 +981,7 @@ const server=http.createServer(async (req,res)=>{
           'Сцена уже содержит файл: подтверждение замены обязательно');
         if(Object.values(project.clips).filter(x=>x.source==='commons-video').length>=6&&!previous)
           return fail(res,429,'Для одного проекта доступно не более шести импортов хроники');
-        commonsBusy=true;commonsDay.imports++;
+        commonsBusy=true;commonsVideoDay.imports++;
         const base=path.join(projectRoot(body.projectId),body.projectId+'-commons-motion-'+randomBytes(7).toString('hex'));
         let saved=null;
         try{
