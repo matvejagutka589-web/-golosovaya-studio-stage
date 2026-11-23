@@ -16,7 +16,7 @@ const MOTIFS=[
  {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
 ];
 const MODE_LABELS={letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
-const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'point',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
+const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
 const MODE_EMOTION={letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
 const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
 function pieces(text,targetCount){
@@ -115,6 +115,7 @@ function setFor(fragment,overall,mode){
 function actionFrom(text,mode){
  const s=String(text||'');
  if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(s))return 'handshake';
+ if(/(?:указал|показал|пальцем|указывает)/i.test(s))return 'point';
  if(/(?:телефон|звон|смартфон|сообщени|переписк)/i.test(s))return 'phone';
  if(/(?:письмо|конверт|прочитал|читать|записк|бумаг|документ)/i.test(s))return 'read';
  if(/(?:беж|погон|преслед|догон|убежал)/i.test(s))return 'run';
@@ -230,7 +231,7 @@ function render(engine,seconds){
   if(handshake){circle(c,216,517,5,P.accent);c.save();c.globalAlpha=.33;circle(c,216,517,14,P.accent);c.restore();}
   panel(c,78,handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);break;
  }
- case 'portrait':{const closePose=['wave','think','celebrate','phone','read'].includes(pose)?pose:'point';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
+ case 'portrait':{const closePose=['wave','think','celebrate','phone','read','point'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});engine.bot(t,343-p*90,518,.55,P);break;}
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
  case 'evidence':{
