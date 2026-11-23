@@ -95,3 +95,25 @@ test('search one extra page when first results contain no eligible reusable medi
  assert.equal(items.length,1);
  assert.equal(items[0].license,'CC BY 4.0');
 });
+
+
+test('Wikimedia 2026 thumbnail CDN is valid, but lookalike host, non-Wikimedia path and nonstandard port are rejected',async()=>{
+ const thumb='https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Gagarin_before_start.jpg/900px-Gagarin_before_start.jpg';
+ const pages=[
+  file('File:Gagarin_before_start.jpg','CC BY 4.0',thumb),
+  file('File:Host_spoof.jpg','Public domain','https://thumb.wikimedia.org.evil.example/wikipedia/commons/thumb/a.jpg'),
+  file('File:Port_attack.jpg','Public domain','https://thumb.wikimedia.org:8443/wikipedia/commons/thumb/a.jpg'),
+  file('File:Other_path.jpg','Public domain','https://thumb.wikimedia.org/private/asset.jpg')
+ ];
+ const approved=selectCommonsMedia({query:{pages}});
+ assert.deepEqual(approved.map(x=>x.title),['File:Gagarin_before_start.jpg']);
+ let calls=0;
+ const img=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.alloc(820)]);
+ const result=await downloadCommonsPhoto(approved[0],{fetchImpl:async(url)=>{
+  calls++;assert.equal(new URL(url).hostname,'thumb.wikimedia.org');
+  return new Response(img,{status:200});
+ }});
+ assert.equal(calls,1);
+ assert.equal(result.extension,'jpg');
+ await assert.rejects(downloadCommonsPhoto({thumbUrl:'https://thumb.wikimedia.org.attacker.invalid/wikipedia/commons/evil.jpg'},{fetchImpl:()=>{throw Error('SSRF called');}}),/Недопустимый/);
+});
