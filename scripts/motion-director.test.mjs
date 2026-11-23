@@ -83,6 +83,34 @@ for(const [mode,pose,emotion,want] of [
   assert.ok(people.some(x=>x.pose===want),mode+' should animate '+want);
   if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
 }
+// V4: eight stable wardrobe identities, three environments, and paired handshake animation.
+assert.equal(director.version,4,'V4 director loaded');
+for(let variant=0;variant<8;variant++){
+  assert.doesNotThrow(()=>engine.human(1.2,{x:210,y:400,scale:1,pose:'walk',
+    walk:1.2,variant,P:{accent:'#ebc37d',secondary:'#75d6c5'}}),'Rig look '+variant);
+}
+for(const location of ['archive','cafe','workshop']){
+  assert.doesNotThrow(()=>engine.interior(2.0,{accent:'#ebc37d',secondary:'#75d6c5',sky:'#101a2b'},location),'Set '+location);
+}
+const handshakePlan={version:3,duration:6,seed:123,theme:'people',scenes:[
+  {index:0,mode:'dialogue',location:'cafe',start:0,end:3,camera:'push',pose:'handshake',emotion:'happy',
+   variant:6,secondaryVariant:2,title:'Пожали руки',text:'Друзья пожали руки'},
+  {index:1,mode:'reveal',location:'cafe',start:3,end:6,camera:'pull',pose:'gesture',emotion:'happy',
+   variant:6,secondaryVariant:2,title:'Друзья',text:'И остались друзьями'}
+]};
+assert.equal(director.validate(handshakePlan),true);
+engine.setOptions({duration:6,plan:handshakePlan,captions:[]});people=[];
+assert.doesNotThrow(()=>engine.draw(1.5),'Handshake scene renders');
+assert.equal(people.length,2,'Handshake has two real actors');
+assert.equal(people[0].pose,'handshake');assert.equal(people[1].pose,'handshake');
+assert.equal(people[0].facing,1);assert.equal(people[1].facing,-1);
+assert.equal(people[0].variant,6);assert.equal(people[1].variant,2);
+const scripted=director.create('Два старых друга встретились. Они пожали руки и улыбнулись. После этого они разговаривали за столом. Оба вспомнили свою дружбу.',18);
+assert.ok(director.validate(scripted));
+assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Script understands handshake');
+assert.ok(scripted.scenes.every(x=>['archive','cafe','workshop'].includes(x.location)),'Every scene has a recognized set');
+assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
+assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
 const topics=[
   'Друзья встретились у дверей, сказали друг другу привет, затем услышали телефонный звонок.',
   'Историк нашёл в архиве старое секретное письмо, затем началась погоня.',
@@ -99,4 +127,4 @@ const actual=topics.map(t=>{
   return p.scenes.map(x=>x.mode).join(',');
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
-console.log('PASS V3: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+console.log('PASS V4: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
