@@ -146,7 +146,12 @@ try{
   ok:window.__motionLastQA.ok,checkedFrames:window.__motionLastQA.checkedFrames,
   errors:window.__motionLastQA.errors,warnings:window.__motionLastQA.warnings
  });
- assert.ok(qualityQA?.ok,'Pre-export frame report failed: '+JSON.stringify(qualityQA));
+ assert.ok(qualityQA?.ok,'Pre-export frame report failed: '+JSON.stringify({
+ qualityQA,errors,status:await page.locator('#status').textContent(),
+ report:await page.locator('#qaReport').textContent(),loaded:await page.evaluate(()=>({
+  quality:!!window.MotionQuality,sound:!!window.MotionSoundscape,plan:!!window.MotionDirector
+ }))
+ }));
  assert.ok(qualityQA.checkedFrames>=6,'Quality gate must sample actual storyboard frames');
  assert.match(await page.locator('#qaReport').textContent(),/контрольных кадров/);
  await page.locator('#quality').selectOption('720');
