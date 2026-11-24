@@ -122,6 +122,16 @@ const EXTRA_PROFILES=[
 ].map(([name,shoulder,headX,headY,jacket,detail,hairStyle,coat,coatHi,skin,hair],i)=>Object.freeze({name,shoulder,headX,headY,neck:(i%5)-2,jacket,detail,hairStyle,coat,coatHi,skin,hair}));
 const CHARACTER_PROFILES=Object.freeze([...LEGACY_PROFILES,...EXTRA_PROFILES]);
 // Stable individual facial proportions, not random per-frame decorations.
+// Anatomy proportions in the graphic rig. Height changes above the ground
+// plane; the inverse wrist transform uses these exact same dimensions.
+function anatomyFor(id){
+ const n=((Math.trunc(id)%32)+32)%32;
+ const slim=[1,5,8,9,11,13,19,24,27,28,29].includes(n);
+ const broad=[2,4,7,14,17,22,23,25,31].includes(n);
+ return {width:slim?.77:broad?.86:.81,hipLift:slim?30:broad?24:28,
+  torsoY:slim?1.12:broad?1.08:1.10,headX:slim?.63:.61,headY:n===28?.65:.60,
+  legWidth:slim?.84:broad?1.05:.94,hand:slim?.88:1};
+}
 function faceTraits(id){
  const n=((Math.trunc(id)%32)+32)%32;
  return {jaw:((n*7)%9-4)*1.35,chin:((n*11)%7-3)*1.35,eyeWidth:15+((n*3)%5),
@@ -990,6 +1000,8 @@ class MotionEngine {
   const look=characterId(variant);
   const art=this.options.characterStyle||'editorial',graphic=art==='graphic',silhouette=art==='silhouette';
   const editorial=art!=='legacy';
+  const anatomy=graphic?anatomyFor(look):{width:1,hipLift:0,torsoY:1,headX:1,headY:1,legWidth:1,hand:1};
+  const torsoOffset=103*(1-anatomy.torsoY)-anatomy.hipLift;
   const outline=graphic?'#171822':editorial?'#26303b':'#101321';
   if(silhouette)c.filter='brightness(0.23) saturate(0.12)';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
@@ -1015,14 +1027,14 @@ class MotionEngine {
    const grounded=graphic&&locomotion&&Number.isFinite(gaitDistance);
    const gait=grounded?gaitDistance*stance/(stride*scale):walk;
    const step=locomotion?stepCycle(gait+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
+   const hipX=i*26*anatomy.width+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
    const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
-   const joint=editorial?solveJoint(hipX,103+weight.drop,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
+   const joint=editorial?solveJoint(hipX,103+weight.drop-anatomy.hipLift,footX-3,footY-10,34+legExtra*.52+anatomy.hipLift*.52,31+legExtra*.48+anatomy.hipLift*.48,guideX,guideY):{x:guideX,y:guideY};
    const kneeX=joint.x,kneeY=joint.y;
-   line(c,hipX,103+weight.drop,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
+   line(c,hipX,103+weight.drop-anatomy.hipLift,kneeX,kneeY,editorial?tint(coat,.48):'#121724',(editorial?24:29)*anatomy.legWidth);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',(editorial?22:27)*anatomy.legWidth);
    if(graphic){
-    inkLimb(c,hipX,105+weight.drop,kneeX,kneeY,coat,26,19,litSide);
-    inkLimb(c,kneeX,kneeY,footX-3,footY-10,coat,19,14,litSide);
+    inkLimb(c,hipX,105+weight.drop-anatomy.hipLift,kneeX,kneeY,tint(coat,.72),28*anatomy.legWidth,20*anatomy.legWidth,litSide);
+    inkLimb(c,kneeX,kneeY,footX-3,footY-10,tint(coat,.72),20*anatomy.legWidth,13*anatomy.legWidth,litSide);
    }else{sleeve(c,hipX,105+weight.drop,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);}
    if(editorial){
     const col=tint(coat,.69),light=tint(coat,1.16);
@@ -1030,7 +1042,8 @@ class MotionEngine {
     line(c,kneeX-5,kneeY+3,kneeX+4,kneeY+6,light,1);
    }
    const shoe=editorial?['suit','uniform','coat'].includes(profile.jacket)?'#42382f':tint(coatHi,.69):look%2?'#ac7e85':'#e2d4b3';
-   rounded(c,footX-(editorial?18:22),footY-9,editorial?36:44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,editorial?1.5:3);
+   if(graphic){c.beginPath();c.moveTo(footX-14,footY-12);c.lineTo(footX+5,footY-12);c.quadraticCurveTo(footX+11,footY-4,footX+19,footY-2);c.quadraticCurveTo(footX+24,footY+3,footX+16,footY+7);c.lineTo(footX-15,footY+7);c.quadraticCurveTo(footX-19,footY+1,footX-14,footY-12);c.closePath();c.fillStyle=material(c,footX,footY-12,footX,footY+7,shoe);c.fill();c.strokeStyle=outline;c.lineWidth=1.3;c.stroke();}
+   else rounded(c,footX-(editorial?18:22),footY-9,editorial?36:44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,editorial?1.5:3);
    line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
   }
@@ -1051,25 +1064,26 @@ class MotionEngine {
    }c.restore();
   }
   // neck, head shadow
-  rounded(c,-17+weight.x,7+weight.drop,33,43,10,material(c,-17+weight.x,8,17+weight.x,42,skin),outline,3);
+  rounded(c,-17*anatomy.width+weight.x,7+weight.drop+torsoOffset,33*anatomy.width,43*anatomy.torsoY,10,material(c,-17+weight.x,8+torsoOffset,17+weight.x,42+torsoOffset,skin),outline,graphic?1.5:3);
   // torso slightly rotates while gesturing
   const torsoAngle=(bodyReaction+gestureLean)*acting+weight.counter+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
-  c.save();if(graphic)c.translate(weight.x,weight.drop);c.rotate(torsoAngle);
+  c.save();if(graphic)c.translate(weight.x,weight.drop+torsoOffset);c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   const orientation=graphic?(Number.isFinite(viewAngle)?clamp(viewAngle,-Math.PI,Math.PI):pose==='turn'?Math.PI*smooth(phase):locomotion?.92:Math.abs(gazeX)*.82):0;
   const rear=graphic?smooth(clamp((-Math.cos(orientation)+.10)/.55)):0;
   const sideAmount=graphic?Math.abs(Math.sin(orientation)):0;
   const bodyTurn=graphic?clamp((locomotion?.24:0)+gazeX*.20+(['handoff','handshake','reach'].includes(pose)?.20:0),-.48,.48):0;
-  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009)*(1-Math.abs(bodyTurn)*.28)*(1-sideAmount*.24);
-  c.scale(torsoScale,1);
+  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009)*(1-Math.abs(bodyTurn)*.28)*(1-sideAmount*.24)*anatomy.width;
+  c.scale(torsoScale,anatomy.torsoY);
   if(graphic){
    c.beginPath();c.moveTo(-61,39);c.quadraticCurveTo(-58,25,-39,18);c.lineTo(42,18);
-   c.quadraticCurveTo(59,23,63,43);c.quadraticCurveTo(58,79,61,94);c.lineTo(70,120);
-   c.lineTo(-69,120);c.quadraticCurveTo(-57,88,-61,39);c.closePath();
+   c.quadraticCurveTo(59,23,63,43);c.quadraticCurveTo(53,79,50,94);c.quadraticCurveTo(55,108,61,120);
+   c.lineTo(-60,120);c.quadraticCurveTo(-48,98,-53,78);c.quadraticCurveTo(-56,57,-61,39);c.closePath();
    c.fillStyle=material(c,-62,22,62,117,coat);c.fill();c.strokeStyle=outline;c.lineWidth=2.2;c.stroke();
   }else polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),editorial?tint(coat,.52):outline,editorial?1.7:4.5);
-  polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
+  if(graphic){polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,tint(coat,.99)));}
+  else polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
   if(graphic){
    // Hand-inked shadow masses follow the light direction in local rig space.
    c.save();if(litSide>0)c.scale(-1,1);
@@ -1103,8 +1117,8 @@ class MotionEngine {
   line(c,51,45,50,107,'#bcd8e0',2);c.restore();
   if(graphic){c.save();c.globalAlpha*=1-rear;}
   polygon(c,[[-18,22],[18,22],[5,57],[-8,57]],'#172538');
-  line(c,-15,42,-16,87,'#d7c4af',3);line(c,16,42,17,85,'#d7c4af',3);
-  rounded(c,-22,98,43,13,5,'#29394d');if(look>=4){line(c,-40,59,38,59,P.accent,2.4);circle(c,-37,59,3,P.accent)}
+  if(!graphic){line(c,-15,42,-16,87,'#d7c4af',3);line(c,16,42,17,85,'#d7c4af',3);
+  rounded(c,-22,98,43,13,5,'#29394d');if(look>=4){line(c,-40,59,38,59,P.accent,2.4);circle(c,-37,59,3,P.accent)}}
   // Distinct outerwear: hoodie strings, scarves, sporting trim, utility pockets, lapels.
   if(profile.jacket==='scarf'){
    polygon(c,[[-31,16],[22,18],[28,35],[-16,50],[-37,37]],'#d2a177','#775b62',2);
@@ -1222,9 +1236,9 @@ class MotionEngine {
    // Shared scene-space target is inverse-transformed into each actor's rig.
    // The same contact point stays aligned despite differing outfits and facing.
    if(side===1&&contactTarget&&Number.isFinite(contactTarget.x)&&Number.isFinite(contactTarget.y)){
-    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1))-weight.x,dy=(contactTarget.y-y)/scale-bob-weight.drop;
+    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1))-weight.x,dy=(contactTarget.y-y)/scale-bob-weight.drop-torsoOffset;
     const tx=(dx*Math.cos(torsoAngle)+dy*Math.sin(torsoAngle))/torsoScale;
-    const ty=-dx*Math.sin(torsoAngle)+dy*Math.cos(torsoAngle);
+    const ty=(-dx*Math.sin(torsoAngle)+dy*Math.cos(torsoAngle))/anatomy.torsoY;
     handX=mix(side*60,tx,acting);handY=mix(116,ty,acting);
     elbowX=mix(side*65,(shX+handX)/2+10,acting);
     elbowY=mix(83,(shY+handY)/2+15,acting);
@@ -1252,9 +1266,10 @@ class MotionEngine {
    }
    // A wrist-aligned cuff and palm give the arm a readable joint and silhouette.
    const angle=Math.atan2(handY-elbowY,handX-elbowX)-Math.PI/2;
-   c.save();c.translate(handX,handY);c.rotate(angle);
+   c.save();c.translate(handX,handY);c.rotate(angle);if(graphic)c.scale(anatomy.hand,anatomy.hand);
    rounded(c,-10,-17,20,9,3,material(c,-10,-17,10,-8,coatHi),outline,1.5);
-   rounded(c,-9,-9,18,22,7,material(c,-9,-9,9,13,skin),outline,2);
+   if(graphic){c.beginPath();c.moveTo(-6,-10);c.quadraticCurveTo(-10,-3,-8,6);c.lineTo(-6,12);c.quadraticCurveTo(0,17,6,12);c.lineTo(9,5);c.quadraticCurveTo(10,-3,6,-10);c.closePath();c.fillStyle=material(c,-8,-9,8,13,skin);c.fill();c.strokeStyle=outline;c.lineWidth=1.2;c.stroke();}
+   else rounded(c,-9,-9,18,22,7,material(c,-9,-9,9,13,skin),outline,2);
    if(graphic&&['read','hold','handoff','handshake','phone','book','carry','lift','inspect'].includes(pose)){
     polygon(c,[[-9,-3],[-13,1],[-12,8],[-7,11],[-5,4]],tint(skin,.86),outline,1);
     for(let k=0;k<3;k++)line(c,-4+k*4,7,-3+k*4,12,tint(skin,.65),.85);
@@ -1307,7 +1322,7 @@ class MotionEngine {
   if(graphic)c.restore();
   c.restore();
   // independent head neck pivot
-  c.save();c.translate(weight.x+sw*.25+Math.sin(Math.PI*phase)*(pose==='recoil'?-7:0),4+weight.drop+profile.neck+(pose==='nod'?Math.sin(Math.PI*phase*2)*4*acting:0));
+  c.save();c.translate(weight.x+sw*.25+Math.sin(Math.PI*phase)*(pose==='recoil'?-7:0),4+weight.drop+profile.neck+torsoOffset-(graphic?3:0)+(pose==='nod'?Math.sin(Math.PI*phase*2)*4*acting:0));
   c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+
     (pose==='nod'?Math.sin(Math.PI*phase*2)*.075*acting:pose==='listen'?-.085*acting:pose==='recoil'?-.13*Math.sin(Math.PI*phase)*acting:0)+(pose==='phone'?.045*Math.sin(t*2):0)+
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
@@ -1316,7 +1331,7 @@ class MotionEngine {
   const yaw=graphic?clamp(Math.sin(orientation)*.88+gazeX*.35,-1,1):0;
   const turn=yaw*.24;
   const traits=faceTraits(look),express=graphic?.48+.52*acting:1;
-  if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.72:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.74:editorial?.84:1));
+  if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?anatomy.headX:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?anatomy.headY:editorial?.84:1));
   if(graphic){c.save();c.globalAlpha*=1-rear;}
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
@@ -1528,9 +1543,9 @@ class MotionEngine {
    }
   }
   c.restore();c.restore();
-  const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
+  const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y*anatomy.torsoY;
   return {wrist:{x:x+(facing<0?-1:1)*scale*(weight.x+wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
-   y:y+scale*(bob+weight.drop+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
+   y:y+scale*(bob+weight.drop+torsoOffset+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
  }
  characterProfile(variant){
   const id=characterId(variant);
@@ -1645,6 +1660,7 @@ MotionEngine.stepCycle=stepCycle;
 MotionEngine.solveJoint=solveJoint;
 MotionEngine.weightShift=weightShift;
 MotionEngine.faceTraits=faceTraits;
+MotionEngine.anatomyFor=anatomyFor;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
 MotionEngine.environments=Object.freeze({...Object.fromEntries(['archive','cafe','home','office','workshop','station','park','alley'].map(x=>[x,{name:x,base:x}])),...EXTRA_SETS});
 MotionEngine.actions=Object.freeze([...['idle','walk','run','type','point','gesture','celebrate','read','hold','phone','think','listen','recoil','nod','wave','handoff','handshake'],...Object.keys(ACTION_PROFILES)]);
