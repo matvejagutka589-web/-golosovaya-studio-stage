@@ -46,6 +46,35 @@ function inkLimb(c,x,y,u,v,color,root,tip,litSide){
  circle(c,u,v,b*.82,tint(color,.91));
  line(c,x+nx*a*.48*litSide,y+ny*a*.48*litSide,u+nx*b*.46*litSide,v+ny*b*.46*litSide,tint(color,1.18),1.05);
 }
+// Articulated hands in wrist space. The +Y axis is the forearm direction;
+// knuckles, fingertips and thumb rotate together with the wrist.
+function graphicHand(c,pose,side,skin,outline,acting,point,celebrate,gesture){
+ const grip=['read','hold','handoff','handshake','phone','book','carry','lift','inspect','type','write','take-note','hammer','drink','camera'].includes(pose);
+ const open=pose==='wave'&&side===1,pointing=point&&side===1;
+ const expressive=gesture&&side===1;
+ const lengths=[10,14,13,9],roots=[-5,-1,3,7];
+ const shadow=tint(skin,.64),highlight=tint(skin,1.11);
+ // Fingers taper from the metacarpals; rounded endpoints avoid stick-like tips.
+ for(let j=0;j<4;j++){
+  const extension=pointing?(j===0?1:.12):open?1:grip?.19:celebrate?.28:expressive?.74:.40;
+  const u=mix(.16,extension,acting),x=roots[j],y=7+(j===0?-.8:0);
+  const spread=(j-1.5)*(open?2.35:expressive?1.05:.42)*acting;
+  const tipX=x+spread,tipY=y+lengths[j]*u;
+  c.beginPath();c.moveTo(x,y-2);c.quadraticCurveTo(x+spread*.64,y+lengths[j]*u*.60,tipX,tipY);
+  c.lineCap='round';c.strokeStyle=outline;c.lineWidth=4.7;c.stroke();
+  c.strokeStyle=skin;c.lineWidth=3.2;c.stroke();
+  if(u>.46)line(c,tipX-.7,tipY-1.5,tipX-.45,tipY-.25,highlight,.85);
+ }
+ // Palm and thumb overlap the finger roots; the thumb opposes a gripping hand.
+ c.beginPath();c.moveTo(-6,-10);c.quadraticCurveTo(-9,-4,-8,4);
+ c.quadraticCurveTo(-8,9,-5,11);c.quadraticCurveTo(1,12.5,6.8,9);
+ c.quadraticCurveTo(9,4,7,-5);c.lineTo(6,-10);c.closePath();
+ c.fillStyle=material(c,-8,-9,8,13,skin);c.fill();c.strokeStyle=outline;c.lineWidth=1.15;c.stroke();
+ const thumbX=grip?-9:-11-(open?3*acting:0),thumbY=grip?6:1+(open?4*acting:0);
+ c.beginPath();c.moveTo(-6,-2);c.quadraticCurveTo(thumbX-2,0,thumbX,thumbY);c.lineCap='round';c.lineWidth=6;c.strokeStyle=outline;c.stroke();c.lineWidth=4.4;c.strokeStyle=skin;c.stroke();
+ line(c,-4,4,2,5,shadow,.8);line(c,1,-5,4,-1,highlight,.75);
+ if(grip||pointing)for(let j=0;j<3;j++)line(c,-2+j*3,8,-1+j*3,9,shadow,.7);
+}
 // V17: a stance phase with a stationary ground-height foot and a smooth swing.
 // Phase offsets ensure the two feet alternate; walking never has both in flight.
 function stepCycle(cycle,running=false){
@@ -1403,13 +1432,12 @@ class MotionEngine {
    const angle=Math.atan2(handY-elbowY,handX-elbowX)-Math.PI/2;
    c.save();c.translate(handX,handY);c.rotate(angle);if(graphic)c.scale(anatomy.hand,anatomy.hand);
    rounded(c,-10,-17,20,9,3,material(c,-10,-17,10,-8,coatHi),outline,1.5);
-   if(graphic){c.beginPath();c.moveTo(-6,-10);c.quadraticCurveTo(-10,-3,-8,6);c.lineTo(-6,12);c.quadraticCurveTo(0,17,6,12);c.lineTo(9,5);c.quadraticCurveTo(10,-3,6,-10);c.closePath();c.fillStyle=material(c,-8,-9,8,13,skin);c.fill();c.strokeStyle=outline;c.lineWidth=1.2;c.stroke();}
+   if(graphic)graphicHand(c,pose,side,skin,outline,acting,point,celebrate,gesture);
    else rounded(c,-9,-9,18,22,7,material(c,-9,-9,9,13,skin),outline,2);
-   if(graphic&&['read','hold','handoff','handshake','phone','book','carry','lift','inspect'].includes(pose)){
-    polygon(c,[[-9,-3],[-13,1],[-12,8],[-7,11],[-5,4]],tint(skin,.86),outline,1);
-    for(let k=0;k<3;k++)line(c,-4+k*4,7,-3+k*4,12,tint(skin,.65),.85);
-   }
    c.restore();
+   // Legacy art retains its original hand rendering; graphic fingers must not
+   // be drawn again in torso coordinates (would detach from rotated wrists).
+   if(graphic)return;
    if(point&&side===1){
     line(c,handX+4,handY-7,handX+21,handY-16,skin,6);
     circle(c,handX+21,handY-16,3,skin);
