@@ -59,6 +59,22 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
   requiresAttribution:attribution.length>0,
   aiIllustrationCount:illustrations.length
  });
+ // V30 distinguishes validated media from independently verified diffusion.
+ const motion={accepted:[],needsReview:[],stillIllustrations:[],ordinaryVideos:[],missing:missing.slice()};
+ for(const {key,present} of statuses){
+  if(!present)continue;
+  const clip=project.clips[key],number=Number(key.split('-')[1])+1;
+  if(clip.source==='wan-image-to-video'){
+   motion.accepted.push(number);
+   if(clip.motionQuality?.status!=='PASS')motion.needsReview.push(number);
+  }else if(clip.format==='mp4')motion.ordinaryVideos.push(number);
+  else if(['original-illustration','user-declared-ai-illustration'].includes(clip.source))motion.stillIllustrations.push(number);
+ }
+ entries.push({id:'motion',ready:true,requiresReview:motion.needsReview.length>0||motion.stillIllustrations.length>0,
+  detail:'Импортировано AI-видео: '+motion.accepted.length+'; неподвижных иллюстраций: '+motion.stillIllustrations.length+
+   (motion.needsReview.length?'; требуют внимания: '+motion.needsReview.join(', '):'')+
+   '. Исполнение нейросети и художественное качество не подтверждаются автоматически.',
+  ...motion});
  const editorial=reviewClipSources(indices.map(key=>project.clips?.[key]));
  entries.push({id:'editorial',ready:true,requiresReview:editorial.warnings.length>0,
   detail:editorial.warnings.length?editorial.warnings.join('. '):
@@ -72,6 +88,7 @@ export async function inspectProjectForRender({project,conceptIndex,sceneCount,a
  return {
   ready,projectId:project.id,conceptIndex,sceneCount,stages:entries,
   missingSceneNumbers:missing,
+  motionReadiness:motion,
   nextAction:blocker?.id||'render',
   nextInstruction:blocker?.detail||'Можно запускать Whisper и FFmpeg для готового MP4.',
   renderAttemptsRemaining:Math.max(0,3-attempts),
