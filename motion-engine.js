@@ -72,11 +72,21 @@ class MotionEngine {
  // 144×256 is reserved for the internal low-cost scene-quality probe, not offered for export.
  setResolution(width=432,height=768){
   if(![[144,256],[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
+  if(this.canvas.width===width&&this.canvas.height===height)return;
   this.canvas.width=width;this.canvas.height=height;
+  this._transitionBuffer=null;
   this.c=this.canvas.getContext('2d',{alpha:false});
  }
  clear(bg){const c=this.c;c.clearRect(0,0,W,H);c.fillStyle=bg;c.fillRect(0,0,W,H)}
- grain(t){const c=this.c;c.save();c.globalAlpha=.04;for(let i=0;i<150;i++){const x=(i*167+Math.floor(t*14)*53)%W,y=(i*239+Math.floor(t*14)*19)%H;c.fillStyle=i%2?'#fff':'#05060d';c.fillRect(x,y,1.5,1.5)}c.restore()}
+ grain(t){const c=this.c,phase=Math.floor(t*14);c.save();c.globalAlpha=.04;
+  // Batch non-overlapping flecks by color: two paints instead of 150 state switches.
+  for(const parity of [0,1]){
+   c.beginPath();c.fillStyle=parity?'#fff':'#05060d';
+   for(let i=parity;i<150;i+=2){const x=(i*167+phase*53)%W,y=(i*239+phase*19)%H;c.rect(x,y,1.5,1.5);}
+   c.fill();
+  }
+  c.restore()
+ }
  skyline(t,P){const c=this.c;
   const g=c.createLinearGradient(0,0,0,520);g.addColorStop(0,'#09132f');g.addColorStop(.5,P.sky);g.addColorStop(1,'#283653');c.fillStyle=g;c.fillRect(-60,-40,560,555);
   circle(c,317,110,24,'#f6d8a0');c.save();c.globalAlpha=.12;circle(c,317,110,58,'#e9ac63');c.restore();
@@ -305,10 +315,12 @@ class MotionEngine {
   if(kind==='archive'||kind==='home'||kind==='cafe'){
    // Fine wall grain, deliberately static in world space.
    c.globalAlpha=.20;
+   c.beginPath();c.strokeStyle='#b49a84';c.lineWidth=.7;c.lineCap='round';
    for(let i=0;i<78;i++){
     const x=(i*137+17)%432,y=(i*83+41)%460;
-    line(c,x,y,x+3+i%5,y+1,'#b49a84',.7);
+    c.moveTo(x,y);c.lineTo(x+3+i%5,y+1);
    }
+   c.stroke();
    c.globalAlpha=.32;
    if(kind==='archive'){
     for(let row=0;row<4;row++)for(let j=0;j<8;j++){
