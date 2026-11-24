@@ -323,7 +323,7 @@ function makeBatchFrameSheet(engine,plan,fps){
 async function runBatch(limit){
  if(recording||offlineBusy||converterBusy)return;
  stop();offlineBusy=true;recording=true;cancelRequested=false;
- const controls=['offlineExport','autoMP4','export','batchProof','batchTen','batchAll','mp4','qaCheck'].filter(id=>$(id));
+ const controls=['offlineExport','autoMP4','export','batchProof','batchSix','batchTen','batchAll','mp4','qaCheck'].filter(id=>$(id));
  const disabled=controls.map(id=>[id,$(id).disabled]);
  for(const [id] of disabled)$(id).disabled=true;$('cancel').disabled=false;
  const out=$('batchResult');out.replaceChildren();for(const url of batchLinks)URL.revokeObjectURL(url);batchLinks=[];
@@ -376,6 +376,7 @@ async function runBatch(limit){
  }
 }
 $('batchProof').onclick=()=>runBatch(3);
+if($('batchSix'))$('batchSix').onclick=()=>runBatch(6);
 if($('batchTen'))$('batchTen').onclick=()=>runBatch(10);
 $('batchAll').onclick=()=>runBatch(20);
 $('offlineExport').onclick=()=>exportOffline(false);
