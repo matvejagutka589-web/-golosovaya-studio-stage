@@ -30,18 +30,31 @@ def main():
     del ckpt
     demo=Image.open(root/'sup-mat/fashion-teaser.gif')
     w,h=demo.size
-    # Visually verified official teaser: a 512px source panel on the left,
-    # followed by seven 256px driver columns (top) and published outputs (bottom).
+    # Official teaser: left large driving panel, top row still source
+    # portraits, bottom row published model outputs (never used as drivers).
     if (w,h)!=(2304,512):
         raise RuntimeError(f'Unknown demo tile layout: {w}x{h}')
-    def tile(i,col):
+    def tile(i,col=0):
         demo.seek(i)
-        return demo.convert('RGB').crop((512+col*256,0,768+col*256,256))
+        return demo.convert('RGB').crop((56,56,456,456)).resize((256,256),Image.Resampling.LANCZOS)
     demo.seek(0);demo.convert('RGB').save(out/'demo-layout.jpg')
-    source=demo.convert('RGB').crop((56,56,456,456)).resize((256,256),Image.Resampling.LANCZOS)
+    source=demo.convert('RGB').crop((512,0,768,256))
     source.save(out/'source.png')
-    ids=np.linspace(0,min(demo.n_frames-1,48),12).astype(int)
-    if len(set(ids))!=12:raise RuntimeError('Too few driver frames')
+    # Select a continuous window using low-cost thumbnail differences on
+    # the driver, rejecting nearly static input before expensive inference.
+    n=min(demo.n_frames,120)
+    if n<12:raise RuntimeError('Too few driver frames')
+    sampled=[]
+    for i in range(n):
+        pix=np.asarray(tile(i).resize((64,64)),dtype=np.float32)
+        sampled.append(pix)
+    changes=np.array([np.abs(sampled[i]-sampled[i-1]).mean() for i in range(1,n)])
+    span=min(48,n-1)
+    best=max(range(n-span),key=lambda j:float(changes[j:j+span].mean()))
+    ids=np.linspace(best,best+span,12).astype(int)
+    driver_motion=float(changes[best:best+span].mean())
+    print('Driver window',best,best+span,'mean pixel difference',driver_motion,flush=True)
+    if len(set(ids))!=12 or driver_motion<.25:raise RuntimeError('Driver input too static; refuse expensive generation')
     def tensor(img):
         return torch.from_numpy(np.array(img).astype(np.float32)/255).permute(2,0,1)[None]
     s=tensor(source)
@@ -76,9 +89,10 @@ def main():
         '-vf','fps=24,scale=720:720,pad=720:1280:0:280,setsar=1','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-an','-movflags','+faststart',str(video)],check=True)
     report={'model':'First Order Motion Model / fashion','device':'cpu','neuralFrames':12,
         'distinctNeuralFrames':len(set(hashes)),'secondsIncludingLoad':round(elapsed,3),'maxMeanKeypointDelta':max(deltas),
-        'tileLayout':[w,h],'tileSemanticsVerified':True,'sourceOccupancy':source_occupancy,'generatedOccupancies':occupancies,'silhouetteGatePassed':silhouette_ok,'commercialWeightRightsVerified':False,
+        'tileLayout':[w,h],'tileSemanticsVerified':False,'driverWindow':[best,best+span],'driverMeanDifference':driver_motion,'sourceOccupancy':source_occupancy,'generatedOccupancies':occupancies,'silhouetteGatePassed':silhouette_ok,'commercialWeightRightsVerified':False,
         'researchOnly':True,'nativeResolution':[256,256],'artisticQualityVerified':False}
     (out/'report.json').write_text(json.dumps(report,indent=2))
     print(json.dumps(report),flush=True)
     if not silhouette_ok:raise RuntimeError('Generated silhouette disappears or expands excessively; do not accept')
+    if max(deltas)<.01:raise RuntimeError('Neural pose hardly changes; reject output')
 if __name__=='__main__':main()
