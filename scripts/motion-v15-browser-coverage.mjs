@@ -27,6 +27,17 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(resolve('motion-lab.html')).href,{waitUntil:'load',timeout:25000});
  await page.waitForFunction(()=>window.MotionDirector?.version===15&&window.MotionEngine,{timeout:15000});
+ await page.locator('#demo-v15').click();
+ const demo=await page.evaluate(()=>{
+  const script=document.getElementById('script')?.value||'';
+  const plan=window.MotionDirector.create(script,20);
+  return {script,valid:window.MotionDirector.validate(plan),
+    modes:plan.scenes.map(s=>s.mode)};
+ });
+ assert.ok(demo.valid&&demo.script.includes('погоня')&&demo.script.includes('телефона'),
+  'Public V15 demo must create a real cinema-oriented storyboard');
+ assert.ok(demo.modes.includes('dialogue')&&demo.modes.includes('phone'),
+  'The demo must contain conversational and phone action scenes');
  const test=await page.evaluate(shots=>{
   const D=window.MotionDirector;
   const assumptions=[
