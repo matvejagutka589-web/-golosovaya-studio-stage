@@ -1,4 +1,4 @@
-/* Motion V12 Quality Gate. Browser-local structural checks and tiny-frame sampling.
+/* Motion V23 Quality Gate. Browser-local structural checks and tiny-frame sampling.
    This detects technical faults, NOT whether the story or visuals are artistically good. */
 (()=>{'use strict';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number(n)||0));
@@ -121,11 +121,30 @@ function frameCheck(plan,options={}){
  report.score=clamp(100-report.errors.length*35-report.warnings.length*5,0,100);
  return report;
 }
+// V23: one bounded retry, only for frame-level failures. Never rewrite the story,
+// timing, characters or captions, and never accept a failed second check.
+function repair(plan,options={},check=frameCheck){
+ const initial=check(plan,options);
+ if(initial.ok||!audit(plan,options.captions||[],options.voiceDuration??null).ok)
+  return {plan,report:initial,repairs:[],attempts:1};
+ const affected=new Set();
+ for(const error of initial.errors){
+  const match=String(error).match(/сцен[еы] (\d+)/i);
+  if(match)affected.add(Number(match[1])-1);
+ }
+ if(!affected.size)return {plan,report:initial,repairs:[],attempts:1};
+ const candidate={...plan,scenes:plan.scenes.map((scene,index)=>affected.has(index)?
+  {...scene,qaFallback:true,camera:scene.camera==='push'?'pull':'push',transition:'cut'}:{...scene})};
+ const checked=check(candidate,options);
+ const repairs=[...affected].filter(i=>candidate.scenes[i]).map(i=>({scene:i+1,action:'Упрощены эффекты и переход, изменено движение камеры'}));
+ if(!checked.ok)return {plan,report:{...initial,retryErrors:checked.errors},repairs:[],attempts:2};
+ return {plan:candidate,report:{...checked,repairs},repairs,attempts:2};
+}
 function summary(report){
  const prefix=report.ok?'Проверка пройдена':'Найдены ошибки';
  return prefix+' · '+report.scenes.length+' сцен · '+report.checkedFrames+' контрольных кадров'+
   (report.errors.length?' · ошибки: '+report.errors.join('; '):'')+
   (report.warnings.length?' · замечания: '+report.warnings.join('; '):'');
 }
-window.MotionQuality={version:22,audit,frameCheck,summary,sampleFrame,frameDelta,sampleTimes};
+window.MotionQuality={version:23,audit,frameCheck,summary,sampleFrame,frameDelta,sampleTimes,repair};
 })();
