@@ -35,7 +35,7 @@ function circle(c,x,y,r,fill,stroke,width=1){c.beginPath();c.arc(x,y,r,0,TAU);if
 function polygon(c,p,col,stroke='',lw=1){c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();if(col){c.fillStyle=col;c.fill()}if(stroke){c.lineWidth=lw;c.strokeStyle=stroke;c.stroke()}}
 // Character identity is stable across the entire video. Distinguishable body, head,
 // clothing and accessories are composed from eight immutable vector design profiles.
-const CHARACTER_PROFILES=Object.freeze([
+const LEGACY_PROFILES=[
  {shoulder:.96,headX:1.00,headY:.98,neck:0,jacket:'hoodie',detail:'freckles'},
  {shoulder:.83,headX:.91,headY:1.10,neck:-2,jacket:'scarf',detail:'round-glasses'},
  {shoulder:1.10,headX:1.10,headY:.91,neck:2,jacket:'sport',detail:'brow'},
@@ -44,7 +44,36 @@ const CHARACTER_PROFILES=Object.freeze([
  {shoulder:.87,headX:.96,headY:1.08,neck:-3,jacket:'scarf',detail:'freckles'},
  {shoulder:.99,headX:.89,headY:1.12,neck:1,jacket:'sport',detail:'eyebrow-notch'},
  {shoulder:1.15,headX:1.06,headY:.93,neck:0,jacket:'coat',detail:'square-glasses'}
-]);
+];
+// 32 distinct identity presets, each actually changes rig geometry, outfit, hair and colour.
+const EXTRA_PROFILES=[
+['Студент',.80,.91,1.05,'hoodie','freckles','swept','#9c5843','#d4a382','#edb18b','#3c2521'],
+['Студентка',.78,.90,1.09,'sweater','round-glasses','long','#456477','#8aaeb5','#f0c2a1','#52352e'],
+['Пожилой учёный',.86,.96,1.13,'lab','round-glasses','bald','#74868a','#d4ded4','#dfb397','#c7c7bd'],
+['Пожилая женщина',.84,.94,1.06,'scarf','wrinkles','bun','#57465f','#b48a9d','#d5a483','#bcb5b1'],
+['Деловой мужчина',1.12,1.00,.94,'suit','stubble','part','#263c54','#52687f','#b27b59','#302522'],
+['Деловая женщина',.87,.92,1.06,'suit','square-glasses','bob','#644354','#a9798c','#a87350','#28252e'],
+['Инженер',1.10,1.06,.98,'utility','brow','helmet','#43555b','#7b9891','#d5a17b','#463127'],
+['Врач',.92,.99,1.00,'lab','round-glasses','part','#8fa9a9','#dce8df','#edbb97','#56342e'],
+['Репортёр',.92,.94,1.08,'coat','freckles','swept','#734f3b','#b88e63','#c88f67','#492e23'],
+['Механик',1.18,1.10,.91,'overalls','stubble','cap','#2b4d65','#688ea3','#a4704e','#241e23'],
+['Путешественник',1.04,1.00,.98,'utility','brow','cap','#706047','#ba9b6c','#e5b085','#5e3e29'],
+['Спортсменка',.88,.95,1.03,'sport','freckles','ponytail','#376866','#78b9a8','#bf8c64','#32211d'],
+['Архивист',.87,.93,1.12,'sweater','round-glasses','part','#685047','#ad8a73','#edb999','#7e5e43'],
+['Исторический чиновник',1.12,1.03,1.01,'uniform','moustache','part','#444e40','#83856a','#dba880','#302622'],
+['Рабочий завода',1.20,1.10,.92,'overalls','brow','helmet','#4d5363','#9294a2','#986243','#352921'],
+['Офицер',1.15,1.00,.99,'uniform','stubble','cap','#465143','#87967b','#e0ae8a','#4f3b2e'],
+['Художница',.85,.98,1.07,'sweater','freckles','long','#805477','#bc86ae','#d7a27e','#70402d'],
+['Повар',1.21,1.13,.94,'apron','moustache','chef','#73868b','#e1ddd0','#dca87e','#413128'],
+['Музыкант',.93,.92,1.09,'coat','stubble','curly','#372f53','#766aa0','#a66b49','#26202c'],
+['Исследовательница',.89,.95,1.05,'utility','square-glasses','bun','#3d6259','#8eb198','#e7b38c','#68412a'],
+['Школьник',.72,.94,1.10,'hoodie','freckles','curly','#426d91','#80b2cf','#eabf9e','#643d26'],
+['Путница',.91,.95,1.06,'scarf','freckles','ponytail','#8b6045','#c79770','#8d5a3e','#29212a'],
+['Детектив',1.05,.94,1.11,'coat','moustache','hat','#514235','#a38a65','#d7a483','#3d2825'],
+['Пилот',1.12,1.03,.95,'uniform','square-glasses','cap','#344e68','#7e9eb6','#b17b57','#3b2e24']
+].map(([name,shoulder,headX,headY,jacket,detail,hairStyle,coat,coatHi,skin,hair],i)=>Object.freeze({name,shoulder,headX,headY,neck:(i%5)-2,jacket,detail,hairStyle,coat,coatHi,skin,hair}));
+const CHARACTER_PROFILES=Object.freeze([...LEGACY_PROFILES,...EXTRA_PROFILES]);
+const characterId=v=>((Math.trunc(Number(v)||0)%CHARACTER_PROFILES.length)+CHARACTER_PROFILES.length)%CHARACTER_PROFILES.length;
 const palettes={
  amber:{accent:'#ffb86c',accentDark:'#e27942',sky:'#081831',base:'#201929',secondary:'#4ee1cf',pink:'#ef739b'},
  cyan:{accent:'#5cebd2',accentDark:'#268e9d',sky:'#071728',base:'#1d1d30',secondary:'#ffb86c',pink:'#ea8cbe'},
@@ -506,17 +535,17 @@ class MotionEngine {
   shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
   circle(c,0,0,83,shadow);c.restore();
   const locomotion=pose==='run'||pose==='walk';
-  const identityPhase=((Math.trunc(Number(variant)||0)%8)+8)%8*.73;
+  const identityPhase=characterId(variant)*.73;
   const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(walk*TAU)**2:
    Math.sin(t*2.1+identityPhase)*.85;
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
-  const look=((Math.trunc(Number(variant)||0)%8)+8)%8;
+  const look=characterId(variant);
   const outline='#101321';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
-  const [coat,coatHi]=wardrobe[look];
-  const skin=['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
-  const hair=['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
   const profile=CHARACTER_PROFILES[look];
+  const [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
+  const skin=profile.skin||['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
+  const hair=profile.hair||['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
   const voiceEnergy=Number.isFinite(mouthOpen)?clamp(mouthOpen,0,1):0;
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
@@ -572,6 +601,20 @@ class MotionEngine {
    polygon(c,[[-38,24],[-4,45],[-31,90],[-53,35]],'#e0c9af');
    polygon(c,[[39,24],[5,45],[30,89],[54,34]],'#d6b8a1');
    for(let k=0;k<3;k++)circle(c,4,57+k*17,3,P.accent);
+  }else if(['suit','uniform','lab','overalls','apron','sweater'].includes(profile.jacket)){
+   const j=profile.jacket;
+   if(j==='suit'||j==='lab'||j==='uniform'){
+    polygon(c,[[-36,23],[0,55],[-23,81],[-49,35]],j==='lab'?'#e8eee6':tint(coat,.65));
+    polygon(c,[[36,23],[0,55],[23,81],[49,35]],j==='lab'?'#e8eee6':tint(coat,.65));
+    line(c,0,51,0,116,tint(coat,.5),2);
+    if(j==='suit')polygon(c,[[-6,39],[6,39],[10,81],[0,92],[-10,81]],'#b56b56');
+    if(j==='uniform'){for(const side of [-1,1])rounded(c,side*39-13,23,26,8,2,'#c9aa70');for(let k=0;k<3;k++)circle(c,5,66+k*14,3,'#d4b778');}
+    if(j==='lab'){rounded(c,22,62,24,22,3,'#d8e1da','#738e93',1);line(c,29,64,29,78,'#586b7e',2);}
+   }else if(j==='overalls'||j==='apron'){
+    polygon(c,[[-33,45],[33,45],[45,119],[-45,119]],tint(coatHi,.9),outline,2);
+    for(const side of [-1,1]){line(c,side*27,22,side*23,50,coatHi,9);circle(c,side*23,51,4,'#d9bf88');}
+    rounded(c,-20,76,40,23,3,tint(coat,.8));
+   }else{for(let y=48;y<112;y+=7)line(c,-44,y,44,y,tint(coat,.83),1.4);}
   }else if(profile.jacket==='utility'){
    rounded(c,-44,75,32,26,4,'#263444','#a4ac9c',2);
    rounded(c,18,75,30,26,4,'#263444','#a4ac9c',2);
@@ -703,7 +746,23 @@ class MotionEngine {
   }
   polygon(c,[[-43,-82],[-40,-110],[-23,-126],[18,-123],[39,-106],[45,-76],[25,-87],[8,-88],[-15,-81]],hair);
   // Outfit variants 0-3 knit beanies, 4/6 asymmetrical hair, 5 beret, 7 side-parted fringe.
-  if(look<4){
+  if(profile.hairStyle){
+   const h=profile.hairStyle;
+   if(h==='bald'){rounded(c,-38,-103,76,22,10,skin);for(const side of [-1,1])rounded(c,side*35-7,-96,14,35,6,hair);}
+   else if(h==='long'||h==='bob'||h==='ponytail'||h==='bun'){
+    for(const side of [-1,1])rounded(c,side*39-11,-106,22,h==='long'?130:72,11,hair);
+    polygon(c,[[-45,-83],[-41,-116],[-15,-135],[25,-131],[45,-109],[37,-79],[18,-108],[-15,-91]],hair,outline,2);
+    if(h==='bun')circle(c,22,-136,22,hair,outline,2);
+    if(h==='ponytail')polygon(c,[[32,-101],[56,-111],[70,-83],[64,-18],[43,-47]],hair,outline,2);
+   }else if(h==='curly'){for(let i=0;i<8;i++)circle(c,-39+i*11,-108-Math.sin(i*.5)*13,15,hair,outline,1);}
+   else if(h==='helmet'||h==='cap'||h==='hat'||h==='chef'){
+    const col=h==='helmet'?'#d4a740':h==='chef'?'#f1e9dc':coatHi;
+    rounded(c,-48,-133,96,53,23,col,outline,3);
+    rounded(c,-53,-91,108,12,4,tint(col,.78),outline,2);
+    if(h==='chef')for(let i=0;i<4;i++)circle(c,-35+i*23,-135,19,col,outline,1);
+    if(h==='hat')rounded(c,-62,-90,124,11,4,col,outline,2);
+   }else{polygon(c,[[-44,-84],[-40,-117],[-14,-135],[32,-128],[45,-95],[10,-110],[-10,-86]],hair,outline,2);}
+  }else if(look<4){
    polygon(c,[[-48,-82],[-43,-119],[-23,-134],[24,-134],[40,-118],[48,-80],[41,-71],[-42,-71]],['#d6e9e4','#f1a9ba','#c0e2ac','#edc1ad'][look],outline,5);
    for(let i=-3;i<=3;i++)line(c,i*11,-125,i*10,-81,look%2?'#cf7e9d':'#8eaaa9',2.2);
    rounded(c,-47,-85,94,17,5,look%2?'#ec91b0':'#b8d2d0',outline,3);
@@ -781,6 +840,10 @@ class MotionEngine {
    c.save();c.globalAlpha=.35;polygon(c,[[-32,-10],[-27,14],[0,21],[25,13],[32,-10],[19,5],[-13,7]],'#654e4c');c.restore();
   }else if(profile.detail==='eyebrow-notch'){
    line(c,18,-54,22,-48,skin,5);
+  }else if(profile.detail==='moustache'){
+   polygon(c,[[-20,-6],[-5,-12],[0,-8],[5,-12],[20,-6],[11,0],[0,-3],[-11,0]],hair);
+  }else if(profile.detail==='wrinkles'){
+   for(const side of [-1,1])for(let j=0;j<3;j++)line(c,side*28,-24+j*6,side*35,-21+j*6,tint(skin,.7),1.1);
   }else if(profile.detail==='brow'){
    line(c,-28,-56,-9,-53,'#2c303d',6);line(c,9,-53,29,-56,'#2c303d',6);
   }
@@ -812,7 +875,7 @@ class MotionEngine {
    y:y+scale*(bob+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
  }
  characterProfile(variant){
-  const id=((Math.trunc(Number(variant)||0)%8)+8)%8;
+  const id=characterId(variant);
   return {id,...CHARACTER_PROFILES[id]};
  }
  bot(t,x,y,s,P){const c=this.c;c.save();c.translate(x,y+Math.sin(t*4)*5);c.scale(s,s);
@@ -920,5 +983,7 @@ class MotionEngine {
  }
 }
 MotionEngine.stepCycle=stepCycle;
+MotionEngine.characterCount=CHARACTER_PROFILES.length;
+MotionEngine.characters=CHARACTER_PROFILES.map((p,id)=>({id,name:p.name||'Герой '+(id+1)}));
 window.MotionEngine=MotionEngine;window.MotionPalettes=Object.keys(palettes);
 })();
