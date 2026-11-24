@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const scope={window:{},console};vm.createContext(scope);
 vm.runInContext(readFileSync(new URL('../motion-director.js',import.meta.url),'utf8'),scope,{filename:'motion-director.js'});
 const D=scope.window.MotionDirector;
-assert.equal(D.version,15);
+assert.equal(D.version,16);
 const cases=[
  ['dialogue','Они молча сидели в кафе',0,'two-shot'],
  ['dialogue','Они молча сидели в кафе',1,'reaction'],
