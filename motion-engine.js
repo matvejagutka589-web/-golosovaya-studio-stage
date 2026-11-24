@@ -184,6 +184,7 @@ function faceTraits(id){
 const characterId=v=>((Math.trunc(Number(v)||0)%CHARACTER_PROFILES.length)+CHARACTER_PROFILES.length)%CHARACTER_PROFILES.length;
 const ACTION_PROFILES=Object.freeze({"shrug":{"joints":[-82,60,-96,29,82,60,96,29],"amp":8,"rate":2.4},"cross-arms":{"joints":[-69,70,31,75,69,75,-32,82],"amp":2,"rate":1.4},"clap":{"joints":[-60,55,-9,42,60,55,9,42],"amp":12,"rate":5},"salute":{"joints":[-61,83,-58,117,77,15,37,-64],"amp":2,"rate":1.2},"stop":{"joints":[-61,83,-58,117,74,42,92,-10],"amp":4,"rate":2},"reach":{"joints":[-61,83,-58,117,81,41,125,33],"amp":7,"rate":2},"push":{"joints":[-75,63,-106,49,75,63,106,49],"amp":8,"rate":2.5},"pull":{"joints":[-78,68,-30,77,78,68,30,77],"amp":8,"rate":2.5},"lift":{"joints":[-72,74,-36,2,72,74,36,2],"amp":6,"rate":1.5},"carry":{"joints":[-72,88,-34,107,72,88,34,107],"amp":3,"rate":2},"cup":{"joints":[-61,83,-58,117,68,51,28,-1],"amp":2,"rate":1.8},"write":{"joints":[-65,76,-32,132,61,87,18,136],"amp":4,"rate":9},"draw":{"joints":[-65,76,-32,132,76,50,105,17],"amp":10,"rate":3},"camera":{"joints":[-67,42,-27,-40,67,42,27,-40],"amp":2,"rate":1.5},"search":{"joints":[-62,81,-58,116,74,12,41,-60],"amp":4,"rate":1.7},"open-door":{"joints":[-61,83,-58,117,85,63,123,70],"amp":10,"rate":1.7},"knock":{"joints":[-62,83,-58,117,78,20,97,4],"amp":9,"rate":7},"cover-face":{"joints":[-62,16,-24,-37,62,16,24,-37],"amp":2,"rate":1.8},"wipe-tears":{"joints":[-60,83,-58,117,61,17,20,-30],"amp":5,"rate":3},"whisper":{"joints":[-63,83,-59,117,70,22,40,-2],"amp":2,"rate":2},"explain":{"joints":[-78,52,-104,24,78,52,104,24],"amp":9,"rate":3},"argue":{"joints":[-74,45,-84,12,77,16,112,-28],"amp":12,"rate":5},"plead":{"joints":[-65,57,-14,28,65,57,14,28],"amp":4,"rate":2},"offer":{"joints":[-64,82,-60,117,83,65,108,66],"amp":4,"rate":2},"receive":{"joints":[-72,72,-32,62,72,72,32,62],"amp":5,"rate":2},"inspect":{"joints":[-68,75,-26,38,68,75,26,38],"amp":3,"rate":2},"point-down":{"joints":[-62,83,-58,117,78,95,116,134],"amp":4,"rate":2},"point-up":{"joints":[-62,83,-58,117,74,-8,103,-83],"amp":3,"rate":2},"stretch":{"joints":[-79,-2,-95,-84,79,-2,95,-84],"amp":7,"rate":1},"dance":{"joints":[-83,38,-115,-12,82,38,115,-12],"amp":19,"rate":5},"balance":{"joints":[-85,40,-126,39,85,40,126,39],"amp":5,"rate":2},"shovel":{"joints":[-63,72,-18,110,83,46,46,76],"amp":13,"rate":3},"hammer":{"joints":[-64,82,-36,125,72,4,77,-63],"amp":20,"rate":5},"sweep":{"joints":[-68,77,-25,121,70,73,25,103],"amp":12,"rate":3},"play-music":{"joints":[-75,47,-39,25,72,82,13,86],"amp":7,"rate":7},"book":{"joints":[-70,73,-35,61,70,73,35,61],"amp":3,"rate":2},"check-watch":{"joints":[-68,62,-10,49,65,70,-3,48],"amp":2,"rate":2},"type-phone":{"joints":[-69,75,-24,56,69,75,24,56],"amp":3,"rate":9},"take-note":{"joints":[-71,76,-31,89,69,87,18,85],"amp":5,"rate":8},"eat":{"joints":[-69,78,-35,105,68,38,20,0],"amp":4,"rate":3},"drink":{"joints":[-61,83,-58,117,69,34,18,-5],"amp":3,"rate":2},"applaud":{"joints":[-68,44,-12,31,68,44,12,31],"amp":14,"rate":6},"conduct":{"joints":[-82,24,-111,-8,77,2,107,-49],"amp":14,"rate":4},"shield":{"joints":[-70,37,-37,-17,70,37,37,-17],"amp":3,"rate":1.5},"hands-hips":{"joints":[-81,68,-41,102,81,68,41,102],"amp":2,"rate":1.3},"bow":{"joints":[-65,80,-45,117,65,80,45,117],"amp":2,"rate":1.2},"sit":{"joints":[-62,78,-31,125,62,78,31,125],"amp":2,"rate":1.5},"crouch":{"joints":[-67,75,-44,106,67,75,44,106],"amp":3,"rate":1.7},"jump":{"joints":[-79,14,-93,-47,79,14,93,-47],"amp":5,"rate":3},"march":{"joints":[-65,70,-44,88,65,70,44,88],"amp":7,"rate":4},"sneak":{"joints":[-70,52,-84,35,70,52,84,35],"amp":4,"rate":3},"turn":{"joints":[-66,76,-52,113,66,76,52,113],"amp":4,"rate":2}});
 const CUSTOM_ART_SETS=new Set(['forest','river','beach','laboratory','theatre','library','hospital','mountain']);
+const SPATIAL_SETS=new Set(['basement','server-room','school','gym','warehouse','bridge','square','station']);
 const EXTRA_SETS=Object.freeze({"library":{"name":"Библиотека","base":"archive","kind":"shelves","a":"#655043","b":"#bf976c"},"school":{"name":"Школа","base":"office","kind":"board","a":"#5f796d","b":"#c7be91"},"hospital":{"name":"Больница","base":"office","kind":"bed","a":"#7c9999","b":"#d2e2dc"},"kitchen":{"name":"Кухня","base":"home","kind":"counters","a":"#9c7962","b":"#e2c3a0"},"restaurant":{"name":"Ресторан","base":"cafe","kind":"tables","a":"#845345","b":"#cfac77"},"hotel":{"name":"Отель","base":"home","kind":"doors","a":"#86745d","b":"#cabfa0"},"court":{"name":"Суд","base":"archive","kind":"columns","a":"#705b4b","b":"#b59771"},"museum":{"name":"Музей","base":"archive","kind":"frames","a":"#69707e","b":"#c6b69a"},"theatre":{"name":"Театр","base":"cafe","kind":"stage","a":"#663e58","b":"#dba768"},"factory":{"name":"Завод","base":"workshop","kind":"machines","a":"#55636c","b":"#a5a694"},"warehouse":{"name":"Склад","base":"archive","kind":"crates","a":"#66594c","b":"#b99767"},"laboratory":{"name":"Лаборатория","base":"office","kind":"tubes","a":"#456e77","b":"#8fd8c9"},"server-room":{"name":"Серверная","base":"workshop","kind":"racks","a":"#20334d","b":"#55c5ae"},"bunker":{"name":"Бункер","base":"archive","kind":"pipes","a":"#50594d","b":"#a6a88a"},"basement":{"name":"Подвал","base":"archive","kind":"pipes","a":"#4e4351","b":"#a68c79"},"newsroom":{"name":"Редакция","base":"office","kind":"screens","a":"#41566f","b":"#91b4c7"},"post-office":{"name":"Почта","base":"archive","kind":"crates","a":"#79664c","b":"#c6ab7c"},"gym":{"name":"Спортзал","base":"office","kind":"gym","a":"#4b626a","b":"#a7bfa9"},"garage":{"name":"Гараж","base":"workshop","kind":"machines","a":"#46495a","b":"#c99962"},"train":{"name":"Вагон поезда","base":"office","kind":"doors","a":"#536c77","b":"#b5ccba"},"airport":{"name":"Аэропорт","base":"station","kind":"planes","a":"#5a8296","b":"#c7d9d8"},"metro":{"name":"Метро","base":"station","kind":"tunnel","a":"#536173","b":"#8bb3c0"},"bridge":{"name":"Мост","base":"alley","kind":"bridge","a":"#37546f","b":"#adc2ce"},"river":{"name":"Набережная","base":"park","kind":"water","a":"#436779","b":"#91bfbd"},"forest":{"name":"Лес","base":"park","kind":"forest","a":"#294a40","b":"#7d9d70"},"mountain":{"name":"Горы","base":"park","kind":"mountains","a":"#42566f","b":"#d9d9cb"},"desert":{"name":"Пустыня","base":"park","kind":"dunes","a":"#b08053","b":"#e6c18b"},"beach":{"name":"Пляж","base":"park","kind":"water","a":"#397b89","b":"#e3d4a2"},"square":{"name":"Площадь","base":"alley","kind":"plaza","a":"#7d7771","b":"#d9be99"},"market":{"name":"Рынок","base":"alley","kind":"market","a":"#8c604d","b":"#ddb78a"},"village":{"name":"Деревня","base":"park","kind":"houses","a":"#637e59","b":"#d6bc89"},"harbor":{"name":"Порт","base":"station","kind":"boats","a":"#496877","b":"#c6b8a0"},"snow":{"name":"Зимняя улица","base":"alley","kind":"snow","a":"#829bb2","b":"#dce8e9"},"rain":{"name":"Дождливая улица","base":"alley","kind":"rain","a":"#405269","b":"#b3c9d8"}});
 const palettes={
  amber:{accent:'#ffb86c',accentDark:'#e27942',sky:'#081831',base:'#201929',secondary:'#4ee1cf',pink:'#ef739b'},
@@ -447,6 +448,7 @@ class MotionEngine {
  }
  // Each new set has its own layout, palette and architectural/prop layer.
  environment(t,P,id){
+  if(this.options.characterStyle==='graphic'&&SPATIAL_SETS.has(id)){this.spatialSet(t,P,id);return true;}
   const e=EXTRA_SETS[id];if(!e)return false;
   if(this.options.characterStyle==='graphic'&&CUSTOM_ART_SETS.has(id)){this.illustratedSet(t,P,id);return true;}
   if(this.options.characterStyle==='graphic'&&id==='factory'){this.comicSet(t,P,id);return true;}
@@ -737,11 +739,77 @@ class MotionEngine {
   }
   c.restore();
  }
+ // Dedicated location geometry: one shared perspective, no generic wall overlay.
+ spatialSet(t,P,id){
+  const c=this.c,W=432,H=768,vx=216,vy=350;
+  const g=(x,y,u,v,a,b)=>{const k=c.createLinearGradient(x,y,u,v);k.addColorStop(0,a);k.addColorStop(1,b);return k;};
+  const box=(x,y,w,h,col,r=0,edge)=>rounded(c,x,y,w,h,r,col,edge,1);
+  const outdoor=['bridge','square','station'].includes(id);
+  c.save();
+  const wall={basement:'#655b50','server-room':'#364c59',school:'#87958a',gym:'#747f87',warehouse:'#786c58',bridge:'#687b83',square:'#8d8277',station:'#627781'}[id];
+  const dark=tint(wall,.46),light=tint(wall,1.32);
+  box(0,0,W,H,g(0,0,0,H,outdoor?'#607f93':dark,outdoor?'#c5b6a0':wall));
+  if(!outdoor){
+   polygon(c,[[0,0],[432,0],[319,143],[113,143]],tint(wall,.75));
+   polygon(c,[[0,0],[113,143],[113,415],[0,548]],dark);
+   polygon(c,[[432,0],[319,143],[319,415],[432,548]],tint(wall,.68));
+   box(113,143,206,272,g(113,143,319,415,tint(wall,1.14),wall));
+   for(let i=0;i<4;i++){const d=1-i*.23,y=22+i*34;box(216-65*d,y,130*d,7*d,g(150,y,280,y,'#e6dfc1',light),2);}
+  }else{
+   for(let i=0;i<3;i++){const y=210+i*52;for(let j=0;j<9;j++){const x=j*58-42,h=30+(j*19+i*23)%70;box(x,y-h,49,h,tint(wall,.85+i*.09));}}
+  }
+  const floorY=outdoor?vy:415;
+  polygon(c,[[0,outdoor?vy:548],[113,floorY],[319,floorY],[432,outdoor?vy:548],[432,H],[0,H]],g(0,floorY,0,H,light,dark));
+  c.save();c.globalAlpha=.32;
+  for(let i=-5;i<=5;i++)line(c,vx,floorY,vx+i*120,H,dark,1.2);
+  for(let i=1;i<=9;i++){const y=floorY+(H-floorY)*(i/9)**2;line(c,0,y,W,y,dark,1.2);}
+  c.restore();
+  if(id==='school'){
+   box(125,169,182,122,'#304e44',3,'#d2b48c');box(122,291,188,6,'#8d775b');
+   for(let j=0;j<4;j++)line(c,139,190+j*19,249-j*12,190+j*19,'#b4c9b4',1.2);
+   for(const side of [-1,1]){const x=216+side*165;box(x-24,165,48,139,'#a0c5c5',1,'#d2cbb4');line(c,x,165,x,304,wall,2);line(c,x-24,225,x+24,225,wall,2);}
+  }else if(id==='server-room'||id==='warehouse'){
+   for(const side of [-1,1])for(let j=3;j>=0;j--){const d=1-j*.22,x=vx+side*(42+130*d),y=420+100*d,w=91*d,h=310*d;
+    const body=id==='server-room'?'#263641':'#785d40',edge=tint(body,.55);
+    polygon(c,[[x-w/2,y-h],[x+w/2,y-h],[x+w*.64,y-h-16*d],[x-w*.34,y-h-16*d]],tint(body,1.35),edge,1);
+    box(x-w/2,y-h,w,h,body,2,edge);
+    polygon(c,[[x+w/2,y-h],[x+w*.64,y-h-16*d],[x+w*.64,y-16*d],[x+w/2,y]],tint(body,.62),edge,1);
+    for(let k=0;k<6;k++){const yy=y-h+(k+.3)*h/6;box(x-w*.42,yy,w*.84,h*.12,tint(body,1.24),2,edge);
+     if(id==='server-room'){for(let n=0;n<5;n++){line(c,x-w*.34+n*6*d,yy+8*d,x-w*.34+n*6*d,yy+19*d,'#111e29',1.4*d);}circle(c,x+w*.29,yy+9*d,2.2*d,Math.sin(t*2+k+j)>0?'#86d4b1':'#b8915d');}
+     else{line(c,x-w*.35,yy+3*d,x+w*.35,yy+h*.1,edge,1.3);line(c,x-w*.35,yy+h*.1,x+w*.35,yy+3*d,edge,1.3);}
+    }
+   }
+  }else if(id==='basement'){
+   // Uneven masonry, iron pipes and a single recessed doorway.
+   for(let row=0;row<8;row++)for(let col=0;col<8;col++){let x=col*60-(row%2)*30,y=128+row*34;if(x>95&&x<300)box(x,y,58,32,tint(wall,.83+(row*7+col*3)%5*.06),1);}
+   box(174,185,84,230,'#2b2c2b',5,'#918477');box(182,194,68,217,'#3c3a35');circle(c,238,303,4,'#a09375');
+   for(const side of [-1,1]){const x=216+side*174;line(c,x,0,x,462,'#353e40',13);line(c,x-2,0,x-2,462,'#889391',2);for(let k=0;k<5;k++)box(x-10,40+k*90,20,8,'#777d77',2);}
+  }else if(id==='gym'){
+   box(125,164,182,166,g(125,164,307,330,'#a9b9bb','#718b92'),3,'#4b5861');
+   for(let i=1;i<3;i++)line(c,125+i*61,164,125+i*61,330,'#d0dbda',1.5);
+   for(const side of [-1,1]){const x=216+side*150;line(c,x-32,380,x+32,380,'#28343c',8);circle(c,x-32,380,17,'#3a444b','#7d929b',2);circle(c,x+32,380,17,'#3a444b','#7d929b',2);}
+   c.save();c.globalAlpha=.75;for(const side of [-1,1])line(c,vx+side*45,415,vx+side*135,768,'#c2b387',3);c.restore();
+  }else if(id==='bridge'){
+   // Distant span, towers, suspension cables and foreshortened railings.
+   for(const side of [-1,1]){const x=vx+side*116;box(x-12,100,24,283,'#56666e',2,'#394b54');box(x-17,95,34,12,'#91a5a8',2);for(let j=0;j<6;j++)line(c,x,112,vx+side*(42+j*39),425,'#a4b4b7',1.4);}
+   for(const side of [-1,1]){line(c,vx+side*35,327,vx+side*246,600,'#3d505a',5);line(c,vx+side*35,345,vx+side*246,654,'#9aabae',2);for(let j=0;j<6;j++){const d=(j+1)/6,x=vx+side*(35+211*d*d),y=345+309*d*d;line(c,x,y,x,y-18-58*d,'#40525b',3*d+1);}}
+  }else if(id==='square'){
+   for(let j=0;j<5;j++){const x=j*90-9,y=168+(j*23)%40;box(x,y,83,196,tint(wall,.87+j%3*.1),1,'#605b57');polygon(c,[[x-4,y],[x+41,y-29],[x+87,y]],'#5b6266');for(let row=0;row<3;row++)for(let col=0;col<2;col++){box(x+13+col*36,y+20+row*51,18,30,'#4b5a63',2,'#c3b49d');line(c,x+13+col*36,y+47+row*51,x+31+col*36,y+47+row*51,'#c3b49d',2);}}
+   box(0,358,432,10,'#6d6c65');
+  }else if(id==='station'){
+   for(const side of [-1,1])for(let j=3;j>=0;j--){const d=1-j*.23,x=vx+side*(38+145*d),y=350+144*d;line(c,x,y,x,y-285*d,'#344750',9*d);line(c,x,y-285*d,vx,y-320*d,'#4d626c',5*d);}
+   box(126,251,180,93,'#7f929a',7,'#415562');for(let i=0;i<4;i++)box(140+i*39,266,29,35,'#354d61',3);box(132,311,168,7,'#a6b0a6');
+   line(c,119,355,0,768,'#d9b86d',4);line(c,313,355,432,768,'#d9b86d',4);
+  }
+  // Fixed, scale-dependent surface marks; no random per-frame flicker.
+  c.save();c.globalAlpha=.22;c.strokeStyle=light;c.lineWidth=.7;c.beginPath();for(let i=0;i<90;i++){const y=450+(i*83)%312,x=(i*137+19)%432,d=(y-450)/312;c.moveTo(x,y);c.lineTo(x+2+d*9,y+1);}c.stroke();c.restore();
+  c.restore();
+ }
  // Shared perspective and material pass for every remaining graphic set.
  // Existing location-specific scenery is kept; near geometry is added at
  // scene edges with depth-scaled silhouettes, rather than covering the actors.
  comicDepth(t,P,id){
-  if(this.options.characterStyle!=='graphic'||CUSTOM_ART_SETS.has(id)||['archive','alley','factory'].includes(id))return;
+  if(this.options.characterStyle!=='graphic'||CUSTOM_ART_SETS.has(id)||SPATIAL_SETS.has(id)||['archive','alley','factory'].includes(id))return;
   // Cache only deterministic, time-independent depth geometry; leave
   // moving waves, blinking equipment, and all acting at full frame rate.
   const kind=EXTRA_SETS[id]?.kind||id;
