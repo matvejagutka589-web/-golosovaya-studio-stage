@@ -299,8 +299,12 @@ function groupActors(kind,seed=0,t=0,hero=0,secondary=3,castSize=32){
    const sway=q.shift*Math.sin(t*.72+phase*6.28);
    let x=216+(col-(q.cols-1)/2)*q.spacing*(.79+depth*.21)+sway;
    let y=335+depth*155;
+   // Keep parade formation deliberate; natural crowds stagger positions and
+   // eyelines with deterministic spacing, without changing depth-row ordering.
+   const informal=['crowd','dance','workers','meeting'].includes(kind);
+   if(informal){x+=((i*41+seed)%29-14)+(row%2?9:-9);y+=((i*17+seed)%19-9);}
    if(kind==='queue'){x=64+col*76+sway;y=435+col*10;}
-   actors.push({x:clamp(x,46,386),y,scale,pose,variant,facing:kind==='march'?1:i%2?1:-1,walk:t*(1.3+phase*.4)+phase,actionStrength:.76+phase*.22,actionPhase:(t*.48+phase)%1,time:t+phase*.8,emotion:kind==='dance'||kind==='audience'?'happy':'focus'});
+   actors.push({x:clamp(x,46,386),y,scale,pose,variant,facing:kind==='march'?1:kind==='audience'||kind==='classroom'?1:i%3===0?-1:1,walk:t*(1.3+phase*.4)+phase,actionStrength:.76+phase*.22,actionPhase:(t*.48+phase)%1,time:t+phase*.8,emotion:kind==='dance'||kind==='audience'?'happy':'focus'});
   }
  }
  return actors.sort((a,b)=>(a.y+a.scale*164)-(b.y+b.scale*164));
