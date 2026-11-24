@@ -34,7 +34,7 @@ CMD ["sh","-c","if [ -d /data ]; then chown node:node /data; fi; exec runuser -u
 
 # Isolated visual acceptance stage. Chromium is NOT included in production.
 FROM studio-app AS studio-visual-proof
-RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends chromium curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /qa
 COPY studio-asset-browser-proof.mjs studio-realistic-audit.mjs studio-rig-map.mjs ./
 RUN mkdir -p /proof && (node studio-realistic-audit.mjs || echo "Realistic pilot unavailable; retain V10")
