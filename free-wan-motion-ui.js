@@ -194,7 +194,7 @@ async function acceptBatch(){
     const original=await fetch('/api/video/render/parallax-source?'+q,{headers,cache:'no-store'});
     if(!original.ok||await sourceHash(await original.blob())!==entry.sourceHash)throw Error('Исходное изображение изменилось');
     if(!same())throw Error('Проект изменился');
-    q.set('approved','1');q.set('reconstruction','1');
+    q.set('approved','1');q.set('reconstruction','1');q.set('sourceHash',entry.sourceHash);
     const result=await fetch('/api/video/render/wan-import?'+q,{method:'POST',headers:{...headers,'Content-Type':'video/mp4'},body:entry.blob,cache:'no-store'});
     const data=await result.json().catch(()=>({}));
     if(!result.ok)throw Error(data.error||'HTTP '+result.status);
