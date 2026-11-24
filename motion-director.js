@@ -266,7 +266,7 @@ function composeShots(scenes,seed){
  }
  for(let i=0;i<scenes.length;){
   const first=scenes[i];let j=i+1;
-  if(first.pair)while(j<scenes.length&&scenes[j].pair===first.pair&&scenes[j].beat===first.beat&&scenes[j].location===first.location)j++;
+  if(first.pair||first.semantic?.mode==='action')while(j<scenes.length&&scenes[j].beat===first.beat&&scenes[j].location===first.location&&scenes[j].variant===first.variant&&scenes[j].pair===first.pair&&(first.pair||scenes[j].semantic?.mode==='action'&&scenes[j].pose===first.pose))j++;
   if(j-i>1){
    const start=first.start,end=scenes[j-1].end;
    for(let k=i;k<j;k++){scenes[k].composition.eventStart=start;scenes[k].composition.eventEnd=end;}
@@ -643,7 +643,9 @@ function render(engine,seconds,transitionPass=false){
  case 'group':drawGroup(engine,scene,t,P);break;
  case 'action':{
   const moves=['walk','run','march','sneak'].includes(pose);
-  engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*p:null,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
+  const phase=eventPhase(scene,t,localTime,engine.options.characterStyle),progress=smooth(phase);
+  const strength=smooth(clamp((phase-.07)/.20))*smooth(clamp((.98-phase)/.20));
+  engine.human(t,{x:moves?100+220*progress:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,P});
   break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});if(engine.options.characterStyle!=='graphic'||scene.semantic?.computer)engine.desk(t,P);break;
