@@ -740,6 +740,18 @@ class MotionEngine {
   c.scale(torsoScale,1);
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),graphic?outline:editorial?tint(coat,.52):outline,graphic?3.3:editorial?1.7:4.5);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
+  if(graphic){
+   // Hand-inked shadow masses follow the garment and its shoulder rotation.
+   polygon(c,[[27,24],[54,37],[64,72],[71,119],[33,119],[17,96],[31,68]],tint(coat,.52));
+   polygon(c,[[-56,42],[-39,23],[-22,28],[-38,54],[-46,89],[-59,102]],tint(coatHi,1.09));
+   c.save();c.globalAlpha=.48;c.strokeStyle=tint(coat,.48);c.lineWidth=1;c.beginPath();
+   for(let j=0;j<8;j++){const x=29+j*4,y=85+j*3;c.moveTo(x,y);c.lineTo(x+9,y-12);}
+   c.stroke();c.restore();
+   for(const side of [-1,1]){
+    line(c,side*39,36,side*48,50,tint(coat,.5),1.8);
+    line(c,side*45,103,side*28,109,tint(coatHi,1.16),1.1);
+   }
+  }
   // Folds and stitched hems follow the body transform, not the camera.
   c.save();c.globalAlpha=.45;
   for(const side of [-1,1]){
@@ -923,7 +935,13 @@ class MotionEngine {
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
-   polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.72));
+   polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.66));
+   polygon(c,[[-33,-68],[-20,-75],[-11,-61],[-25,-52]],tint(skin,1.12));
+   polygon(c,[[-31,-22],[-21,-15],[-15,-5],[-28,-9]],tint(skin,.86));
+   polygon(c,[[7,-49],[18,-44],[9,-34],[5,-20],[-3,-16]],tint(skin,.82));
+   c.save();c.globalAlpha=.36;c.lineWidth=.8;c.strokeStyle=tint(skin,.48);c.beginPath();
+   for(let j=0;j<6;j++){const x=19+j*2.4,y=-17+j*2;c.moveTo(x,y);c.lineTo(x+4,y-9);}
+   c.stroke();c.restore();
   }else if(editorial){
    // Less oversized head; asymmetric, tapered jaw and softly shaded facial planes.
    c.beginPath();c.moveTo(-36,-87);c.bezierCurveTo(-43,-111,-13,-117,15,-110);
@@ -979,6 +997,11 @@ class MotionEngine {
   }else{
    polygon(c,[[-47,-93],[-35,-122],[-3,-136],[34,-130],[43,-106],[14,-94],[-4,-83],[-12,-100],[-33,-79]],hair,outline,3);
    polygon(c,[[-16,-122],[25,-125],[36,-101],[2,-104]],'#9d6450');
+  }
+  if(graphic&&(!profile.hairStyle||['part','swept','long','bob','ponytail','bun','curly'].includes(profile.hairStyle))){
+   c.save();c.globalAlpha=.36;c.strokeStyle=tint(hair,1.65);c.lineWidth=1.4;c.beginPath();
+   for(let j=0;j<9;j++){const x=-34+j*7;c.moveTo(x,-111+(j%3)*2);c.quadraticCurveTo(x+8,-128+(j%2)*5,x+12,-119);}
+   c.stroke();c.restore();
   }
   // V14: animation-friendly brows, soft eyelids and gaze — no binary blink jumps.
   const surprise=emotion==='surprise'||pose==='recoil',angry=emotion==='angry',sad=emotion==='sad',happy=emotion==='happy';
