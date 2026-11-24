@@ -54,8 +54,10 @@ function semanticBeat(str,prior,seed){
  if(/показал[аи]? книгу|показывал[аи]? книгу/i.test(str))pose='book';
  if(!explicit&&!movement&&/осмотрел|осмотрела|изучал|изучала|рассматривал/i.test(str)){mode='action';pose='inspect';}
  if(/наступил закат|поднялся туман|начался дождь|пош[её]л снег/i.test(str)&&!roles.length){mode='action';pose='idle';}
- const costume=actor===12?'business':actor===20?'period':actor===2||actor===19?'sport':null;
- return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,explicitActor:roles.length>0};
+ const social=/друг|друз|подарок|пожали руки|дали пять|в кафе/i.test(str);
+ const costume=social?'casual':actor===12?'business':actor===20?'period':actor===2||actor===19?'sport':prior?.costume==='casual'?'casual':null;
+ const prop=/образец|пробирк/i.test(str)?'sample':null;
+ return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,prop,explicitActor:roles.length>0};
 }
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
@@ -467,9 +469,10 @@ function drawPair(engine,scene,t,phase,P){
  const graphic=engine.options.characterStyle==='graphic';
  const exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
  const receiverHold=graphic&&exchange?smooth(clamp((phase-.54)/.24)):0;
- const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,viewAngle:1.10,actionStrength:q.strength,actionPhase:phase,P};
- const a=engine.human(t,{...base,x:122,y:432,variant:scene.variant,facing:1,contactTarget:q.a});
- const b=engine.human(t,{...base,x:310,y:432,variant:scene.secondaryVariant,facing:-1,actionStrength:Math.max(q.strength,receiverHold*.58),contactTarget:receiverHold>0?{x:q.b.x+receiverHold*48,y:q.b.y+receiverHold*20}:q.b});
+ const base={scale:graphic?1.10:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.67,viewAngle:graphic?.68:1.10,actionStrength:q.strength,actionPhase:phase,costume:scene.semantic?.costume,P};
+ const approach=graphic?12*q.strength:0;
+ const a=engine.human(t,{...base,x:122+approach,y:graphic?412:432,variant:scene.variant,facing:1,contactTarget:q.a});
+ const b=engine.human(t,{...base,x:310-approach,y:graphic?412:432,variant:scene.secondaryVariant,facing:-1,actionStrength:Math.max(q.strength,receiverHold*.58),contactTarget:receiverHold>0?{x:q.b.x+receiverHold*48,y:q.b.y+receiverHold*20}:q.b});
  const aw=a.wrist,bw=b.wrist;
  const x=aw.x+(bw.x-aw.x)*q.acquired,y=aw.y+(bw.y-aw.y)*q.acquired;
  if(['high-five','fist-bump'].includes(kind))return;
@@ -718,11 +721,29 @@ function render(engine,seconds,transitionPass=false){
   const graphic=engine.options.characterStyle==='graphic';
   const travel=moves&&graphic?208:220;
   const actorX=moves?(graphic?112:100)+travel*progress:216;
+  if(graphic&&scene.semantic?.prop==='sample'){
+   const h=484-32*smooth(phase),a=engine.human(t,{x:220,y:420,scale:1.35,pose:'inspect',emotion:'focus',variant:v,gazeY:.65,actionStrength:.9,actionPhase:phase,handTargets:{'-1':{x:196,y:h,strength:1},'1':{x:238,y:h-8,strength:1}},prop:'sample',P});
+   break;
+  }
   engine.human(t,{x:actorX,y:moves&&graphic?426:438,scale:moves&&graphic?.94:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?travel*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,costume:scene.semantic?.costume,P});
   break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});if(engine.options.characterStyle!=='graphic'||scene.semantic?.computer)engine.desk(t,P);break;
  case 'device':{
+  if(engine.options.characterStyle==='graphic'){
+   // A workstation in the same physical world, with a seated operator and fingers on the keyboard.
+   const x=222,y=431;
+   rect(c,128,493,91,117,'#374750',9);rect(c,150,603,47,11,'#253139',3);
+   engine.human(t,{x:172,y:418,scale:1.10,pose:'type',seated:true,emotion:'focus',variant:v,viewAngle:.72,gazeX:.85,gazeY:.3,costume:'casual',handTargets:{'-1':{x:199+Math.sin(t*17)*4,y:521,strength:1},'1':{x:239+Math.sin(t*21)*4,y:522,strength:1}},actionStrength:1,P});
+   // Desk front and legs occlude lower body, not the hands or the monitor.
+   c.fillStyle='#809196';c.beginPath();c.moveTo(112,535);c.lineTo(345,535);c.lineTo(383,557);c.lineTo(93,557);c.closePath();c.fill();
+   rect(c,93,557,290,16,'#4f626b',2);rect(c,107,572,12,89,'#33464e',2);rect(c,355,572,12,89,'#33464e',2);
+   rect(c,194,523,73,12,'#293c46',3);for(let j=0;j<9;j++)for(let k=0;k<2;k++)rect(c,198+j*7,525+k*4,5,2,'#a0b3b4',.5);
+   rect(c,265,358,122,124,'#182b36',7);rect(c,273,366,106,104,'#35525d',4);rect(c,320,482,12,47,'#536a73',2);rect(c,298,527,55,5,'#31454d',2);
+   for(let j=0;j<8;j++){const col=j%3===0?'#dfb88b':'#7ecab9';rect(c,282,378+j*10,21+(j*19)%57,3,col,1);}
+   rect(c,285,458,90,4,'#668f9a',1);circle(c,326,475,2,'#91d4bd');
+   break;
+  }
   engine.liveMonitor(6.6+p*2,P);
   if(scene.shot==='over-shoulder')
    engine.human(t,{x:340,y:508,scale:.99,pose:'type',emotion:'focus',variant:v,P});
@@ -746,9 +767,9 @@ function render(engine,seconds,transitionPass=false){
   if(coverage==='reaction'){
    // Listen over the foreground partner's shoulder; hero remains visible.
    engine.human(t,{x:222,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
-     facing:1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
+     facing:1,gazeX:.62,costume:scene.semantic?.costume,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
    engine.human(t,{x:366,y:511,scale:1.06,pose:partnerPose,emotion:secondEmotion,variant:second,
-     facing:-1,gazeX:.60,actionStrength:firstTalking?listenerStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+     facing:-1,gazeX:.60,costume:scene.semantic?.costume,actionStrength:firstTalking?listenerStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else if(coverage==='reverse'){
    // Reverse angle gives the other character visual priority.
    engine.human(t,{x:66,y:511,scale:1.06,pose:mainPose,emotion:firstEmotion,variant:v,
@@ -757,9 +778,9 @@ function render(engine,seconds,transitionPass=false){
      facing:-1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else{
    giver=engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
-     facing:1,gazeX:.65,actionStrength:interaction||firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:actorSpeech,contactTarget,P});
+     facing:1,gazeX:.65,costume:scene.semantic?.costume,actionStrength:interaction||firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:actorSpeech,contactTarget,P});
    receiver=engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
-     facing:-1,gazeX:.65,actionStrength:interaction||!firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:partnerSpeech,contactTarget,P});
+     facing:-1,gazeX:.65,costume:scene.semantic?.costume,actionStrength:interaction||!firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:partnerSpeech,contactTarget,P});
   }
   if(handoff){
    // The prop enters in the giver's hand, meets the receiver at the midpoint,
@@ -788,6 +809,13 @@ function render(engine,seconds,transitionPass=false){
    break;
   }rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
  case 'evidence':{
+  if(engine.options.characterStyle==='graphic'&&scene.semantic?.document){
+   // Physical discovery: the same letter follows the hand, not an isolated floating panel.
+   const q=smooth(clamp(localTime/.7));
+   rect(c,29,441,115,126,'#68503c',5);rect(c,37,448,99,33,'#a38662',3);rect(c,37,485,99,34,'#7b6049',3);rect(c,37,523,99,34,'#7b6049',3);for(let j=0;j<3;j++)rect(c,76,461+j*37,20,4,'#c1a278',1);
+   engine.human(t,{x:231,y:420,scale:1.26,pose:'reach',emotion:'focus',variant:v,facing:-1,gazeX:.68,gazeY:.4,costume:scene.semantic?.costume,actionStrength:1,actionPhase:localTime,contactTarget:{x:105+q*70,y:481-q*40,strength:1},prop:'envelope',P});
+   break;
+  }
   if(scene.shot==='discovery'){
    // Discovery shot: envelope emerges from a lit archival drawer with the actor in foreground.
    rect(c,27,169,289,250,'#3b2e34',11);rect(c,40,183,266,190,'#745943',7);
