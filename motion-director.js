@@ -461,7 +461,10 @@ function render(engine,seconds,transitionPass=false){
  // World-space light anchor shared by all actors in a shot, including crowds.
  const baseMood=window.MotionCinema?.MOODS?.[location]||window.MotionCinema?.MOODS?.[window.MotionEngine?.environments?.[location]?.base];
  const key=atmosphere==='sunset'?[390,190]:atmosphere==='moonlight'?[72,96]:atmosphere==='spotlight'?[216,35]:atmosphere==='neon'?[42,180]:baseMood?.key||(['laboratory','server-room','factory','garage','bunker'].includes(location)?[88,165]:[322,125]);
- engine._sceneLight={key};
+ const lightPresets={sunset:{color:'#ffc17a',fill:'#8e93be',power:1.16,softness:.42,beam:true},moonlight:{color:'#a2c6ed',fill:'#556c95',power:.70,softness:.55,beam:true},spotlight:{color:'#ffe0b0',fill:'#53647c',power:1.24,softness:.22,beam:true},neon:{color:'#e6a1df',fill:'#61c8cf',power:1.0,softness:.48,beam:false},fog:{color:'#d2e1de',fill:'#a3b9c4',power:.85,softness:.95},rain:{color:'#b2ccdf',fill:'#647e9a',power:.82,softness:.85},storm:{color:'#aac3e7',fill:'#596c8f',power:.69,softness:.78},snow:{color:'#e5eff4',fill:'#a0b9cf',power:1.03,softness:.90},smoke:{color:'#e0bd91',fill:'#858383',power:.82,softness:.90},emergency:{color:Math.sin(t*2.2)>0?'#f1a49a':'#9abaf8',fill:'#66738d',power:1.06,softness:.4}};
+ const interior=['archive','factory','library','office','workshop','theatre','bunker','basement','museum','church'].includes(location);
+ engine._sceneLight={key,color:interior?'#f2cf9c':'#e9d9bd',fill:interior?'#728aab':'#8caab9',power:1,softness:interior?.45:.72,beam:interior,...lightPresets[atmosphere]};
+ if(!scene.qaFallback)engine.comicLighting?.(t,P,'back');
  engine.weather?.(t,P,atmosphere,'back',1);
  switch(scene.mode){
 
@@ -659,6 +662,7 @@ function render(engine,seconds,transitionPass=false){
   (scene.composition?.horizontal||0)*.18;
  engine.foreground(t,P,location,nearMotion,!scene.qaFallback&&engine.options.depthMotion!==false);
  engine.weather?.(t,P,atmosphere,'front',.75);
+ if(!scene.qaFallback)engine.comicLighting?.(t,P,'front');
  c.restore();
  // V16 grade belongs to each moving source shot, before blending / subtitles.
  // Rendering it once per shot prevents double-grading during a dissolve.
