@@ -8,7 +8,7 @@ for(const file of ['motion-director.js','motion-quality.js']){
 }
 const D=sandbox.window.MotionDirector,Q=sandbox.window.MotionQuality;
 assert.equal(D.version,16);
-assert.equal(Q.version,12);
+assert.ok(Q.version>=12,'Quality API retains V12 contract');
 const stories=[
  'В старом архиве исследователь нашёл письмо. Затем прочитал его. Потом побежал за преступником по тёмному переулку. Разгадка оказалась неожиданной.',
  'Два друга встретились в кафе. Они долго говорили. В конце друзья пожали друг другу руки и улыбнулись.',
