@@ -79,8 +79,8 @@ function join(parts){
  let at=0;for(const chunk of parts){bytes.set(chunk,at);at+=chunk.length;}
  return bytes;
 }
-function zipFiles(files){
- if(!Array.isArray(files)||files.length<1||files.length>6)throw Error('Неверный список файлов для ZIP.');
+function zipFiles(files,{batch=false}={}){
+ if(!Array.isArray(files)||files.length<1||files.length>(batch?32:6))throw Error('Неверный список файлов для ZIP.');
  let offset=0;const locals=[],directories=[];
  for(const [name,content] of files){
   if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name))throw Error('Неверное имя файла в ZIP.');
@@ -99,6 +99,7 @@ function zipFiles(files){
   d.setUint16(28,filename.length,true);d.setUint32(42,offset,true);
   dir.set(filename,46);directories.push(dir);
   offset+=header.length+data.length;
+  if(offset>24*1024*1024)throw Error('GPU-пакет превышает 24 МБ.');
  }
  const center=join(directories),end=new Uint8Array(22),e=new DataView(end.buffer);
  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);
