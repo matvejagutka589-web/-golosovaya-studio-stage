@@ -575,11 +575,15 @@ function render(engine,seconds,transitionPass=false){
   panel(c,78,handoff?'ПЕРЕДАЧА ПИСЬМА':handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);
   break;
  }
- case 'portrait':{const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
+ case 'portrait':{const comic=engine.options.characterStyle==='graphic';const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:comic?420:460,scale:comic?1.83:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';if(!['alley','station','park'].includes(location))rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
   else engine.human(t,{x:360-p*87,y:519,scale:.61,pose:running?'run':'walk',
    emotion:'focus',walk:t*1.5+.7,variant:second,P});break;}
- case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
+ case 'history':if(engine.options.characterStyle==='graphic'){
+   // Historical cutaway is grounded in the set rather than a floating title card.
+   engine.human(t,{x:226,y:415,scale:1.43,pose:pose==='read'?'read':pose==='think'?'think':'listen',emotion:'focus',variant:v,actionStrength:acting,actionPhase:localTime,P});
+   break;
+  }rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
  case 'evidence':{
   if(scene.shot==='discovery'){
    // Discovery shot: envelope emerges from a lit archival drawer with the actor in foreground.
