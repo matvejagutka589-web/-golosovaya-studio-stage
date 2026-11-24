@@ -61,6 +61,21 @@ function apply(c,t,details={},selected='cinema'){
   [1,mode==='noir'?'#253548':'#b8784d']
  ]);
  c.fillRect(0,0,W,H);
+ // Make artistic presets meaningfully distinct while keeping all drawn details.
+ // Saturation blend with a neutral grey field reduces color without a costly pixel loop.
+ if(mode==='noir'){
+  c.globalCompositeOperation='saturation';c.globalAlpha=.68;
+  c.fillStyle='#888888';c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='multiply';c.globalAlpha=.12;
+  c.fillStyle=gradient(c,[[0,'#6b859f'],[.57,'#b0c0cf'],[1,'#8199ad']]);
+  c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='source-over';
+ }else if(mode==='warm'){
+  c.globalCompositeOperation='soft-light';c.globalAlpha=.32;
+  c.fillStyle=gradient(c,[[0,'#f2af63'],[.48,'#c97d4e'],[1,'#ffc887']]);
+  c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='source-over';
+ }
  // Guided shafts in the background at a safe 4% alpha, not intense washout.
  if(details.enableBeams!==false&&mode!=='noir'){
   c.save();c.globalCompositeOperation='screen';c.globalAlpha=(mode==='warm'?.055:.040)*energy;
