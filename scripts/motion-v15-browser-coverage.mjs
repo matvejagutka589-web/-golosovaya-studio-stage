@@ -66,13 +66,23 @@ try{
    engine.setOptions({plan,duration:8,style:'amber',captions:[],transitionStyle:'cut',
     depthMotion:true,showSceneLabels:false});
    const at=first.start+(first.end-first.start)*.57;
+   let humans=0,robots=0;
+   const oldHuman=engine.human.bind(engine),oldBot=engine.bot.bind(engine);
+   engine.human=(...args)=>{humans++;return oldHuman(...args)};
+   engine.bot=(...args)=>{robots++;return oldBot(...args)};
    engine.draw(at);
+   engine.human=oldHuman;engine.bot=oldBot;
+   if(shot.mode==='chase'){
+    if(robots!==0)throw Error('Chase uses a robot instead of a human pursuer: '+shot.id);
+    if(shot.shot!=='reaction'&&humans<2)
+     throw Error('Missing real second human pursuer in '+shot.id);
+   }
    const raw=engine.c.getImageData(0,0,432,768).data;
    const patch=[],width=432;
    for(let y=115;y<620;y+=17)for(let x=38;x<395;x+=17){
     const i=(y*width+x)*4;patch.push(raw[i],raw[i+1],raw[i+2]);
    }
-   values.push({id:shot.id,image:canvas.toDataURL('image/png').split(',').pop(),patch});
+   values.push({id:shot.id,image:canvas.toDataURL('image/png').split(',').pop(),patch,humans,robots});
   }
   return values;
  },shots);
@@ -84,7 +94,7 @@ try{
   await writeFile(join(out,file),bytes);
   const hash=createHash('sha256').update(bytes).digest('hex').slice(0,16);
   hashes.add(hash);frames[item.id]=item.patch;
-  result.push({id:item.id,file,bytes:bytes.length,hash});
+  result.push({id:item.id,file,bytes:bytes.length,hash,humans:item.humans,robots:item.robots});
  }
  assert.equal(hashes.size,shots.length,'At least two director setups are visually identical');
  function diff(a,b){let d=0;for(let i=0;i<a.length;i++)d+=Math.abs(a[i]-b[i]);return d/a.length}
