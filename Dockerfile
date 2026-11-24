@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim AS assets-build
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /assets
-COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs ./
+COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs studio-performance.mjs ./
 RUN npm install --no-save --no-package-lock three@0.180.0 esbuild@0.25.10 && ./node_modules/.bin/esbuild motion-assets-entry.js --bundle --format=esm --minify --outfile=motion-assets.bundle.js && node studio-assets-build.mjs
 
 FROM node:22-bookworm-slim AS studio-app
@@ -42,4 +42,3 @@ RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/
 # Read cached, synthetic motion proofs for visual review through build logs.
-RUN node -e 'const fs=require("fs"),cp=require("child_process");for(const id of ["history","mystery","science","technology","travel","friendship"]){const path="/app/studio-visual-proof/diagnostic-"+id+".webm";if(!fs.existsSync(path))continue;const jpeg=cp.execFileSync("ffmpeg",["-v","error","-i",path,"-vf","fps=1/2,scale=144:256,tile=3x2","-frames:v","1","-c:v","mjpeg","-q:v","8","-f","image2pipe","pipe:1"],{maxBuffer:2000000});const b=jpeg.toString("base64"),chunks=b.match(/.{1,1800}/g);for(let i=0;i<chunks.length;i++){console.log("QA_IMAGE "+id+" "+i+"/"+chunks.length+" "+chunks[i]);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,220);}}'

@@ -371,8 +371,8 @@ function actingArc(p,pose){
  const load=pose==='jump'?r(.02,.15)*(1-r(.15,.26)):0,land=pose==='jump'?r(.68,.79)*(1-r(.79,.99)):0;
  return {hold,jump,load,land,lean:pose==='recoil'?-.13*hold:pose==='inspect'||pose==='read'?.09*hold:pose==='reach'?.12*hold:0};
 }
-function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1}){
- if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide});
+function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1,interaction=null}){
+ if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide,interaction});
  const i=((Number(variant)||0)%32+32)%32,skin=skins[i%6],coat=i===10||i===15?'#d3dad3':palette[(i*5)%6],trouser='#303c43',h=1+(i%5-2)*.035,slim=.88+(i%4)*.06;
  const to=a=>[x+a[0]*Math.cos(yaw)+a[2]*Math.sin(yaw),a[1]*h,z-a[0]*Math.sin(yaw)+a[2]*Math.cos(yaw)];
  const local=a=>{const v=sub(a,[x,0,z]);return [v[0]*Math.cos(yaw)-v[2]*Math.sin(yaw),v[1]/h,v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];};
@@ -492,8 +492,8 @@ function render(engine,seconds){
   const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind),exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
   const high=kind==='high-five',pump=kind==='handshake'?Math.sin(p*Math.PI*6)*.025*q:0,yy=(high?1.58:1.23)+pump;
   const xa=-.43,xb=.43,receive=exchange?smooth((p-.51)/.27):0;
-  const aa=actor(w,{...A,x:xa,yaw:.65,pose:high?'wave':contact?'handoff':pose,contactSide:1,target:contact?[mix(-.24,-.022,q),yy,.23]:null});
-  const bb=actor(w,{...A,x:xb,yaw:-.65,variant:s.secondaryVariant,pose:contact?'handoff':'idle',contactSide:-1,target:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
+  const aa=actor(w,{...A,x:xa,yaw:.65,pose:high?'wave':contact?'handoff':pose,contactSide:1,interaction:kind,target:contact?[mix(-.24,-.022,q),yy,.23]:null});
+  const bb=actor(w,{...A,x:xb,yaw:-.65,variant:s.secondaryVariant,pose:contact?'handoff':'idle',contactSide:-1,interaction:kind,target:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
   if(exchange){const q2=smooth((p-.43)/.12),at=add(mul(aa.hands[1],1-q2),mul(bb.hands[-1],q2));if(asset&&s.composition?.detailPair)w.focusAt(at);w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
  } else if(m==='device'){chair(w,-.36,.03);w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}

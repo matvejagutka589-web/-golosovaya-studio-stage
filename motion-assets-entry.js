@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
+import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -43,7 +44,8 @@ async function prepare(){
 function mapBones(root){
  const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
  const r=resolveRig([...names.keys()]),chain=obj=>{const a=names.get(obj.upper),b=names.get(obj.fore),c=names.get(obj.hand);return a&&b&&c?{upper:a,fore:b,hand:c}:null;};
- return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),coverage:rigCoverage(r)};
+ const fingers={};for(const side of [-1,1]){const suffix=side===1?'R':'L';fingers[side]=['Index','Middle','Ring','Pinky','Thumb'].map(name=>[1,2,3,4].map(j=>names.get(name+j+'.'+suffix)).filter(Boolean));}
+ return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest'),fingers,coverage:rigCoverage(r)};
 }
 function rotateToward(bone,child,goal,amount=1){
  bone.updateWorldMatrix(true,true);
@@ -83,15 +85,15 @@ function makeCharacter(id,variant){
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
- const {arms,legs,head,hip,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
+ const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[];root.traverse(o=>{if(o.isBone)rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);});
- return {id,holder,root,mixer,clips,arms,legs,head,hip,coverage,rest,actions:new Map()};
+ return {id,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
  return c.actions.get(name);
 }
-function animate(c,pose,t,p){
+function animate(c,pose,t,p,distance=0){
  // Explicit absolute clip time: exports are deterministic even with nonsequential seeks.
  for(const [b,pos,q,s] of c.rest){b.position.copy(pos);b.quaternion.copy(q);b.scale.copy(s);}
  c.mixer.stopAllAction();
@@ -99,11 +101,36 @@ function animate(c,pose,t,p){
  const loc=['walk','run','march','sneak'].includes(pose),one=['wave','handoff','handshake','reach','recoil','gesture','point','lift'].includes(pose);
  const weight=move===idle?0:one?smooth(p/.15)*smooth((1-p)/.15):1;
  idle.reset().play();idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-weight);
- if(move!==idle){move.reset().play();move.time=one?clamp(p)*Math.max(.001,move.getClip().duration-.001):t*(loc&&pose==='run'?1.05:1)%move.getClip().duration;move.setEffectiveWeight(weight);}
+ if(move!==idle){move.reset().play();move.time=one?clamp(p)*Math.max(.001,move.getClip().duration-.001):loc?(stridePhase(distance,pose)%1)*move.getClip().duration:t%move.getClip().duration;move.setEffectiveWeight(weight);}
  c.mixer.update(0);
  if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);if(c.head&&pose==='gesture')c.head.rotateY(.08*Math.sin(p*Math.PI*2));
  c.holder.updateMatrixWorld(true);
 }
+// Palm direction and finger curl are derived from the imported bone axes,
+// not guessed global Euler axes. Point the metacarpals toward the object.
+function gripHand(c,side,kind,forward){
+ const wrist=c.arms[side].hand,chains=c.fingers[side],middle=chains[1]?.[0],index=chains[0]?.[0],pinky=chains[3]?.[0];
+ if(!middle||!index||!pinky)return;
+ wrist.updateWorldMatrix(true,true);
+ const origin=wrist.getWorldPosition(new T.Vector3()),dir=middle.getWorldPosition(new T.Vector3()).sub(origin),across=index.getWorldPosition(new T.Vector3()).sub(pinky.getWorldPosition(new T.Vector3()));
+ if(dir.lengthSq()<1e-8||across.lengthSq()<1e-8)return;
+ // Align palm's finger direction, keeping the animated wrist twist bounded.
+ const goal=v(forward);if(goal.lengthSq()>1e-8){const end=origin.clone().add(goal.normalize().multiplyScalar(dir.length()));rotateToward(wrist,middle,end,.72);}
+ wrist.updateWorldMatrix(true,true);
+ const front=middle.getWorldPosition(new T.Vector3()).sub(wrist.getWorldPosition(new T.Vector3())).normalize();
+ const span=index.getWorldPosition(new T.Vector3()).sub(pinky.getWorldPosition(new T.Vector3())).normalize();
+ // Palmar normal determined from handedness and metacarpal layout.
+ const palm=new T.Vector3().crossVectors(front,span).normalize().multiplyScalar(side);
+ const curl=gripCurl[kind]??.22;
+ for(let f=0;f<chains.length;f++){const chain=chains[f];for(let j=0;j<Math.min(3,chain.length-1);j++){
+  const bone=chain[j],child=chain[j+1],p=bone.getWorldPosition(new T.Vector3()),direction=child.getWorldPosition(new T.Vector3()).sub(p),length=direction.length();
+  if(length<1e-6)continue;
+  const bend=curl*(f===4?.65:j===0?.68:1.02);
+  const target=p.clone().add(direction.normalize().multiplyScalar(Math.cos(bend)*length)).addScaledVector(palm,Math.sin(bend)*length);
+  rotateToward(bone,child,target,.9);
+ }}
+}
+function palmCenter(c,side){const wrist=c.arms[side].hand.getWorldPosition(new T.Vector3()),middle=c.fingers[side][1]?.[0];return middle?wrist.lerp(middle.getWorldPosition(new T.Vector3()),.62).toArray():wrist.toArray();}
 // Coherent material profiles, no random frame-to-frame noise. The grade
 // operates in linear light before the Three.js ACES/output conversion.
 const LOOKS={
@@ -270,10 +297,11 @@ class World{
   this.staticRoot.add(this.sets.get(id));
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1}=args;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null}=args;
   const id=choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
-  c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p);
+  c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance);
+  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){
@@ -286,19 +314,28 @@ class World{
    }
   }
   c.holder.updateMatrixWorld(true);
-  const manual=['read','book','inspect','write','type','camera','carry','lift'].includes(pose);
+  const worldPoint=local=>{const q=v(local).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};
   for(const side of [-1,1]){
-   let dest=targets?.[side]||(side===contactSide?target:null);
-   if(!dest&&manual){const local=new T.Vector3(side*.12,pose==='camera'?1.48:seated?.90:1.13,.35);local.applyAxisAngle(new T.Vector3(0,1,0),yaw);dest=[x+local.x,local.y,z+local.z];}
-   if(dest)reach(c.arms[side],dest,[side*Math.cos(yaw),-.65,-side*Math.sin(yaw)]);
+   const explicit=targets?.[side]||(side===contactSide?target:null);
+   const dest=explicit||(profile.hands[side]?worldPoint(profile.hands[side]):null);
+   const grip=interaction==='high-five'?'open':interaction==='handshake'?'grasp':profile.grips[side]||'relaxed';
+   if(dest){
+    // Reach the wrist behind the desired palm contact, not the contact itself.
+    const toward=explicit&&interaction?new T.Vector3(-side*Math.cos(yaw),.05,side*Math.sin(yaw)):new T.Vector3(Math.sin(yaw),grip==='book'?.13:0,Math.cos(yaw));
+    const wristGoal=v(dest).addScaledVector(toward,-.035);
+    reach(c.arms[side],wristGoal.toArray(),[side*Math.cos(yaw),-.8,-side*Math.sin(yaw)]);
+    gripHand(c,side,grip,toward.toArray());
+   }
   }
-  const hands={};for(const side of [-1,1])hands[side]=c.arms[side].hand.getWorldPosition(new T.Vector3()).toArray();
-  const at=hands[1].map((a,i)=>(a+hands[-1][i])*.5);
-  if(prop==='sample'){this.draw('cylinder',[at[0],at[1]+.09,at[2]],[.07,.23,.07],'#68aaa4');this.box([at[0],at[1]+.21,at[2]],[.075,.035,.075],'#435c60');}
-  if(prop==='envelope')this.box([hands[contactSide][0],hands[contactSide][1]+.045,hands[contactSide][2]+.025],[.26,.16,.025],'#cdb58d',yaw);
-  if(pose==='book'||pose==='read'){this.box([at[0],at[1]+.05,at[2]+.05],[.31,.22,.055],'#8b654c',yaw);this.box([at[0],at[1]+.05,at[2]+.081],[.29,.20,.015],'#e7d6ad',yaw);}
-  if(pose==='camera'){this.box(at,[.21,.13,.11],'#283b46',yaw);this.rod(at,[at[0]+Math.sin(yaw)*.13,at[1],at[2]+Math.cos(yaw)*.13],.10,'#465d66');}
-  if(pose==='carry'||pose==='lift')this.box([at[0],at[1]+.06,at[2]+.06],[.36,.26,.26],'#96774e',yaw);
+  const hands={};for(const side of [-1,1])hands[side]=palmCenter(c,side);
+  const at=hands[1].map((a,i)=>(a+hands[-1][i])*.5),kind=prop==='sample'?'sample':prop==='envelope'?'letter':profile.object?.kind;
+  // Objects follow the palm centres; do not spawn a sample in a generic inspection scene.
+  if(kind==='sample'&&prop==='sample'){const h=hands[1];this.draw('cylinder',[h[0],h[1]+.035,h[2]],[.045,.17,.045],'#68aaa4');this.draw('cylinder',[h[0],h[1]+.126,h[2]],[.051,.025,.051],'#435c60');}
+  if(kind==='letter'){const h=prop==='envelope'?hands[contactSide]:at;this.box([h[0],h[1]+.045,h[2]+.025],[.24,.14,.012],'#dfcfad',yaw);this.box([h[0],h[1]+.06,h[2]+.033],[.19,.006,.005],'#a99573',yaw);}
+  if(kind==='book'){this.box([at[0],at[1]+.035,at[2]+.022],[.29,.19,.035],'#735849',yaw);this.box([at[0],at[1]+.035,at[2]+.046],[.27,.17,.018],'#e9dcbc',yaw);}
+  if(kind==='pen'){const h=hands[1];this.rod([h[0],h[1]+.05,h[2]],[h[0]+.025,h[1]-.055,h[2]+.035],.012,'#314c60');}
+  if(kind==='camera'){this.box([at[0],at[1]+.025,at[2]],[.20,.12,.10],'#283b46',yaw);this.rod([at[0],at[1]+.025,at[2]],[at[0]+Math.sin(yaw)*.105,at[1]+.025,at[2]+Math.cos(yaw)*.105],.095,'#465d66');}
+  if(kind==='box')this.box([at[0],at[1]+.025,at[2]+.03],[.34,.22,.23],'#96774e',yaw);
   return {hands};
  }
  finish(){
@@ -308,5 +345,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';
  }
 }
-window.StudioAsset3D={version:5,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:7,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
