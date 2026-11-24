@@ -67,3 +67,19 @@ test('preflight calls out diagram-heavy archive without pretending to verify his
  assert.equal(r.ready,true);
  assert.equal(r.stages.find(x=>x.id==='editorial').requiresReview,true,'a diagram in the hook deserves an editorial warning even with two scenes');
 });
+
+test('V30 preflight distinguishes accepted AI motion, warning clips, stills and missing scenes',async()=>{
+ const p=project();
+ p.clips={
+  '0-0':{path:'/data/1.mp4',format:'mp4',source:'wan-image-to-video',motionQuality:{status:'PASS'}},
+  '0-1':{path:'/data/2.mp4',format:'mp4',source:'wan-image-to-video',motionQuality:{status:'WARN'}},
+  '0-2':{path:'/data/3.jpg',format:'jpg',source:'original-illustration'},
+  '0-3':{path:'/data/4.mp4',format:'mp4',source:'uploaded'}
+ };
+ const original=JSON.stringify(p);
+ const report=await inspectProjectForRender({project:p,conceptIndex:0,sceneCount:5,checkFile});
+ assert.deepEqual(report.motionReadiness,{accepted:[1,2],needsReview:[2],stillIllustrations:[3],ordinaryVideos:[4],missing:[5]});
+ assert.equal(report.ready,false);assert.equal(report.nextAction,'scenes');
+ assert.equal(report.stages.find(x=>x.id==='motion').requiresReview,true);
+ assert.equal(JSON.stringify(p),original);
+});
