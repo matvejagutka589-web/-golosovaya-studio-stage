@@ -121,8 +121,11 @@ function artStyle(engine,style){
  c.setTransform(w/W,0,0,h/H,0,0);
  if(style==='graphic'){
   // Screen-printed diagonal ink, faint enough to preserve faces and hands.
-  c.globalAlpha=.12;c.strokeStyle='#17202a';c.lineWidth=.55;c.beginPath();
-  for(let i=-H;i<W;i+=7){c.moveTo(i,0);c.lineTo(i+H,H);}c.stroke();
+  // Local ink is painted by the rig; keep the full frame free of a striped filter.
+  c.globalAlpha=.07;c.fillStyle='#d0b58b';c.globalCompositeOperation='soft-light';c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='source-over';
+  c.globalAlpha=.09;c.strokeStyle='#17202a';c.lineWidth=.6;c.beginPath();
+  for(let i=0;i<140;i++){const x=(i*139+11)%W,y=(i*83+37)%H;c.moveTo(x,y);c.lineTo(x+2,y+1);}c.stroke();
  }else if(style==='archival'){
   c.globalAlpha=.14;c.fillStyle='#ebd3a3';c.globalCompositeOperation='multiply';c.fillRect(0,0,W,H);
   c.globalCompositeOperation='source-over';c.globalAlpha=.12;c.strokeStyle='#6a5a48';c.lineWidth=.6;c.beginPath();
