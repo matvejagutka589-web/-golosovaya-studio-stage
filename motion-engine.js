@@ -154,6 +154,7 @@ function faceTraits(id){
 }
 const characterId=v=>((Math.trunc(Number(v)||0)%CHARACTER_PROFILES.length)+CHARACTER_PROFILES.length)%CHARACTER_PROFILES.length;
 const ACTION_PROFILES=Object.freeze({"shrug":{"joints":[-82,60,-96,29,82,60,96,29],"amp":8,"rate":2.4},"cross-arms":{"joints":[-69,70,31,75,69,75,-32,82],"amp":2,"rate":1.4},"clap":{"joints":[-60,55,-9,42,60,55,9,42],"amp":12,"rate":5},"salute":{"joints":[-61,83,-58,117,77,15,37,-64],"amp":2,"rate":1.2},"stop":{"joints":[-61,83,-58,117,74,42,92,-10],"amp":4,"rate":2},"reach":{"joints":[-61,83,-58,117,81,41,125,33],"amp":7,"rate":2},"push":{"joints":[-75,63,-106,49,75,63,106,49],"amp":8,"rate":2.5},"pull":{"joints":[-78,68,-30,77,78,68,30,77],"amp":8,"rate":2.5},"lift":{"joints":[-72,74,-36,2,72,74,36,2],"amp":6,"rate":1.5},"carry":{"joints":[-72,88,-34,107,72,88,34,107],"amp":3,"rate":2},"cup":{"joints":[-61,83,-58,117,68,51,28,-1],"amp":2,"rate":1.8},"write":{"joints":[-65,76,-32,132,61,87,18,136],"amp":4,"rate":9},"draw":{"joints":[-65,76,-32,132,76,50,105,17],"amp":10,"rate":3},"camera":{"joints":[-67,42,-27,-40,67,42,27,-40],"amp":2,"rate":1.5},"search":{"joints":[-62,81,-58,116,74,12,41,-60],"amp":4,"rate":1.7},"open-door":{"joints":[-61,83,-58,117,85,63,123,70],"amp":10,"rate":1.7},"knock":{"joints":[-62,83,-58,117,78,20,97,4],"amp":9,"rate":7},"cover-face":{"joints":[-62,16,-24,-37,62,16,24,-37],"amp":2,"rate":1.8},"wipe-tears":{"joints":[-60,83,-58,117,61,17,20,-30],"amp":5,"rate":3},"whisper":{"joints":[-63,83,-59,117,70,22,40,-2],"amp":2,"rate":2},"explain":{"joints":[-78,52,-104,24,78,52,104,24],"amp":9,"rate":3},"argue":{"joints":[-74,45,-84,12,77,16,112,-28],"amp":12,"rate":5},"plead":{"joints":[-65,57,-14,28,65,57,14,28],"amp":4,"rate":2},"offer":{"joints":[-64,82,-60,117,83,65,108,66],"amp":4,"rate":2},"receive":{"joints":[-72,72,-32,62,72,72,32,62],"amp":5,"rate":2},"inspect":{"joints":[-68,75,-26,38,68,75,26,38],"amp":3,"rate":2},"point-down":{"joints":[-62,83,-58,117,78,95,116,134],"amp":4,"rate":2},"point-up":{"joints":[-62,83,-58,117,74,-8,103,-83],"amp":3,"rate":2},"stretch":{"joints":[-79,-2,-95,-84,79,-2,95,-84],"amp":7,"rate":1},"dance":{"joints":[-83,38,-115,-12,82,38,115,-12],"amp":19,"rate":5},"balance":{"joints":[-85,40,-126,39,85,40,126,39],"amp":5,"rate":2},"shovel":{"joints":[-63,72,-18,110,83,46,46,76],"amp":13,"rate":3},"hammer":{"joints":[-64,82,-36,125,72,4,77,-63],"amp":20,"rate":5},"sweep":{"joints":[-68,77,-25,121,70,73,25,103],"amp":12,"rate":3},"play-music":{"joints":[-75,47,-39,25,72,82,13,86],"amp":7,"rate":7},"book":{"joints":[-70,73,-35,61,70,73,35,61],"amp":3,"rate":2},"check-watch":{"joints":[-68,62,-10,49,65,70,-3,48],"amp":2,"rate":2},"type-phone":{"joints":[-69,75,-24,56,69,75,24,56],"amp":3,"rate":9},"take-note":{"joints":[-71,76,-31,89,69,87,18,85],"amp":5,"rate":8},"eat":{"joints":[-69,78,-35,105,68,38,20,0],"amp":4,"rate":3},"drink":{"joints":[-61,83,-58,117,69,34,18,-5],"amp":3,"rate":2},"applaud":{"joints":[-68,44,-12,31,68,44,12,31],"amp":14,"rate":6},"conduct":{"joints":[-82,24,-111,-8,77,2,107,-49],"amp":14,"rate":4},"shield":{"joints":[-70,37,-37,-17,70,37,37,-17],"amp":3,"rate":1.5},"hands-hips":{"joints":[-81,68,-41,102,81,68,41,102],"amp":2,"rate":1.3},"bow":{"joints":[-65,80,-45,117,65,80,45,117],"amp":2,"rate":1.2},"sit":{"joints":[-62,78,-31,125,62,78,31,125],"amp":2,"rate":1.5},"crouch":{"joints":[-67,75,-44,106,67,75,44,106],"amp":3,"rate":1.7},"jump":{"joints":[-79,14,-93,-47,79,14,93,-47],"amp":5,"rate":3},"march":{"joints":[-65,70,-44,88,65,70,44,88],"amp":7,"rate":4},"sneak":{"joints":[-70,52,-84,35,70,52,84,35],"amp":4,"rate":3},"turn":{"joints":[-66,76,-52,113,66,76,52,113],"amp":4,"rate":2}});
+const CUSTOM_ART_SETS=new Set(['forest','river','beach','laboratory','theatre','library','hospital','mountain']);
 const EXTRA_SETS=Object.freeze({"library":{"name":"Библиотека","base":"archive","kind":"shelves","a":"#655043","b":"#bf976c"},"school":{"name":"Школа","base":"office","kind":"board","a":"#5f796d","b":"#c7be91"},"hospital":{"name":"Больница","base":"office","kind":"bed","a":"#7c9999","b":"#d2e2dc"},"kitchen":{"name":"Кухня","base":"home","kind":"counters","a":"#9c7962","b":"#e2c3a0"},"restaurant":{"name":"Ресторан","base":"cafe","kind":"tables","a":"#845345","b":"#cfac77"},"hotel":{"name":"Отель","base":"home","kind":"doors","a":"#86745d","b":"#cabfa0"},"court":{"name":"Суд","base":"archive","kind":"columns","a":"#705b4b","b":"#b59771"},"museum":{"name":"Музей","base":"archive","kind":"frames","a":"#69707e","b":"#c6b69a"},"theatre":{"name":"Театр","base":"cafe","kind":"stage","a":"#663e58","b":"#dba768"},"factory":{"name":"Завод","base":"workshop","kind":"machines","a":"#55636c","b":"#a5a694"},"warehouse":{"name":"Склад","base":"archive","kind":"crates","a":"#66594c","b":"#b99767"},"laboratory":{"name":"Лаборатория","base":"office","kind":"tubes","a":"#456e77","b":"#8fd8c9"},"server-room":{"name":"Серверная","base":"workshop","kind":"racks","a":"#20334d","b":"#55c5ae"},"bunker":{"name":"Бункер","base":"archive","kind":"pipes","a":"#50594d","b":"#a6a88a"},"basement":{"name":"Подвал","base":"archive","kind":"pipes","a":"#4e4351","b":"#a68c79"},"newsroom":{"name":"Редакция","base":"office","kind":"screens","a":"#41566f","b":"#91b4c7"},"post-office":{"name":"Почта","base":"archive","kind":"crates","a":"#79664c","b":"#c6ab7c"},"gym":{"name":"Спортзал","base":"office","kind":"gym","a":"#4b626a","b":"#a7bfa9"},"garage":{"name":"Гараж","base":"workshop","kind":"machines","a":"#46495a","b":"#c99962"},"train":{"name":"Вагон поезда","base":"office","kind":"doors","a":"#536c77","b":"#b5ccba"},"airport":{"name":"Аэропорт","base":"station","kind":"planes","a":"#5a8296","b":"#c7d9d8"},"metro":{"name":"Метро","base":"station","kind":"tunnel","a":"#536173","b":"#8bb3c0"},"bridge":{"name":"Мост","base":"alley","kind":"bridge","a":"#37546f","b":"#adc2ce"},"river":{"name":"Набережная","base":"park","kind":"water","a":"#436779","b":"#91bfbd"},"forest":{"name":"Лес","base":"park","kind":"forest","a":"#294a40","b":"#7d9d70"},"mountain":{"name":"Горы","base":"park","kind":"mountains","a":"#42566f","b":"#d9d9cb"},"desert":{"name":"Пустыня","base":"park","kind":"dunes","a":"#b08053","b":"#e6c18b"},"beach":{"name":"Пляж","base":"park","kind":"water","a":"#397b89","b":"#e3d4a2"},"square":{"name":"Площадь","base":"alley","kind":"plaza","a":"#7d7771","b":"#d9be99"},"market":{"name":"Рынок","base":"alley","kind":"market","a":"#8c604d","b":"#ddb78a"},"village":{"name":"Деревня","base":"park","kind":"houses","a":"#637e59","b":"#d6bc89"},"harbor":{"name":"Порт","base":"station","kind":"boats","a":"#496877","b":"#c6b8a0"},"snow":{"name":"Зимняя улица","base":"alley","kind":"snow","a":"#829bb2","b":"#dce8e9"},"rain":{"name":"Дождливая улица","base":"alley","kind":"rain","a":"#405269","b":"#b3c9d8"}});
 const palettes={
  amber:{accent:'#ffb86c',accentDark:'#e27942',sky:'#081831',base:'#201929',secondary:'#4ee1cf',pink:'#ef739b'},
@@ -418,6 +419,7 @@ class MotionEngine {
  // Each new set has its own layout, palette and architectural/prop layer.
  environment(t,P,id){
   const e=EXTRA_SETS[id];if(!e)return false;
+  if(this.options.characterStyle==='graphic'&&CUSTOM_ART_SETS.has(id)){this.illustratedSet(t,P,id);return true;}
   if(this.options.characterStyle==='graphic'&&id==='factory'){this.comicSet(t,P,id);return true;}
   const c=this.c,{base,kind,a,b}=e;
   if(['station','park','alley'].includes(base))this.exterior(t,P,base);else this.interior(t,P,base);
@@ -594,11 +596,123 @@ class MotionEngine {
   }
   c.restore();
  }
+ // Dedicated full-frame sets. Do not layer stock office walls or a generic
+ // perspective overlay on them. World-space actors remain in the centre aisle.
+ illustratedSet(t,P,id){
+  const c=this.c;
+  const fill=(x,y,w,h,col)=>rounded(c,x,y,w,h,0,col);
+  const grad=(x,y,u,v,a,b)=>{const g=c.createLinearGradient(x,y,u,v);g.addColorStop(0,a);g.addColorStop(1,b);return g;};
+  const stroke=(pts,col,lw=1)=>{c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.strokeStyle=col;c.lineWidth=lw;c.stroke();};
+  c.save();
+  if(id==='forest'){
+   fill(0,0,W,H,grad(0,0,0,768,'#183b3b','#b1ac79'));
+   // Three separate atmospheric tree planes, with varied species and bark.
+   for(let row=0;row<3;row++){
+    const d=.32+row*.30,base=390+row*66;
+    for(let j=0;j<10;j++){
+     const x=(j*91+row*49)%492-30,hh=(125+(j*73)%160)*d+120,ww=(8+(j*13)%15)*d;
+     const col=['#637c6e','#3b594e','#283e38'][row];
+     polygon(c,[[x-ww,base],[x-ww*.45,base-hh],[x+ww*.4,base-hh],[x+ww*1.4,base]],col);
+     for(let k=0;k<4;k++){
+      const y=base-hh*(.42+k*.13),side=k%2?1:-1;
+      stroke([[x,y],[x+side*40*d,y-39*d],[x+side*65*d,y-53*d]],col,3.4*d);
+      circle(c,x+side*42*d,y-46*d,28*d,tint(col,1.18));
+     }
+    }
+   }
+   polygon(c,[[0,444],[164,381],[216,376],[275,390],[432,477],[432,768],[0,768]],'#435543');
+   polygon(c,[[199,392],[229,389],[262,474],[323,574],[410,768],[32,768],[112,602],[167,480]],grad(0,390,0,768,'#b1aa7b','#776449'));
+   for(let i=0;i<140;i++){
+    const y=457+(i*83)%310,d=(y-440)/328,x=(i*137+17)%432;
+    if(Math.abs(x-216)>24+153*d){const w=4+9*d;stroke([[x-w,y],[x,y-5-8*d],[x+w*.65,y]],i%2?'#879164':'#263e34',.6+d);}
+    else stroke([[x,y],[x+3+9*d,y+1]],i%2?'#b8a17d':'#655a44',.65+d);
+   }
+   for(const side of [-1,1]){
+    const x=side<0?18:412;polygon(c,[[x-24,610],[x-13,45],[x+4,-30],[x+20,610],[x+44,632],[x-38,632]],'#26352d','#172822',2);
+    for(let k=0;k<7;k++)stroke([[x-12+k*5,72],[x-15+k*5,254],[x-7+k*4,540]],'#526049',1.1);
+   }
+  }else if(['river','beach','mountain'].includes(id)){
+   const mountain=id==='mountain',beach=id==='beach';
+   fill(0,0,W,H,grad(0,0,0,620,mountain?'#425d78':'#386579',beach?'#f1d0a0':'#dfc6a3'));
+   circle(c,322,160,42,'#f4d4a2');
+   for(let row=0;row<3;row++){
+    const horizon=305+row*42,col=['#a4a8a0','#71868c','#4d6870'][row];
+    for(let j=0;j<6;j++){const x=j*99-45,peak=horizon-(mountain?145:52)-(j*47+row*11)%70;polygon(c,[[x-85,horizon],[x,peak],[x+120,horizon+5]],col);
+     if(mountain&&row<2)polygon(c,[[x-31,peak+40],[x,peak],[x+37,peak+42],[x+8,peak+26],[x-7,peak+39]],'#d9d9ce');}
+   }
+   if(mountain){
+    polygon(c,[[0,420],[96,392],[155,444],[236,415],[432,467],[432,768],[0,768]],grad(0,420,0,768,'#89918a','#4a5657'));
+    for(let j=0;j<60;j++){const x=(j*137)%432,y=465+(j*71)%303,d=(y-430)/338;polygon(c,[[x-9*d,y],[x-4*d,y-8*d],[x+12*d,y-5*d],[x+18*d,y]],tint('#657273',.8+j%3*.14));}
+   }else{
+    fill(0,380,432,190,grad(0,380,0,570,'#577e87','#355d70'));
+    for(let j=0;j<45;j++){const y=385+(j*37)%175,d=(y-380)/190,x=((j*91+t*(7+d*8))%495)-40;stroke([[x,y],[x+10+d*43,y+Math.sin(t+j)*.5]],j%4===0?'#c1c5ad':'#789ba0',.55+d);}
+    const shore=beach?[[0,515],[130,495],[432,549],[432,768],[0,768]]:[[0,570],[432,497],[432,768],[0,768]];
+    polygon(c,shore,grad(0,495,0,768,beach?'#cfbb92':'#87908e',beach?'#9e8968':'#59636a'));
+    if(!beach){
+     for(let i=0;i<6;i++){const x=20+i*78,y=549-i*13;stroke([[x,y],[x,y-82]],'#374b55',4);}
+     stroke([[0,477],[432,404]],'#364d57',5);stroke([[0,502],[432,429]],'#71848b',2);
+    }else stroke([[0,518],[130,499],[432,550]],'#e4ded0',2.3);
+    for(let j=0;j<70;j++){const x=(j*137)%432,y=590+(j*61)%177;stroke([[x,y],[x+4+(j%5)*2,y+1]],beach?'#b29c7b':'#737d7f',1);}
+   }
+  }else{
+   const theatre=id==='theatre',library=id==='library',hospital=id==='hospital';
+   const wall=theatre?'#513b43':library?'#78624d':hospital?'#809b9c':'#6e8d91';
+   const dark=tint(wall,.52),light=tint(wall,1.35);
+   fill(0,0,W,H,grad(0,0,0,768,dark,wall));
+   polygon(c,[[0,0],[432,0],[336,145],[96,145]],tint(wall,.7));
+   polygon(c,[[0,0],[96,145],[96,424],[0,560]],dark);
+   polygon(c,[[432,0],[336,145],[336,424],[432,560]],tint(wall,.67));
+   fill(96,145,240,279,wall);
+   polygon(c,[[0,560],[96,424],[336,424],[432,560],[432,768],[0,768]],grad(0,424,0,768,tint(wall,.96),dark));
+   for(let i=-5;i<=5;i++)stroke([[216,424],[216+i*104,768]],tint(wall,.56),1.1);
+   for(let i=1;i<9;i++){const y=424+344*(i/9)**2;stroke([[0,y],[432,y]],tint(wall,.59),1);}
+   if(theatre){
+    // Stage curtains, a proscenium and tiered seat backs. Keep the aisle clear.
+    rounded(c,84,105,264,283,40,'#272833','#ba9465',8);
+    rounded(c,100,126,232,253,34,grad(0,126,0,379,'#55404b','#6d534f'));
+    for(const side of [-1,1]){
+     const x=side<0?100:332;
+     polygon(c,[[x,115],[x-side*82,115],[x-side*58,297],[x-side*29,387],[x,387]],'#713b4e','#482a36',1.7);
+     for(let i=0;i<6;i++)stroke([[x-side*(i*12),126],[x-side*(i*8+8),250],[x-side*(i*4+9),374]],'#a45e67',2);
+    }
+    polygon(c,[[80,385],[352,385],[372,419],[60,419]],'#ad865d','#57443f',1.5);
+    for(let row=0;row<3;row++)for(const side of [-1,1])for(let j=0;j<2;j++){const d=.55+row*.20,x=216+side*(72+j*58)*d,y=448+row*64;rounded(c,x-24*d,y,48*d,41*d,9*d,'#623a4b','#301f2c',2);stroke([[x-20*d,y+35*d],[x+20*d,y+35*d]],'#9b5860',1.4);}
+   }else if(library){
+    for(const side of [-1,1])for(let j=0;j<4;j++){
+     const d=1-j*.20,x=216+side*(45+130*d),y=440+d*75,w=75*d,h=310*d;
+     fill(x-w/2,y-h,w,h,'#4e4038');
+     polygon(c,[[x+w/2,y-h],[x+w*.68,y-h-18*d],[x+w*.68,y-18*d],[x+w/2,y]],'#372d2a');
+     for(let row=0;row<5;row++){
+      const yy=y-h+(row+1)*h/5;fill(x-w/2,yy-4*d,w,5*d,'#ba966c');
+      for(let k=0;k<6;k++){const hh=(31+(k*13+row*7)%18)*d;fill(x-w*.43+k*w*.14,yy-hh-4*d,w*.11,hh,['#ad815c','#5c6761','#795857','#c0a77b'][(k+row+j)%4]);}
+     }
+    }
+    rounded(c,178,189,76,160,34,'#c1b29a','#665044',5);
+   }else{
+    // Glass divisions and light sources, with clinic/lab-specific furnishings.
+    for(let j=0;j<3;j++){const x=109+j*75;rounded(c,x,163,67,152,3,grad(x,163,x+67,315,'#a9c6c5','#63878e'),'#45636c',2);stroke([[x+7,172],[x+7,306]],'#d4ded5',1.6);}
+    for(let j=0;j<4;j++){const y=30+j*28;rounded(c,164+j*12,y,104-j*24,8,2,'#dce7d7');}
+    for(const side of [-1,1])for(let j=0;j<2;j++){
+     const d=1-j*.32,x=216+side*(80+94*d),y=459+75*d,w=91*d;
+     polygon(c,[[x-w*.55,y-88*d],[x+w*.55,y-88*d],[x+w*.68,y-105*d],[x-w*.4,y-105*d]],'#d0dbce','#5c7478',1.3);
+     fill(x-w*.55,y-88*d,w*1.1,14*d,'#9bb5b5');
+     for(const k of [-1,1])stroke([[x+k*w*.43,y-74*d],[x+k*w*.43,y]],'#415d66',5*d);
+     if(hospital){rounded(c,x-w*.44,y-112*d,w*.9,22*d,7*d,'#e0e4d8');rounded(c,x-w*.42,y-118*d,w*.33,13*d,4*d,'#edf0e7');}
+     else{
+      for(let k=0;k<3;k++){const xx=x-w*.32+k*20*d;rounded(c,xx,y-(139+k*3)*d,10*d,32*d,3*d,['#6c9e8f','#b4bd84','#92b8bf'][k],'#d2dfd6',1);circle(c,xx+5*d,y-(120+k*3)*d,2*d,'#c6e4d1');}
+      rounded(c,x+16*d,y-145*d,35*d,29*d,2*d,'#263e48','#94aeb0',1);
+      stroke([[x+20*d,y-132*d],[x+27*d,y-138*d],[x+35*d,y-126*d],[x+45*d,y-137*d]],'#9dd3b7',1);
+     }
+    }
+   }
+  }
+  c.restore();
+ }
  // Shared perspective and material pass for every remaining graphic set.
  // Existing location-specific scenery is kept; near geometry is added at
  // scene edges with depth-scaled silhouettes, rather than covering the actors.
  comicDepth(t,P,id){
-  if(this.options.characterStyle!=='graphic'||['archive','alley','factory'].includes(id))return;
+  if(this.options.characterStyle!=='graphic'||CUSTOM_ART_SETS.has(id)||['archive','alley','factory'].includes(id))return;
   // Cache only deterministic, time-independent depth geometry; leave
   // moving waves, blinking equipment, and all acting at full frame rate.
   const kind=EXTRA_SETS[id]?.kind||id;
@@ -801,7 +915,7 @@ class MotionEngine {
   c.restore();return true;
  }
  ambience(t,P,kind='workshop',intensity=1){
-  this.setDetail(t,P,kind);
+  if(!(this.options.characterStyle==='graphic'&&CUSTOM_ART_SETS.has(kind)))this.setDetail(t,P,kind);
   const c=this.c;const sunny=kind==='park'||kind==='cafe'||kind==='station'||kind==='home';
   const src=sunny?[350,150]:[78,182],x=src[0]+Math.sin(t*.35)*7,y=src[1];
   c.save();
@@ -901,6 +1015,7 @@ class MotionEngine {
  // No photos, network fetch, animated sprites or extra shaders.
  foreground(t,P,kind='workshop',motion=0,depth=true){
   const c=this.c;c.save();
+  if(this.options.characterStyle==='graphic'&&CUSTOM_ART_SETS.has(kind)){c.restore();return;}
   // Avoid the generic workshop portal in natural and outdoor scenes.
   if(EXTRA_SETS[kind])kind=EXTRA_SETS[kind].base;
   if(kind==='park'){
