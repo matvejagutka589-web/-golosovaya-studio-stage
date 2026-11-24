@@ -134,11 +134,50 @@ function packBatch(model,entries,runner){
   const prefix='scene-'+String(index+1).padStart(2,'0');
   const graph=workflow({image:m.inputFile,prompt:m.prompt,seed:m.seed,width:m.width,height:m.height,frames:m.frames,steps:m.steps});
   files.push([prefix+'-manifest.json',JSON.stringify(m)], [prefix+'-graph.json',JSON.stringify(graph)], [prefix+'.'+format,bytes]);
-  scenes.push({index,prefix,format,outputFile:m.outputFile});
+  scenes.push({index,prefix,format,outputFile:m.outputFile,sourceHash:entry.sourceHash||null});
  }
  const batch={schema:'golosovaya-wan-batch-v1',projectId:model.id,conceptIndex:Number(model.director),scenes,studioPaysGpu:false};
  files.push(['wan-batch.json',JSON.stringify(batch,null,2)],['gpu-wan-runner.py',runner]);
  return {bytes:global.__studioGpuKit.zipFiles(files,{batch:true}),manifest:batch,filename:'golosovaya-wan-project.zip'};
 }
-global.__studioWanMotionKit=Object.freeze({manifest,makePrompt,actionHint,workflow,pack,packBatch});
+// V28: read only bounded, stored ZIP entries produced by the Colab notebook.
+// No decompression, path extraction, or executable files are permitted.
+function readResults(bytes,model){
+ if(!(bytes instanceof Uint8Array)||bytes.length<22||bytes.length>128*1024*1024)throw Error('ZIP результатов должен быть до 128 МБ');
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=i=>d.getUint16(i,true),u32=i=>d.getUint32(i,true);
+ const end=bytes.length-22;
+ if(u32(end)!==0x06054b50||u16(end+4)||u16(end+6)||u16(end+20)||u16(end+8)!==u16(end+10))throw Error('Неверный ZIP');
+ const count=u16(end+10),offset=u32(end+16),directorySize=u32(end+12);
+ if(count<2||count>12||offset+directorySize!==end)throw Error('Неверный каталог ZIP');
+ const files=new Map(),ranges=[];let at=offset;
+ for(let j=0;j<count;j++){
+  if(at+46>end||u32(at)!==0x02014b50)throw Error('Повреждённый каталог ZIP');
+  const flags=u16(at+8),method=u16(at+10),crc=u32(at+16),length=u32(at+24),nameLen=u16(at+28),extra=u16(at+30),comment=u16(at+32),local=u32(at+42);
+  if(flags&~0x800||method!==0||length!==u32(at+20)||length>24*1024*1024||at+46+nameLen+extra+comment>end||local+30>offset)throw Error('Недопустимый элемент ZIP');
+  const name=new TextDecoder().decode(bytes.subarray(at+46,at+46+nameLen));
+  if(!/^(?:animated-scene-(?:0[1-9]|10)\.mp4|wan-batch-report\.json|wan-batch\.json)$/.test(name)||files.has(name))throw Error('Неизвестный или повторный файл: '+name);
+  if(u32(local)!==0x04034b50||u16(local+6)!==flags||u16(local+8)!==0||u32(local+14)!==crc||u32(local+18)!==length||u32(local+22)!==length)throw Error('Повреждённый локальный заголовок ZIP');
+  const ln=u16(local+26),lx=u16(local+28),start=local+30+ln+lx;
+  if(start+length>offset||new TextDecoder().decode(bytes.subarray(local+30,local+30+ln))!==name)throw Error('Некорректные данные ZIP');
+  if(ranges.some(([a,b])=>local<b&&start+length>a))throw Error('Перекрытие элементов ZIP');
+  ranges.push([local,start+length]);
+  const data=bytes.subarray(start,start+length);
+  if(global.__studioGpuKit.crc32(data)!==crc)throw Error('Контрольная сумма ZIP не совпала');
+  files.set(name,data);at+=46+nameLen+extra+comment;
+ }
+ if(at!==end||!files.has('wan-batch.json'))throw Error('Отсутствует паспорт проекта. Создай новый пакет Studio.');
+ const raw=files.get('wan-batch.json');if(raw.length>64000)throw Error('Слишком большой паспорт проекта');
+ const m=JSON.parse(new TextDecoder().decode(raw));
+ if(m.schema!=='golosovaya-wan-batch-v1'||m.projectId!==model.id||m.conceptIndex!==Number(model.director)||!Array.isArray(m.scenes)||m.scenes.length<1||m.scenes.length>10)throw Error('Архив относится к другому проекту');
+ const seen=new Set(),results=[];
+ for(const e of m.scenes){
+  const i=e.index,name='animated-scene-'+String(i+1).padStart(2,'0')+'.mp4';
+  if(!Number.isInteger(i)||i<0||i>=10||!model.concepts?.[model.director]?.scenes?.[i]||seen.has(i)||e.outputFile!==name||! /^[a-f0-9]{64}$/.test(e.sourceHash||''))throw Error('Некорректный паспорт сцены');
+  seen.add(i);const data=files.get(name);
+  if(data){if(data.length<5000||new TextDecoder().decode(data.subarray(4,8))!=='ftyp')throw Error('Неверный MP4 '+name);results.push({index:i,name,sourceHash:e.sourceHash,bytes:data});files.delete(name)}
+ }
+ if([...files.keys()].some(n=>n.endsWith('.mp4'))||!results.length)throw Error('Архив не содержит подходящих MP4');
+ return results.sort((a,b)=>a.index-b.index);
+}
+global.__studioWanMotionKit=Object.freeze({manifest,makePrompt,actionHint,workflow,pack,packBatch,readResults});
 })(window);
