@@ -374,10 +374,65 @@ class MotionEngine {
    else if(kind==='bed'||kind==='counters'||kind==='tables'||kind==='gym'){for(let i=0;i<3;i++){const x=10+i*146;rounded(c,x,220,128,43,9,b);rounded(c,x+6,261,13,145,3,a);rounded(c,x+106,261,13,145,3,a);if(kind==='bed')rounded(c,x+6,188,100,42,14,'#d7e6e4');if(kind==='gym'){circle(c,x+25,205,23,a,b,3);circle(c,x+98,205,23,a,b,3);line(c,x+25,205,x+98,205,b,8);}}}
    else if(kind==='doors'){for(let i=0;i<3;i++){const x=24+i*137;rounded(c,x,77,110,365,5,tint(a,.63),b,5);rounded(c,x+12,97,86,149,3,tint(b,.65));circle(c,x+88,269,5,b);}}
   }
+  const natural=['forest','mountains','dunes','water','houses'].includes(kind);
   const floor=c.createLinearGradient(0,454,0,768);floor.addColorStop(0,tint(a,.75));floor.addColorStop(1,tint(a,.38));rounded(c,0,454,432,314,0,floor);
-  for(let i=-3;i<8;i++)line(c,216,454,i*107,768,tint(b,.55),1);
-  for(let y=490;y<768;y+=42)line(c,0,y,432,y,tint(a,.92),1);
+  // Project equally spaced world-space seams onto the ground plane.
+  // Natural locations have organic texture rather than indoor grid tiles.
+  c.save();c.globalAlpha=.35;
+  if(!natural){
+   for(let i=-5;i<10;i++)line(c,216,454,i*105,768,tint(b,.55),1);
+   for(let i=1;i<=11;i++){const y=454+314*(i/11)**2;line(c,0,y,432,y,tint(a,.91),.5+1.5*(i/11));}
+  }else{
+   for(let i=0;i<85;i++){
+    const x=(i*137+19)%432,y=459+((i*83)%305),d=(y-454)/314;
+    const len=2+d*13;
+    if(kind==='forest'||kind==='houses')polygon(c,[[x,y],[x+len*.4,y-4-d*7],[x+len,y]],tint(b,.6));
+    else line(c,x,y,x+len,y+1,tint(b,.7),.6+d);
+   }
+  }
+  c.restore();
+  this.worldMaterials(t,P,id);
   c.restore();return true;
+ }
+ // Material-specific details, batched into a handful of Canvas paths.
+ // The architectural silhouettes remain unique to each environment.
+ worldMaterials(t,P,id){
+  const c=this.c,e=EXTRA_SETS[id];if(!e)return;
+  const {kind,a,b}=e;const outdoor=['water','boats','mountains','dunes','forest','houses','bridge','planes','tunnel','snow','rain','market'].includes(kind);
+  c.save();
+  // Light separates foreground surfaces from distant geometry.
+  const ambient=c.createRadialGradient(315,95,8,315,95,410);
+  ambient.addColorStop(0,tint(b,1.1)+'40');ambient.addColorStop(1,'#111b2c00');
+  rounded(c,0,0,432,455,0,ambient);
+  if(!outdoor){
+   // Wall texture and receding ceiling details: stone, steel, wood or plaster.
+   const metal=['machines','pipes','tubes','racks','screens'].includes(kind);
+   c.globalAlpha=.16;c.strokeStyle=tint(b,.92);c.lineWidth=.75;c.beginPath();
+   for(let i=0;i<100;i++){
+    const x=(i*137+7)%432,y=(i*89+17)%450;
+    c.moveTo(x,y);c.lineTo(x+(metal?10:3+i%6),y+(metal?0:1));
+   }c.stroke();
+   c.globalAlpha=.50;
+   for(let i=0;i<3;i++){
+    const x=55+i*161;
+    if(metal){rounded(c,x,22,91,5,2,tint(b,1.25));line(c,x,27,x+91,27,tint(a,.8),1);}
+    else{line(c,x,0,x+8,43,tint(a,.5),2);rounded(c,x-16,43,48,8,3,tint(b,1.12));}
+   }
+   // Baseboards with contact occlusion.
+   const contact=c.createLinearGradient(0,432,0,479);
+   contact.addColorStop(0,'#111a2400');contact.addColorStop(.48,'#111a2480');contact.addColorStop(1,'#111a2400');
+   c.globalAlpha=.65;rounded(c,0,432,432,47,0,contact);
+  }else{
+   // Atmospheric perspective keeps distant features softer than the near ground.
+   const mist=c.createLinearGradient(0,100,0,455);
+   mist.addColorStop(0,tint(b,1.05)+'00');mist.addColorStop(.72,tint(b,1.05)+'22');mist.addColorStop(1,tint(b,1.05)+'06');
+   c.globalAlpha=.72;rounded(c,0,0,432,455,0,mist);
+   if(kind==='rain'||kind==='water'||kind==='boats'){
+    c.globalAlpha=.24;
+    for(let i=0;i<21;i++){const y=475+(i*37)%245,x=(i*97)%432,w=8+(y-455)*.09;line(c,x,y,x+w,y,tint(b,1.1),.9);}
+   }
+  }
+  c.restore();
  }
  // V20: set-specific atmospheric layers in logical scene coordinates.
  // Each layer is drawn behind the actors; it cannot cover faces or subtitles.
@@ -532,6 +587,8 @@ class MotionEngine {
  // No photos, network fetch, animated sprites or extra shaders.
  foreground(t,P,kind='workshop',motion=0,depth=true){
   const c=this.c;c.save();
+  // Avoid the generic workshop portal in natural and outdoor scenes.
+  if(EXTRA_SETS[kind])kind=EXTRA_SETS[kind].base;
   if(kind==='park'){
    c.globalAlpha=.35;
    for(let i=0;i<8;i++){
