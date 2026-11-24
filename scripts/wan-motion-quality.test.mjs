@@ -134,3 +134,18 @@ test('decoded moving film is compared with its real original first frame and kee
   assert.equal(quality.status,'PASS');
  }finally{await rm(dir,{force:true,recursive:true});}
 });
+
+test('V34 exposure pulsing alone is not accepted as independent movement',()=>{
+ const frames=Array.from({length:24},(_,i)=>{
+  const b=Buffer.alloc(FRAME);
+  for(let y=0;y<170;y++)for(let x=0;x<96;x++){
+   const v=30+(x*13+y*7+(x*y)%31)%150;
+   b[y*96+x]=Math.round(v*(i%2?1.12:.92)+(i%2?8:0));
+  }
+  return b;
+ });
+ const q=inspectWanSamples(frames);
+ assert.equal(q.status,'REVIEW',JSON.stringify(q));
+ assert.ok(q.exposureOnlyFraction>.9);
+ assert.match(q.warnings.join(' '),/общей яркостью/);
+});
