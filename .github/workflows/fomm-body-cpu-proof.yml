@@ -1,4 +1,4 @@
-name: V39 corrected body motion CPU proof
+name: V40 moving driver body proof
 on:
   workflow_dispatch:
   push:
@@ -39,7 +39,7 @@ jobs:
         run: |
           python scripts/fomm-body-cpu-proof.py --repo /tmp/fomm --checkpoint /tmp/fashion.pth.tar --output body-proof
           ffprobe -v error -show_entries stream=width,height,avg_frame_rate -of json body-proof/body-proof.mp4
-          node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log(JSON.stringify(await inspectWanMotion(resolve("body-proof/body-proof.mp4"))));'
+          node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; const q=await inspectWanMotion(resolve("body-proof/body-proof.mp4")); console.log(JSON.stringify(q)); if(q.status!=="PASS") process.exitCode=1;'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
