@@ -8,9 +8,15 @@ const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
 const pulse=(t,at,d=.15)=>clamp(1-Math.abs(t-at)/d);
 const hex=(a)=>'#'+a;
 // V19 material shading, local to the rig (no network, textures or model calls).
+// Cache exact repeated material colours. Bounded for animated lighting.
+const tintCache=new Map();
 function tint(hex,factor){
+ const key=hex+'|'+factor;
+ if(tintCache.has(key))return tintCache.get(key);
  const n=parseInt(hex.slice(1),16);
- return '#'+[n>>16&255,n>>8&255,n&255].map(v=>Math.round(clamp(v*factor,0,255)).toString(16).padStart(2,'0')).join('');
+ const value='#'+[n>>16&255,n>>8&255,n&255].map(v=>Math.round(clamp(v*factor,0,255)).toString(16).padStart(2,'0')).join('');
+ if(tintCache.size>=4096)tintCache.clear();
+ tintCache.set(key,value);return value;
 }
 function actorLight(x,y,light){
  const key=light?.key||[300,145],dx=key[0]-x,dy=key[1]-y;
@@ -154,7 +160,7 @@ class MotionEngine {
   if(![[144,256],[432,768],[720,1280],[1080,1920]].some(([w,h])=>w===width&&h===height))throw Error('Unsupported resolution');
   if(this.canvas.width===width&&this.canvas.height===height)return;
   this.canvas.width=width;this.canvas.height=height;
-  this._transitionBuffer=null;
+  this._transitionBuffer=null;this._depthLayerCache=null;this._artBuffer=null;
   this.c=this.canvas.getContext('2d',{alpha:false});
  }
  clear(bg){const c=this.c;c.clearRect(0,0,W,H);c.fillStyle=bg;c.fillRect(0,0,W,H)}
@@ -568,6 +574,31 @@ class MotionEngine {
  // Existing location-specific scenery is kept; near geometry is added at
  // scene edges with depth-scaled silhouettes, rather than covering the actors.
  comicDepth(t,P,id){
+  if(this.options.characterStyle!=='graphic'||['archive','alley','factory'].includes(id))return;
+  // Cache only deterministic, time-independent depth geometry; leave
+  // moving waves, blinking equipment, and all acting at full frame rate.
+  const kind=EXTRA_SETS[id]?.kind||id;
+  if(['water','racks','screens'].includes(kind)||this.options.disableDepthCache)return this.paintComicDepth(t,P,id);
+  const w=this.canvas.width,h=this.canvas.height;
+  if(!Number.isFinite(w)||!Number.isFinite(h))return this.paintComicDepth(t,P,id);
+  const key=[id,w,h,P.accent,P.secondary,P.base,P.sky].join('|');
+  const cache=this._depthLayerCache||(this._depthLayerCache=new Map());
+  let layer=cache.get(key);
+  if(!layer){
+   if(typeof OffscreenCanvas!=='undefined')layer=new OffscreenCanvas(w,h);
+   else if(typeof document!=='undefined'&&document.createElement){layer=document.createElement('canvas');layer.width=w;layer.height=h;}
+   if(!layer)return this.paintComicDepth(t,P,id);
+   const target=this.c,lc=layer.getContext('2d',{alpha:true});
+   if(!lc)return this.paintComicDepth(t,P,id);
+   try{this.c=lc;lc.setTransform(w/W,0,0,h/H,0,0);this.paintComicDepth(t,P,id);}
+   finally{this.c=target;}
+   // Only two native-size layers, including during a transition.
+   if(cache.size>=2)cache.delete(cache.keys().next().value);
+   cache.set(key,layer);
+  }
+  this.c.drawImage(layer,0,0,W,H);
+ }
+ paintComicDepth(t,P,id){
   if(this.options.characterStyle!=='graphic'||['archive','alley','factory'].includes(id))return;
   const c=this.c,e=EXTRA_SETS[id],kind=e?.kind||id,a=e?.a||({cafe:'#89624b',home:'#78645d',office:'#455b70',workshop:'#506670',station:'#66747e',park:'#46654d'})[id]||'#526477',b=e?.b||tint(a,1.46);
   const outdoors=['water','boats','mountains','dunes','forest','houses','bridge','planes','snow','rain','market','plaza','park','station'].includes(kind);
