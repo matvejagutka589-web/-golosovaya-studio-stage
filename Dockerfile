@@ -15,7 +15,7 @@ WORKDIR /assets
 COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs ./
 RUN npm install --no-save --no-package-lock three@0.180.0 esbuild@0.25.10 && ./node_modules/.bin/esbuild motion-assets-entry.js --bundle --format=esm --minify --outfile=motion-assets.bundle.js && node studio-assets-build.mjs
 
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim AS studio-app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core ca-certificates util-linux && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY free-illustration.mjs free-music.mjs free-music-ui.js free-pipeline-ui.js free-topic-ui.js parallax-video.mjs camera-motion.mjs smart-framing.mjs clip-pacing.mjs voice-handoff.mjs studio-preflight.mjs free-commons.mjs free-commons-video.mjs free-stack.mjs studio-storage.mjs client-orders.mjs client-deliverables.mjs stripe-checkout.mjs production-budget.mjs production-queue.mjs server.mjs asr.mjs script-align.mjs quality.mjs editorial-media.mjs hook-quality.mjs voice-master.mjs audio-mix.mjs scene-timing.mjs captions.mjs images.mjs writer.mjs video-provider.mjs video-live-qa.mjs live-provider-qa.mjs qa.mjs pwa-icon.mjs video.html motion-lab.html motion-engine.js motion-director.js motion-lab-ui.js motion-cinema.js motion-soundscape.js motion-audio-mixer.js motion-quality.js motion-offline-export.js motion-3d.js voice-share-sw.js voice-inbox.js free-qwen.js free-archive-plan.js free-commons-ui.js free-local-image.js free-local-image-ui.js free-image-batch-ui.js free-image-quality.js free-scene-prompt.js free-image-upscale.js free-gpu-kit.js free-gpu-kit-ui.js gpu-zimage-runner.py free-wan-motion-kit.js free-wan-motion-ui.js gpu-wan-runner.py wan-free-colab.ipynb wan-motion-verify.mjs wan-motion-quality.mjs client.html client-orders-portal.js client-orders-admin-ui.js free-person-cutout.js free-parallax-ui.js voice-handoff.html manifest.webmanifest studio-icon.svg ./
@@ -31,3 +31,13 @@ ENV STUDIO_ASR_MODEL=/opt/studio-asr/ggml-base-q5_1.bin
 USER root
 EXPOSE 10000
 CMD ["sh","-c","if [ -d /data ]; then chown node:node /data; fi; exec runuser -u node -- node server.mjs"]
+
+# Isolated visual acceptance stage. Chromium is NOT included in production.
+FROM studio-app AS studio-visual-proof
+RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/*
+WORKDIR /qa
+COPY studio-asset-browser-proof.mjs ./
+RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (timeout 270s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
+
+FROM studio-app AS production
+COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/

@@ -605,6 +605,11 @@ const server=http.createServer(async (req,res)=>{
       const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
       res.writeHead(200,{'Content-Type':pathname.endsWith('.glb')?'model/gltf-binary':pathname.endsWith('.json')?'application/json':'text/plain; charset=utf-8','Content-Length':content.length,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(content);return;
     }
+    // Public synthetic QA samples only. No user files or arbitrary paths.
+    if(req.method==='GET'&&/^\/studio-visual-proof\/(?:report\.json|studio-batch-report\.json|(?:history|mystery|science|technology|travel|friendship)\.jpg|studio-(?:history|mystery|science|technology|travel|friendship)\.webm)$/.test(pathname)){
+      const file=new URL('.'+pathname,import.meta.url);let info;try{info=await stat(file);}catch{return fail(res,404,'Proof not available');}
+      res.writeHead(200,{'Content-Type':pathname.endsWith('.json')?'application/json':pathname.endsWith('.jpg')?'image/jpeg':'video/webm','Content-Length':info.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});createReadStream(file).pipe(res);return;
+    }
     // Motion Lab is a standalone code-animation canvas. No external AI requests.
     if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js','/motion-3d.js','/motion-assets.bundle.js'].includes(pathname)){
       const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
