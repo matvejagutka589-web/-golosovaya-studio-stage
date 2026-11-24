@@ -484,10 +484,12 @@ function render(engine,seconds,transitionPass=false){
   subtitleAlpha=progress;
   const sourceCanvas=engine.canvas,sourceCtx=engine.c;
   let buffer=engine._transitionBuffer;
-  if(!buffer){
-   if(typeof OffscreenCanvas!=='undefined')buffer=new OffscreenCanvas(W,H);
+  if(!buffer||buffer.width!==sourceCanvas.width||buffer.height!==sourceCanvas.height){
+   // Match the output raster; avoid blurry upscaling of the outgoing shot.
+   const width=sourceCanvas.width,height=sourceCanvas.height;
+   if(typeof OffscreenCanvas!=='undefined')buffer=new OffscreenCanvas(width,height);
    else if(typeof document!=='undefined'&&document.createElement)buffer=document.createElement('canvas');
-   if(buffer){buffer.width=W;buffer.height=H;engine._transitionBuffer=buffer}
+   if(buffer){buffer.width=width;buffer.height=height;engine._transitionBuffer=buffer}
   }
   if(buffer){
    try{
