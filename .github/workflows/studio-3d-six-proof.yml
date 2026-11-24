@@ -1,0 +1,89 @@
+name: Studio 3D — six real browser exports
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/studio-3d-six-proof.yml'
+permissions:
+  contents: read
+concurrency:
+  group: studio-3d-six-proof
+  cancel-in-progress: true
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Browser tools
+        run: |
+          npm install --prefix /tmp/studio-3d-proof --no-save --no-package-lock playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          command -v ffprobe
+      - name: Render through the live Studio batch UI
+        run: |
+          mkdir -p studio-3d-proof
+          cat > /tmp/studio-3d-proof/proof.cjs <<'JS'
+          const {chromium}=require('playwright-core');
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const {execFileSync}=require('node:child_process');
+          const out='studio-3d-proof';
+          const expected=['history','mystery','science','technology','travel','friendship'];
+          (async()=>{
+            const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const page=await browser.newPage({acceptDownloads:true,viewport:{width:430,height:900}});
+            const errors=[],responses=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            page.on('response',r=>{if(r.url().includes('motion-3d.js'))responses.push({url:r.url(),status:r.status()})});
+            try{
+              const url='https://studio-ffmpeg-production.up.railway.app/motion-lab.html';
+              let ready=false;
+              for(let i=0;i<12;i++){
+                const res=await page.goto(url+'?auto3d='+i,{waitUntil:'load',timeout:20000});
+                const state=await page.evaluate(()=>({version:window.Motion3D?.version,style:document.querySelector('#characterStyle')?.value,status:document.querySelector('#status')?.textContent}));
+                fs.writeFileSync(out+'/deployment.json',JSON.stringify({status:res.status(),state,responses},null,2));
+                if(res.status()===200&&state.version>=6&&responses.some(r=>r.status===200)){ready=true;break;}
+                await page.waitForTimeout(4000);
+              }
+              assert.ok(ready,'Deployed WebGL renderer is unavailable');
+              await page.locator('#characterStyle').selectOption('3d');
+              await page.screenshot({path:out+'/preview.png'});
+              await page.locator('#batchSix').click();
+              const saved=new Set();
+              const start=Date.now();
+              while(Date.now()-start<330000){
+                const links=await page.locator('#batchResult a[download]').evaluateAll(nodes=>nodes.map(a=>a.download));
+                for(const name of links){
+                  if(saved.has(name)||!/^studio-(history|mystery|science|technology|travel|friendship)(\.webm|-frames\.png)$/.test(name)&&name!=='studio-batch-report.json')continue;
+                  const dl=page.waitForEvent('download',{timeout:15000});
+                  await page.locator('#batchResult a[download="'+name+'"]').click();
+                  await (await dl).saveAs(out+'/'+name);
+                  saved.add(name);
+                  if(name.endsWith('.webm')){
+                    const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',out+'/'+name],{encoding:'utf8'}));
+                    fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(probe,null,2));
+                    const s=probe.streams[0];assert.equal(+s.nb_read_frames,360);assert.equal(s.width,720);assert.equal(s.height,1280);assert.equal(s.avg_frame_rate,'30/1');
+                  }
+                }
+                if(saved.has('studio-batch-report.json'))break;
+                await page.waitForTimeout(800);
+              }
+              const report=JSON.parse(fs.readFileSync(out+'/studio-batch-report.json','utf8'));
+              assert.equal(report.ok,6);
+              for(const id of expected){assert.ok(saved.has('studio-'+id+'.webm'));assert.ok(report.results.find(r=>r.id===id&&r.renderer==='webgl-3d-v1'&&r.frames===360));}
+              assert.deepEqual(errors,[]);
+            }finally{
+              fs.writeFileSync(out+'/browser-errors.json',JSON.stringify(errors,null,2));
+              await page.screenshot({path:out+'/final.png',fullPage:true}).catch(()=>{});
+              await browser.close();
+            }
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node /tmp/studio-3d-proof/proof.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-3d-six-proof
+          path: studio-3d-proof/
+          retention-days: 7
