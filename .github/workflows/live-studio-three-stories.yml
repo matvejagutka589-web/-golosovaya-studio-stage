@@ -1,0 +1,80 @@
+name: Live Studio three story export
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-studio-three-stories.yml'
+permissions:
+  contents: read
+concurrency:
+  group: live-studio-three-stories
+  cancel-in-progress: true
+jobs:
+  story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        story: [history, mystery, technology]
+    env:
+      STORY: ${{ matrix.story }}
+    steps:
+      - run: |
+          npm install --prefix /tmp/ui-proof --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - name: Export original video using only public Studio controls
+        run: |
+          mkdir -p live-proof
+          cat > /tmp/ui-proof/proof.cjs <<'JS'
+          const {chromium}=require('playwright-core');
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const cases={
+            history:{duration:15,script:'В старом архиве историк читал секретное письмо. Он передал ключ своему помощнику. На заводе рабочие трудились. Вечером на площади собралась толпа. Историк задумался: почему документ так долго скрывали?'},
+            mystery:{duration:15,script:'На мосту стоял густой туман. Незнакомец передал девушке подарок. Она открыла дверь. В лесу фотографировал деревья её друг. Вдруг началась гроза. Девушка удивилась, когда увидела знакомое лицо.'},
+            technology:{duration:15,script:'В лаборатории инженер делал заметки. В серверной программист проверил компьютер. Мастер передал коллеге инструмент. Они вместе рассматривали проект. На собрании сотрудники обсуждали результат. Друзья дали пять.'}
+          };
+          (async()=>{
+            const name=process.env.STORY,story=cases[name];
+            assert.ok(story);
+            const url='https://studio-ffmpeg-production.up.railway.app/motion-lab.html';
+            const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+            try{
+              const page=await browser.newPage({acceptDownloads:true,viewport:{width:430,height:900}});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              const response=await page.goto(url,{waitUntil:'load',timeout:60000});
+              assert.equal(response.status(),200);
+              assert.equal(new URL(page.url()).origin,new URL(url).origin);
+              await page.waitForFunction(()=>typeof window.MotionDirector?.cameraFrame==='function'&&typeof window.MotionEngine?.solveJoint==='function'&&document.querySelector('#characterStyle'),{},{timeout:20000});
+              assert.equal(await page.locator('#hero option').count(),33);
+              await page.locator('#characterStyle').selectOption('editorial');
+              await page.locator('#script').fill(story.script);
+              await page.locator('#dur').fill(String(story.duration));
+              await page.locator('#apply').click();
+              await page.screenshot({path:'live-proof/studio-before.png',fullPage:true});
+              const start=Date.now();
+              await page.locator('#offlineExport').click();
+              await page.locator('#result a').waitFor({timeout:300000});
+              const download=page.waitForEvent('download',{timeout:30000});
+              await page.locator('#result a').click();
+              await (await download).saveAs('live-proof/'+name+'.webm');
+              await page.screenshot({path:'live-proof/studio-after.png',fullPage:true});
+              fs.writeFileSync('live-proof/report.json',JSON.stringify({url:page.url(),name,script:story.script,duration:story.duration,elapsedMs:Date.now()-start,status:await page.locator('#status').innerText(),plan:await page.locator('#director-plan').innerText(),errors,source:'deployed Studio UI original WebM download, editorial style and new camera'},null,2));
+              assert.deepEqual(errors,[]);
+              console.log('LIVE STUDIO STORY PASS '+name);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/ui-proof/proof.cjs
+          ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames,avg_frame_rate:format=duration -of json "live-proof/$STORY.webm" | tee live-proof/probe.json
+          node -e "const a=require('./live-proof/probe.json');const s=a.streams[0];require('node:assert/strict').equal(Number(s.nb_read_frames),450);require('node:assert/strict').equal(s.width,720);require('node:assert/strict').equal(s.height,1280);require('node:assert/strict').equal(s.avg_frame_rate,'30/1');require('node:assert/strict').ok(Math.abs(Number(a.format.duration)-15)<0.05)"
+          ffmpeg -v error -i "live-proof/$STORY.webm" -f null -
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-studio-${{ matrix.story }}
+          path: live-proof/
+          retention-days: 7
