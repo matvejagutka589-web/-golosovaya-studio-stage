@@ -327,7 +327,17 @@ function groupActors(kind,seed=0,t=0,hero=0,secondary=3,castSize=32){
 }
 function drawGroup(engine,scene,t,P){
  const cast=groupActors(scene.group||'crowd',engine.options.plan.seed,t,scene.variant,scene.secondaryVariant,window.MotionEngine?.characterCount||32);
- for(const actor of cast){const {time,...options}=actor;engine.human(time,{...options,P});}
+ // Match clothing to the scene rather than putting chefs, pilots and
+ // laboratory staff in an unrelated historical crowd. Preserve individual
+ // faces and body proportions in the rig via contextual costume overrides.
+ const historical=engine.options.plan.theme==='history'||/историк|архив|старин|советск|импери|революц|прошлых век/i.test(engine.options.plan.scenes.map(s=>s.text).join(' '));
+ const kind=scene.group||'crowd';
+ for(let i=0;i<cast.length;i++){
+  const {time,...options}=cast[i];
+  const costume=kind==='march'?'uniform':kind==='workers'?'workwear':historical?'period':kind==='meeting'?'business':kind==='classroom'?'casual':null;
+  if(historical&&['type-phone','check-watch'].includes(options.pose))options.pose='idle';
+  engine.human(time,{...options,costume,P});
+ }
 }
 // Shared scene-space wrist targets, phase-driven motion and object ownership.
 function pairTargets(kind,phase){
