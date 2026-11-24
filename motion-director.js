@@ -22,6 +22,8 @@ const GROUP_RULES=[['march',/маршировал[аи]|маршируют|па�
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
 const pairFrom=s=>PAIR_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
+const WEATHER_RULES=[['storm',/гроз[аыу]|гром|молни[яию]/i],['rain',/дожд|ливень|ливнем/i],['snow',/снег|снеж|метель/i],['fog',/туман|дымка/i],['smoke',/дым|задым/i],['wind',/ветер|ветра|ветром|порыв/i],['embers',/искры|угли|кост[её]р/i],['dust',/пыль|пыльн/i],['sunset',/закат|рассвет|золотой час/i],['moonlight',/лунный свет|под луной|лунная ночь/i],['neon',/неон|неонов/i],['spotlight',/прожектор|свет софитов/i],['emergency',/аварийное освещение|сигнальные огни/i]];
+const atmosphereFrom=(text,location)=>WEATHER_RULES.find(([,rx])=>rx.test(text))?.[0]||(['rain','snow'].includes(location)?location:'clear');
 const MODE_LABELS={pair:'Парное взаимодействие',group:'Массовая сцена',action:'Действие героя',letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
 const MODE_POSE={pair:'handoff',group:'gesture',letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
 const MODE_EMOTION={pair:'focus',group:'focus',action:'focus',letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
@@ -249,7 +251,7 @@ function create(text,duration=18){
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
    pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%castSize,secondaryVariant:(seed%castSize+3)%castSize,metric:metricFrom(parts[i]),
-   location,group:mode==='group'||mode==='reveal'?group:null,pair:mode==='pair'||mode==='reveal'?pair:null,beat:parent?.id??i,
+   location,atmosphere:atmosphereFrom(parent?.text||parts[i],location),group:mode==='group'||mode==='reveal'?group:null,pair:mode==='pair'||mode==='reveal'?pair:null,beat:parent?.id??i,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
@@ -383,6 +385,8 @@ function render(engine,seconds,transitionPass=false){
  else if(['archive','cafe','home','office','workshop'].includes(location))engine.interior(t,P,location);
  else engine.skyline(t,P);
  engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
+ const atmosphere=scene.qaFallback?'clear':scene.atmosphere||'clear';
+ engine.weather?.(t,P,atmosphere,'back',1);
  switch(scene.mode){
 
  case 'letter':{
@@ -568,6 +572,7 @@ function render(engine,seconds,transitionPass=false){
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
   (scene.composition?.horizontal||0)*.18;
  engine.foreground(t,P,location,nearMotion,!scene.qaFallback&&engine.options.depthMotion!==false);
+ engine.weather?.(t,P,atmosphere,'front',.75);
  c.restore();
  // V16 grade belongs to each moving source shot, before blending / subtitles.
  // Rendering it once per shot prevents double-grading during a dissolve.
@@ -631,5 +636,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,groupActors,pairTargets,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
