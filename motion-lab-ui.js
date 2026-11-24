@@ -149,6 +149,16 @@ $('demo-v14').onclick=()=>{
  setStatus('V14: реакции персонажей и плавная мимика. Сцены можно посмотреть без озвучки.');
 };
 
+$('demo-v15').onclick=()=>{
+ if(recording)return;stop();hasSrt=false;
+ $('script').value='Двое друзей встретились в кафе и начали разговор. Первый спросил другого о случившемся. Второй внимательно посмотрел на собеседника. Они обсудили важный вопрос. Затем на экране телефона появилось сообщение. Внезапно зазвонил телефон. В тёмном переулке началась погоня. Герой оглянулся на преследователей. Наконец друзья раскрыли тайну.';
+ if(!voiceAudio)setDuration(20);
+ updateDirector();
+ engine.setOptions({captions:makeCaptions($('script').value,duration)});
+ time=0;render();
+ setStatus('V15: режиссёр подобрал планы беседы, телефона и погони. Проверяй монтаж без озвучки.');
+};
+
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
 $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number($('seek').value);render();if(was)start(time)};
 $('voice').onchange=async e=>{
