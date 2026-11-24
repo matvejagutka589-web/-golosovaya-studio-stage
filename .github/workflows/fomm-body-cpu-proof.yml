@@ -1,4 +1,4 @@
-name: V38 research body motion CPU proof
+name: V39 corrected body motion CPU proof
 on:
   workflow_dispatch:
   push:
