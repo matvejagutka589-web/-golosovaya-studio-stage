@@ -109,7 +109,7 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
   const positions=[];
   for(const strength of [0,.5,1]){
    translations.length=0;engine.human(.4,{pose,actionStrength:strength,P});
-   positions.push(translations[3][1]);
+   positions.push(translations.at(-2)[1]); // prop transform immediately before the head
   }
   assert.ok(positions[0]>positions[1]&&positions[1]>positions[2],'Prop must follow eased wrist movement: '+pose);
   assert.ok(positions[0]-positions[2]>30,'Prop must move with the hands: '+pose);
@@ -129,3 +129,23 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  }
  assert.ok(maxContactGap<1e-6,'Mirrored hand contact must not leave a visible gap');
  console.log('V18 CONTACT QA PASS: 336 synchronized wrist pairs.');
+
+ // V19: verify all rig identities, action silhouettes and emotions against Canvas calls.
+ let gradients=0,drawCalls=0;
+ const countedGradient=()=>{gradients++;return {addColorStop(){}}};
+ const detailedContext=new Proxy({createLinearGradient:countedGradient,createRadialGradient:countedGradient},
+  {get:(o,k)=>k in o?o[k]:()=>{drawCalls++}});
+ const detailedEngine=new E({getContext:()=>detailedContext});
+ let tested=0;
+ for(let variant=0;variant<8;variant++)
+  for(const pose of ['gesture','read','phone','wave','walk','run','handshake','handoff','nod','listen','recoil','celebrate','point','think','type'])
+   for(const emotion of ['happy','sad','angry','surprise','focus']){
+    const before=gradients;
+    const result=detailedEngine.human(.7,{variant,pose,emotion,walk:.35,actionStrength:.8,actionPhase:.5,P});
+    assert.ok(Number.isFinite(result.wrist.x)&&Number.isFinite(result.wrist.y));
+    assert.ok(gradients-before>=20,'Every character should have material and facial shading');
+    tested++;
+   }
+ assert.equal(tested,600);
+ assert.ok(drawCalls>200000);
+ console.log('V19 DETAIL QA PASS: 600 identity/action/emotion combinations.');
