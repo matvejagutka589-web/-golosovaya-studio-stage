@@ -1,0 +1,18 @@
+name: V27 free notebook preflight (no GPU)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'wan-free-colab.ipynb'
+      - 'scripts/wan-colab-notebook.test.mjs'
+      - '.github/workflows/wan-v27-notebook.yml'
+permissions:
+  contents: read
+jobs:
+  notebook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test scripts/wan-colab-notebook.test.mjs
