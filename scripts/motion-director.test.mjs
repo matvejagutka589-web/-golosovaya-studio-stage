@@ -332,6 +332,7 @@ for(const [kind,phrase] of [['high-five','Друзья дали пять'],['fis
 }
 console.log('PASS: 10 new paired choreographies, contact phase and script routing');
 
+{
  // Graphic edit continuity: the event clock and wrist targets must not jump
  // when the director cuts from a wide view to an optical insert.
  const continuity=director.create('В старом архиве историк прочитал письмо. На заводе рабочие трудились. В переулке он встретил незнакомца и передал ключ.',12);
@@ -355,3 +356,5 @@ console.log('PASS: 10 new paired choreographies, contact phase and script routin
  for(const scene of continuity.scenes)for(let i=0;i<12;i++)assert.doesNotThrow(()=>engine.draw(scene.start+(scene.end-scene.start)*(i+.5)/12));
  engine.setOptions({characterStyle:'editorial'});
  console.log('PASS: graphic optical inserts, continuous event clock and 60 scene samples');
+
+}
