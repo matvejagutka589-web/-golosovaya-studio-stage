@@ -193,3 +193,23 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  assert.equal(grainCanvas.height,1920);
  assert.equal(fastEngine._transitionBuffer,null,'Old low-resolution transition must be released');
  console.log('V21 RASTER QA PASS: 150 flecks / 2 paints, native Full HD resize.');
+
+ // V22: synthetic frame defects and genuine pixel movement.
+ vm.runInContext(readFileSync(new URL('../motion-quality.js',import.meta.url),'utf8'),scope,{filename:'motion-quality.js'});
+ const Q=scope.window.MotionQuality;
+ function syntheticFrame(fn){
+  const w=144,h=256,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)data.set([...fn(x,y),255],(y*w+x)*4);
+  return Q.sampleFrame(data,w,h);
+ }
+ const black=syntheticFrame(()=>[0,0,0]),white=syntheticFrame(()=>[255,255,255]);
+ const flat=syntheticFrame(()=>[80,80,80]);
+ const validFrame=syntheticFrame((x,y)=>[x,y,120]),moved=syntheticFrame((x,y)=>[x+10,y,120]);
+ assert.ok(black.blank&&white.blank);
+ assert.ok(flat.flat&&!flat.blank);
+ assert.ok(!validFrame.blank&&!validFrame.flat);
+ assert.equal(Q.frameDelta(validFrame,validFrame),0);
+ assert.ok(Q.frameDelta(validFrame,moved)>3);
+ assert.equal(Q.sampleTimes(0,4).length,5);
+ assert.ok(Q.sampleTimes(0,4).every(t=>t>0&&t<4));
+ console.log('V22 QA PASS: black, white, flat, frozen, moving frames and five-point sampling.');
