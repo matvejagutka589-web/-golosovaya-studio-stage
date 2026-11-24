@@ -30,25 +30,33 @@ def main():
     del ckpt
     demo=Image.open(root/'sup-mat/fashion-teaser.gif')
     w,h=demo.size
-    if w<512 or h<256 or w%256 or h%256:
-        raise RuntimeError(f'Unknown demo tile layout: {w}x{h}; refusing to guess crops')
+    # Visually verified official teaser: a 512px source panel on the left,
+    # followed by seven 256px driver columns (top) and published outputs (bottom).
+    if (w,h)!=(2304,512):
+        raise RuntimeError(f'Unknown demo tile layout: {w}x{h}')
     def tile(i,col):
         demo.seek(i)
-        return demo.convert('RGB').crop((col*256,0,(col+1)*256,256))
-    # Research proof: assume first two 256px tiles are source/driver.
-    # Save the complete first frame for independent visual verification.
+        return demo.convert('RGB').crop((512+col*256,0,768+col*256,256))
     demo.seek(0);demo.convert('RGB').save(out/'demo-layout.jpg')
-    source=tile(0,0);source.save(out/'source.png')
+    source=demo.convert('RGB').crop((56,56,456,456)).resize((256,256),Image.Resampling.LANCZOS)
+    source.save(out/'source.png')
     ids=np.linspace(0,min(demo.n_frames-1,48),12).astype(int)
     if len(set(ids))!=12:raise RuntimeError('Too few driver frames')
     def tensor(img):
         return torch.from_numpy(np.array(img).astype(np.float32)/255).permute(2,0,1)[None]
     s=tensor(source)
-    hashes=[];deltas=[]
+    hashes=[];deltas=[];occupancies=[]
+    # Specific white-background demo guard, not a universal person detector.
+    def occupancy(img):
+        arr=np.asarray(img,dtype=np.float32)
+        return float(np.mean(np.min(arr,axis=2)<210))
+    source_occupancy=occupancy(source)
+    if source_occupancy<.05:raise RuntimeError('Source silhouette missing')
     with torch.inference_mode():
-        ks=k(s);k0=k(tensor(tile(int(ids[0]),1)))
+        ks=k(s);k0=k(tensor(tile(int(ids[0]),0)))
         for n,i in enumerate(ids):
-            d=tile(int(i),1);d.save(out/f'driver-{n:03d}.png')
+            d=tile(int(i),0);d.save(out/f'driver-{n:03d}.png')
+            if occupancy(d)<.025:raise RuntimeError('Driver silhouette missing')
             kd=k(tensor(d))
             relative={'value':ks['value']+kd['value']-k0['value'],
                       'jacobian':kd['jacobian'] @ torch.linalg.inv(k0['jacobian']) @ ks['jacobian']}
@@ -57,17 +65,20 @@ def main():
             if not torch.isfinite(pred).all():raise RuntimeError('Nonfinite prediction')
             img=(pred[0].permute(1,2,0).clamp(0,1).numpy()*255).round().astype(np.uint8)
             hashes.append(hashlib.sha256(img.tobytes()).hexdigest())
+            occupancies.append(occupancy(img))
             Image.fromarray(img).save(out/f'frame-{n:03d}.png')
             print('BODY neural frame',n+1,'/12',flush=True)
     if len(set(hashes))<10:raise RuntimeError('Output does not contain enough distinct generated frames')
     elapsed=time.monotonic()-start
+    silhouette_ok=min(occupancies)>=source_occupancy*.45 and max(occupancies)<=source_occupancy*2.2
     video=out/'body-proof.mp4'
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-framerate','6','-i',str(out/'frame-%03d.png'),
         '-vf','fps=24,scale=720:720,pad=720:1280:0:280,setsar=1','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-an','-movflags','+faststart',str(video)],check=True)
     report={'model':'First Order Motion Model / fashion','device':'cpu','neuralFrames':12,
         'distinctNeuralFrames':len(set(hashes)),'secondsIncludingLoad':round(elapsed,3),'maxMeanKeypointDelta':max(deltas),
-        'tileLayout':[w,h],'tileSemanticsVerified':False,'commercialWeightRightsVerified':False,
+        'tileLayout':[w,h],'tileSemanticsVerified':True,'sourceOccupancy':source_occupancy,'generatedOccupancies':occupancies,'silhouetteGatePassed':silhouette_ok,'commercialWeightRightsVerified':False,
         'researchOnly':True,'nativeResolution':[256,256],'artisticQualityVerified':False}
     (out/'report.json').write_text(json.dumps(report,indent=2))
     print(json.dumps(report),flush=True)
+    if not silhouette_ok:raise RuntimeError('Generated silhouette disappears or expands excessively; do not accept')
 if __name__=='__main__':main()
