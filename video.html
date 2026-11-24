@@ -379,7 +379,15 @@ button:disabled{opacity:.5;cursor:not-allowed}
                 <button id="wan-export" type="button" class="primary-btn" disabled>↓ Подготовить настоящую анимацию (Wan I2V)</button>
                 <button id="wan-batch" type="button" class="ghost-btn" disabled>↓ Подготовить все AI-сцены одним ZIP</button>
               </div>
-              <small id="wan-source-hint" style="display:block;margin:9px 0;color:#c4d6c4">Создай JPG/PNG сцену для её анимации.</small>
+              <div style="margin:12px 0;padding:12px;border:1px solid #526950;border-radius:10px">
+<p style="font-size:12px;color:#c4d6c4">Проба внешней GPU (не автоматический провайдер): скачай свою иллюстрацию и скопируй промпт. Сторонняя обработка только по твоему выбору; бесплатная квота ограничена. Не загружай конфиденциальные данные.</p>
+<button type="button" class="ghost-btn" id="wan-proof-source" disabled>Скачать кадр</button>
+<button type="button" class="ghost-btn" id="wan-proof-prompt" disabled>Скопировать движение</button>
+<textarea id="wan-proof-text" hidden readonly style="width:100%;margin:8px 0"></textarea>
+<a href="https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster" target="_blank" rel="noopener noreferrer" style="color:#b9ffd4">Открыть пробное демо Wan 2.2 на Hugging Face</a>
+<label style="display:block;font-size:11px;margin-top:8px"><input id="wan-normalize-external" type="checkbox"> При одиночном импорте: привести сторонний вертикальный MP4 к 720×1280, 24 FPS без звука. Модель не подтверждена.</label>
+</div>
+<small id="wan-source-hint" style="display:block;margin:9px 0;color:#c4d6c4">Создай JPG/PNG сцену для её анимации.</small>
               <label style="display:flex;align-items:start;gap:8px;font-size:11px;color:#cbdfca;line-height:1.55;margin:8px 0"><input id="wan-own-ai" type="checkbox"> Загруженный мной JPG/PNG — моя AI/авторская иллюстрация (не исторический фотодокумент)</label>
               <div style="margin:16px 0;padding:12px;border:1px solid #526950;border-radius:10px">
 <p style="font-size:12px;color:#d5e6d8">Импорт всех готовых сцен из Colab (новый ZIP с паспортом проекта)</p>
