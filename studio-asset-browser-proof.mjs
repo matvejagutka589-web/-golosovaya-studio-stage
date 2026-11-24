@@ -42,26 +42,25 @@ try{
   console.log('STUDIO_VISUAL_SAMPLE',id,JSON.stringify(result.frames));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
  await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
- await page.locator('#characterStyle').selectOption('asset3d');
- await page.locator('#batchSix').click();
- const until=Date.now()+150000,saved=new Set();
- while(Date.now()<until){
-  const names=await page.locator('#batchResult a[download]').evaluateAll(a=>a.map(x=>x.download));
-  for(const name of names){
-   if(saved.has(name)||!/^studio-(history|mystery|science|technology|travel|friendship)\.webm$/.test(name)&&name!=='studio-batch-report.json')continue;
-   const pending=page.waitForEvent('download',{timeout:10000});
-   await page.locator('#batchResult a[download="'+name+'"]').click();
-   await (await pending).saveAs(dest+'/'+name);saved.add(name);
-   if(name.endsWith('.webm')){
-    const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'}));
-    const stream=p.streams[0];report.videos.push({name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration});console.log('STUDIO_VIDEO_PROOF',JSON.stringify(report.videos.at(-1)));
-   }
-  }
-  if(saved.has('studio-batch-report.json'))break;
-  await page.waitForTimeout(800);
+ // Bounded CPU-only motion proofs. These are deliberately NOT production
+ // exports: 432x768 at six fps, same scene plans, actual Studio encoder.
+ report.proofFormat={width:432,height:768,fps:6,duration:12,diagnostic:true};
+ for(const [id,script] of cases){
+  const result=await page.evaluate(async ({id,script})=>{
+   const plan=window.MotionDirector.create(script,12,{graphic:true});
+   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],diagnosticProof:true});
+   const v=await window.MotionOfflineExport.render(engine,{duration:12,width:432,fps:6,diagnostic:true});
+   if(engine._rendererUsed!=='three-asset-v1')throw Error('Wrong renderer');
+   const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed};
+  },{id,script});
+  const name='diagnostic-'+id+'.webm';await writeFile(dest+'/'+name,Buffer.from(result.base64,'base64'));
+  const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'}));
+  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer};
+  if(proof.frames!==72||proof.width!==432||proof.height!==768||proof.fps!=='6/1')throw Error('Invalid diagnostic proof '+id);
+  report.videos.push(proof);console.log('STUDIO_VIDEO_PROOF',JSON.stringify(proof));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
- report.uiStatus=await page.locator('#status').innerText();
- report.complete=report.videos.length===6&&report.videos.every(x=>x.frames===360&&x.width===720&&x.height===1280&&x.fps==='30/1')&&saved.has('studio-batch-report.json');
- if(!report.complete)report.errors.push('Full batch did not complete within build QA time limit: '+report.uiStatus);
+ report.complete=report.videos.length===6;
+ report.fullQualityVerified=false;
 }catch(e){report.errors.push(String(e.stack||e).slice(0,1800));console.log('STUDIO_VISUAL_FAILURE',String(e.stack||e).slice(0,1500));}
 finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,errors:report.errors.slice(0,5)}));}

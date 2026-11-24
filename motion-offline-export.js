@@ -27,13 +27,13 @@ function mux(chunks,{width,height,fps=30,codec='vp8'}){
  // Unknown-size Segment is valid WebM. Blob avoids copying the entire movie again.
  return new Blob([header,uint(0x18538067),bytes(0x01,255,255,255,255,255,255,255),info,tracks,...clusters],{type:'video/webm'});
 }
-async function render(engine,{duration,width=720,fps=30,onProgress=()=>{},cancelled=()=>false}={}){
+async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
- if(![720,1080].includes(width)||![24,30].includes(fps)||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
+ if(!(diagnostic?width===432&&fps===6:[720,1080].includes(width)&&[24,30].includes(fps))||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
  const height=width*16/9,count=Math.round(duration*fps);
  // Preserve fine ink lines in short clips, while long clips remain within
  // the same conversion budget. Never lower resolution or frame rate.
- const bitrate=Math.min(width===1080?6000000:4000000,Math.floor(24*1024*1024*8/duration));
+ const bitrate=Math.min(diagnostic?900000:width===1080?6000000:4000000,Math.floor(24*1024*1024*8/duration));
  let config,codec;
  for(const candidate of ['vp8','vp09.00.40.08']){
   const test={codec:candidate,width,height,bitrate,framerate:fps,latencyMode:'quality'};
