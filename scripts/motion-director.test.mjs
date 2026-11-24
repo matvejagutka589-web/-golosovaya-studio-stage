@@ -331,3 +331,27 @@ for(const [kind,phrase] of [['high-five','Друзья дали пять'],['fis
  if(['high-five','fist-bump','gift','key','book-exchange','tool-exchange'].includes(kind))assert.deepEqual(b.a,b.b);
 }
 console.log('PASS: 10 new paired choreographies, contact phase and script routing');
+
+ // Graphic edit continuity: the event clock and wrist targets must not jump
+ // when the director cuts from a wide view to an optical insert.
+ const continuity=director.create('В старом архиве историк прочитал письмо. На заводе рабочие трудились. В переулке он встретил незнакомца и передал ключ.',12);
+ const pairShots=continuity.scenes.filter(s=>s.pair==='key');
+ assert.equal(pairShots.length,2);
+ const [wide,detail]=pairShots;
+ assert.equal(wide.composition.detailPair,false);
+ assert.equal(detail.composition.detailPair,true);
+ assert.equal(wide.composition.eventStart,detail.composition.eventStart);
+ assert.equal(wide.composition.eventEnd,detail.composition.eventEnd);
+ const boundary=detail.start;
+ const before=director.eventPhase(wide,boundary-.000001,1,'graphic');
+ const after=director.eventPhase(detail,boundary,0,'graphic');
+ assert.ok(Math.abs(before-after)<.00001);
+ const aTarget=director.pairTargets('key',before),bTarget=director.pairTargets('key',after);
+ assert.ok(Math.hypot(aTarget.a.x-bTarget.a.x,aTarget.a.y-bTarget.a.y)<.001);
+ assert.ok(Math.abs(aTarget.strength-bTarget.strength)<.00001);
+ assert.ok(director.cameraFrame(detail,.5,'graphic').scale>1.5);
+ assert.ok(director.cameraFrame(wide,.5,'graphic').scale<1.04);
+ engine.setOptions({characterStyle:'graphic',plan:continuity,duration:12,captions:[],transitionStyle:'cut'});
+ for(const scene of continuity.scenes)for(let i=0;i<12;i++)assert.doesNotThrow(()=>engine.draw(scene.start+(scene.end-scene.start)*(i+.5)/12));
+ engine.setOptions({characterStyle:'editorial'});
+ console.log('PASS: graphic optical inserts, continuous event clock and 60 scene samples');
