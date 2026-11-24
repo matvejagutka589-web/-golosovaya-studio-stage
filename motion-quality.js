@@ -52,6 +52,32 @@ function audit(plan, captions=[],voiceDuration=null){
  return {version:10,ok:errors.length===0,score:clamp(100-errors.length*35-warnings.length*5,0,100),
   errors:[...new Set(errors)],warnings:[...new Set(warnings)],scenes,checkedFrames:0};
 }
+// V22: deterministic spatial sampling, including local contrast and clipping.
+function sampleFrame(data,width,height){
+ if(!data||data.length<width*height*4||width<16||height<16)throw Error('Invalid frame buffer');
+ let sum=0,squares=0,n=0,dark=0,bright=0,signature=2166136261;
+ const pixels=[];
+ for(let y=Math.floor(height*.08);y<height*.91;y+=Math.max(1,Math.floor(height/32))){
+  for(let x=Math.floor(width*.05);x<width*.95;x+=Math.max(1,Math.floor(width/24))){
+   const i=(y*width+x)*4,r=data[i],g=data[i+1],b=data[i+2],v=.2126*r+.7152*g+.0722*b;
+   sum+=v;squares+=v*v;n++;if(v<6)dark++;if(v>249)bright++;
+   const q=((r>>3)<<10)|((g>>3)<<5)|(b>>3);
+   signature=Math.imul(signature^q,16777619)>>>0;
+   pixels.push(r,g,b);
+  }
+ }
+ const mean=sum/n,variance=Math.max(0,squares/n-mean*mean);
+ return {mean,variance,dark:dark/n,bright:bright/n,signature:signature.toString(16),pixels,
+  blank:variance<1.2&&(mean<8||mean>247),flat:variance<12};
+}
+function frameDelta(a,b){
+ if(!a?.pixels?.length||a.pixels.length!==b?.pixels?.length)return null;
+ let sum=0;for(let i=0;i<a.pixels.length;i++)sum+=Math.abs(a.pixels[i]-b.pixels[i]);
+ return sum/a.pixels.length;
+}
+function sampleTimes(start,end){
+ return [.08,.27,.50,.73,.92].map(x=>start+(end-start)*x);
+}
 function frameCheck(plan,options={}){
  const report=audit(plan,options.captions||[],options.voiceDuration??null);
  if(!report.ok)return report;
@@ -63,39 +89,34 @@ function frameCheck(plan,options={}){
  engine.setResolution(144,256);
  const style=options.style||'amber';
  engine.setOptions({duration:plan.duration,style,plan,captions:[],voiceEnvelope:options.voiceEnvelope||null,
-  transitionStyle:options.transitionStyle||'auto',showSceneLabels:false});
+  transitionStyle:options.transitionStyle||'auto',showSceneLabels:false,depthMotion:options.depthMotion!==false,cinemaGrade:options.cinemaGrade||'cinema'});
  const signatures=new Set();
  for(const item of report.scenes){
-  const times=[item.start+(item.end-item.start)*.33,item.start+(item.end-item.start)*.68];
-  const captured=[];
+  const times=sampleTimes(item.start,item.end);
+  const captured=[];let previous=null;const deltas=[];
   for(const t of times){
    try{
     engine.draw(t);
     const {data,width,height}=engine.c.getImageData(0,0,144,256);
-    let luminance=0,squares=0,n=0,signature=2166136261;
-    for(let y=18;y<height-24;y+=9){
-     for(let x=8;x<width-8;x+=8){
-      const i=(y*width+x)*4;
-      const v=.2126*data[i]+.7152*data[i+1]+.0722*data[i+2];
-      luminance+=v;squares+=v*v;n++;
-      const c=(((data[i]>>3)<<10)|((data[i+1]>>3)<<5)|(data[i+2]>>3));
-      signature=Math.imul(signature^c,16777619)>>>0;
-     }
-    }
-    const mean=luminance/Math.max(1,n),variance=squares/Math.max(1,n)-mean*mean;
-    if(!Number.isFinite(mean)||mean<3)report.errors.push('Пустой или чёрный кадр в сцене '+item.number);
-    if(variance<12)report.warnings.push('Недостаточно деталей в сцене '+item.number);
-    captured.push({t:Number(t.toFixed(2)),brightness:Number(mean.toFixed(2)),variance:Number(Math.max(0,variance).toFixed(1)),signature:signature.toString(16)});
-    signatures.add(signature);
+    const sample=sampleFrame(data,width,height);
+    if(sample.blank)report.errors.push('Пустой или пересвеченный кадр в сцене '+item.number);
+    else if(sample.flat)report.warnings.push('Недостаточно деталей в сцене '+item.number);
+    if(sample.dark>.97||sample.bright>.97)report.warnings.push('Почти весь кадр слишком тёмный или светлый в сцене '+item.number);
+    const delta=previous?frameDelta(previous,sample):null;if(delta!==null)deltas.push(delta);
+    captured.push({t:Number(t.toFixed(2)),brightness:Number(sample.mean.toFixed(2)),variance:Number(sample.variance.toFixed(1)),signature:sample.signature,delta:delta===null?null:Number(delta.toFixed(3))});
+    signatures.add(sample.signature);previous=sample;
     report.checkedFrames++;
    }catch(e){
     report.errors.push('Ошибка отрисовки сцены '+item.number+': '+String(e.message||e).slice(0,90));
    }
   }
   item.frames=captured;
+  if(deltas.length===4&&deltas.every(x=>x===0))report.errors.push('Все пять контрольных кадров совпадают в сцене '+item.number);
+  else if(deltas.length===4&&deltas.every(x=>x<.35))report.warnings.push('Почти неподвижная сцена '+item.number);
  }
  if(signatures.size<Math.max(2,Math.floor(report.checkedFrames*.35)))
   report.warnings.push('Некоторые кадры выглядят слишком похожими');
+ report.errors=[...new Set(report.errors)];report.warnings=[...new Set(report.warnings)];
  report.ok=report.errors.length===0;
  report.score=clamp(100-report.errors.length*35-report.warnings.length*5,0,100);
  return report;
@@ -106,5 +127,5 @@ function summary(report){
   (report.errors.length?' · ошибки: '+report.errors.join('; '):'')+
   (report.warnings.length?' · замечания: '+report.warnings.join('; '):'');
 }
-window.MotionQuality={version:12,audit,frameCheck,summary};
+window.MotionQuality={version:22,audit,frameCheck,summary,sampleFrame,frameDelta,sampleTimes};
 })();
