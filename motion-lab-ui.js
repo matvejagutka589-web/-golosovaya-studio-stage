@@ -212,7 +212,7 @@ $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>5
 function runPreflight(){
  const recovery=window.MotionQuality.repair(engine.options.plan,{
   captions:engine.options.captions||[],style:$('theme').value,
-  transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,voiceDuration:voiceAudio?.duration||null,
+  transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,characterStyle:engine.options.characterStyle,voiceDuration:voiceAudio?.duration||null,
   voiceEnvelope:engine.options.voiceEnvelope||null
  });
  const report=recovery.report;
@@ -256,6 +256,53 @@ async function exportOffline(autoMP4=false){
  }catch(e){recorded=null;setStatus(cancelRequested?'Покадровый экспорт отменён.':'Ошибка покадрового экспорта: '+String(e.message||e).slice(0,180))}
  finally{offlineBusy=false;recording=false;$('offlineExport').disabled=false;$('autoMP4').disabled=false;$('export').disabled=false;$('cancel').disabled=true;render()}
 }
+// Browser-local acceptance suite: same planner, QA and frame exporter as
+// the ordinary Studio button. No backend compute or Actions minutes required.
+const batchCases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."],["education","В школе ученики сидели на уроке. В библиотеке студент читал книгу. Учитель объяснял задачу. Ученики аплодировали."],["sport","В спортзале спортсмен разминался. Он прыгнул. На улице он побежал. Зрители аплодировали в театре."],["work","На складе рабочие переносили ящик. В мастерской механик работал молотком. В офисе сотрудники собрались на совещание. Начальник передал книгу."],["nature","В лесу фотограф шёл по тропинке. Поднялся туман. На набережной он смотрел на воду. Наступил закат."],["clinic","В больнице врач осмотрел пациента. Он записывал результаты. Врач объяснял лечение."],["cooking","На рынке повар купил продукты. На кухне он готовил обед. Он пил чай."],["reporting","В музее репортёр фотографировал. Он записал заметки. В редакции коллеги обсуждали проект."],["village","В деревне школьник шёл по дороге. Начался снег. Он открыл дверь дома."],["transport","В метро пассажиры стояли в очереди. На станции человек посмотрел на часы. Он побежал."],["holiday","В гостинице путешественник читал книгу. Он позвонил другу. В ресторане они чокнулись."],["teamwork","В порту рабочие трудились. На мосту друзья вместе несли ящик. Они остановились."],["music","В театре музыкант играл на гитаре. Зрители аплодировали. Он поклонился."],["expedition","В пустыне исследовательница шла по тропинке. Поднялся ветер. Она присела."],["aviation","В аэропорту пилот отдал честь. Он передал книгу инженеру. В гараже механик осмотрел предмет."]];
+let batchLinks=[];
+function addDownload(parent,blob,name,label){
+ const url=URL.createObjectURL(blob);batchLinks.push(url);
+ const a=document.createElement('a');a.href=url;a.download=name;a.textContent=label;a.style.display='block';parent.append(a);
+}
+async function runBatch(limit){
+ if(recording||offlineBusy||converterBusy)return;
+ stop();offlineBusy=true;recording=true;cancelRequested=false;
+ const controls=['offlineExport','autoMP4','export','batchProof','batchAll','mp4','qaCheck'];
+ const disabled=controls.map(id=>[id,$(id).disabled]);
+ for(const [id] of disabled)$(id).disabled=true;$('cancel').disabled=false;
+ const out=$('batchResult');out.replaceChildren();for(const url of batchLinks)URL.revokeObjectURL(url);batchLinks=[];
+ const results=[],started=Date.now(),selected=limit===3?batchCases.filter(x=>['technology','nature','history'].includes(x[0])):batchCases;
+ try{
+  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Для пакетного теста нужен Chrome с WebCodecs');
+  for(const [idx,[id,script]] of selected.entries()){
+   if(cancelRequested)break;
+   const row=document.createElement('p');row.textContent=(idx+1)+'/'+selected.length+' · '+id;out.append(row);
+   const clock=performance.now();
+   try{
+    const plan=window.MotionDirector.create(script,12,{graphic:true});
+    const captions=makeCaptions(script,12);
+    const recovery=window.MotionQuality.repair(plan,{captions,style:'amber',characterStyle:'graphic',transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
+    if(!recovery.report.ok)throw Error('QA: '+recovery.report.errors.join('; '));
+    const testEngine=new window.MotionEngine(document.createElement('canvas'),{duration:12,style:'amber',characterStyle:'graphic',plan:recovery.plan,captions,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
+    const result=await window.MotionOfflineExport.render(testEngine,{duration:12,width:720,fps:30,cancelled:()=>cancelRequested,
+     onProgress:(done,total)=>{setStatus('Тест '+(idx+1)+'/'+selected.length+' · '+id+' · '+done+'/'+total);$('progress').firstElementChild.style.width=((idx+done/total)/selected.length*100)+'%'}});
+    if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
+    addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
+    results.push({id,script,ok:true,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
+    row.textContent+=' — готово';
+   }catch(e){results.push({id,script,ok:false,error:String(e.message||e)});row.textContent+=' — '+String(e.message||e).slice(0,220);}
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+ }catch(e){results.push({ok:false,error:String(e.message||e)});}
+ finally{
+  const ok=results.filter(x=>x.ok).length;
+  addDownload(out,new Blob([JSON.stringify({source:location.origin,started:new Date(started).toISOString(),duration:12,expected:selected.length,ok,cancelled:cancelRequested,results},null,2)],{type:'application/json'}),'studio-batch-report.json','Скачать отчёт тестирования');
+  offlineBusy=false;recording=false;for(const [id,value] of disabled)$(id).disabled=value;$('cancel').disabled=true;
+  setStatus('Пакетный тест: '+ok+'/'+selected.length+' экспортов'+(cancelRequested?' · остановлен':'')+'. Готовые файлы и отчёт ниже.');
+ }
+}
+$('batchProof').onclick=()=>runBatch(3);
+$('batchAll').onclick=()=>runBatch(20);
 $('offlineExport').onclick=()=>exportOffline(false);
 $('autoMP4').onclick=()=>exportOffline(true);
 $('export').onclick=async()=>{if(recording||offlineBusy||converterBusy)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
