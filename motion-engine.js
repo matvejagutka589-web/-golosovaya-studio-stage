@@ -1198,7 +1198,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,gaitDistance=null,seated=false,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,gaitDistance=null,seated=false,handTargets=null,prop=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   const legExtra=this.options.characterStyle==='graphic'?33:0;
@@ -1487,13 +1487,14 @@ class MotionEngine {
    handY=mix(116,handY,armDrive);
    // Shared scene-space target is inverse-transformed into each actor's rig.
    // The same contact point stays aligned despite differing outfits and facing.
-   if(side===1&&contactTarget&&Number.isFinite(contactTarget.x)&&Number.isFinite(contactTarget.y)){
-    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1))-weight.x,dy=(contactTarget.y-y)/scale-bob-weight.drop-torsoOffset;
+   const target=handTargets?.[side]||(side===1?contactTarget:null);
+   if(target&&Number.isFinite(target.x)&&Number.isFinite(target.y)){
+    const dx=(target.x-x)/(scale*(facing<0?-1:1))-weight.x,dy=(target.y-y)/scale-bob-weight.drop-torsoOffset;
     const tx=(dx*Math.cos(torsoAngle)+dy*Math.sin(torsoAngle))/torsoScale;
     const ty=(-dx*Math.sin(torsoAngle)+dy*Math.cos(torsoAngle))/anatomy.torsoY;
-    handX=mix(side*60,tx,acting);handY=mix(116,ty,acting);
-    elbowX=mix(side*65,(shX+handX)/2+10,acting);
-    elbowY=mix(83,(shY+handY)/2+15,acting);
+    const contact=clamp(target.strength??acting);handX=mix(handX,tx,contact);handY=mix(handY,ty,contact);
+    elbowX=mix(elbowX,(shX+handX)/2+side*10,contact);
+    elbowY=mix(elbowY,(shY+handY)/2+15,contact);
    }
    if(editorial){
     const joint=solveJoint(shX,shY,handX,handY,43,43,elbowX,elbowY);
@@ -1545,7 +1546,12 @@ class MotionEngine {
   if(graphic&&orientation<0){arm(1);arm(-1);}else{arm(-1);arm(1);}
   // Props are anchored to the animated torso, not laid over a static background.
   if(graphic){c.save();c.globalAlpha*=1-rear*.82;}
-  if(pose==='read'||pose==='hold'){
+  if(prop==='sample'){
+   c.save();c.translate((wrists[-1].x+wrists[1].x)/2,(wrists[-1].y+wrists[1].y)/2-15);c.rotate(-.12+Math.sin(t*1.4)*.12);
+   rounded(c,-11,-41,22,54,8,'#b9dce0b0','#dcebea',1.5);rounded(c,-8,-18,16,27,6,'#5a9d88');rounded(c,-13,-44,26,8,2,'#52696c');line(c,-6,-33,-6,1,'#f0fffa',1.6);c.restore();
+  }else if(prop==='envelope'){
+   c.save();c.translate(wrists[1].x+2,wrists[1].y-12);c.rotate(-.23);rounded(c,-31,-20,62,40,3,'#ddc59a','#78614d',1.5);polygon(c,[[-29,-18],[0,5],[29,-18]],'#c4a77f','#927356',1);circle(c,0,4,4,'#934c42');c.restore();
+  }else if(pose==='read'||pose==='hold'){
    c.save();c.translate((wrists[-1].x+wrists[1].x)/2,(wrists[-1].y+wrists[1].y)/2-2);
    c.rotate(Math.atan2(wrists[1].y-wrists[-1].y,wrists[1].x-wrists[-1].x));
    rounded(c,-38,-27,76,58,5,'#eed3a3','#664b40',3);
