@@ -7,6 +7,7 @@ on:
       - 'motion-director.js'
       - 'motion-engine.js'
       - 'motion-lab.html'
+      - 'motion-lab-ui.js'
       - 'scripts/motion-v15-browser-coverage.mjs'
       - '.github/workflows/motion-v12-visual-browser.yml'
 permissions:
