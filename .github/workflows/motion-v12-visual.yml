@@ -1,10 +1,11 @@
-name: Motion V15 cinematic shot coverage (no voice)
+name: Motion V16 cinematic lighting and shot coverage (no voice)
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'motion-director.js'
+      - 'motion-cinema.js'
       - 'motion-quality.js'
       - 'scripts/motion-v12-visual.test.mjs'
       - 'scripts/motion-v15-coverage.test.mjs'
@@ -23,7 +24,7 @@ jobs:
           node --check motion-quality.js
           node --check scripts/motion-v12-visual.test.mjs
           node --check scripts/motion-v15-coverage.test.mjs
-      - name: Validate motion V15 reaction and cinematic coverage
+      - name: Validate Motion V16 director stability and camera coverage
         run: |
           node scripts/motion-v12-visual.test.mjs
           node scripts/motion-v15-coverage.test.mjs
