@@ -7,6 +7,14 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
 const pulse=(t,at,d=.15)=>clamp(1-Math.abs(t-at)/d);
 const hex=(a)=>'#'+a;
+// V17: a stance phase with a stationary ground-height foot and a smooth swing.
+// Phase offsets ensure the two feet alternate; walking never has both in flight.
+function stepCycle(cycle,running=false){
+ const p=((cycle%1)+1)%1,stance=running?.50:.62,reach=running?37:23;
+ if(p<stance){const u=p/stance;return {x:mix(reach,-reach,u),lift:0,stance:true};}
+ const u=(p-stance)/(1-stance);
+ return {x:mix(-reach,reach,smooth(u)),lift:(running?21:12)*Math.sin(Math.PI*u)**2,stance:false};
+}
 function rounded(c,x,y,w,h,r,fill,stroke,lineWidth=1){if(w<=0||h<=0)return;c.beginPath();c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)));if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=lineWidth;c.stroke()}}
 function line(c,x,y,u,v,col,lw=2){c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=lw;c.strokeStyle=col;c.lineCap='round';c.stroke()}
 function circle(c,x,y,r,fill,stroke,width=1){c.beginPath();c.arc(x,y,r,0,TAU);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}}
@@ -386,8 +394,11 @@ class MotionEngine {
   // Contact shadow anchors the character to the scene plane (before legs/body).
   c.save();c.globalAlpha=.23;c.translate(0,169);c.scale(1,.25);
   circle(c,0,0,77,'#030915');c.restore();
-  const bob=Math.sin(t*3.3)*1.35 + (walk?Math.abs(Math.sin(walk*TAU))*((pose==='run')?6:4):0);
-  c.translate(0,bob);const sw=Math.sin(t*2.1)*2;
+  const locomotion=pose==='run'||pose==='walk';
+  const identityPhase=((Math.trunc(Number(variant)||0)%8)+8)%8*.73;
+  const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(walk*TAU)**2:
+   Math.sin(t*2.1+identityPhase)*.85;
+  c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=((Math.trunc(Number(variant)||0)%8)+8)%8;
   const outline='#101321';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
@@ -403,10 +414,9 @@ class MotionEngine {
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
-   const phase=walk*TAU+(i===1?0:Math.PI),swing=walk?Math.sin(phase):0;
-   const lift=walk?Math.max(0,Math.cos(phase))*(pose==='run'?18:9):0;
-   const hipX=i*26,kneeX=hipX+swing*(pose==='run'?22:13),kneeY=129-lift*.14;
-   const footX=hipX+swing*(pose==='run'?39:24),footY=164-lift;
+   const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
+   const hipX=i*26,footX=hipX+step.x,footY=164-step.lift-bob;
+   const kneeX=hipX+step.x*.56,kneeY=129-step.lift*.38-bob*.45;
    line(c,hipX,103,kneeX,kneeY,'#121724',29);line(c,kneeX,kneeY,footX-3,footY-10,'#121724',27);
    line(c,hipX,105,kneeX,kneeY,coat,21);line(c,kneeX,kneeY,footX-3,footY-10,coat,19);
    rounded(c,footX-22,footY-9,44,18,6,look%2?'#ac7e85':'#e2d4b3',outline,5);
@@ -448,6 +458,7 @@ class MotionEngine {
   }
   // arm joints: shoulder/elbow/wrist vary continuously with actions
   const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=pose==='walk'||pose==='run';
+  const wrists={};
   function arm(side){const shX=side*48,shY=43;let elbowX,elbowY,handX,handY;
    if(pose==='handoff'&&side===1){
     elbowX=79;elbowY=56;
@@ -491,6 +502,7 @@ class MotionEngine {
    elbowY=mix(83,elbowY,acting);
    handX=mix(side*60,handX,acting);
    handY=mix(116,handY,acting);
+   wrists[side]={x:handX,y:handY};
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
    line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
    circle(c,handX,handY,12,skin,outline,3);line(c,handX-3,handY-4,handX+4,handY-5,'#be7f69',2);
@@ -512,13 +524,14 @@ class MotionEngine {
   arm(-1);arm(1);
   // Props are anchored to the animated torso, not laid over a static background.
   if(pose==='read'||pose==='hold'){
-   c.save();c.translate(0,75+Math.sin(t*1.8)*1.5);c.rotate(Math.sin(t*.95)*.035);
+   c.save();c.translate((wrists[-1].x+wrists[1].x)/2,(wrists[-1].y+wrists[1].y)/2-2);
+   c.rotate(Math.atan2(wrists[1].y-wrists[-1].y,wrists[1].x-wrists[-1].x));
    rounded(c,-38,-27,76,58,5,'#eed3a3','#664b40',3);
    polygon(c,[[-36,-25],[0,-2],[36,-25]],'#d5b68a','#7e614c',1.5);
    for(let i=0;i<3;i++)line(c,-24,6+i*7,24-i*5,6+i*7,'#92785e',2);
    circle(c,19,-8,7,'#bd4f45');c.restore();
   }else if(pose==='phone'){
-   c.save();c.translate(54,-28);c.rotate(-.12+Math.sin(t*2)*.018);
+   c.save();c.translate(wrists[1].x+1,wrists[1].y-4);c.rotate(-.12+Math.sin(t*2)*.018);
    rounded(c,-11,-22,25,43,5,'#121927','#687d88',3);
    rounded(c,-7,-15,18,27,2,'#398a9f');rounded(c,-4,-9,12,3,1,P.accent);
    circle(c,2,17,2,'#adbfd0');c.restore();
@@ -744,5 +757,6 @@ class MotionEngine {
   this.caption(realTime,P);this.grain(t);
  }
 }
+MotionEngine.stepCycle=stepCycle;
 window.MotionEngine=MotionEngine;window.MotionPalettes=Object.keys(palettes);
 })();
