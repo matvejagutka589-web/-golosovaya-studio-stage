@@ -65,13 +65,16 @@ export function buildStillSceneFilter({index,seconds,camera='cinematic',framing=
 // Wide real footage is just as vulnerable as historic photos: the default
 // vertical center crop could hide the subject for the entire moving clip.
 // Preserve its original frame with a soft moving backdrop, no AI invention.
-export function buildVideoSceneFilter({index,seconds,framing='classic',slowdown=1}={}){
+export function buildVideoSceneFilter({index,seconds,framing='classic',slowdown=1,grade='none'}={}){
  if(!Number.isInteger(index)||index<0||index>11)throw Error('Invalid video-scene index');
  if(!Number.isFinite(seconds)||seconds<.25||seconds>66)throw Error('Invalid video-scene length');
  if(!['classic','preserve-wide'].includes(framing))throw Error('Unknown video framing');
  if(!Number.isFinite(slowdown)||slowdown<1||slowdown>1.5)throw Error('Invalid video slowdown');
  const input='fps=30,setpts='+slowdown.toFixed(5)+'*(PTS-STARTPTS),';
- const tail='tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
+ if(!['none','wan-soft'].includes(grade))throw Error('Unknown video grade');
+ // Subtle shared grade on synthetic reconstructions only. Not a measured shot match.
+ const finish=grade==='wan-soft'?'eq=contrast=1.025:saturation=0.97,':'';
+ const tail=finish+'tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
   ',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+index+'];';
  if(framing==='classic')
   return '['+index+':v]'+input+'scale=720:1280:force_original_aspect_ratio=increase,'+
