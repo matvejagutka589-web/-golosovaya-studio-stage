@@ -23,7 +23,7 @@ import {createPwaIcon} from './pwa-icon.mjs';
 import {loadProjectState,saveProjectState} from './studio-storage.mjs';
 import {openClientOrders,OrderError} from './client-orders.mjs';
 import {createClientDeliverables,DeliveryError,probeMp4,validateVideoBytes} from './client-deliverables.mjs';
-import {wanSourceGate,validateWanMotionMedia,wanSourceMetadata} from './wan-motion-verify.mjs';
+import {wanSourceGate,validateWanMotionMedia,validateExternalMotionMedia,wanSourceMetadata} from './wan-motion-verify.mjs';
 import {inspectWanMotion} from './wan-motion-quality.mjs';
 import {BudgetGateError} from './production-budget.mjs';
 import {checkoutConfig,publicCheckoutReadiness,createCheckout,verifyStripeWebhook,paidSessionEvent,adverseStripeEvent,StripeBridgeError} from './stripe-checkout.mjs';
@@ -1658,7 +1658,7 @@ const server=http.createServer(async (req,res)=>{
       const max=24*1024*1024;
       if(Number(req.headers['content-length']||0)>max)return fail(res,413,'Видео превышает 24 МБ');
       guardedClipWrites.add(lock);
-      let staged=null;
+      let staged=null,externalInput=null;
       try{
         const expectedHash=url.searchParams.get('sourceHash');
         if(expectedHash!==null&&(!/^[a-f0-9]{64}$/.test(expectedHash)||
@@ -1669,27 +1669,39 @@ const server=http.createServer(async (req,res)=>{
         // Unique create-only path. Never overwrite the original image or MP4.
         staged=path.join(projectRoot(projectId),projectId+'-wan-'+randomBytes(8).toString('hex')+'.mp4');
         await writeFile(staged,bytes,{flag:'wx',mode:0o600});
+        const external=url.searchParams.get('normalizeExternal')==='1';
+        if(external){
+          validateExternalMotionMedia(await probeMp4(staged));
+          externalInput=staged;
+          staged=path.join(projectRoot(projectId),projectId+'-wan-normalized-'+randomBytes(8).toString('hex')+'.mp4');
+          await exec('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-n','-i',externalInput,
+            '-map','0:v:0','-an','-sn','-dn','-vf','fps=24,scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1',
+            '-t','7','-c:v','libx264','-preset','veryfast','-crf','21','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart',staged],60000);
+          const normalized=await stat(staged);
+          if(normalized.size<5000||normalized.size>max)throw Error('Размер нормализованного видео недопустим');
+        }
         const media=validateWanMotionMedia(await probeMp4(staged));
         const motionQuality=await inspectWanMotion(staged,{referenceImage:old.path});
         if(motionQuality.status==='REJECT')throw Error('AI-видео почти не содержит движения; статичный MP4 отклонён. Попробуй генерацию с более явным действием персонажа или объекта.');
         // Guard against concurrent manual uploads or archive replacements.
         if(project.clips[key]!==old)throw Error('Сцена изменилась во время проверки');
         const next=wanSourceMetadata(old,{
-          sourcePath:old.path,motionPath:staged,seconds:media.durationSeconds
+          sourcePath:old.path,motionPath:staged,seconds:media.durationSeconds,
+          engine:external?'external-ai-claimed-unverified':'wan2.2-ti2v-5b'
         });
         next.motionQuality=motionQuality;
         project.clips[key]=next;project.formats[key]='mp4';
         try{await persist(project);}
         catch(error){project.clips[key]=old;project.formats[key]=old.format;throw error;}
         return json(res,200,{ok:true,scene:key,source:'wan-image-to-video',
-          duration:media.durationSeconds,bytes:bytes.length,aiReconstruction:true,
+          duration:media.durationSeconds,bytes:(await stat(staged)).size,aiReconstruction:true,normalizedExternal:external,
           realDiffusionAnimationClaimedByUploader:true,preservedOriginal:true,
           quality:motionQuality,
           generatedOnStudioGpu:false,automaticGpuBilling:false});
       }catch(error){
         if(staged)await rm(staged,{force:true}).catch(()=>{});
         return fail(res,422,'Wan MP4: '+String(error?.message||error).slice(0,170));
-      }finally{guardedClipWrites.delete(lock);}
+      }finally{if(externalInput)await rm(externalInput,{force:true}).catch(()=>{});guardedClipWrites.delete(lock);}
     }
     if(bodyRoute==='wan-quality'&&req.method==='GET'){
       const concept=Number(url.searchParams.get('conceptIndex')),index=Number(url.searchParams.get('sceneIndex'));
