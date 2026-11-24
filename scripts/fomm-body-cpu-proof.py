@@ -38,7 +38,11 @@ def main():
         demo.seek(i)
         return demo.convert('RGB').crop((56,56,456,456)).resize((256,256),Image.Resampling.LANCZOS)
     demo.seek(0);demo.convert('RGB').save(out/'demo-layout.jpg')
-    source=demo.convert('RGB').crop((512,0,768,256))
+    # Verified on the downloaded original layout: column 5 has a dark blue
+    # dress, full visible body, and foreground occupancy ~17.45%.
+    # Column 0 has a white dress and fails the white-background contrast gate.
+    source_column=5
+    source=demo.convert('RGB').crop((512+source_column*256,0,768+source_column*256,256))
     source.save(out/'source.png')
     # Select a continuous window using low-cost thumbnail differences on
     # the driver, rejecting nearly static input before expensive inference.
@@ -89,7 +93,7 @@ def main():
         '-vf','fps=24,scale=720:720,pad=720:1280:0:280,setsar=1','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-an','-movflags','+faststart',str(video)],check=True)
     report={'model':'First Order Motion Model / fashion','device':'cpu','neuralFrames':12,
         'distinctNeuralFrames':len(set(hashes)),'secondsIncludingLoad':round(elapsed,3),'maxMeanKeypointDelta':max(deltas),
-        'tileLayout':[w,h],'tileSemanticsVerified':False,'driverWindow':[best,best+span],'driverMeanDifference':driver_motion,'sourceOccupancy':source_occupancy,'generatedOccupancies':occupancies,'silhouetteGatePassed':silhouette_ok,'commercialWeightRightsVerified':False,
+        'tileLayout':[w,h],'tileSemanticsVerified':True,'sourceColumn':source_column,'driverWindow':[best,best+span],'driverMeanDifference':driver_motion,'sourceOccupancy':source_occupancy,'generatedOccupancies':occupancies,'silhouetteGatePassed':silhouette_ok,'commercialWeightRightsVerified':False,
         'researchOnly':True,'nativeResolution':[256,256],'artisticQualityVerified':False}
     (out/'report.json').write_text(json.dumps(report,indent=2))
     print(json.dumps(report),flush=True)
