@@ -291,15 +291,45 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'phone':{
-  rect(c,36,91,360,403,'#13253b',14);
-  rect(c,62,128,309,270,'#1e394d',12);
-  for(let j=0;j<3;j++){const y=151+j*66,left=j%2?147:82,w=j%2?192:216;
-   rect(c,left,y,w,43,j%2?'#386976':'#34465e',11);
-   rect(c,left+13,y+14,w-37,5,'#b6cacb',2);
-   rect(c,left+13,y+26,w-63,4,'#839cb2',2);}
-  circle(c,329,377,13,P.accent);
-  engine.human(t,{x:236,y:473,scale:1.1,pose:'phone',emotion:p>.6?'surprise':emotion,variant:v,mouthOpen:mouth,P});
-  panel(c,51,'СООБЩЕНИЕ',scene.title,P);break;
+  if(scene.shot==='insert'){
+   // Insert: the screen occupies the frame; the actor becomes supporting context.
+   // No generated or copied private chat text, only graphic UI lines.
+   c.save();c.translate(216,307);
+   c.rotate(-.055+.028*Math.sin(t*.56));c.translate(-216,-307);
+   rect(c,91,62,253,508,'#0d1423',35);
+   rect(c,102,73,231,482,'#536775',28);
+   rect(c,111,85,213,459,'#1d3446',22);
+   rect(c,166,96,100,17,'#0d1623',9);
+   circle(c,216,104,4,'#849da7');
+   rect(c,128,142,176,26,'#2b485b',9);
+   for(let j=0;j<4;j++){
+    const x=j%2?163:126,y=192+j*82,w=j%2?140:174;
+    rect(c,x,y,w,66,j%2?'#32666e':'#304a63',14);
+    rect(c,x+13,y+17,w-37,6,'#b6cccd',3);
+    rect(c,x+13,y+32,w-54,5,'#84a6ad',3);
+    rect(c,x+13,y+44,w-65,4,'#688594',2);
+   }
+   rect(c,139,512,151,4,'#8baab2',2);
+   circle(c,291,501,13,P.accent);
+   c.restore();
+   engine.human(t,{x:359,y:553,scale:.64,pose:'phone',emotion:emotion,
+    variant:v,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});
+  }else{
+   // Shoulder angle: protagonist and object share a coherent foreground.
+   engine.human(t,{x:143,y:468,scale:1.30,pose:'phone',emotion:localTime>.62?'surprise':emotion,
+    variant:v,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,gazeX:.60,P});
+   c.save();c.translate(340,325);c.rotate(.09+Math.sin(t*.8)*.015);
+   rect(c,-73,-146,146,282,'#14202d',23);
+   rect(c,-65,-136,130,263,'#7795a1',19);
+   rect(c,-57,-125,114,242,'#213f50',16);
+   for(let i=0;i<3;i++){
+    rect(c,-47,-81+i*64,92,44,i%2?'#467d7b':'#3a5a70',10);
+    rect(c,-37,-69+i*64,64,5,'#bdd3d1',3);
+    rect(c,-37,-57+i*64,50,4,'#8fb1b5',2);
+   }
+   circle(c,38,90,8,P.accent);c.restore();
+  }
+  panel(c,51,scene.shot==='insert'?'СООБЩЕНИЕ':'ЗВОНОК',scene.title,P);break;
  }
  case 'chase':{
   rect(c,0,457,432,311,'#172239');
@@ -338,10 +368,25 @@ function render(engine,seconds,transitionPass=false){
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
   const firstEmotion=interaction?'happy':['nod','recoil','listen'].includes(pose)?emotion:firstTalking?'speak':emotion;
   const secondEmotion=interaction?'focus':firstTalking?'focus':'speak';
-  engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
-    facing:1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
-  engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
-    facing:-1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+  const coverage=interaction?'two-shot':scene.shot||'two-shot';
+  if(coverage==='reaction'){
+   // Listen over the foreground partner's shoulder; hero remains visible.
+   engine.human(t,{x:244,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
+     facing:1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
+   engine.human(t,{x:423,y:553,scale:1.43,pose:'listen',emotion:secondEmotion,variant:second,
+     facing:-1,gazeX:.60,actionStrength:acting*.60,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+  }else if(coverage==='reverse'){
+   // Reverse angle gives the other character visual priority.
+   engine.human(t,{x:15,y:542,scale:1.38,pose:'listen',emotion:firstEmotion,variant:v,
+     facing:1,gazeX:.70,actionStrength:acting*.62,actionPhase:localTime,mouthOpen:actorSpeech,P});
+   engine.human(t,{x:224,y:448,scale:1.22,pose:partnerPose,emotion:secondEmotion,variant:second,
+     facing:-1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+  }else{
+   engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
+     facing:1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
+   engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
+     facing:-1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+  }
   if(handoff){
    // The prop enters in the giver's hand, meets the receiver at the midpoint,
    // then remains attached near the receiver's chest as both arms retract.
