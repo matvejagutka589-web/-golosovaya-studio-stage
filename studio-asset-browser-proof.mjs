@@ -1,14 +1,15 @@
 import {chromium} from 'playwright-core';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {spawn,execFileSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 const dest='/proof';await mkdir(dest,{recursive:true});
 const cases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."]];
 const report={source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
-const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production'},stdio:['ignore','pipe','pipe']});
+const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:randomBytes(32).toString('hex'),STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0'},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',b=>process.stdout.write(b));server.stderr.on('data',b=>process.stderr.write(b));
 let browser;
 try{
- for(let i=0;i<40;i++){try{if((await fetch('http://127.0.0.1:18080/motion-lab.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,300));}
+ let serverReady=false;for(let i=0;i<40;i++){if(server.exitCode!==null)throw Error('Isolated Studio exited with code '+server.exitCode);try{if((await fetch('http://127.0.0.1:18080/motion-lab.html')).ok){serverReady=true;break;}}catch{}await new Promise(r=>setTimeout(r,300));}if(!serverReady)throw Error('Isolated Studio startup timed out');
  browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:430,height:900},acceptDownloads:true});
  page.on('pageerror',e=>{report.errors.push(e.message);console.log('STUDIO_BROWSER_ERROR',e.message);});
