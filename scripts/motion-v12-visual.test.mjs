@@ -7,7 +7,7 @@ for(const file of ['motion-director.js','motion-quality.js']){
  vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),sandbox,{filename:file,timeout:10000});
 }
 const D=sandbox.window.MotionDirector,Q=sandbox.window.MotionQuality;
-assert.equal(D.version,14);
+assert.equal(D.version,15);
 assert.equal(Q.version,12);
 const stories=[
  'В старом архиве исследователь нашёл письмо. Затем прочитал его. Потом побежал за преступником по тёмному переулку. Разгадка оказалась неожиданной.',
@@ -72,4 +72,4 @@ originalIntro.scenes[1].start=5;originalIntro.scenes[1].end=6;
 originalIntro.scenes[2].start=6;originalIntro.scenes[2].end=7;
 originalIntro.scenes[3].start=7;originalIntro.scenes[3].end=8;
 assert.ok(Q.audit(originalIntro).warnings.some(x=>x.includes('Первый кадр')),'Long intro should be flagged');
-console.log('MOTION V14 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
+console.log('MOTION V15 VISUAL PASS: four different plots, safe 2D framing, alternate compositions, visual-duplication audit.');
