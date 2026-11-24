@@ -773,8 +773,9 @@ class MotionEngine {
  human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
+  const legExtra=this.options.characterStyle==='graphic'?33:0;
   // Contact shadow anchors the character to the scene plane (before legs/body).
-  c.save();c.translate(comicLight?comicLight.shadowX*(facing<0?-1:1)/scale:0,169);c.scale(comicLight?1.20:1,.25);
+  c.save();c.translate(comicLight?comicLight.shadowX*(facing<0?-1:1)/scale:0,169+legExtra);c.scale(comicLight?1.20:1,.25);
   const shadow=c.createRadialGradient(0,0,4,0,0,83);
   shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
   circle(c,0,0,83,shadow);c.restore();
@@ -808,9 +809,9 @@ class MotionEngine {
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
    const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164-step.lift-bob+(pose==='jump'?bob:0);
-   const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129-step.lift*.38-bob*.45;
-   const joint=editorial?solveJoint(hipX,103,footX-3,footY-10,34,31,guideX,guideY):{x:guideX,y:guideY};
+   const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
+   const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
+   const joint=editorial?solveJoint(hipX,103,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
    const kneeX=joint.x,kneeY=joint.y;
    line(c,hipX,103,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
    sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
@@ -1033,7 +1034,7 @@ class MotionEngine {
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
   const turn=graphic?clamp(gazeX,-1,1)*.12:0;
-  if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.90:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.88:editorial?.84:1));
+  if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.72:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.74:editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
