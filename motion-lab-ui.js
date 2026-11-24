@@ -4,7 +4,7 @@ let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null
 for(const actor of window.MotionEngine.characters||[]){if(actor.id<8)continue;const option=document.createElement('option');option.value=String(actor.id);option.textContent=String(actor.id+1).padStart(2,'0')+' · '+actor.name;$('hero').append(option)}
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration);
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:$('characterStyle')?.value==='graphic'});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
  const choice=$('hero')?.value||'auto';
  if(choice!=='auto'){
