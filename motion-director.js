@@ -24,17 +24,17 @@ const MODE_LABELS={group:'Массовая сцена',action:'Действие 
 const MODE_POSE={group:'gesture',letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
 const MODE_EMOTION={group:'focus',action:'focus',letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
 const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
-function pieces(text,targetCount){
+function pieces(text,targetCount,parents=[]){
  const sentences=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim()
   .split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(x=>x.trim()).filter(Boolean);
- if(!sentences.length)return ['Новая история','Продолжение истории','Итог истории'];
+ if(!sentences.length){parents.push(...[0,1,2].map(i=>({id:i,text:''})));return ['Новая история','Продолжение истории','Итог истории'];}
  const count=Math.max(3,Math.min(18,targetCount)),out=[];
  // Join complete neighboring sentences if there are more sentences than available cuts.
  if(sentences.length>=count){
   let from=0;
   for(let i=0;i<count;i++){
    const n=Math.ceil((sentences.length-from)/(count-i));
-   out.push(sentences.slice(from,from+n).join(' '));from+=n;
+   const beat=sentences.slice(from,from+n).join(' ');out.push(beat);parents.push({id:from,text:beat});from+=n;
   }
  }else{
   // Preserve short sentences as beats; split only longer beats to fill the timeline.
@@ -59,12 +59,12 @@ function pieces(text,targetCount){
    for(let n=0;n<slots[i];n++){
     if(from>=words.length)break;
     const length=Math.ceil((words.length-from)/(slots[i]-n));
-    out.push(words.slice(from,from+length).join(' ').replace(/\u2060/g,' '));
+    out.push(words.slice(from,from+length).join(' ').replace(/\u2060/g,' '));parents.push({id:i,text:sentences[i]});
     from+=length;
    }
   }
  }
- while(out.length<3)out.push(out[out.length-1]||'Продолжение истории');
+ while(out.length<3){out.push(out[out.length-1]||'Продолжение истории');parents.push(parents.at(-1)||{id:0,text:''});}
  return out;
 }
 function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=([...String(text).matchAll(new RegExp(m.rx.source,'ig'))]).length;if(n>score){score=n;best=m.id}}return best}
@@ -222,7 +222,7 @@ function create(text,duration=18){
  // Budget cuts against the minimum shot hold; long scripts use 14–18 shots.
  const limit=Math.min(18,Math.floor(duration/1.4));
  const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,limit)),3,limit);
- const parts=pieces(text,planned),count=parts.length;
+ const parents=[],parts=pieces(text,planned,parents),count=parts.length;
  const overall=theme(text),seed=hash(text||'Golosovaya');
  const castSize=window.MotionEngine?.characterCount||32;
  const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
@@ -230,18 +230,22 @@ function create(text,duration=18){
  let position=0,prev='';const scenes=[];
  for(let i=0;i<count;i++){
   const end=i===count-1?duration:position+minimum+free*weights[i]/total;
-  const mode=chooseMode(parts[i],overall,i,count,seed,prev);
+  const parent=parents[i],group=groupFrom(parent?.text||parts[i]);
+  let mode=chooseMode(parts[i],overall,i,count,seed,prev);
+  if(group&&i<count-1&&!['dialogue','evidence'].includes(mode))mode='group';
   const cam=['push','drift','track','pull'][(seed+i*3)%4];
   const shot=i===count-1?'hero':shotFor(mode,parts[i],i,prev);
   const previousScene=scenes[scenes.length-1];
-  const location=setFor(parts[i],overall,mode,previousScene?.location||'');
+  const sameBeat=i>0&&parents[i-1]?.id===parent?.id;
+  // Keep the named set of the complete sentence even if a cut separates a location from its action.
+  const location=sameBeat?previousScene.location:setFor(parent?.text||parts[i],overall,mode,previousScene?.location||'');
   const transition=!previousScene?'cut':
    mode==='chase'||mode==='street'?'slide':
    previousScene.location===location?'dissolve':
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
    pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%castSize,secondaryVariant:(seed%castSize+3)%castSize,metric:metricFrom(parts[i]),
-   location,group:groupFrom(parts[i]),
+   location,group:mode==='group'||mode==='reveal'?group:null,beat:parent?.id??i,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
