@@ -248,7 +248,7 @@ class MotionEngine {
  }
  // Scene-sensitive environmental set dressing; light CPU canvas objects, no textures or API calls.
  interior(t,P,kind='studio'){
-  const c=this.c;this.interiorBase(t,P,kind);
+  const c=this.c;if(this.options.characterStyle==='graphic'&&kind==='archive'){this.comicSet(t,P,'archive');return;}this.interiorBase(t,P,kind);
   if(kind==='archive'){
    // Old library wall: depth from shelves, varied book spines and shaded desk lamp.
    c.save();c.globalAlpha=.91;
@@ -310,7 +310,7 @@ class MotionEngine {
  // V6 set collection. All environments are deterministic Canvas art, no downloaded textures.
  // Background decoration is drawn before animated character rigs.
  exterior(t,P,kind='city'){
-  const c=this.c;this.skyline(t,P);
+  const c=this.c;if(this.options.characterStyle==='graphic'&&kind==='alley'){this.comicSet(t,P,'alley');return;}this.skyline(t,P);
   if(kind==='alley'){
    const g=c.createLinearGradient(0,310,0,660);
    g.addColorStop(0,'#253044');g.addColorStop(1,'#111b2d');
@@ -356,6 +356,7 @@ class MotionEngine {
  // Each new set has its own layout, palette and architectural/prop layer.
  environment(t,P,id){
   const e=EXTRA_SETS[id];if(!e)return false;
+  if(this.options.characterStyle==='graphic'&&id==='factory'){this.comicSet(t,P,id);return true;}
   const c=this.c,{base,kind,a,b}=e;
   if(['station','park','alley'].includes(base))this.exterior(t,P,base);else this.interior(t,P,base);
   c.save();
@@ -445,6 +446,89 @@ class MotionEngine {
     c.globalAlpha=.24;
     for(let i=0;i<21;i++){const y=475+(i*37)%245,x=(i*97)%432,w=8+(y-455)*.09;line(c,x,y,x+w,y,tint(b,1.1),.9);}
    }
+  }
+  c.restore();
+ }
+ // Graphic-novel sets built around a shared vanishing point rather than
+ // frontal wall panels. All coordinates are world-space and deterministic.
+ comicSet(t,P,kind){
+  const c=this.c,archive=kind==='archive',factory=kind==='factory';
+  const vp=[218,326],ground=factory?'#596363':archive?'#695143':'#435161';
+  c.save();
+  const sky=c.createLinearGradient(0,0,0,480);
+  sky.addColorStop(0,factory?'#283a44':archive?'#342b30':'#243449');
+  sky.addColorStop(1,factory?'#89908a':archive?'#a68c6e':'#b49a84');
+  rounded(c,0,0,432,768,0,sky);
+  const floor=c.createLinearGradient(0,326,0,768);
+  floor.addColorStop(0,tint(ground,1.28));floor.addColorStop(1,tint(ground,.58));
+  rounded(c,0,326,432,442,0,floor);
+  // perspective paving, not a constant-size grid
+  c.save();c.globalAlpha=.45;
+  for(let i=-7;i<=7;i++)line(c,vp[0],vp[1],216+i*112,768,tint(ground,.53),1.6);
+  for(let i=1;i<=12;i++){const y=326+442*(i/12)**2;line(c,0,y,432,y,tint(ground,.55),.5+i*.11);}
+  c.restore();
+  if(archive){
+   // Receding bookshelves: visible side faces, shelf boards and book spines
+   // converge at the same vanishing point. Central aisle stays unobstructed.
+   for(const side of [-1,1]){
+    c.save();if(side===1){c.translate(432,0);c.scale(-1,1);}
+    polygon(c,[[0,0],[201,257],[201,405],[0,565]],'#443333','#30242a',2);
+    for(let row=0;row<6;row++){
+     const y=17+row*85,far=274+row*20;
+     polygon(c,[[0,y],[201,far],[201,far+8],[0,y+15]],'#886d53','#4b382e',1);
+     for(let j=0;j<10;j++){
+      const u=j/10,v=(j+.78)/10,x=201*u,xx=201*v;
+      const y1=y+15+(far+8-y-15)*u,y2=y+15+(far+8-y-15)*v;
+      const ht=49*(1-u)+11;
+      polygon(c,[[x,y1],[xx,y2],[xx,y2+ht*.91],[x,y1+ht]],['#6e534a','#927354','#58656a','#665d49','#a18259'][(j+row)%5],'#392d2c',.85);
+      if(j%3===0)line(c,x+2,y1+ht*.25,xx-1,y2+ht*.25,'#b69a72',.8);
+     }
+    }
+    for(let j=0;j<5;j++){const u=j/4,x=201*u;line(c,x,257*u,x,565+(405-565)*u,'#a28460',7*(1-u)+2);}
+    c.restore();
+   }
+   rounded(c,190,240,52,117,3,'#655342','#bf9f77',2);
+   rounded(c,196,247,40,66,1,'#a4a69b');
+   for(let i=1;i<=2;i++)line(c,196+i*13,247,196+i*13,313,'#645344',1.4);
+   const beam=c.createLinearGradient(215,254,45,620);beam.addColorStop(0,'#f7dda944');beam.addColorStop(1,'#f7dda900');
+   polygon(c,[[195,254],[235,254],[300,690],[38,690]],beam);
+  }else if(factory){
+   // Steel roof trusses and side rows of equipment, with moving flywheels.
+   for(let i=0;i<6;i++){
+    const u=i/6,x=218*(1-u),y=40+u*251,xx=432-x;
+    line(c,x,y,xx,y,'#29383b',9*(1-u)+2);
+    line(c,x,y,216,y+43*(1-u),'#8b9896',2);
+    line(c,216,y+43*(1-u),xx,y,'#8b9896',2);
+   }
+   for(const side of [-1,1])for(let i=3;i>=0;i--){
+    const depth=1-i*.21,x=216+side*(45+116*depth),y=344+126*depth,w=112*depth,h=160*depth;
+    polygon(c,[[x-w/2,y-h],[x+w*.28,y-h],[x+w/2,y-h+18*depth],[x+w/2,y],[x-w/2,y]],'#495d61','#27383d',2);
+    rounded(c,x-w*.40,y-h*.89,w*.68,h*.72,2,'#61767b','#263d42',1.5);
+    circle(c,x,y-h*.50,27*depth,'#273b40','#9eaaa5',2);
+    for(let j=0;j<5;j++){const a=t*.8+j*Math.PI*2/5;line(c,x,y-h*.50,x+Math.cos(a)*22*depth,y-h*.50+Math.sin(a)*22*depth,'#a2aaa0',3*depth);}
+    circle(c,x,y-h*.50,5*depth,'#b4b4a0');
+    rounded(c,x-w*.3,y-h*.12,w*.6,10*depth,1,'#273b40');
+   }
+   for(let i=0;i<4;i++){const y=78+i*50;rounded(c,182+i*6,y,68-i*12,5,1,'#e8d8ac');}
+  }else{
+   // Stone streets: two receding facades with sills, window recesses and cornices.
+   for(const side of [-1,1]){
+    c.save();if(side===1){c.translate(432,0);c.scale(-1,1);}
+    polygon(c,[[0,0],[194,242],[194,383],[0,597]],'#394958','#202d3c',2);
+    for(let col=0;col<5;col++){
+     const u=col/5,x=u*194,ww=36*(1-u)+6,top=242*u,base=597+(383-597)*u;
+     line(c,x,top,x,base,'#24333f',2.5);
+     for(let row=0;row<5;row++){
+      const yy=top+23*(1-u)+row*(base-top)*.16,hh=42*(1-u)+9;
+      polygon(c,[[x+3,yy],[x+ww,yy+ww*.38],[x+ww,yy+ww*.38+hh],[x+3,yy+hh]],'#202e3b','#73818a',1);
+      if((col+row)%3===0)polygon(c,[[x+6,yy+4],[x+ww-3,yy+ww*.38+4],[x+ww-3,yy+hh-2],[x+6,yy+hh-5]],'#b99b6b');
+      line(c,x+3,yy+hh,x+ww+2,yy+ww*.38+hh,'#90928a',2);
+     }
+    }
+    line(c,0,592,194,382,'#90918a',3);
+    c.restore();
+   }
+   for(let i=0;i<5;i++){const x=28+i*12,y=430-i*26,h=110-i*17;line(c,x,y,x,y-h,'#202d35',3);circle(c,x,y-h,6-i*.65,'#e6bd82');}
   }
   c.restore();
  }
