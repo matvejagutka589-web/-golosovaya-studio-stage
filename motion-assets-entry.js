@@ -65,6 +65,7 @@ function rotateToward(bone,child,goal,amount=1){
  bone.updateWorldMatrix(true,true);
  const p=bone.getWorldPosition(new T.Vector3()),a=child.getWorldPosition(new T.Vector3()).sub(p),b=goal.clone().sub(p);
  if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return;
+ if(bone.userData.studioRealistic){const inv=bone.parent.matrixWorld.clone().invert(),o=p.clone().applyMatrix4(inv),from=child.getWorldPosition(new T.Vector3()).applyMatrix4(inv).sub(o),to=goal.clone().applyMatrix4(inv).sub(o);if(from.lengthSq()>1e-10&&to.lengthSq()>1e-10){const q=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()).multiply(bone.quaternion);bone.quaternion.slerp(q,amount);bone.updateWorldMatrix(true,true);}return;}
  const worldQ=bone.getWorldQuaternion(new T.Quaternion()),parentQ=bone.parent.getWorldQuaternion(new T.Quaternion()).invert();
  const delta=new T.Quaternion().setFromUnitVectors(a.normalize(),b.normalize());
  const local=parentQ.multiply(delta.multiply(worldQ));bone.quaternion.slerp(local,amount);bone.updateWorldMatrix(true,true);
@@ -106,9 +107,9 @@ function makeCharacter(id,variant,wardrobe='original'){
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
- const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
- holder.updateMatrixWorld(true);const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,actions:new Map()};
+ const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
+ holder.updateMatrixWorld(true);const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
+ return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -179,8 +180,16 @@ function express(c,beat,gaze,mood,t,variant){
 }
 // World-space anchor remains fixed during support; IK handles actual limb
 // length. Orientation uses the model's own neutral ankle, not a guessed axis.
+// Imported mocap clips contain absolute root motion; Studio already drives
+// the actor's path. Subtract baked horizontal pelvis displacement once.
+function normalizeRootMotion(c,x,z,yaw){
+ if(!c.hip)return;const hip=c.hip.getWorldPosition(new T.Vector3()),ref=c.hipRest.clone().applyAxisAngle(new T.Vector3(0,1,0),yaw);
+ c.holder.position.x+=x+ref.x-hip.x;c.holder.position.z+=z+ref.z-hip.z;c.holder.updateMatrixWorld(true);
+}
 function groundWalk(c,x,z,yaw,distance,pose){
  const yawQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),forward=[Math.sin(yaw),0,Math.cos(yaw)],samples=[];
+ let drop=0;for(const side of [-1,1]){const step=plantedFoot(distance,side,pose),leg=c.legs[side],base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ).add(new T.Vector3(x,0,z)),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),ankle=leg.hand.getWorldPosition(new T.Vector3()),L=hip.distanceTo(knee)+knee.distanceTo(ankle)-.008,h=Math.hypot(hip.x-goal.x,hip.z-goal.z),vertical=Math.sqrt(Math.max(0,L*L-h*h));drop=Math.max(drop,hip.y-goal.y-vertical);}
+ c.holder.position.y-=clamp(drop,0,.15);c.holder.updateMatrixWorld(true);
  for(const side of [-1,1]){
   const step=plantedFoot(distance,side,pose),base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ);goal.x+=x;goal.z+=z;
   const leg=c.legs[side],before=leg.hand.getWorldPosition(new T.Vector3()),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),actual=reach(leg,goal.toArray(),forward);
@@ -370,7 +379,7 @@ class World{
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
   const id=this.lens.realisticPilot?'pilot/'+pickRealistic(variant,this.location,pose):choose(this.location,variant,pose),wardrobe=this.lens.realisticPilot?realisticWardrobe(this.location):'original',key=id+'|'+variant+'|'+wardrobe+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
-  c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);
+  c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
