@@ -1,0 +1,26 @@
+name: V33 published AI sample QA (CPU only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wan-public-sample-qa.yml'
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          node scripts/wan-public-sample-qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-wan-demo-quality-report
+          path: |
+            wan-public-sample-qa/report.json
+            wan-public-sample-qa/*-contact.jpg
+          retention-days: 7
