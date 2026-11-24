@@ -228,10 +228,11 @@ function shelf(w,x,z,kind){
  w.box([x,3.01,z],[1.40,.11,.86],trim);
 }
 function table(w,x,z,width=1.4,depth=.75,top='#9b876d'){
+ if(w.prop){w.prop('desk',[x,0,z],[width,.90,depth]);return;}
  w.box([x,.85,z],[width,.10,depth],top);
  for(const dx of [-1,1])for(const dz of [-1,1])w.box([x+dx*(width*.5-.08),.40,z+dz*(depth*.5-.08)],[.075,.8,.075],'#454d4e');
 }
-function chair(w,x,z){w.box([x,.44,z],[.44,.08,.42],'#776e60');w.box([x,.75,z-.19],[.42,.48,.07],'#8c8070');for(const a of [-1,1])for(const b of [-1,1])w.box([x+a*.16,.21,z+b*.15],[.045,.42,.045],'#414b4e');}
+function chair(w,x,z){if(w.prop){w.prop('chairdesk',[x,0,z],.85);return;}w.box([x,.44,z],[.44,.08,.42],'#776e60');w.box([x,.75,z-.19],[.42,.48,.07],'#8c8070');for(const a of [-1,1])for(const b of [-1,1])w.box([x+a*.16,.21,z+b*.15],[.045,.42,.045],'#414b4e');}
 function facade(w,x,z,h,col){
  w.box([x,h*.5,z],[2.8,h,2.6],col);
  w.box([x,h+.08,z],[3.02,.16,2.83],'#a4a397');

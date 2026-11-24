@@ -3,12 +3,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
+import {scenery} from './studio-scenery-catalog.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
 const base='/studio-assets/';
 const outfits=['Male/Suit','Male/Casual_2','Male/Casual_Hoodie','Male/Worker','Male/Adventurer','Male/Beach','Female/Casual','Female/Formal','Female/Worker','Female/Adventurer'];
-const cache=new Map(),loader=new GLTFLoader();
+const cache=new Map(),propCache=new Map(),loader=new GLTFLoader();
 let pending=null,ready=false,world=null;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 const v=a=>new T.Vector3(...a);
@@ -30,8 +31,9 @@ async function prepare(){
    if(!skins||!g.animations.some(c=>c.name==='Idle')||!g.animations.some(c=>c.name==='Walk'))throw Error('Invalid rig or animations: '+id);
    cache.set(id,g);
   }));
+  await Promise.all(scenery.map(async ({id})=>{const g=await loader.loadAsync(base+'props/'+id+'.glb');g.scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g.scene),size=b.getSize(new T.Vector3());if(!Number.isFinite(size.y)||size.y<.001||size.x<.001||size.z<.001)throw Error('Invalid scenery bounds '+id);propCache.set(id,{root:g.scene,box:b,size});}));
   ready=true;
- })().catch(e=>{pending=null;cache.clear();throw e;});
+ })().catch(e=>{pending=null;cache.clear();propCache.clear();throw e;});
  return pending;
 }
 function mapBones(root){
@@ -144,11 +146,35 @@ class World{
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
  ball(p,s,c,y=0){this.draw('sphere',p,s,c,y);}
  rod(a,b,width,c,shape='cylinder'){const d=v(b).sub(v(a)),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize()),o=new T.Mesh(this.geom(shape),this.mat(c,shape));o.position.copy(v(a).addScaledVector(d,.5));o.scale.set(width,d.length(),width);o.quaternion.copy(q);o.castShadow=o.receiveShadow=true;this.dest.add(o);}
+ // Real GLB prop with normalized dimensions and a grounded pivot.
+ prop(id,p,size,yaw=0){
+  const a=propCache.get(id);if(!a)throw Error('Missing scenery '+id);
+  const scale=Array.isArray(size)?v(size).divide(a.size):new T.Vector3().setScalar(size/a.size.y);
+  const center=a.box.getCenter(new T.Vector3());center.y=a.box.min.y;
+  const anchor=new T.Matrix4().compose(v(p),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),scale);
+  const offset=new T.Matrix4().makeTranslation(-center.x,-center.y,-center.z);anchor.multiply(offset);
+  a.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const mesh=new T.Mesh(o.geometry,o.material);mesh.matrixAutoUpdate=false;mesh.matrix.multiplyMatrices(anchor,o.matrixWorld);mesh.matrix.decompose(mesh.position,mesh.quaternion,mesh.scale);mesh.castShadow=true;mesh.receiveShadow=true;this.dest.add(mesh);});
+ }
+ dress(id){
+  const put=(name,p,size,yaw=0)=>this.prop(name,p,size,yaw);
+  if(id==='archive'||id==='library'){for(const side of [-1,1]){put('bookcaseopen',[side*1.38,0,-4.5],[1.05,2.2,.43]);put('cardboardboxclosed',[side*1.43,0,-2.1],.37,side*.2);}put('lamproundfloor',[1.72,0,-1.5],1.45);}
+  else if(id==='basement'){put('cardboardboxclosed',[-1.65,0,-1.8],.48,.2);put('cardboardboxopen',[1.6,0,-3],.5,-.3);}
+  else if(id==='factory'||id==='garage'){for(const side of [-1,1]){put('cardboardboxclosed',[side*1.7,0,-2.2],.42,side*.24);put('cardboardboxopen',[side*2.2,0,-1.25],.33);}}
+  else if(id==='laboratory'){put('desk',[0,0,-3.8],[1.25,.83,.62]);put('computerscreen',[.30,.83,-3.9],.38);put('computerkeyboard',[.30,.83,-3.55],.035);put('cardboardboxclosed',[-1.45,0,-1.75],.35);}
+  else if(id==='school'){put('desk',[0,0,-3.9],[1.4,.83,.65]);put('books',[-.28,.83,-3.85],.18);put('pottedplant',[1.8,0,-3.45],.85);}
+  else if(id==='server-room'){put('desk',[0,0,-3.8],[1.35,.83,.65]);put('computerscreen',[0,.83,-3.85],.40);put('computerkeyboard',[0,.83,-3.50],.035);}
+  else if(id==='office'){put('pottedplant',[-1.7,0,-1.65],1.05);put('lamproundfloor',[1.8,0,-2.1],1.55);}
+  else if(id==='cafe'){put('tableround',[0,0,-1.85],.79);put('cup-coffee',[-.16,.79,-1.85],.10);put('cup-saucer',[.17,.79,-1.85],.08);put('chaircushion',[-.65,0,-1.9],.85,Math.PI/2);put('chaircushion',[.65,0,-1.9],.85,-Math.PI/2);put('pottedplant',[1.6,0,-2.0],.95);put('kitchencoffeemachine',[0,1.24,-4.85],.38);}
+  else if(id==='station'||id==='square'){for(const side of [-1,1])put('bench',[side*1.8,0,-2.5],.84,side*.25);if(id==='square')for(const side of [-1,1])put('pottedplant',[side*2.4,0,-4.5],1.3);}
+  else if(id==='mountain'||id==='forest'||id==='park'){for(let j=0;j<10;j++){const side=j%2?1:-1,x=side*(1.9+(j%3)*.75),z=-2.2-j*.8;put(j%3?'tree-pinedefaulta':'tree-pinedefaultb',[x,0,z],2.2+(j%3)*.6,j*.9);}for(let j=0;j<6;j++)put(j%2?'rock-largea':'rock-largec',[(j%2?1:-1)*(1.55+j*.12),0,-.6-j*.5],.35+(j%3)*.18,j*.9);}
+  else if(id==='beach'){for(const side of [-1,1])put('tree-palmdetailedtall',[side*2.5,0,-2.7],3.6,side*.4);put('rock-largec',[-1.8,0,-.5],.45,.4);}
+  else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
+ }
  staticSet(id,build){
   this.location=id;
-  if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dest=this.dynamicRoot;
+  if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
-   const groups=new Map();for(const o of g.children){o.updateMatrix();const k=o.geometry.uuid+'|'+o.material.uuid+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
+   const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
    const batch=new T.Group();for(const list of groups.values()){const first=list[0],inst=new T.InstancedMesh(first.geometry,first.material,list.length);for(let i=0;i<list.length;i++)inst.setMatrixAt(i,list[i].matrix);inst.instanceMatrix.needsUpdate=true;inst.castShadow=first.castShadow;inst.receiveShadow=true;batch.add(inst);}
    if(this.sets.size>=4){const k=this.sets.keys().next().value;this.sets.get(k).traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.sets.delete(k);}
    this.sets.set(id,batch);
@@ -194,5 +220,5 @@ class World{
   this.renderer.render(this.scene,this.camera);
  }
 }
-window.StudioAsset3D={version:2,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:3,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
