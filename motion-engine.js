@@ -1069,11 +1069,15 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
-  const turn=graphic?clamp(gazeX,-1,1)*.12:0;
+  const yaw=graphic?clamp(gazeX*.88+(locomotion?.18:0),-1,1):0;
+  const turn=yaw*.24;
   if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.72:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.74:editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
-   polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
+   const a=Math.abs(yaw),sign=yaw<0?-1:1;
+   c.save();c.scale(sign,1);
+   polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36+a*3,-49],[36+a*12,-24],[35+a*3,-15],[21+a*8,5],[2+a*14,17],[-25+a*5,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,2.6);
+   c.restore();
    c.save();if(litSide>0)c.scale(-1,1);
    polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.66));
    polygon(c,[[-33,-68],[-20,-75],[-11,-61],[-25,-52]],tint(skin,1.12));
@@ -1099,9 +1103,12 @@ class MotionEngine {
   rounded(c,-37,-100,75,108,28,faceLight);c.restore();
   // hair / colored shadow / ear details
   polygon(c,[[28,-94],[41,-75],[39,-16],[26,2],[20,-4],[29,-36]],'#b8826f');
-  circle(c,-40,-49,12,skin,outline,2);circle(c,41,-47,12,skin,outline,2);
+  if(graphic){
+   for(const side of [-1,1]){const far=Math.max(0,side*yaw),radius=12*(1-far*.72);circle(c,side*(40-far*7),-49,radius,skin,outline,1.5);}
+  }else{circle(c,-40,-49,12,skin,outline,2);circle(c,41,-47,12,skin,outline,2);}
   for(const side of [-1,1]){
-   c.strokeStyle=tint(skin,.74);c.lineWidth=2;c.beginPath();c.arc(side*41,-48,6,side<0?-.9:1.2,side<0?1.5:3.7);c.stroke();
+   const far=graphic?Math.max(0,side*yaw):0;
+   c.strokeStyle=tint(skin,.74);c.lineWidth=2*(1-far*.6);c.beginPath();c.arc(side*(41-far*7),-48,6*(1-far*.72),side<0?-.9:1.2,side<0?1.5:3.7);c.stroke();
   }
   polygon(c,[[-43,-82],[-40,-110],[-23,-126],[18,-123],[39,-106],[45,-76],[25,-87],[8,-88],[-15,-81]],hair);
   // Outfit variants 0-3 knit beanies, 4/6 asymmetrical hair, 5 beret, 7 side-parted fringe.
@@ -1143,17 +1150,22 @@ class MotionEngine {
    for(let j=0;j<9;j++){const x=-34+j*7;c.moveTo(x,-111+(j%3)*2);c.quadraticCurveTo(x+8,-128+(j%2)*5,x+12,-119);}
    c.stroke();c.restore();
   }
+  // Project the central face features toward the viewing direction, while
+  // compressing the far half of the face. The skull/hair remain independently drawn.
+  if(graphic){c.save();c.translate(yaw*13,0);c.scale(1-Math.abs(yaw)*.25,1);}
   // V14: animation-friendly brows, soft eyelids and gaze — no binary blink jumps.
   const surprise=emotion==='surprise'||pose==='recoil',angry=emotion==='angry',sad=emotion==='sad',happy=emotion==='happy';
   const browDrift=Math.sin(t*.95+look*.46)*1.35;
   c.save();c.strokeStyle=hair;c.lineWidth=4;c.lineCap='round';
   for(const side of [-1,1]){
+   const far=graphic?Math.max(0,side*yaw):0;
+   c.save();c.translate(side*20*far*.58,0);c.scale(1-far*.58,1);
    const a=side*10,b=side*30,baseline=-52+browDrift;
    const lift=surprise?-9:sad?side*-3:angry?side*4:happy?2:0;
    const mid=angry?side*4:sad?-5:surprise?-5:1;
    c.beginPath();c.moveTo(a,baseline+lift+mid);
    c.quadraticCurveTo(side*20,baseline-4+lift,b,baseline+lift-mid);
-   c.stroke();
+   c.stroke();c.restore();
   }
   c.restore();
   const blinkTime=((t+(look%4)*.19)%4.1+4.1)%4.1;
@@ -1163,7 +1175,8 @@ class MotionEngine {
   const eyeH=Math.max(2,(surprise?(editorial?15:20):(editorial?11:15))*(1-squint)*(1-closing*.91));
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
-   const eyeX=side===-1?-29:11;
+   const eyeX=side===-1?-29:11,far=graphic?Math.max(0,side*yaw):0;
+   c.save();const center=eyeX+8.5;c.translate(center,0);c.scale(1-far*.68,1);c.translate(-center,0);
    // Almond-shaped lids instead of rectangular eyes. Clip the iris during blinks.
    c.save();c.beginPath();c.moveTo(eyeX,eyeY+eyeH*.55);
    c.quadraticCurveTo(eyeX+8.5,eyeY-eyeH*.38,eyeX+17,eyeY+eyeH*.5);
@@ -1180,7 +1193,7 @@ class MotionEngine {
    c.restore();
    if(happy&&closing<.5){
     line(c,eyeX-3,eyeY+eyeH+4,eyeX+5,eyeY+eyeH+6,'#a36e66',1.4);
-   }
+   }c.restore();
   }
   // Small face and equipment details make the eight identities readable in close-ups.
   if(profile.detail==='round-glasses'||profile.detail==='square-glasses'){
@@ -1211,7 +1224,8 @@ class MotionEngine {
   }else if(profile.detail==='brow'){
    line(c,-28,-56,-9,-53,'#2c303d',6);line(c,9,-53,29,-56,'#2c303d',6);
   }
-  if(editorial){polygon(c,[[0,-34],[-7,-13],[3,-10],[6,-15]],tint(skin,.86));line(c,-6,-12,2,-10,tint(skin,.65),1.2);line(c,1,-31,5,-16,tint(skin,1.09),1.2);}else{line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);}
+  if(graphic){polygon(c,[[yaw*3,-36],[yaw*16-5,-14],[yaw*16+5,-11],[yaw*5+5,-18]],tint(skin,.82));line(c,yaw*16-4,-13,yaw*16+5,-11,tint(skin,.56),1.2);}
+  else if(editorial){polygon(c,[[0,-34],[-7,-13],[3,-10],[6,-15]],tint(skin,.86));line(c,-6,-12,2,-10,tint(skin,.65),1.2);line(c,1,-31,5,-16,tint(skin,1.09),1.2);}else{line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);}
   const audioDriven=Number.isFinite(mouthOpen)?clamp(mouthOpen):null;
   const speaking=emotion==='surprise'||(audioDriven===null?
     (emotion==='speak'&&Math.sin(t*11+look*1.7)>.05)||(emotion==='happy'&&Math.sin(t*12+look*1.3)>.65):
@@ -1233,6 +1247,7 @@ class MotionEngine {
    g.addColorStop(0,tint(skin,.87)+'80');g.addColorStop(1,tint(skin,.87)+'00');
    c.fillStyle=g;c.fillRect(x-12,-27,24,24);
   }
+  if(graphic)c.restore();
   c.restore();c.restore();
   const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
   return {wrist:{x:x+(facing<0?-1:1)*scale*(weight.x+wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
