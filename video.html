@@ -381,7 +381,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
               </div>
               <small id="wan-source-hint" style="display:block;margin:9px 0;color:#c4d6c4">Создай JPG/PNG сцену для её анимации.</small>
               <label style="display:flex;align-items:start;gap:8px;font-size:11px;color:#cbdfca;line-height:1.55;margin:8px 0"><input id="wan-own-ai" type="checkbox"> Загруженный мной JPG/PNG — моя AI/авторская иллюстрация (не исторический фотодокумент)</label>
-              <p style="font-size:11px;line-height:1.6;margin:15px 0 8px;color:#d5e6d8">Вернуть готовое анимированное видео из ComfyUI</p>
+              <div style="margin:16px 0;padding:12px;border:1px solid #526950;border-radius:10px">
+<p style="font-size:12px;color:#d5e6d8">Импорт всех готовых сцен из Colab (новый ZIP с паспортом проекта)</p>
+<input type="file" id="wan-batch-file" accept=".zip,application/zip" style="max-width:100%">
+<div id="wan-batch-preview" style="display:flex;flex-wrap:wrap;gap:12px"></div>
+<button type="button" id="wan-batch-accept" class="primary-btn" disabled>Добавить просмотренные сцены в монтаж</button>
+<pre id="wan-batch-report" style="white-space:pre-wrap;font-size:11px;color:#cbdfca" aria-live="polite"></pre>
+</div><p style="font-size:11px;line-height:1.6;margin:15px 0 8px;color:#d5e6d8">Вернуть готовое анимированное видео из ComfyUI</p>
               <input id="wan-import-file" type="file" accept=".mp4,video/mp4" disabled style="font-size:11px;max-width:100%;display:block;margin-bottom:9px">
               <video id="wan-preview" hidden controls playsinline preload="metadata" style="width:100%;max-width:230px;aspect-ratio:9/16;border-radius:10px;background:#080d0a;margin:8px 0"></video>
               <label style="display:flex;align-items:start;gap:8px;font-size:11px;color:#d9e7d7;line-height:1.6;margin:12px 0"><input id="wan-confirm-reconstruction" type="checkbox"> Я просмотрел анимацию, проверил лица, руки, движения и соответствие сюжету. Это AI-реконструкция, не историческая видеозапись.</label>
