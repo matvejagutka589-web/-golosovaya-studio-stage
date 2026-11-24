@@ -686,8 +686,10 @@ class MotionEngine {
    Math.sin(t*2.1+identityPhase)*.85-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0);
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
-  const editorial=this.options.characterStyle!=='legacy';
-  const outline=editorial?'#26303b':'#101321';
+  const art=this.options.characterStyle||'editorial',graphic=art==='graphic',silhouette=art==='silhouette';
+  const editorial=art!=='legacy';
+  const outline=graphic?'#171822':editorial?'#26303b':'#101321';
+  if(silhouette)c.filter='brightness(0.23) saturate(0.12)';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
   const profile=CHARACTER_PROFILES[look];
   const [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
@@ -727,7 +729,7 @@ class MotionEngine {
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
   c.scale(torsoScale,1);
-  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),editorial?tint(coat,.52):outline,editorial?1.7:4.5);
+  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),graphic?outline:editorial?tint(coat,.52):outline,graphic?3.3:editorial?1.7:4.5);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
   // Folds and stitched hems follow the body transform, not the camera.
   c.save();c.globalAlpha=.45;
@@ -908,9 +910,12 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
-  c.scale(profile.headX*(editorial?.81:1),profile.headY*(editorial?.84:1));
+  c.scale(profile.headX*(graphic?.90:editorial?.81:1),profile.headY*(graphic?.88:editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
-  if(editorial){
+  if(graphic){
+   polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
+   polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.72));
+  }else if(editorial){
    // Less oversized head; asymmetric, tapered jaw and softly shaded facial planes.
    c.beginPath();c.moveTo(-36,-87);c.bezierCurveTo(-43,-111,-13,-117,15,-110);
    c.bezierCurveTo(40,-107,44,-80,38,-44);c.bezierCurveTo(38,-12,18,12,3,16);
