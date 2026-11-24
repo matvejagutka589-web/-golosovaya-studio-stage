@@ -26,8 +26,8 @@ const engine=new sandbox.window.MotionEngine(canvas);
 const director=sandbox.window.MotionDirector;
 assert.ok(engine&&director,'Motion modules are loadable in browser-like context');
 const allModes=Object.keys(director.MODE_LABELS);
-assert.equal(allModes.length,12,'Keep every documented V3 scene mode under test');
-const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','reveal'];
+assert.equal(allModes.length,13,'Keep every documented V3 scene mode under test');
+const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','action','reveal'];
 assert.equal(expected.every(k=>allModes.includes(k)),true);
 const duration=expected.length*1.5;
 const plan={
@@ -94,7 +94,7 @@ assert.ok(new Set(identities.map(x=>x.detail)).size>=6,'Distinct face accessorie
 for(const x of identities){
  assert.ok(x.headX>.82&&x.headX<1.2&&x.headY>.88&&x.headY<1.2);
 }
-assert.deepEqual(JSON.parse(JSON.stringify(engine.characterProfile(1))),JSON.parse(JSON.stringify(engine.characterProfile(9))),'Identity wraps consistently');
+assert.deepEqual(JSON.parse(JSON.stringify(engine.characterProfile(1))),JSON.parse(JSON.stringify(engine.characterProfile(33))),'Identity wraps consistently');
 for(const pose of ['wave','think','read','phone','run','handshake','point','gesture']){
  for(let look=0;look<8;look++){
   assert.doesNotThrow(()=>engine.human(1.25,{x:220,y:420,scale:.8,pose,variant:look,walk:1.4,
@@ -106,7 +106,7 @@ for(let variant=0;variant<8;variant++){
     walk:1.2,variant,P:{accent:'#ebc37d',secondary:'#75d6c5'}}),'Rig look '+variant);
 }
 const allSets=['archive','cafe','workshop','office','home','alley','station','park'];
-assert.equal(director.SETS.length,allSets.length,'Eight named sets available');
+assert.equal(director.SETS.length,42,'Expanded named sets available');
 for(const location of allSets){
  const P={accent:'#ebc37d',secondary:'#75d6c5',sky:'#101a2b',base:'#151b2a'};
  if(['alley','station','park'].includes(location)){
@@ -123,7 +123,7 @@ const locationStories=[
  ['Друзья гуляли в парке под деревьями. Потом они встретились.','park'],
  ['Разведчик нашёл документ в архиве. Началась история.','archive'],
  ['Друзья встретились в кафе и выпили кофе. Потом они поговорили.','cafe'],
- ['Программист работал в лаборатории. Он проверил робота.','workshop']
+ ['Программист работал в лаборатории. Он проверил робота.','laboratory']
 ];
 for(const [story,set] of locationStories){
  const p=director.create(story,12);
@@ -285,3 +285,20 @@ for(const duration of [6,8,12,30,36,45,60]){
  if(duration>=30)assert.ok(p.scenes.length>=14,'Long stories should retain a dense montage');
 }
 console.log('PASS: duration-safe dense storyboards from 6 to 60 seconds');
+
+// Expanded library: exercise every actual combination on the vector rig.
+const M=sandbox.window.MotionEngine;
+assert.equal(M.characterCount,32);assert.equal(M.actions.length,69);
+assert.equal(Object.keys(M.environments).length,42);
+const palette={accent:'#ffd28a',secondary:'#5dcbdb',sky:'#101a2b',base:'#151b2a',accentDark:'#e27942'};
+for(let variant=0;variant<M.characterCount;variant++)for(const pose of M.actions){
+ assert.doesNotThrow(()=>originalHuman(1.25,{x:216,y:430,scale:1,pose,variant,walk:1.4,actionPhase:.5,P:palette}),variant+' '+pose);
+}
+for(const id of Object.keys(M.environments)){
+ if(allSets.includes(id))continue;
+ assert.equal(engine.environment(1.2,palette,id),true,id);
+}
+for(const [story,pose,location] of [['В театре артист танцевал. Потом он улыбнулся.','dance','theatre'],['В гараже механик работал молотком. Затем он ушёл.','hammer','garage'],['В лесу фотограф фотографировал. Затем он вернулся.','camera','forest']]){
+ const p=director.create(story,6);assert.ok(director.validate(p));assert.ok(p.scenes.some(x=>x.pose===pose));assert.ok(p.scenes.some(x=>x.location===location));
+}
+console.log('PASS: 2208 rig combinations and 42 procedural environments');
