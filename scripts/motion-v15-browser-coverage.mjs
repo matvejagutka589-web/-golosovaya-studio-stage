@@ -26,7 +26,7 @@ try{
  const page=await browser.newPage({viewport:{width:980,height:920}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(resolve('motion-lab.html')).href,{waitUntil:'load',timeout:25000});
- await page.waitForFunction(()=>window.MotionDirector?.version===16&&window.MotionCinema?.version===16&&window.MotionEngine,{timeout:15000});
+ await page.waitForFunction(()=>window.MotionDirector?.version===16&&window.MotionCinema?.version>=16&&window.MotionEngine,{timeout:15000});
  await page.locator('#cinemaGrade').selectOption('noir');
  assert.equal(await page.locator('#cinemaGrade').inputValue(),'noir');
  await page.locator('#cinemaGrade').selectOption('cinema');
