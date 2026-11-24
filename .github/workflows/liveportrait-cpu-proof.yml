@@ -1,4 +1,4 @@
-name: V36 research CPU portrait benchmark
+name: V37 expressive CPU portrait proof
 on:
   workflow_dispatch:
   push:
@@ -31,23 +31,29 @@ jobs:
               local_dir='/tmp/liveportrait/pretrained_weights',
               allow_patterns=['liveportrait/base_models/*.pth','liveportrait/retargeting_models/stitching_retargeting_module.pth'])
           PY
-      - name: Compare actual neural decoding on identical motion poses
+      - name: Render automatically selected expressive driver window
         env:
           CUDA_VISIBLE_DEVICES: ''
           OMP_NUM_THREADS: '2'
           MKL_NUM_THREADS: '2'
         run: |
-          python scripts/liveportrait-cpu-proof.py --repo /tmp/liveportrait --output cpu-portrait-proof --frames 8 --benchmark
+          python scripts/liveportrait-cpu-proof.py --repo /tmp/liveportrait --output cpu-portrait-proof --frames 8 --motion-window auto
           ffprobe -v error -show_entries stream=width,height,avg_frame_rate -of json cpu-portrait-proof/cpu-portrait-proof.mp4
           node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log(JSON.stringify(await inspectWanMotion(resolve("cpu-portrait-proof/cpu-portrait-proof.mp4"))));'
+      - name: Compare inexpensive motion-compensated interpolation against frame repetition
+        run: |
+          ffmpeg -hide_banner -loglevel error -y -threads 2 -framerate 4 -i cpu-portrait-proof/frame-%03d.png -vf "tpad=stop_mode=clone:stop_duration=0.75,minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,trim=duration=2,setpts=PTS-STARTPTS,scale=720:720,pad=720:1280:0:280,setsar=1" -frames:v 48 -c:v libx264 -threads 2 -pix_fmt yuv420p -an -movflags +faststart cpu-portrait-proof/interpolated.mp4
+          ffprobe -v error -count_frames -show_entries stream=nb_read_frames,avg_frame_rate,width,height -of json cpu-portrait-proof/interpolated.mp4
+          node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log("INTERPOLATED",JSON.stringify(await inspectWanMotion(resolve("cpu-portrait-proof/interpolated.mp4"))));'
+          echo '{"neuralFrames":8,"outputFramesTarget":48,"interpolation":"FFmpeg motion compensation","additionalNeuralFrames":0,"artisticQualityVerified":false}' > cpu-portrait-proof/interpolation-method.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: liveportrait-cpu-benchmark-research
+          name: liveportrait-expressive-portrait-research
           path: |
             cpu-portrait-proof/report.json
-            cpu-portrait-proof/benchmark.json
-            cpu-portrait-proof/channels_last*/*.png
+            cpu-portrait-proof/interpolated.mp4
+            cpu-portrait-proof/interpolation-method.json
             cpu-portrait-proof/cpu-portrait-proof.mp4
             cpu-portrait-proof/source-crop.jpg
           retention-days: 7
