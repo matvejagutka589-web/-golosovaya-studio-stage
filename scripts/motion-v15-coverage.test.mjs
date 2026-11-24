@@ -213,3 +213,28 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  assert.equal(Q.sampleTimes(0,4).length,5);
  assert.ok(Q.sampleTimes(0,4).every(t=>t>0&&t<4));
  console.log('V22 QA PASS: black, white, flat, frozen, moving frames and five-point sampling.');
+
+ // V23: recovery must be bounded and preserve original narrative/timing.
+ const source=D.create('Друзья встретились в кафе. Они передали конверт. Потом ушли.',8);
+ const before=JSON.stringify(source);let attempts=0;
+ const recovered=Q.repair(source,{},p=>{
+  attempts++;
+  const ok=p.scenes[0].qaFallback===true;
+  return {ok,errors:ok?[]:['Ошибка отрисовки сцены 1']};
+ });
+ assert.equal(attempts,2);assert.ok(recovered.report.ok);
+ assert.equal(recovered.repairs.length,1);
+ assert.equal(JSON.stringify(source),before);
+ assert.ok(D.validate(recovered.plan));
+ for(let i=0;i<source.scenes.length;i++){
+  const a=source.scenes[i],b=recovered.plan.scenes[i];
+  for(const key of ['start','end','text','mode','pose','variant','secondaryVariant','location'])assert.equal(a[key],b[key]);
+  if(i>0)assert.equal(JSON.stringify(a),JSON.stringify(b));
+ }
+ const failed=Q.repair(source,{},()=>({ok:false,errors:['Пустой кадр в сцене 1']}));
+ assert.equal(failed.plan,source);assert.equal(failed.attempts,2);assert.equal(failed.report.ok,false);
+ const clean=Q.repair(source,{},()=>({ok:true,errors:[]}));
+ assert.equal(clean.plan,source);assert.equal(clean.attempts,1);
+ const invalid={...source,duration:100};
+ assert.equal(Q.repair(invalid,{},()=>({ok:false,errors:['Ошибка отрисовки сцены 1']})).attempts,1);
+ console.log('V23 REPAIR QA PASS: retry, rollback, no-op, invalid timeline and narrative preservation.');
