@@ -29,6 +29,18 @@ function stepCycle(cycle,running=false){
  const u=(p-stance)/(1-stance);
  return {x:mix(-reach,reach,smooth(u)),lift:(running?21:12)*Math.sin(Math.PI*u)**2,stance:false};
 }
+// Analytical two-bone IK. Preserve target contact and bend direction; extend
+// only when the pose exceeds the nominal limb length.
+function solveJoint(ax,ay,bx,by,upper,lower,hintX,hintY){
+ const dx=bx-ax,dy=by-ay,dist=Math.hypot(dx,dy),d=Math.max(.001,dist);
+ const ux=dist>.001?dx/d:0,uy=dist>.001?dy/d:1;
+ const reach=Math.max(1,d/(upper+lower-.05));
+ const a=upper*reach,b=lower*reach;
+ const along=Math.max(0,Math.min(a,(a*a-b*b+d*d)/(2*d)));
+ const bend=Math.sqrt(Math.max(0,a*a-along*along));
+ const sign=(-uy*(hintX-ax)+ux*(hintY-ay))>=0?1:-1;
+ return {x:ax+ux*along-uy*bend*sign,y:ay+uy*along+ux*bend*sign};
+}
 function rounded(c,x,y,w,h,r,fill,stroke,lineWidth=1){if(w<=0||h<=0)return;c.beginPath();c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)));if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=lineWidth;c.stroke()}}
 function line(c,x,y,u,v,col,lw=2){c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=lw;c.strokeStyle=col;c.lineCap='round';c.stroke()}
 function circle(c,x,y,r,fill,stroke,width=1){c.beginPath();c.arc(x,y,r,0,TAU);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}}
@@ -634,10 +646,17 @@ class MotionEngine {
   for(let i=-1;i<=1;i+=2){
    const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
    const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164-step.lift-bob+(pose==='jump'?bob:0);
-   const kneeX=hipX+step.x*.56,kneeY=129-step.lift*.38-bob*.45;
+   const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129-step.lift*.38-bob*.45;
+   const joint=editorial?solveJoint(hipX,103,footX-3,footY-10,34,31,guideX,guideY):{x:guideX,y:guideY};
+   const kneeX=joint.x,kneeY=joint.y;
    line(c,hipX,103,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
    sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
-   const shoe=look%2?'#ac7e85':'#e2d4b3';
+   if(editorial){
+    const col=tint(coat,.69),light=tint(coat,1.16);
+    line(c,kneeX-6,kneeY-2,kneeX+5,kneeY+2,col,1.5);
+    line(c,kneeX-5,kneeY+3,kneeX+4,kneeY+6,light,1);
+   }
+   const shoe=editorial?['suit','uniform','coat'].includes(profile.jacket)?'#42382f':tint(coatHi,.69):look%2?'#ac7e85':'#e2d4b3';
    rounded(c,footX-(editorial?18:22),footY-9,editorial?36:44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,editorial?1.5:3);
    line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
@@ -758,9 +777,23 @@ class MotionEngine {
     elbowX=mix(side*65,(shX+handX)/2+10,acting);
     elbowY=mix(83,(shY+handY)/2+15,acting);
    }
+   if(editorial){
+    const joint=solveJoint(shX,shY,handX,handY,43,43,elbowX,elbowY);
+    // Blend the analytical bend with the authored elbow pose. Hands remain
+    // exactly where the animation/interaction placed them.
+    elbowX=mix(elbowX,joint.x,.72);elbowY=mix(elbowY,joint.y,.72);
+   }
    wrists[side]={x:handX,y:handY};
    line(c,shX,shY,elbowX,elbowY,editorial?tint(coat,.52):outline,editorial?25:30);line(c,elbowX,elbowY,handX,handY,editorial?tint(coat,.52):outline,editorial?22:27);
    sleeve(c,shX,shY,elbowX,elbowY,coat,23);sleeve(c,elbowX,elbowY,handX,handY,coat,20);
+   if(editorial){
+    const angle=Math.atan2(handY-elbowY,handX-elbowX);
+    const nx=-Math.sin(angle),ny=Math.cos(angle);
+    for(let k=0;k<2;k++){
+     const x=elbowX+(handX-elbowX)*(.13+k*.11),y=elbowY+(handY-elbowY)*(.13+k*.11);
+     line(c,x-nx*7,y-ny*7,x+nx*4,y+ny*4,tint(coat,.73),1.35);
+    }
+   }
    // A wrist-aligned cuff and palm give the arm a readable joint and silhouette.
    const angle=Math.atan2(handY-elbowY,handX-elbowX)-Math.PI/2;
    c.save();c.translate(handX,handY);c.rotate(angle);
@@ -1080,6 +1113,7 @@ class MotionEngine {
  }
 }
 MotionEngine.stepCycle=stepCycle;
+MotionEngine.solveJoint=solveJoint;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
 MotionEngine.environments=Object.freeze({...Object.fromEntries(['archive','cafe','home','office','workshop','station','park','alley'].map(x=>[x,{name:x,base:x}])),...EXTRA_SETS});
 MotionEngine.actions=Object.freeze([...['idle','walk','run','type','point','gesture','celebrate','read','hold','phone','think','listen','recoil','nod','wave','handoff','handshake'],...Object.keys(ACTION_PROFILES)]);
