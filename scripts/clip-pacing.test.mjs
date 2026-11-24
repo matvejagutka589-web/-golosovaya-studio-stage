@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import {planVideoPacing,reviewVideoPacing} from '../clip-pacing.mjs';
+import {planVideoPacing,reviewVideoPacing,planWanMontage} from '../clip-pacing.mjs';
 import {buildVideoSceneFilter} from '../smart-framing.mjs';
 
 const ff=(args,timeout=50000)=>{
@@ -70,4 +70,20 @@ test('invalid slowdowns are rejected before FFmpeg receives a filter graph',()=>
  assert.throws(()=>buildVideoSceneFilter({index:0,seconds:2,slowdown:0.5}),/slowdown/);
  assert.throws(()=>buildVideoSceneFilter({index:0,seconds:2,slowdown:2}),/slowdown/);
  assert.match(buildVideoSceneFilter({index:0,seconds:2,slowdown:1.25}),/setpts=1\.25000\*/);
+});
+
+test('V29 allocates shorter Wan shots within available motion and honors manual weights',()=>{
+ const clips=[{format:'mp4',source:'wan-image-to-video'},{format:'jpg'},{format:'mp4',source:'wan-image-to-video'}];
+ const result=planWanMontage(clips,12,[2.5,null,4],undefined,.2);
+ assert.ok(result.adjusted&&result.weights[0]<1&&result.weights[1]>1);
+ assert.ok(Math.abs(result.targets.reduce((a,b)=>a+b,0)-12)<.01);
+ assert.deepEqual(planWanMontage(clips,12,[2.5,null,4],[2,1,1],.2).weights,[2,1,1]);
+ assert.equal(planWanMontage([{format:'jpg'}],4,[null],[1]).adjusted,false);
+ const grade=buildVideoSceneFilter({index:0,seconds:2,grade:'wan-soft'});
+ assert.match(grade,/eq=contrast=1\.025:saturation=0\.97/);
+ assert.doesNotMatch(buildVideoSceneFilter({index:0,seconds:2}),/eq=contrast=1\.025/);
+ assert.throws(()=>buildVideoSceneFilter({index:0,seconds:2,grade:'bad'}),/grade/);
+ // Execute the actual filter on moving video, not just inspect strings.
+ ff(['-f','lavfi','-i','testsrc2=size=360x640:rate=24:duration=2',
+  '-filter_complex',grade+'[v0]null[out]','-map','[out]','-frames:v','60','-an','-f','null','-']);
 });
