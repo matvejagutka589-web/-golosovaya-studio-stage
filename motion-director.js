@@ -385,48 +385,47 @@ function render(engine,seconds,transitionPass=false){
   const handshake=pose==='handshake',handoff=pose==='handoff';
   const interaction=handshake||handoff;
   const firstTalking=localTime<.52;
+  const contactTarget=interaction?{x:216,y:518+(handshake?Math.sin(t*7)*3*acting:0)}:null;
   const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen'].includes(pose)?pose:'gesture';
   const partnerPose=interaction?pose:firstTalking?'listen':'gesture';
+  const listenerStrength=acting*.55;
   const actorSpeech=mouth===null?null:firstTalking?mouth:0;
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
   const firstEmotion=interaction?'happy':['nod','recoil','listen'].includes(pose)?emotion:firstTalking?'speak':emotion;
   const secondEmotion=interaction?'focus':firstTalking?'focus':'speak';
   const coverage=interaction?'two-shot':scene.shot||'two-shot';
+  let giver,receiver;
   if(coverage==='reaction'){
    // Listen over the foreground partner's shoulder; hero remains visible.
    engine.human(t,{x:222,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
      facing:1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
-   engine.human(t,{x:366,y:511,scale:1.06,pose:'listen',emotion:secondEmotion,variant:second,
-     facing:-1,gazeX:.60,actionStrength:acting*.60,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+   engine.human(t,{x:366,y:511,scale:1.06,pose:partnerPose,emotion:secondEmotion,variant:second,
+     facing:-1,gazeX:.60,actionStrength:firstTalking?listenerStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else if(coverage==='reverse'){
    // Reverse angle gives the other character visual priority.
-   engine.human(t,{x:66,y:511,scale:1.06,pose:'listen',emotion:firstEmotion,variant:v,
-     facing:1,gazeX:.70,actionStrength:acting*.62,actionPhase:localTime,mouthOpen:actorSpeech,P});
+   engine.human(t,{x:66,y:511,scale:1.06,pose:mainPose,emotion:firstEmotion,variant:v,
+     facing:1,gazeX:.70,actionStrength:firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:actorSpeech,P});
    engine.human(t,{x:220,y:448,scale:1.22,pose:partnerPose,emotion:secondEmotion,variant:second,
      facing:-1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else{
-   engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
-     facing:1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
-   engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
-     facing:-1,gazeX:.65,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
+   giver=engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
+     facing:1,gazeX:.65,actionStrength:interaction||firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:actorSpeech,contactTarget,P});
+   receiver=engine.human(t,{x:303,y:468,scale:.91,pose:partnerPose,emotion:secondEmotion,variant:second,
+     facing:-1,gazeX:.65,actionStrength:interaction||!firstTalking?acting:listenerStrength,actionPhase:localTime,mouthOpen:partnerSpeech,contactTarget,P});
   }
   if(handoff){
    // The prop enters in the giver's hand, meets the receiver at the midpoint,
    // then remains attached near the receiver's chest as both arms retract.
-   const emerge=smooth(clamp((localTime-.16)/.16));
-   const depart=smooth(clamp((1.01-localTime)/.04));
-   const acquired=smooth(clamp((localTime-.52)/.34));
-   c.save();c.globalAlpha=emerge*depart;
-   c.translate(214+34*acquired,516+12*acquired-6*Math.sin(Math.PI*localTime));
+   const acquired=smooth(clamp((localTime-.45)/.10));
+   const a=giver?.wrist||{x:214,y:516},b=receiver?.wrist||{x:248,y:528};
+   c.save();
+   c.translate(a.x+(b.x-a.x)*acquired,a.y+(b.y-a.y)*acquired-8);
    c.rotate(-.15+.32*acquired);
    rect(c,-24,-13,48,29,'#dcbf91',3);rect(c,-20,-10,40,22,'#f4ddb0',2);
    c.lineWidth=2;c.strokeStyle='#9e785d';
    c.beginPath();c.moveTo(-20,-10);c.lineTo(0,4);c.lineTo(20,-10);c.stroke();
    circle(c,11,6,4,'#af6150');
    c.restore();
-  }else if(handshake){
-   c.save();c.globalAlpha=.20*Math.sin(Math.PI*localTime)**2;
-   circle(c,216,518,18,P.accent);c.restore();
   }
   panel(c,78,handoff?'ПЕРЕДАЧА ПИСЬМА':handshake?'РУКОПОЖАТИЕ':'РАЗГОВОР',scene.title,P);
   break;
