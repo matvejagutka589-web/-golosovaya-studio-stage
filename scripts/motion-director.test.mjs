@@ -273,3 +273,15 @@ const actual=topics.map(t=>{
 });
 assert.ok(new Set(actual).size>=3,'Different stories result in substantially different modes');
 console.log('PASS V9: '+expected.length+' scene types render; character continuity, props and 4 topics verified');
+
+// Dense programmatic montage: ensure short videos do not overallocate cuts.
+const denseText=Array.from({length:18},(_,i)=>'Герой идёт по улице и видит нового знакомого '+(i+1)+'.').join(' ');
+for(const duration of [6,8,12,30,36,45,60]){
+ const p=director.create(denseText,duration);
+ assert.ok(director.validate(p));
+ assert.ok(p.scenes.length<=Math.min(18,Math.floor(duration/1.4)));
+ assert.ok(p.scenes.every(s=>s.end-s.start>=1.3998&&s.text.trim()));
+ assert.equal(p.scenes.at(-1).end,duration);
+ if(duration>=30)assert.ok(p.scenes.length>=14,'Long stories should retain a dense montage');
+}
+console.log('PASS: duration-safe dense storyboards from 6 to 60 seconds');
