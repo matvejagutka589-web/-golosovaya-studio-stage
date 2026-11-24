@@ -148,12 +148,12 @@ try{
  ].map(([name,a,b])=>({name,pixelDelta:Number(diff(frames[a],frames[b]).toFixed(3))}));
  for(const item of distances)assert.ok(item.pixelDelta>3.5,
   'Camera options look too similar: '+item.name+' / '+item.pixelDelta);
- // A 24 FPS, 8-second movie cycles the eight production camera setups.
- const fps=24,seconds=8,frameDir=resolve('/tmp/motion-v15-frames');
+ // V21: a native Full HD 30 FPS silent film cycles the eight production camera setups.
+ const fps=30,seconds=8,frameDir=resolve('/tmp/motion-v15-frames');
  await mkdir(frameDir,{recursive:true});
  await page.evaluate(shots=>{
   const canvas=document.createElement('canvas');
-  const engine=new window.MotionEngine(canvas);engine.setResolution(720,1280);
+  const engine=new window.MotionEngine(canvas);engine.setResolution(1080,1920);
   const D=window.MotionDirector;
   const base=D.create('Друзья встретились в кафе. Они заговорили о тайне. Вдруг произошло неожиданное событие.',8);
   window.__v15Movie={canvas,engine,base,shots,D};
@@ -180,19 +180,19 @@ try{
    await writeFile(join(frameDir,filename),Buffer.from(b64[k],'base64'));
   }
  }
- const movie=join(out,'motion-v16-cinema.mp4');
+ const movie=join(out,'motion-v21-full-hd.mp4');
  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate',String(fps),
   '-start_number','0','-i',join(frameDir,'frame-%04d.jpg'),
-  '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-an',
+  '-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-an',
   '-movflags','+faststart',movie],{timeout:120000});
  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames',
   '-show_streams','-show_entries','format=duration','-of','json',movie],{encoding:'utf8'}));
  const v=probe.streams.find(x=>x.codec_type==='video');
- assert.ok(v&&v.width===720&&v.height===1280&&Number(v.nb_read_frames)===192,'Silent film dimensions/frames');
+ assert.ok(v&&v.width===1080&&v.height===1920&&Number(v.nb_read_frames)===240&&v.avg_frame_rate==='30/1','Silent film dimensions/frames');
  assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'No voice should be rendered');
  assert.ok(Number(probe.format.duration)>=7.95,'Silent clip duration wrong');
  assert.deepEqual(errors,[],'Browser rendering error');
- const report={version:16,scenes:result,distances,grading,movie:{seconds:8,fps,frames:192,bytes:(await stat(movie)).size},browserErrors:errors};
+ const report={version:16,scenes:result,distances,grading,movie:{seconds:8,fps,width:1080,height:1920,frames:240,bytes:(await stat(movie)).size},browserErrors:errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
- console.log('V16 CINEMA QA SUCCESS '+JSON.stringify({shots:result.length,pixelDeltas:distances,grading,frames:192,seconds:8}));
+ console.log('V16 CINEMA QA SUCCESS '+JSON.stringify({shots:result.length,pixelDeltas:distances,grading,frames:240,seconds:8,width:1080,height:1920,fps}));
 }finally{await browser.close()}
