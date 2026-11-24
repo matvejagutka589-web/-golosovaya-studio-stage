@@ -561,6 +561,103 @@ class MotionEngine {
   }
   c.restore();
  }
+ // Shared perspective and material pass for every remaining graphic set.
+ // Existing location-specific scenery is kept; near geometry is added at
+ // scene edges with depth-scaled silhouettes, rather than covering the actors.
+ comicDepth(t,P,id){
+  if(this.options.characterStyle!=='graphic'||['archive','alley','factory'].includes(id))return;
+  const c=this.c,e=EXTRA_SETS[id],kind=e?.kind||id,a=e?.a||({cafe:'#89624b',home:'#78645d',office:'#455b70',workshop:'#506670',station:'#66747e',park:'#46654d'})[id]||'#526477',b=e?.b||tint(a,1.46);
+  const outdoors=['water','boats','mountains','dunes','forest','houses','bridge','planes','snow','rain','market','plaza','park','station'].includes(kind);
+  const natural=['water','mountains','dunes','forest','park','houses'].includes(kind);
+  c.save();
+  if(outdoors){
+   // Distant atmospheric layers, ground plane and scale-dependent near texture.
+   const haze=c.createLinearGradient(0,140,0,465);haze.addColorStop(0,tint(b,1.05)+'00');haze.addColorStop(.78,tint(b,1.05)+'30');haze.addColorStop(1,tint(b,1.05)+'00');
+   rounded(c,0,120,432,345,0,haze);
+   if(natural){
+    c.save();c.globalAlpha=.62;
+    for(let i=0;i<76;i++){const x=(i*137+17)%432,y=472+(i*71)%292,d=(y-454)/314,w=3+15*d;
+     if(['forest','park','houses'].includes(kind)){polygon(c,[[x,y],[x+w*.38,y-5-9*d],[x+w*.55,y],[x+w*.8,y-4*d],[x+w,y]],tint(a,.56));}
+     else{line(c,x,y,x+w,y+(kind==='mountains'?2:0),tint(b,.78),.5+d);}
+    }
+    c.restore();
+    if(kind==='forest'||kind==='park'){
+     for(const side of [-1,1])for(let i=0;i<4;i++){
+      const d=1-i*.21,x=216+side*(55+159*d),y=420+88*d;
+      polygon(c,[[x-13*d,y],[x-6*d,y-265*d],[x+6*d,y-265*d],[x+18*d,y]],tint(a,.48),tint(a,.38),1);
+      for(let j=0;j<4;j++)line(c,x,y-160*d-j*22*d,x+side*(30+j*9)*d,y-190*d-j*22*d,tint(a,.5),3*d);
+      for(let j=0;j<6;j++){const xx=x+Math.sin(j*2.4+i)*39*d,yy=y-245*d+Math.cos(j*2.2)*27*d;circle(c,xx,yy,24*d,tint(a,.76+j%3*.12));}
+     }
+    }
+    if(kind==='water'){
+     for(let i=0;i<3;i++){const y=444+i*12;c.save();c.globalAlpha=.30;line(c,0,y,432,y+Math.sin(t*.6+i)*2,tint(b,1.12),1+i*.5);c.restore();}
+     if(id==='beach')for(let i=0;i<18;i++){const x=(i*83)%432,y=492+(i*47)%252;circle(c,x,y,1+(y-492)/180,tint(a,.54));}
+    }
+    if(kind==='mountains'||kind==='dunes'){
+     for(const side of [-1,1])for(let j=0;j<4;j++){const x=216+side*(85+j*39),y=512+j*54,d=.32+j*.15;polygon(c,[[x-24*d,y],[x-7*d,y-19*d],[x+14*d,y-24*d],[x+28*d,y]],tint(a,.72),tint(a,.53),1);}
+    }
+   }else{
+    // Paving joints and curbs converge to the horizon. Avoid long grid lines on beaches.
+    for(let i=-5;i<=5;i++)line(c,216,454,216+i*116,768,tint(a,.5),1.2);
+    for(let i=1;i<8;i++){const y=454+314*(i/8)**2;line(c,0,y,432,y,tint(a,.61),1);}
+    for(const side of [-1,1]){
+     polygon(c,[[216+side*55,454],[216+side*80,454],[216+side*225,768],[216+side*174,768]],tint(a,.82),tint(a,.45),1.4);
+     if(['bridge','boats','station'].includes(kind))for(let i=0;i<5;i++){
+      const d=1-i*.17,x=216+side*(57+144*d),y=454+170*d;
+      rounded(c,x-3*d,y-90*d,6*d,90*d,1,tint(a,.43));line(c,x,y-90*d,x-side*34*d,y-90*d,tint(b,.83),3*d);
+     }
+     if(['market','plaza','snow','rain','planes'].includes(kind))for(let i=0;i<3;i++){
+      const d=1-i*.26,x=216+side*(63+137*d),y=454+65*d;
+      line(c,x,y,x,y-126*d,tint(a,.37),4*d);circle(c,x,y-126*d,7*d,tint(b,1.18));
+     }
+    }
+   }
+  }else{
+   // Perspective ceiling and side walls give interior objects real spatial context.
+   const wallH=454;
+   for(const side of [-1,1]){
+    const edge=side<0?0:432,inner=216+side*145;
+    polygon(c,[[edge,0],[inner,132],[inner,wallH],[edge,560]],tint(a,.64),tint(a,.45),1.7);
+    for(let i=0;i<4;i++){
+     const d=1-i*.23,x=216+side*(42+155*d),y=454+95*d;
+     line(c,x,y-380*d,x,y,tint(b,.57),2.7*d);
+     line(c,x,y-380*d,x+side*30*d,y-405*d,tint(b,.86),1.2*d);
+    }
+    line(c,edge,560,inner,wallH,tint(b,.69),4);
+   }
+   for(let i=0;i<5;i++){
+    const u=i/5,y=25+u*122,xx=18+u*139;line(c,xx,y,432-xx,y,tint(a,.48),3*(1-u)+1);
+    if(i%2===0){rounded(c,185+u*15,y+3,62-u*30,5,1,tint(b,1.1));}
+   }
+   for(let i=-5;i<=5;i++)line(c,216,454,216+i*110,768,tint(a,.42),1.1);
+   for(let i=1;i<=9;i++){const y=454+314*(i/9)**2;line(c,0,y,432,y,tint(a,.68),.8);}
+   // Per-location near props have side/top faces and local shadows.
+   for(const side of [-1,1])for(let i=2;i>=0;i--){
+    const d=1-i*.25,x=216+side*(62+135*d),y=454+98*d,w=65*d,h=96*d;
+    if(['shelves','racks','crates','screens','workshop','machines','pipes','tubes'].includes(kind)){
+     polygon(c,[[x-w/2,y-h],[x+w/2,y-h],[x+w*.70,y-h-13*d],[x-w*.32,y-h-13*d]],tint(b,.83));
+     rounded(c,x-w/2,y-h,w,h,1,tint(a,.76),tint(a,.42),1.3);
+     polygon(c,[[x+w/2,y-h],[x+w*.70,y-h-13*d],[x+w*.70,y-13*d],[x+w/2,y]],tint(a,.48));
+     if(kind==='shelves')for(let j=0;j<4;j++)rounded(c,x-w*.42+j*w*.22,y-h*.82,w*.17,h*.58,1,tint(b,.58+j*.12));
+     else if(kind==='racks'||kind==='screens'){for(let j=0;j<4;j++){line(c,x-w*.38,y-h*.83+j*h*.18,x+w*.38,y-h*.83+j*h*.18,tint(b,.65),2*d);circle(c,x+w*.28,y-h*.77+j*h*.18,1.5*d,Math.sin(t*2+j+i)>0?b:a);}}
+     else if(kind==='pipes'||kind==='tubes'){line(c,x-w*.26,y-h*.8,x-w*.26,y-5*d,tint(b,.9),7*d);circle(c,x-w*.26,y-h*.46,8*d,tint(a,.65),b,1);}
+     else{line(c,x-w*.35,y-h*.77,x+w*.35,y-h*.25,tint(b,.55),1.5);line(c,x-w*.35,y-h*.25,x+w*.35,y-h*.77,tint(b,.55),1.5);}
+    }else if(['bed','tables','counters','gym','cafe','home','office','restaurant','school','board'].includes(kind)){
+     const top=y-54*d;polygon(c,[[x-w*.58,top],[x+w*.58,top],[x+w*.74,top-16*d],[x-w*.40,top-16*d]],tint(b,.92),tint(a,.51),1);
+     rounded(c,x-w*.58,top,w*1.16,9*d,1,tint(a,.66));
+     for(const j of [-1,1])line(c,x+j*w*.43,top+8*d,x+j*w*.43,y,tint(a,.43),5*d);
+     if(kind==='bed')rounded(c,x-w*.45,top-11*d,w*.9,14*d,4*d,'#c7d3cb');
+     if(['cafe','tables'].includes(kind)){rounded(c,x-7*d,top-13*d,14*d,12*d,3*d,tint(b,1.13));circle(c,x+8*d,top-7*d,4*d,null,tint(b,1.13),1.5*d);}
+    }else{
+     // Corridors, museums, courtrooms, theatres and transport compartments.
+     rounded(c,x-w*.18,y-h*2.8,w*.36,h*2.8,2,tint(a,.82),tint(a,.46),1.2);
+     rounded(c,x-w*.32,y-h*2.8,w*.64,8*d,1,tint(b,.86));
+     rounded(c,x-w*.32,y-8*d,w*.64,8*d,1,tint(b,.68));
+    }
+   }
+  }
+  c.restore();
+ }
  // V20: set-specific atmospheric layers in logical scene coordinates.
  // Each layer is drawn behind the actors; it cannot cover faces or subtitles.
  setDetail(t,P,kind='workshop'){
