@@ -15,7 +15,10 @@ const MOTIFS=[
  {id:'numbers',rx:/\d|рубл|доллар|процент|миллион|тысяч|стоим|цена|выгод|прибыл|заказ|доход|плат|продаж/i},
  {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
 ];
-const MODE_LABELS={letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
+const ACTION_RULES=[["stretch","размялся|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","нёс |несла |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["sit","сел на|села на|сидел|сидела"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
+const PLACE_RULES=[["library","библиотек"],["school","школ|класс|аудитори"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
+const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
+const MODE_LABELS={action:'Действие героя',letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
 const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
 const MODE_EMOTION={letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
 const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
@@ -69,6 +72,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(fragment))chosen='dialogue';
  else if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(fragment))chosen='dialogue';
  else if(/(?:наш[её]л|нашли|наход|обнаружил|отыскал|вскрыл).{0,65}(?:письм|конверт|документ|записк|улику)/i.test(fragment))chosen='evidence';
+ else if(explicitAction(fragment))chosen='action';
  else if(/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|внимательно слушал)/i.test(fragment))chosen='portrait';
  else if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
  else if(/(?:письмо|конверт|записк|телеграмм|бумаг|послани|запечат)/i.test(fragment))chosen='letter';
@@ -85,7 +89,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
  const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|спросил|ответил|ответила|рассказал|говорил|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
- if(index<total-1&&chosen===prev&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ if(index<total-1&&chosen===prev&&!explicitAction(fragment)&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
 function shotFor(mode,fragment,index,previous){
@@ -101,6 +105,7 @@ function shotFor(mode,fragment,index,previous){
   if(/(?:слушал|прислушал|посмотрел|взглянул|молчал|выслушал)/i.test(fragment))return 'reaction';
   return ['two-shot','reaction','reverse'][index%3];
  }
+ if(mode==='action')return 'wide';
  if(mode==='portrait')return 'close-up';
  if(mode==='chase'){
   if(/(?:оглянул|обернул|вздрог|испуг|заметил преслед)/i.test(fragment))return 'reaction';
@@ -114,6 +119,8 @@ function shotFor(mode,fragment,index,previous){
 }
 function setFor(fragment,overall,mode,previousLocation=''){
  const str=String(fragment||'');
+ const specificPlace=PLACE_RULES.find(([,rx])=>rx.test(str));
+ if(specificPlace)return specificPlace[0];
  // V16 continuity: a place mentioned in dialogue is not necessarily the current set.
  // Prefer explicit locative wording over incidental nouns and relationship cues.
  const locative=[
@@ -151,6 +158,7 @@ function setFor(fragment,overall,mode,previousLocation=''){
 }
 function actionFrom(text,mode){
  const s=String(text||'');
+ const custom=explicitAction(s);if(custom)return custom;
  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(s))return 'handoff';
  if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(s))return 'handshake';
  if(/(?:отшатнул|вздрог|отпрянул|испугался|испугалась)/i.test(s))return 'recoil';
@@ -213,6 +221,7 @@ function create(text,duration=18){
  const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,limit)),3,limit);
  const parts=pieces(text,planned),count=parts.length;
  const overall=theme(text),seed=hash(text||'Golosovaya');
+ const castSize=window.MotionEngine?.characterCount||32;
  const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
  const minimum=1.4,free=Math.max(0,duration-count*minimum);
  let position=0,prev='';const scenes=[];
@@ -228,7 +237,7 @@ function create(text,duration=18){
    previousScene.location===location?'dissolve':
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
-   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%8,secondaryVariant:(seed%8+3)%8,metric:metricFrom(parts[i]),
+   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%castSize,secondaryVariant:(seed%castSize+3)%castSize,metric:metricFrom(parts[i]),
    location,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
@@ -284,7 +293,8 @@ function render(engine,seconds,transitionPass=false){
  const grade=scene.qaFallback?'off':engine.options.cinemaGrade;
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
  const location=scene.location||'workshop';
- if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
+ if(engine.environment?.(t,P,location)){}
+ else if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
  else if(['archive','cafe','home','office','workshop'].includes(location))engine.interior(t,P,location);
  else engine.skyline(t,P);
  engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
@@ -378,6 +388,11 @@ function render(engine,seconds,transitionPass=false){
   }
   panel(c,69,'ПОГОНЯ',scene.title,P);break;
  }
+ case 'action':{
+  const moves=['walk','run','march','sneak'].includes(pose);
+  engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
+  break;
+ }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
  case 'device':{
   engine.liveMonitor(6.6+p*2,P);
@@ -460,7 +475,7 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
- case 'reveal':{const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture',emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
+ case 'reveal':{const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
  }
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
