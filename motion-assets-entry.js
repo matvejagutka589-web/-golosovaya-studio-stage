@@ -237,17 +237,18 @@ class World{
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
-  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
+  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
   const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
-  this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.staticRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
+  this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
   for(const c of this.characters.values())c.used=false;
  }
  focusAt(point){const depth=-v(point).applyMatrix4(this.camera.matrixWorldInverse).z;this.grade.uniforms.focusDistance.value=clamp(depth,this.camera.near,this.camera.far);}
@@ -263,13 +264,22 @@ class World{
   if(type==='box'||type==='ridge'||type==='rock'){const tex=this.textures[metal?'metal':wood?'wood':'stone'];m.map=tex.map;m.bumpMap=tex.bump;m.bumpScale=metal?.0025:wood?.0045:.008;}
   this.materials.set(key,m);return m;
  }
+ // Reuse temporary primitive meshes across frames. Static objects never
+ // enter the pool; cached GLB instancing retains independent transforms.
+ mesh(geometry,material){
+  if(this.dest!==this.dynamicRoot)return new T.Mesh(geometry,material);
+  const key=geometry.uuid+'|'+(Array.isArray(material)?material.map(x=>x.uuid).join(','):material.uuid),i=this.meshCursor.get(key)||0;
+  let pool=this.meshPools.get(key);if(!pool){pool=[];this.meshPools.set(key,pool);}
+  let o=pool[i];if(!o){o=new T.Mesh(geometry,material);pool.push(o);this.frameStats.meshAllocations++;}else this.frameStats.meshReuses++;
+  this.meshCursor.set(key,i+1);o.matrixAutoUpdate=true;o.position.set(0,0,0);o.quaternion.identity();o.scale.set(1,1,1);o.visible=true;o.castShadow=true;o.receiveShadow=true;return o;
+ }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
-  const o=new T.Mesh(this.geom(type),this.mat(col,type,unlit));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
+  const o=this.mesh(this.geom(type),this.mat(col,type,unlit));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
   o.castShadow=type!=='sphere'||s[1]>.025;o.receiveShadow=true;this.dest.add(o);
  }
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
  ball(p,s,c,y=0){this.draw('sphere',p,s,c,y);}
- rod(a,b,width,c,shape='cylinder'){const d=v(b).sub(v(a)),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize()),o=new T.Mesh(this.geom(shape),this.mat(c,shape));o.position.copy(v(a).addScaledVector(d,.5));o.scale.set(width,d.length(),width);o.quaternion.copy(q);o.castShadow=o.receiveShadow=true;this.dest.add(o);}
+ rod(a,b,width,c,shape='cylinder'){const d=v(b).sub(v(a)),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize()),o=this.mesh(this.geom(shape),this.mat(c,shape));o.position.copy(v(a).addScaledVector(d,.5));o.scale.set(width,d.length(),width);o.quaternion.copy(q);o.castShadow=o.receiveShadow=true;this.dest.add(o);}
  // Real GLB prop with normalized dimensions and a grounded pivot.
  prop(id,p,size,yaw=0){
   const a=propCache.get(id);if(!a)throw Error('Missing scenery '+id);
@@ -277,7 +287,7 @@ class World{
   const center=a.box.getCenter(new T.Vector3());center.y=a.box.min.y;
   const anchor=new T.Matrix4().compose(v(p),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),scale);
   const offset=new T.Matrix4().makeTranslation(-center.x,-center.y,-center.z);anchor.multiply(offset);
-  a.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const mesh=new T.Mesh(o.geometry,o.material);mesh.matrixAutoUpdate=false;mesh.matrix.multiplyMatrices(anchor,o.matrixWorld);mesh.matrix.decompose(mesh.position,mesh.quaternion,mesh.scale);mesh.castShadow=true;mesh.receiveShadow=true;this.dest.add(mesh);});
+  a.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const mesh=this.mesh(o.geometry,o.material);mesh.matrixAutoUpdate=false;mesh.matrix.multiplyMatrices(anchor,o.matrixWorld);mesh.matrix.decompose(mesh.position,mesh.quaternion,mesh.scale);mesh.castShadow=true;mesh.receiveShadow=true;this.dest.add(mesh);});
  }
  dress(id){
   const put=(name,p,size,yaw=0)=>this.prop(name,p,size,yaw);
@@ -303,7 +313,7 @@ class World{
    if(this.sets.size>=4){const k=this.sets.keys().next().value;this.sets.get(k).traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.sets.delete(k);}
    this.sets.set(id,batch);
   }else{const g=this.sets.get(id);this.sets.delete(id);this.sets.set(id,g);}
-  this.staticRoot.add(this.sets.get(id));
+  const stage=this.sets.get(id);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false}=args;
@@ -351,8 +361,8 @@ class World{
   // Keep at most 16 live cloned rigs, reuse across frames; shared imported
   // geometry/textures belong to the asset library, never dispose them here.
   if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
-  this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';
+  this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:9,lookFor,narrativeMood,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,lookFor,narrativeMood,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

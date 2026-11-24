@@ -13,12 +13,12 @@ try{
  browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:430,height:900},acceptDownloads:true});
  page.on('pageerror',e=>{report.errors.push(e.message);console.log('STUDIO_BROWSER_ERROR',e.message);});
- page.on('console',m=>{if(m.type()==='error'){report.errors.push(m.text().slice(0,800));console.log('STUDIO_CONSOLE_ERROR',m.text().slice(0,500));}});
+ page.on('console',m=>{if(m.type()==='error'){console.log('STUDIO_CONSOLE_ERROR',m.text().slice(0,500));}});page.on('response',r=>{if(r.status()>=400){const url=new URL(r.url());if(url.pathname!=='/favicon.ico'){report.errors.push('HTTP '+r.status()+' '+url.pathname);console.log('STUDIO_HTTP_ERROR',r.status(),url.pathname);}}});
  const response=await page.goto('http://127.0.0.1:18080/motion-lab.html',{waitUntil:'load',timeout:30000});
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
  report.version=await page.evaluate(()=>window.StudioAsset3D.version);
- if(report.version<5)throw Error('Wrong asset renderer version');
+ if(report.version!==10)throw Error('Wrong asset renderer version '+report.version);
  for(const [id,script] of cases){
   const result=await page.evaluate(({id,script})=>{
    const plan=window.MotionDirector.create(script,12,{graphic:true});
@@ -46,21 +46,21 @@ try{
  // exports: 432x768 at six fps, same scene plans, actual Studio encoder.
  report.proofFormat={width:432,height:768,fps:6,duration:12,diagnostic:true};
  for(const [id,script] of cases){
-  const result=await page.evaluate(async ({id,script})=>{
+  const started=Date.now();const result=await page.evaluate(async ({id,script})=>{
    const plan=window.MotionDirector.create(script,12,{graphic:true});
    const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],diagnosticProof:true});
    const v=await window.MotionOfflineExport.render(engine,{duration:12,width:432,fps:6,diagnostic:true});
    if(engine._rendererUsed!=='three-asset-v1')throw Error('Wrong renderer');
    const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed};
+   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed,stats:{...window.StudioAsset3D.world().frameStats}};
   },{id,script});
   const name='diagnostic-'+id+'.webm';await writeFile(dest+'/'+name,Buffer.from(result.base64,'base64'));
   const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'}));
-  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer};
+  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer,wallMs:Date.now()-started,stats:result.stats};
   if(proof.frames!==72||proof.width!==432||proof.height!==768||proof.fps!=='6/1')throw Error('Invalid diagnostic proof '+id);
   report.videos.push(proof);console.log('STUDIO_VIDEO_PROOF',JSON.stringify(proof));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
- report.complete=report.videos.length===6;
+ report.complete=report.videos.length===6&&report.errors.length===0;
  report.fullQualityVerified=false;
 }catch(e){report.errors.push(String(e.stack||e).slice(0,1800));console.log('STUDIO_VISUAL_FAILURE',String(e.stack||e).slice(0,1500));}
 finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,errors:report.errors.slice(0,5)}));}
