@@ -1,4 +1,4 @@
-// V15 cinematic coverage proof: eight live 2D shots, deterministic silent film.
+// V16 cinematography proof: eight semantic camera setups and reversible lighting treatments.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 const require=createRequire(import.meta.url);
 const {chromium}=require('/tmp/motion-v12-deps/node_modules/playwright-core');
-const out=resolve('motion-v15-coverage');
+const out=resolve('motion-v16-cinema');
 await mkdir(out,{recursive:true});
 const shots=[
  {id:'01-dialogue-two',mode:'dialogue',shot:'two-shot',location:'cafe',pose:'gesture'},
@@ -26,7 +26,10 @@ try{
  const page=await browser.newPage({viewport:{width:980,height:920}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(resolve('motion-lab.html')).href,{waitUntil:'load',timeout:25000});
- await page.waitForFunction(()=>window.MotionDirector?.version===15&&window.MotionEngine,{timeout:15000});
+ await page.waitForFunction(()=>window.MotionDirector?.version===16&&window.MotionCinema?.version===16&&window.MotionEngine,{timeout:15000});
+ await page.locator('#cinemaGrade').selectOption('noir');
+ assert.equal(await page.locator('#cinemaGrade').inputValue(),'noir');
+ await page.locator('#cinemaGrade').selectOption('cinema');
  await page.locator('#demo-v15').click();
  const demo=await page.evaluate(()=>{
   const script=document.getElementById('script')?.value||'';
@@ -64,7 +67,7 @@ try{
     composition:{horizontal:0,vertical:0,zoom:1,tilt:0,hook:false}});
    if(!D.validate(plan))throw Error('Coverage plan invalid: '+shot.id);
    engine.setOptions({plan,duration:8,style:'amber',captions:[],transitionStyle:'cut',
-    depthMotion:true,showSceneLabels:false});
+    depthMotion:true,showSceneLabels:false,cinemaGrade:'cinema'});
    const at=first.start+(first.end-first.start)*.57;
    let humans=0,robots=0;
    const oldHuman=engine.human.bind(engine),oldBot=engine.bot.bind(engine);
@@ -98,6 +101,44 @@ try{
  }
  assert.equal(hashes.size,shots.length,'At least two director setups are visually identical');
  function diff(a,b){let d=0;for(let i=0;i<a.length;i++)d+=Math.abs(a[i]-b[i]);return d/a.length}
+ // V16 actual screenshot comparison: grade disabled vs 3 cinematic lighting options.
+ const gradeModes=['off','cinema','noir','warm'],gradeSamples=[];
+ for(const shot of [shots[0],shots[6]]){
+  for(const grade of gradeModes){
+   const sample=await page.evaluate(({shot,grade})=>{
+    const D=window.MotionDirector,c=document.createElement('canvas');
+    const engine=new window.MotionEngine(c);engine.setResolution(432,768);
+    const plan=D.create('Друзья встретились в кафе. Они заговорили о тайне. Вдруг произошло неожиданное событие.',8);
+    Object.assign(plan.scenes[0],{mode:shot.mode,shot:shot.shot,location:shot.location,
+     pose:shot.pose,variant:4,secondaryVariant:1,emotion:shot.mode==='chase'?'surprise':'focus',
+     camera:shot.mode==='chase'?'track':'push',
+     composition:{horizontal:0,vertical:0,zoom:1,tilt:0,hook:false}});
+    if(!D.validate(plan))throw Error('Invalid film color setup');
+    engine.setOptions({plan,duration:8,style:'amber',captions:[],transitionStyle:'cut',
+     depthMotion:true,showSceneLabels:false,cinemaGrade:grade});
+    engine.draw(plan.scenes[0].start+(plan.scenes[0].end-plan.scenes[0].start)*.58);
+    const raw=c.getContext('2d').getImageData(0,0,432,768).data,patch=[];
+    for(let y=95;y<650;y+=13)for(let x=29;x<403;x+=13){
+     const i=(y*432+x)*4;patch.push(raw[i],raw[i+1],raw[i+2]);
+    }
+    return {patch,image:c.toDataURL('image/png').split(',').pop()};
+   },{shot,grade});
+   const file='v16-'+shot.id+'-'+grade+'.png',bytes=Buffer.from(sample.image,'base64');
+   await writeFile(join(out,file),bytes);
+   gradeSamples.push({scene:shot.id,grade,file,hash:createHash('sha256').update(bytes).digest('hex').slice(0,14),patch:sample.patch});
+  }
+ }
+ const grading=[];
+ for(const shot of [shots[0],shots[6]]){
+  const group=gradeSamples.filter(s=>s.scene===shot.id);
+  const original=group.find(x=>x.grade==='off');
+  for(const v of group.filter(x=>x.grade!=='off')){
+   const pixelDelta=Number(diff(original.patch,v.patch).toFixed(3));
+   assert.ok(pixelDelta>3.0,'V16 grade not visible in '+shot.id+' / '+v.grade+' '+pixelDelta);
+   grading.push({scene:shot.id,grade:v.grade,pixelDelta,file:v.file});
+  }
+  assert.equal(new Set(group.map(x=>x.hash)).size,4,'Color grades must produce distinct frames');
+ }
  const distances=[
   ['dialogue two vs reaction','01-dialogue-two','02-dialogue-reaction'],
   ['dialogue reaction vs reverse','02-dialogue-reaction','03-dialogue-reverse'],
@@ -128,7 +169,7 @@ try{
       camera:shot.mode==='chase'?'track':'push',
       composition:{horizontal:0,vertical:0,zoom:1,tilt:0,hook:false}});
     engine.setOptions({plan,duration:8,style:'amber',captions:[],transitionStyle:'cut',
-      depthMotion:true,showSceneLabels:false});
+      depthMotion:true,showSceneLabels:false,cinemaGrade:'cinema'});
     engine.draw(first.start+(first.end-first.start)*(.18+.60*((j%fps)/fps)));
     output.push(canvas.toDataURL('image/jpeg',.81).split(',').pop());
    }
@@ -139,7 +180,7 @@ try{
    await writeFile(join(frameDir,filename),Buffer.from(b64[k],'base64'));
   }
  }
- const movie=join(out,'motion-v15-coverage.mp4');
+ const movie=join(out,'motion-v16-cinema.mp4');
  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate',String(fps),
   '-start_number','0','-i',join(frameDir,'frame-%04d.jpg'),
   '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-an',
@@ -151,7 +192,7 @@ try{
  assert.equal(probe.streams.some(x=>x.codec_type==='audio'),false,'No voice should be rendered');
  assert.ok(Number(probe.format.duration)>=7.95,'Silent clip duration wrong');
  assert.deepEqual(errors,[],'Browser rendering error');
- const report={version:15,scenes:result,distances,movie:{seconds:8,fps,frames:192,bytes:(await stat(movie)).size},browserErrors:errors};
+ const report={version:16,scenes:result,distances,grading,movie:{seconds:8,fps,frames:192,bytes:(await stat(movie)).size},browserErrors:errors};
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
- console.log('V15 CAMERA COVERAGE SUCCESS '+JSON.stringify({shots:result.length,pixelDeltas:distances,frames:192,seconds:8}));
+ console.log('V16 CINEMA QA SUCCESS '+JSON.stringify({shots:result.length,pixelDeltas:distances,grading,frames:192,seconds:8}));
 }finally{await browser.close()}
