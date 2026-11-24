@@ -78,10 +78,10 @@ function graphicHand(c,pose,side,skin,outline,acting,point,celebrate,gesture){
 // V17: a stance phase with a stationary ground-height foot and a smooth swing.
 // Phase offsets ensure the two feet alternate; walking never has both in flight.
 function stepCycle(cycle,running=false){
- const p=((cycle%1)+1)%1,stance=running?.50:.62,reach=running?37:23;
- if(p<stance){const u=p/stance;return {x:mix(reach,-reach,u),lift:0,stance:true};}
+ const p=((cycle%1)+1)%1,stance=running?.42:.62,reach=running?37:23;
+ if(p<stance){const u=p/stance;return {x:mix(reach,-reach,u),lift:0,stance:true,pitch:running?mix(-.13,.24,u):mix(-.11,.17,u)};}
  const u=(p-stance)/(1-stance);
- return {x:mix(-reach,reach,smooth(u)),lift:(running?21:12)*Math.sin(Math.PI*u)**2,stance:false};
+ return {x:mix(-reach,reach,smooth(u)),lift:(running?26:13)*Math.sin(Math.PI*u),stance:false,pitch:(running?.30:.21)*Math.sin(TAU*u)};
 }
 // Analytical two-bone IK. Preserve target contact and bend direction; extend
 // only when the pose exceeds the nominal limb length.
@@ -93,7 +93,7 @@ function motionArc(pose,phase){
  if(pose==='jump'){
   const load=ramp(.02,.18)*(1-ramp(.18,.30)),u=clamp((p-.30)/.36);
   const flight=4*u*(1-u),land=ramp(.66,.76)*(1-ramp(.76,.98));
-  return {bob:load*19-flight*49+land*16,lift:flight*49,knee:flight*10,lean:.10*load-.06*flight+.08*land,effort:Math.max(load,flight,land)};
+  return {bob:load*23-flight*55+land*20,lift:flight*55,knee:flight*8,lean:.14*load-.08*flight+.10*land,effort:Math.max(load,flight,land),flight,load,land};
  }
  const hold=ramp(.04,.25)*(1-ramp(.82,.99));
  if(pose==='crouch'||pose==='sit')return {bob:hold*(pose==='sit'?33:42),lift:0,knee:0,lean:hold*.12,effort:hold};
@@ -1154,9 +1154,9 @@ class MotionEngine {
   const identityPhase=characterId(variant)*.73;
   const graphicMotion=this.options.characterStyle==='graphic';
   const arc=graphicMotion?motionArc(pose,Number.isFinite(actionPhase)?actionPhase:0):null;
-  const cycle=graphicMotion&&Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.50:.62)/((pose==='run'?74:46)*scale):walk;
+  const cycle=graphicMotion&&Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.42:.62)/((pose==='run'?74:46)*scale):walk;
   const sitting=seated||pose==='sit';
-  const bob=seated?45:locomotion?-(pose==='run'?5:2.6)*Math.sin(cycle*TAU)**2:
+  const bob=seated?45:locomotion?(pose==='run'?3-10*Math.sin(cycle*TAU)**2:1.2-3.8*Math.sin(cycle*TAU)**2):
    Math.sin(t*2.1+identityPhase)*(graphicMotion?.38:.85)+(arc?arc.bob:-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0));
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
@@ -1181,16 +1181,16 @@ class MotionEngine {
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
   const gestureLean=graphic?(['read','book','write','take-note','inspect'].includes(pose)?.075:pose==='handoff'||pose==='handshake'?.085:pose==='recoil'?-.09:pose==='run'?.09:pose==='gesture'?.035:0):0;
   const bodyReaction=pose==='bow'?.22:pose==='sneak'?.10:pose==='dance'?Math.sin(t*3)*.09:pose==='turn'?Math.sin(t*2)*.08:pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
-  const weight=graphic?weightShift(pose,t,Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.50:.62)/((pose==='run'?74:46)*scale):walk,acting,phase,identityPhase):{x:0,drop:0,counter:0};
+  const weight=graphic?weightShift(pose,t,Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.42:.62)/((pose==='run'?74:46)*scale):walk,acting,phase,identityPhase):{x:0,drop:0,counter:0};
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
-   const stride=pose==='run'?74:46,stance=pose==='run'?.50:.62;
+   const stride=pose==='run'?74:46,stance=pose==='run'?.42:.62;
    const grounded=graphic&&locomotion&&Number.isFinite(gaitDistance);
    const gait=grounded?gaitDistance*stance/(stride*scale):walk;
    const step=locomotion?stepCycle(gait+(i===1?0:.5),pose==='run'):{x:0,lift:0};
    const hipX=i*26*anatomy.width+weight.x,footX=i*26*anatomy.width+step.x+(sitting||pose==='crouch'?i*13:0),footY=164+legExtra-step.lift-bob-(arc?.lift||0)-(arc?.knee||0)*(i===1?1:.6)+(!arc&&pose==='jump'?bob:0);
-   const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
+   const guideX=graphic&&locomotion?hipX+step.x*.40+22:hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
    const joint=editorial?solveJoint(hipX,103+weight.drop-anatomy.hipLift,footX-3,footY-10,34+legExtra*.52+anatomy.hipLift*.52,31+legExtra*.48+anatomy.hipLift*.48,guideX,guideY):{x:guideX,y:guideY};
    // Neutral stances should extend the knee rather than maintain a perpetual squat.
    const still=graphic&&!locomotion&&!sitting&&!['crouch','jump','lift'].includes(pose);
@@ -1207,10 +1207,11 @@ class MotionEngine {
     line(c,kneeX-5,kneeY+3,kneeX+4,kneeY+6,light,1);
    }
    const shoe=editorial?['suit','uniform','coat'].includes(profile.jacket)?'#42382f':tint(coatHi,.69):look%2?'#ac7e85':'#e2d4b3';
-   if(graphic){c.beginPath();c.moveTo(footX-14,footY-12);c.lineTo(footX+5,footY-12);c.quadraticCurveTo(footX+11,footY-4,footX+19,footY-2);c.quadraticCurveTo(footX+24,footY+3,footX+16,footY+7);c.lineTo(footX-15,footY+7);c.quadraticCurveTo(footX-19,footY+1,footX-14,footY-12);c.closePath();c.fillStyle=material(c,footX,footY-12,footX,footY+7,shoe);c.fill();c.strokeStyle=outline;c.lineWidth=1.3;c.stroke();}
+   if(graphic){c.save();c.translate(footX,footY+5);c.rotate(step.pitch||0);c.translate(-footX,-footY-5);c.beginPath();c.moveTo(footX-14,footY-12);c.lineTo(footX+5,footY-12);c.quadraticCurveTo(footX+11,footY-4,footX+19,footY-2);c.quadraticCurveTo(footX+24,footY+3,footX+16,footY+7);c.lineTo(footX-15,footY+7);c.quadraticCurveTo(footX-19,footY+1,footX-14,footY-12);c.closePath();c.fillStyle=material(c,footX,footY-12,footX,footY+7,shoe);c.fill();c.strokeStyle=outline;c.lineWidth=1.3;c.stroke();}
    else rounded(c,footX-(editorial?18:22),footY-9,editorial?36:44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,editorial?1.5:3);
    line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
+   if(graphic)c.restore();
   }
   if(comicLight){
    // Grounded feet get a short, dark contact patch independent of cast-shadow direction.
@@ -1218,10 +1219,10 @@ class MotionEngine {
    const opacity=.20+.12*(1-comicLight.softness);
    c.save();c.globalAlpha=opacity;
    for(const side of [-1,1]){
-    const stride=pose==='run'?74:46,stance=pose==='run'?.50:.62;
+    const stride=pose==='run'?74:46,stance=pose==='run'?.42:.62;
     const cycle=Number.isFinite(gaitDistance)?gaitDistance*stance/(stride*scale):walk;
     const step=locomotion?stepCycle(cycle+(side===1?0:.5),pose==='run'):{x:0,lift:0};
-    if(step.lift<1&&pose!=='jump'&&!seated){
+    if(step.lift<1&&(pose!=='jump'||(arc?.lift||0)<1)&&!seated){
      c.save();c.translate(side*26*anatomy.width+step.x+(sitting||pose==='crouch'?side*13:0),173+legExtra-bob);
      c.scale(1,.14);const g=c.createRadialGradient(0,0,1,0,0,23);
      g.addColorStop(0,'#080e17');g.addColorStop(1,'#080e1700');circle(c,0,0,23,g);c.restore();
@@ -1383,24 +1384,25 @@ class MotionEngine {
    }
    else if(walkpose){
     // Arms counter-swing opposite to the stepping leg with deliberate elbow flexion.
-    const running=pose==='run',cycle=graphic&&Number.isFinite(gaitDistance)?gaitDistance*(running?.50:.62)/((running?74:46)*scale):walk,phase=cycle*TAU+(side===1?Math.PI:0),drive=Math.sin(phase)*(pose==='sneak'?.45:pose==='march'?1.22:1);
+    const running=pose==='run',cycle=graphic&&Number.isFinite(gaitDistance)?gaitDistance*(running?.42:.62)/((running?74:46)*scale):walk,phase=cycle*TAU+(side===1?Math.PI:0),drive=Math.sin(phase)*(pose==='sneak'?.45:pose==='march'?1.22:1);
     elbowX=side*65+drive*(running?24:15);
     elbowY=running?70+Math.cos(phase)*5:89+Math.cos(phase)*3;
     handX=side*72+drive*(running?39:26);
     handY=running?78-Math.max(0,Math.cos(phase))*10:107-Math.max(0,Math.cos(phase))*5;
    }
    else if(custom){const j=side===-1?0:4,q=Math.sin(t*custom.rate+side*.8)*custom.amp*(graphic?.58:1);[elbowX,elbowY,handX,handY]=custom.joints.slice(j,j+4);elbowX+=q*.3;elbowY+=q*.4;handX+=q;handY+=q*.65;
-    if(graphic&&pose==='jump'){const drive=arc.effort;elbowY=mix(82,elbowY,drive);handY=mix(115,handY,drive);}
+    if(graphic&&pose==='jump'){const drive=clamp((arc.flight||0)*1.4+(arc.load||0)*.12);elbowY=mix(88,elbowY,drive);handY=mix(119,handY,drive);handX=mix(side*68,handX,drive);}
     if(graphic&&pose==='lift'){handY=mix(105,handY,smooth(clamp((phase-.22)/.48)));elbowY=mix(93,elbowY,smooth(clamp((phase-.12)/.5)));}
    }
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
    // Blend all arm joints from neutral to the target pose. Smooth actionStrength
    // avoids teleporting the hands at a scene start or cut.
-   elbowX=mix(side*65,elbowX,acting);
-   elbowY=mix(83,elbowY,acting);
-   handX=mix(side*60,handX,acting);
-   handY=mix(116,handY,acting);
+   const armDrive=graphic&&walkpose?1:acting;
+   elbowX=mix(side*65,elbowX,armDrive);
+   elbowY=mix(83,elbowY,armDrive);
+   handX=mix(side*60,handX,armDrive);
+   handY=mix(116,handY,armDrive);
    // Shared scene-space target is inverse-transformed into each actor's rig.
    // The same contact point stays aligned despite differing outfits and facing.
    if(side===1&&contactTarget&&Number.isFinite(contactTarget.x)&&Number.isFinite(contactTarget.y)){
