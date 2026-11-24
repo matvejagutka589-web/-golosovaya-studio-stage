@@ -708,6 +708,7 @@ class MotionEngine {
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
+  const gestureLean=graphic?(['read','book','write','take-note','inspect'].includes(pose)?.075:pose==='handoff'||pose==='handshake'?.085:pose==='recoil'?-.09:pose==='run'?.09:pose==='gesture'?.035:0):0;
   const bodyReaction=pose==='bow'?.22:pose==='sneak'?.10:pose==='dance'?Math.sin(t*3)*.09:pose==='turn'?Math.sin(t*2)*.08:pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
@@ -732,7 +733,7 @@ class MotionEngine {
   // neck, head shadow
   rounded(c,-17,7,33,43,10,material(c,-17,8,17,42,skin),outline,3);
   // torso slightly rotates while gesturing
-  const torsoAngle=bodyReaction*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
+  const torsoAngle=(bodyReaction+gestureLean)*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
   c.save();c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
@@ -801,7 +802,7 @@ class MotionEngine {
    rounded(c,-31,91,62,13,5,'#172637','#687c8c',2);
   }
   // arm joints: shoulder/elbow/wrist vary continuously with actions
-  const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=pose==='walk'||pose==='run';
+  const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=['walk','run','march','sneak'].includes(pose);
   const wrists={};
   function arm(side){const shX=side*48,shY=43;let elbowX,elbowY,handX,handY;
    if(pose==='handoff'&&side===1){
@@ -832,7 +833,7 @@ class MotionEngine {
    }
    else if(walkpose){
     // Arms counter-swing opposite to the stepping leg with deliberate elbow flexion.
-    const running=pose==='run',phase=walk*TAU+(side===1?Math.PI:0),drive=Math.sin(phase);
+    const running=pose==='run',phase=walk*TAU+(side===1?Math.PI:0),drive=Math.sin(phase)*(pose==='sneak'?.45:pose==='march'?1.22:1);
     elbowX=side*65+drive*(running?24:15);
     elbowY=running?70+Math.cos(phase)*5:89+Math.cos(phase)*3;
     handX=side*72+drive*(running?39:26);
@@ -879,6 +880,10 @@ class MotionEngine {
    c.save();c.translate(handX,handY);c.rotate(angle);
    rounded(c,-10,-17,20,9,3,material(c,-10,-17,10,-8,coatHi),outline,1.5);
    rounded(c,-9,-9,18,22,7,material(c,-9,-9,9,13,skin),outline,2);
+   if(graphic&&['read','hold','handoff','handshake','phone','book','carry','lift','inspect'].includes(pose)){
+    polygon(c,[[-9,-3],[-13,1],[-12,8],[-7,11],[-5,4]],tint(skin,.86),outline,1);
+    for(let k=0;k<3;k++)line(c,-4+k*4,7,-3+k*4,12,tint(skin,.65),.85);
+   }
    c.restore();
    if(point&&side===1){
     line(c,handX+4,handY-7,handX+21,handY-16,skin,6);
@@ -931,7 +936,8 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
-  c.scale(profile.headX*(graphic?.90:editorial?.81:1),profile.headY*(graphic?.88:editorial?.84:1));
+  const turn=graphic?clamp(gazeX,-1,1)*.12:0;
+  c.translate(turn*22,0);c.scale(profile.headX*(graphic?.90:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.88:editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
@@ -1030,7 +1036,7 @@ class MotionEngine {
    c.quadraticCurveTo(eyeX+8.5,eyeY+eyeH*1.37,eyeX,eyeY+eyeH*.55);
    c.closePath();c.fillStyle='#fff7df';c.fill();c.strokeStyle=outline;c.lineWidth=1.7;c.stroke();c.clip();
    if(eyeH>6){
-    const px=eyeX+9+Math.sin(t*.88)*.65+clamp(gazeX,-1,1)*3.4;
+    const px=eyeX+9+Math.sin(t*.88)*.65+clamp(gazeX,-1,1)*(graphic?4.7:3.4);
     const py=eyeY+eyeH*.57+clamp(gazeY,-1,1)*1.8;
     const radius=Math.min(editorial?3.7:4.6,eyeH*.32);
     circle(c,px,py,radius,['#526f6a','#77604e','#465c78','#78654d'][look%4]);
