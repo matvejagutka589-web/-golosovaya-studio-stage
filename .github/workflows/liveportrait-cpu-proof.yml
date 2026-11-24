@@ -1,0 +1,51 @@
+name: V35 research CPU portrait proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/liveportrait-cpu-proof.yml'
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare pinned official research implementation and CPU runtime
+        run: |
+          git clone https://github.com/KlingAIResearch/LivePortrait.git /tmp/liveportrait
+          git -C /tmp/liveportrait checkout 9b294b3d0536135442ea73cb01e6cb3ca7029dd3
+          python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet numpy==1.26.4 scipy==1.13.1 opencv-python-headless==4.10.0.84 pyyaml rich huggingface_hub
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - name: Download only the core human rendering models (no InsightFace)
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download('KlingTeam/LivePortrait', revision='82a4fa6',
+              local_dir='/tmp/liveportrait/pretrained_weights',
+              allow_patterns=['liveportrait/base_models/*.pth','liveportrait/retargeting_models/stitching_retargeting_module.pth'])
+          PY
+      - name: Run actual pretrained neural inference on CPU
+        env:
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '2'
+          MKL_NUM_THREADS: '2'
+        run: |
+          python scripts/liveportrait-cpu-proof.py --repo /tmp/liveportrait --output cpu-portrait-proof
+          ffprobe -v error -show_entries stream=width,height,avg_frame_rate -of json cpu-portrait-proof/cpu-portrait-proof.mp4
+          node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log(JSON.stringify(await inspectWanMotion(resolve("cpu-portrait-proof/cpu-portrait-proof.mp4"))));'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: liveportrait-cpu-proof-research
+          path: |
+            cpu-portrait-proof/report.json
+            cpu-portrait-proof/cpu-portrait-proof.mp4
+            cpu-portrait-proof/source-crop.jpg
+          retention-days: 7
