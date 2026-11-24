@@ -22,23 +22,23 @@ try{
   const result=await page.evaluate(({id,script})=>{
    const plan=window.MotionDirector.create(script,12,{graphic:true});
    const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[]});
-   engine.setResolution(288,512);
+   engine.setResolution(432,768);
    const sheet=document.createElement('canvas');sheet.width=288*plan.scenes.length;sheet.height=512;const ctx=sheet.getContext('2d');
    const frames=[];
    for(let i=0;i<plan.scenes.length;i++){
     const s=plan.scenes[i],t=(s.start+s.end)/2;
     engine.draw(t);
     if(engine._rendererUsed!=='three-asset-v1'||engine._lensMode!=='three-depth-aware')throw Error('Wrong renderer or missing depth lens');
-    const data=engine.c.getImageData(0,0,288,512).data;let min=255,max=0,total=0,n=0;
+    const data=engine.c.getImageData(0,0,432,768).data;let min=255,max=0,total=0,n=0;
     for(let j=0;j<data.length;j+=48){const v=(data[j]+data[j+1]+data[j+2])/3;min=Math.min(min,v);max=Math.max(max,v);total+=v;n++;}
     if(max-min<15)throw Error('Blank/uniform frame '+id+' '+i);
     frames.push({t,location:s.location,shot:engine._shotKind,lens:engine._lensMode,contrast:Math.round(max-min),mean:Math.round(total/n)});
-    ctx.drawImage(engine.canvas,i*288,0);
+    ctx.drawImage(engine.canvas,i*288,0,288,512);
    }
    return {frames,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1]};
   },{id,script});
   await writeFile(dest+'/'+id+'.jpg',Buffer.from(result.jpeg,'base64'));report.samples.push({id,frames:result.frames});
-  console.log('STUDIO_VISUAL_SAMPLE',id,JSON.stringify(result.frames));
+  console.log('STUDIO_VISUAL_SAMPLE',id,JSON.stringify(result.frames));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
  await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  await page.locator('#characterStyle').selectOption('asset3d');
