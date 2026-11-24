@@ -241,7 +241,8 @@ $('offlineExport').onclick=async()=>{
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}recorded=null;$('result').replaceChildren();
  try{
   const width=Number($('quality').value)===1080?1080:720;
-  const result=await window.MotionOfflineExport.render(engine,{duration,width,fps:30,cancelled:()=>cancelRequested,
+  const exportEngine=new window.MotionEngine(document.createElement('canvas'),JSON.parse(JSON.stringify(engine.options)));
+  const result=await window.MotionOfflineExport.render(exportEngine,{duration,width,fps:30,cancelled:()=>cancelRequested,
    onProgress:(done,total)=>{setStatus('Покадровая отрисовка без звука: '+done+' / '+total);$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
   if(cancelRequested)return;
   recorded=result.blob;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
