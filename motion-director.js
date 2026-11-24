@@ -248,7 +248,7 @@ function create(text,duration=18){
    else if(group)mode='group';
    else if(explicit)mode='action';
    else if(/письм|конверт|записк/i.test(beatText))mode=chooseMode(beatText,overall,i,count,seed,prev);
-   else if(/телефон|смартфон|звонок|сообщени/i.test(beatText))mode='phone';
+   else if(/телефон|смартфон|звон|сообщени/i.test(beatText))mode='phone';
    else if(/компьютер|серверн|программ/i.test(beatText))mode='device';
    else if(mode==='phone'||mode==='device')mode='portrait';
   }
@@ -614,6 +614,7 @@ function render(engine,seconds,transitionPass=false){
   window.MotionCinema.apply(c,t,{location,mode:scene.mode,emotion:scene.emotion},
     grade||'cinema');
  }
+ if(!scene.qaFallback)window.MotionCinema?.artStyle?.(engine,engine.options.characterStyle||'editorial');
  // Scene identification remains in the user-facing storyboard, not in exported frames.
  // Scene transitions render a moving slice of the previous scene to a reusable
  // low-res scratch canvas. No AI API, shader, network call or persistent memory growth.
