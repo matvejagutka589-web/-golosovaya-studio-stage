@@ -1,0 +1,91 @@
+/* Motion Cinema V16. Subtle theatrical light/contrast in 2D Canvas.
+ * Fully deterministic local gradients; no GPU, paid service, image generation or music.
+ * Applied to a finished scene before captions and grain, preserving text legibility. */
+(()=>{'use strict';
+const W=432,H=768;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,Number(x)||0));
+const MOODS={
+ archive:{key:[286,186],warm:'#f6c68a',shadow:'#122e4a',rim:'#f5d3a5'},
+ cafe:{key:[350,137],warm:'#ffd19b',shadow:'#212d48',rim:'#ffdba4'},
+ home:{key:[310,157],warm:'#e7bb9d',shadow:'#202949',rim:'#deb59c'},
+ office:{key:[95,144],warm:'#9ecde9',shadow:'#112d45',rim:'#81bce1'},
+ workshop:{key:[88,215],warm:'#8dcfe4',shadow:'#152d46',rim:'#97bfd2'},
+ alley:{key:[355,138],warm:'#d5b9a1',shadow:'#0c203f',rim:'#7ba4c1'},
+ station:{key:[332,109],warm:'#f4d3a3',shadow:'#152e48',rim:'#f5d4a7'},
+ park:{key:[309,115],warm:'#f4dbad',shadow:'#183a42',rim:'#d5e7b9'}
+};
+const presetNames=['off','cinema','noir','warm'];
+function gradient(c,colors,x1=0,y1=0,x2=W,y2=H){
+ const g=c.createLinearGradient(x1,y1,x2,y2);
+ for(const [stop,color] of colors)g.addColorStop(stop,color);
+ return g;
+}
+function halo(c,x,y,radius,color,strength){
+ const g=c.createRadialGradient(x,y,2,x,y,radius);
+ g.addColorStop(0,color);g.addColorStop(.15,color);g.addColorStop(1,'#00000000');
+ c.globalAlpha=strength;c.fillStyle=g;c.fillRect(0,0,W,H);
+}
+// All compositing happens in logical 432×768 units regardless of output resolution.
+function apply(c,t,details={},selected='cinema'){
+ const mode=presetNames.includes(selected)?selected:'cinema';
+ if(mode==='off')return {mode,applied:false};
+ const location=details.location||'workshop';
+ const mood=MOODS[location]||MOODS.workshop;
+ const sceneMode=details.mode||'portrait',emotion=details.emotion||'focus';
+ const energy=sceneMode==='chase'||sceneMode==='reveal'?1.2:
+  sceneMode==='letter'||sceneMode==='history'?.78:1;
+ const dark=mode==='noir'?1.5:mode==='warm'?.72:1;
+ const pulse=.94+.06*Math.sin(Number(t||0)*.72+location.length*.31);
+ c.save();c.setTransform(c.canvas.width/W,0,0,c.canvas.height/H,0,0);
+ // Filmic shadow lift on the left and upper corner. It remains intentionally
+ // translucent so character skin, mouth and hand actions stay readable.
+ c.globalCompositeOperation='multiply';c.globalAlpha=mode==='noir'?.47:.30;
+ c.fillStyle=gradient(c,[
+  [0,mode==='noir'?'#36445a':mood.shadow],[.48,'#8b9aae'],[1,'#c0aeae']
+ ],0,40,432,690);
+ c.fillRect(0,0,W,H);
+ c.globalCompositeOperation='screen';
+ const [baseX,baseY]=mood.key;
+ const x=baseX+Math.sin(t*.35+location.length)*9;
+ const y=baseY+Math.sin(t*.23)*5;
+ halo(c,x,y,284,mode==='noir'?'#c2cfdf35':mood.warm+'40',clamp(.80*energy*pulse/dark,0,.92));
+ // Colored ambience from the opposite side (warm key / cool fill).
+ halo(c,x>W/2?54:396,340,285,mode==='warm'?'#efad6530':'#5e9ecb35',
+  mode==='noir'?.17:.32*energy);
+ c.globalCompositeOperation='source-over';
+ // Split-tone image: warm skin lights vs blue-teal shadows, mixed by position.
+ c.globalAlpha=mode==='noir'?.18:mode==='warm'?.19:.13;
+ c.fillStyle=gradient(c,[
+  [0,mode==='warm'?'#9c6b48':'#1a4757'],
+  [.47,'#25253c00'],
+  [1,mode==='noir'?'#253548':'#b8784d']
+ ]);
+ c.fillRect(0,0,W,H);
+ // Guided shafts in the background at a safe 4% alpha, not intense washout.
+ if(details.enableBeams!==false&&mode!=='noir'){
+  c.save();c.globalCompositeOperation='screen';c.globalAlpha=(mode==='warm'?.055:.040)*energy;
+  c.fillStyle=mood.rim;
+  c.beginPath();c.moveTo(x,y);
+  c.lineTo(x+(x>W/2?-190:145),646);
+  c.lineTo(x+(x>W/2?75:-60),646);
+  c.closePath();c.fill();c.restore();
+ }
+ // Edge falloff keeps the frame directed toward the characters without hard
+ // black letterbox bars (critical for vertical 9:16 video and captions).
+ c.globalAlpha=mode==='noir'?.75:.52;
+ const vignette=c.createRadialGradient(216,349,164,216,362,520);
+ vignette.addColorStop(0,'#00000000');
+ vignette.addColorStop(.63,'#0b102300');
+ vignette.addColorStop(1,mode==='noir'?'#080b14cc':'#050f24a0');
+ c.fillStyle=vignette;c.fillRect(0,0,W,H);
+ if(emotion==='surprise'||emotion==='angry'){
+  // Brief, subtle contrast accent for reaction beats; does not flash the screen.
+  c.globalAlpha=.018+Math.sin(t*2.0)**2*.011;
+  c.fillStyle=emotion==='angry'?'#cf7449':'#9ab7ce';
+  c.fillRect(0,0,W,H);
+ }
+ c.restore();
+ return {mode,applied:true,location};
+}
+window.MotionCinema={version:16,apply,MOODS,presets:presetNames};
+})();
