@@ -21,6 +21,36 @@ const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрани[еяию]|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
 const ROLE_RULES=[[/историк|архивист/i,20],[/инженер/i,14],[/программист/i,8],[/механик/i,17],[/исследовательниц/i,27],[/врач|доктор/i,15],[/девушк|она\b/i,29],[/офицер/i,23],[/детектив/i,30],[/репорт[её]р/i,16],[/уч[её]ный/i,10],[/повар/i,25],[/музыкант/i,26],[/школьник/i,28]];
 const roleFrom=s=>ROLE_RULES.find(([rx])=>rx.test(s))?.[1]??null;
+// Graphic storyboard: distinguish a named acting subject from a recipient.
+ // Russian nominative forms only; preserve the active actor on pronoun beats.
+const SUBJECTS=[[/историк|архивист/,20],[/программист/,12],[/инженер/,14],[/механик/,17],[/врач|доктор/,15],[/детектив|незнакомец/,30],[/уч[её]ный/,10],[/учитель|преподаватель/,20],[/студентка/,9],[/студент/,8],[/фотограф|путешественник/,18],[/спортсменка/,19],[/спортсмен/,2],[/офицер/,23],[/рабочий/,22],[/репорт[её]р/,16],[/исследовательница/,27],[/повар/,25],[/музыкант/,26],[/школьник/,28],[/девушка|женщина/,29]];
+function subjectRoles(str){
+ const matches=[];
+ for(const [rx,id] of SUBJECTS){const m=new RegExp('(?:^|[^а-яё])('+rx.source+')(?![а-яё])','ig').exec(str);if(m)matches.push({id,index:m.index});}
+ return matches.sort((a,b)=>a.index-b.index).map(x=>x.id);
+}
+function semanticBeat(str,prior,seed){
+ const group=groupFrom(str)||(/рабочие.{0,35}(переносил|несли|поднимали)/i.test(str)?'workers':/люди ждали поезд/i.test(str)?'queue':/ученики|школьники/i.test(str)?'classroom':null);
+ const pair=pairFrom(str);
+ const roles=subjectRoles(str),actor=roles[0]??prior?.actor??seed%32;
+ const recipient=/передал[аи]?|вручил[аи]?|отдал[аи]?/i.test(str);
+ const objectRole=recipient?(/механику/i.test(str)?17:/инженеру/i.test(str)?14:/историку|архивисту/i.test(str)?20:/врачу/i.test(str)?15:/программисту/i.test(str)?12:null):null;
+ const partner=objectRole??roles[1]??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
+ const explicit=explicitAction(str);
+ const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал/i.test(str)?'walk':null;
+ const document=/письм|конверт|записк|документ/i.test(str);
+ const computer=/компьютер|ноутбук|клавиатур|программировал|за экраном/i.test(str);
+ const phone=/телефон|позвонил|позвонила|звонок|смартфон/i.test(str);
+ const talk=/сказал|сказала|разговор|спросил|ответил|поговорил|обсуждал|встретил|пожали руки|пожал руку/i.test(str);
+ const discovery=document&&/наш[её]л|нашла|обнаружил|отыскал/i.test(str);
+ let mode=group?'group':pair?'pair':discovery?'evidence':explicit?'action':movement?'action':document?'letter':phone?'phone':computer?'device':talk?'dialogue':'action';
+ let pose=explicit||movement||(document?'read':phone?'phone':computer?'type':talk?'gesture':/задумал|размышлял/i.test(str)?'think':/испуг|вздрог/i.test(str)?'recoil':'idle');
+ if(talk&&/пожали руки|пожал руку/i.test(str))pose='handshake';
+ if(!explicit&&!movement&&/осмотрел|осмотрела|изучал|изучала|рассматривал/i.test(str)){mode='action';pose='inspect';}
+ if(/наступил закат|поднялся туман|начался дождь|пош[её]л снег/i.test(str)&&!roles.length){mode='action';pose='idle';}
+ const costume=actor===12?'business':actor===20?'period':null;
+ return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,explicitActor:roles.length>0};
+}
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
 const pairFrom=s=>PAIR_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
@@ -245,7 +275,7 @@ function composeShots(scenes,seed){
  }
  return scenes;
 }
-function create(text,duration=18){
+function create(text,duration=18,options={}){
  text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
  duration=clamp(Number(duration)||18,6,60);
  const sentences=text.split(/[.!?…]+/).map(x=>x.trim()).filter(Boolean);
@@ -292,8 +322,28 @@ function create(text,duration=18){
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
+ if(options.graphic){
+  let state=null,lastBeat=null,lastLocation=null;
+  for(let i=0;i<scenes.length;i++){
+   const scene=scenes[i],beat=parents[i]?.text||scene.text;
+   if(scene.beat!==lastBeat){state=semanticBeat(beat,state,seed);lastBeat=scene.beat;}
+   // Weather is atmosphere rather than an unrelated replacement location.
+   const explicitPlace=PLACE_RULES.find(([id,rx])=>!['snow','rain'].includes(id)&&rx.test(beat));
+   const weatherOnly=!explicitPlace&&atmosphereFrom(beat,'')!=='clear';
+   if(weatherOnly&&lastLocation)scene.location=lastLocation;
+   else if(!explicitPlace&&!/на улице|в переулке|в кафе|в архиве|на вокзале|в офисе|в мастерской|дома|в комнате|на станции|прибыл|приехал|приш[её]л|пришла/i.test(beat)&&lastLocation)scene.location=lastLocation;
+   lastLocation=scene.location;
+   const mode=state.mode;
+   scene.variant=state.actor;scene.secondaryVariant=state.partner;
+   scene.pose=state.pose;scene.group=state.group;scene.pair=state.pair;
+   scene.semantic={...state};scene.label=MODE_LABELS[mode];
+   scene.shot=shotFor(mode,beat,i,scenes[i-1]?.semantic?.mode);
+   if(i<scenes.length-1)scene.mode=mode;
+   else scene.mode='reveal'; // preserve public plan schema; render the actual final action.
+  }
+ }
  composeShots(scenes,seed);
- return {version:3,engine:'offline-rules',theme:overall,duration,seed,scenes};
+ return {version:3,engine:options.graphic?'offline-semantic-v2':'offline-rules',theme:overall,duration,seed,scenes};
 }
 function validate(plan){if(!plan||plan.version!==3||!Array.isArray(plan.scenes)||plan.scenes.length<2||plan.scenes.length>20)return false;let last=0;for(const scene of plan.scenes){if(!Object.prototype.hasOwnProperty.call(MODE_LABELS,scene.mode)||(scene.transition&&!['cut','dissolve','slide','wipe'].includes(scene.transition))||!Number.isFinite(scene.start)||!Number.isFinite(scene.end)||scene.start<last-0.002||scene.end<=scene.start||scene.end>61)return false;last=scene.end}return Math.abs(last-plan.duration)<0.05&&plan.scenes.slice(0,-1).every(x=>x.mode!=='reveal')&&plan.scenes.at(-1).mode==='reveal'}
 function colorHex(c,from,to,n){const v=c.createLinearGradient(0,from,0,to);v.addColorStop(0,n[0]);v.addColorStop(1,n[1]);return v}
@@ -453,7 +503,8 @@ function cameraFrame(scene,localTime,art='editorial'){
 function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
  if(!validate(plan))return false;
- const scene=plan.scenes.find(s=>seconds>=s.start&&seconds<s.end)||plan.scenes[plan.scenes.length-1];
+ const originalScene=plan.scenes.find(s=>seconds>=s.start&&seconds<s.end)||plan.scenes[plan.scenes.length-1];
+ const scene=engine.options.characterStyle==='graphic'&&originalScene?.semantic?{...originalScene,mode:originalScene.semantic.mode}:originalScene;
  if(!scene||!MODE_LABELS[scene.mode])return false;
  const c=engine.c,style=engine.options.style||'amber';
  // Top-of-frame template labels are opt-in: captions and scene cards already
@@ -595,7 +646,7 @@ function render(engine,seconds,transitionPass=false){
   engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*p:null,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
   break;
  }
- case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
+ case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});if(engine.options.characterStyle!=='graphic'||scene.semantic?.computer)engine.desk(t,P);break;
  case 'device':{
   engine.liveMonitor(6.6+p*2,P);
   if(scene.shot==='over-shoulder')
@@ -701,7 +752,7 @@ function render(engine,seconds,transitionPass=false){
  // Scene transitions render a moving slice of the previous scene to a reusable
  // low-res scratch canvas. No AI API, shader, network call or persistent memory growth.
  // Subtitles are applied after the dissolve so they do not appear twice.
- const sceneIndex=plan.scenes.indexOf(scene);
+ const sceneIndex=plan.scenes.indexOf(originalScene);
  const preferred=scene.qaFallback?'cut':engine.options.transitionStyle||'auto';
  const type=preferred==='auto'?(engine.options.characterStyle==='graphic'?(scene.composition?.edit||'cut'):(scene.transition||'cut')):preferred;
  const previous=sceneIndex>0?plan.scenes[sceneIndex-1]:null;
@@ -753,5 +804,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,semanticBeat,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
