@@ -266,9 +266,10 @@ function landscape(w,id){
 }
 function buildSet(w,id){
  const outside=outdoors.has(id),natural=['mountain','beach','river','forest','park'].includes(id);
- const floor=id==='beach'?'#b8a37e':id==='mountain'?'#828a74':outside?'#838782':id==='archive'||id==='cafe'?'#806d57':'#737771';
+ const asset=typeof w.prop==='function',woodFloor=asset&&['archive','library','cafe','office'].includes(id),floor=woodFloor?'#806447':asset&&id==='basement'?'#555b59':id==='beach'?'#b8a37e':id==='mountain'?'#828a74':outside?'#838782':id==='archive'||id==='cafe'?'#806d57':'#737771';
  w.box([0,-.12,0],[50,.2,50],floor);
- if(!natural){
+ if(woodFloor){for(let j=-9;j<=9;j++)for(let k=-2;k<=2;k++){const z=k*3.2+(j%2)*1.6;w.box([j*.43,-.018,z],[.416,.025,3.18],['#7e654b','#947654','#896e50','#766047'][(j+16+k+3)%4]);}}
+ else if(!natural){
   for(let i=-7;i<=7;i++)w.box([i*.85,-.013,-2],[.013,.018,18],outside?'#687573':'#565d58');
   for(let i=-7;i<=6;i++)w.box([0,-.013,i*.85],[13,.018,.014],outside?'#687573':'#565d58');
  }
@@ -299,10 +300,11 @@ function buildSet(w,id){
   }return;
  }
  // Interior shell with architectural frames, skirting and suspended lights.
- const wall=id==='basement'?'#70665a':id==='archive'?'#8c7e6a':id==='laboratory'?'#a6b7b5':id==='cafe'?'#a59884':'#949e99';
+ const wall=asset&&id==='archive'?'#78614c':asset&&id==='cafe'?'#a38765':asset&&id==='server-room'?'#586c78':asset&&id==='basement'?'#575c5b':id==='basement'?'#70665a':id==='archive'?'#8c7e6a':id==='laboratory'?'#a6b7b5':id==='cafe'?'#a59884':'#949e99';
  w.box([0,2.2,-5.6],[13,4.4,.18],wall);
  for(const side of [-1,1]){w.box([side*5.9,2.2,-1.8],[.18,4.4,7.8],wall);w.box([side*5.78,.08,-1.8],[.09,.16,7.8],'#5e6967');}
  w.box([0,.09,-5.43],[12,.18,.13],'#5e6967');
+ if(asset&&['archive','library','cafe','office'].includes(id)){for(let j=0;j<7;j++){const x=-4.5+j*1.5;w.box([x,.72,-5.43],[1.38,1.25,.085],id==='cafe'?'#71523f':'#624d3c');w.box([x,1.36,-5.36],[1.43,.08,.11],'#957858');}}
  for(let i=0;i<5;i++){const z=.1-i*1.25;w.box([0,3.98,z],[6.0,.10,.22],'#65736f');w.draw('box',[0,3.90,z],[1.50,.055,.15],'#e8e3cf',0,null,1);}
  if(['archive','library','warehouse','server-room'].includes(id)){
   for(const side of [-1,1])for(let j=0;j<3;j++)shelf(w,side*(2.2+j*.95),-2.1-j*1.45,id);

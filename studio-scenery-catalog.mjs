@@ -142,6 +142,120 @@ export const scenery=[
     "pack": "food-kit",
     "sha": "3a6177ec20c7ce0e9b1e18a2cb6ebe9bb1f25b9d",
     "bytes": 18584
+  },
+  {
+    "id": "loungedesignsofa",
+    "pack": "furniture-kit",
+    "sha": "c3640d2b87a260fb893a54fba862212695afe4d6",
+    "bytes": 9128
+  },
+  {
+    "id": "rugrectangle",
+    "pack": "furniture-kit",
+    "sha": "2ca3bb1a8a54f863d782c62d2bcc32bb15c9a733",
+    "bytes": 3188
+  },
+  {
+    "id": "sidetabledrawers",
+    "pack": "furniture-kit",
+    "sha": "a801b290f9cd51a0dec7d5e0777ad839a727969d",
+    "bytes": 19072
+  },
+  {
+    "id": "stoolbar",
+    "pack": "furniture-kit",
+    "sha": "d068c012765129e8b634284ff53fd7770bb8bf4c",
+    "bytes": 11816
+  },
+  {
+    "id": "lampwall",
+    "pack": "furniture-kit",
+    "sha": "cc2d160260a0b7ef08e611a22013043378209898",
+    "bytes": 4828
+  },
+  {
+    "id": "lampsquaretable",
+    "pack": "furniture-kit",
+    "sha": "983d42a136d357969e75bbce1e0bd37fc4a4fa36",
+    "bytes": 5624
+  },
+  {
+    "id": "trashcan",
+    "pack": "furniture-kit",
+    "sha": "7c7d381cd693c9ffcc37a520750f5eb6de56f462",
+    "bytes": 6452
+  },
+  {
+    "id": "radio",
+    "pack": "furniture-kit",
+    "sha": "6a810e8a7fcbd0386a46bbf82a05213ff223ff29",
+    "bytes": 25020
+  },
+  {
+    "id": "kitchencabinetdrawer",
+    "pack": "furniture-kit",
+    "sha": "f614bbf253f79a4a29283a90a5da3b060a0d92a0",
+    "bytes": 15384
+  },
+  {
+    "id": "kitchenfridgesmall",
+    "pack": "furniture-kit",
+    "sha": "560b1ea51edab2610fb94377292dd20358824e34",
+    "bytes": 12988
+  },
+  {
+    "id": "glass",
+    "pack": "food-kit",
+    "sha": "0a4f2f1844b0d0e95b3145f59b5a35ef2f5f505b",
+    "bytes": 14956
+  },
+  {
+    "id": "cake",
+    "pack": "food-kit",
+    "sha": "6bdd1dff33eaf41e0cd2fa8fb80078d2efabcf2e",
+    "bytes": 83468
+  },
+  {
+    "id": "plate-dinner",
+    "pack": "food-kit",
+    "sha": "36c3757f3d04fae7120718854c5d1b62c8cbc2d9",
+    "bytes": 38644
+  },
+  {
+    "id": "grass-large",
+    "pack": "nature-kit",
+    "sha": "546a089b2a0e8f6d42ed948bad396e5169ef7c14",
+    "bytes": 18504
+  },
+  {
+    "id": "flower-yellowa",
+    "pack": "nature-kit",
+    "sha": "06814b253dff2ad88eedce03f6f2bff1cbdbb688",
+    "bytes": 7120
+  },
+  {
+    "id": "stone-smalla",
+    "pack": "nature-kit",
+    "sha": "f05398b6f638b0b01fd484c87b03c127f8d35db3",
+    "bytes": 2620
+  },
+  {
+    "id": "tree-oak",
+    "pack": "nature-kit",
+    "sha": "0eee1d26da24da9daedcc48adf4f62689ec869a5",
+    "bytes": 14644
+  },
+  {
+    "id": "building-d",
+    "pack": "city-kit-commercial",
+    "sha": "a2cc6e10c0b0037b08bb2bf95d849007d07df265",
+    "bytes": 106200
+  },
+  {
+    "id": "building-h",
+    "pack": "city-kit-commercial",
+    "sha": "ba87000b72e5b18262438a4c028c1fbf22bb951c",
+    "bytes": 138412
   }
 ];
 export const sceneryRevision='e5bd31ec8b339b25d66dd5816a21dd517bd1ae87';

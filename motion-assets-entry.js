@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
 import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
+import {sceneDressing} from './studio-scene-density.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -249,7 +250,7 @@ class World{
  mat(col,type,unlit=0){
   const key=col+'|'+type+'|'+unlit;if(this.materials.has(key))return this.materials.get(key);
   const wood=/^#(?:76|95|a3|65|9b|a5|8d|b4|80|83|ad|96|b7)/.test(col),metal=['#435c60','#465d66','#374c55','#536a73','#52636a'].includes(col);
-  const m=new T.MeshStandardMaterial({color:col,roughness:metal?.43:.86,metalness:metal?.48:0,envMapIntensity:metal?.43:.24});
+  const wet=col==='#394f56';const m=new T.MeshStandardMaterial({color:col,roughness:wet?.20:metal?.43:.86,metalness:wet?.18:metal?.48:0,envMapIntensity:wet?.6:metal?.43:.24});
   if(unlit){m.emissive.set(col);m.emissiveIntensity=.8;}
   if(type==='box'||type==='ridge'||type==='rock'){const tex=this.textures[metal?'metal':wood?'wood':'stone'];m.map=tex.map;m.bumpMap=tex.bump;m.bumpScale=metal?.0025:wood?.0045:.008;}
   this.materials.set(key,m);return m;
@@ -287,7 +288,7 @@ class World{
  }
  staticSet(id,build){
   this.location=id;const look=lookFor(id,this.weather);this.key.intensity=look.key;this.hemi.intensity=look.hemi;this.fill.intensity=look.fill;this.rim.intensity=look.rim;this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?2.4:0;this.practical.color.set(look.practical||0xffffff);
-  if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);this.dest=this.dynamicRoot;
+  if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
    const batch=new T.Group();for(const list of groups.values()){const first=list[0],inst=new T.InstancedMesh(first.geometry,first.material,list.length);for(let i=0;i<list.length;i++)inst.setMatrixAt(i,list[i].matrix);inst.instanceMatrix.needsUpdate=true;inst.castShadow=first.castShadow;inst.receiveShadow=true;batch.add(inst);}
@@ -345,5 +346,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';
  }
 }
-window.StudioAsset3D={version:7,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:8,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
