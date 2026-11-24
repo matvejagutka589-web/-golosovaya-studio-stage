@@ -792,7 +792,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   const legExtra=this.options.characterStyle==='graphic'?33:0;
@@ -858,8 +858,11 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
   c.save();if(graphic)c.translate(weight.x,weight.drop);c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
+  const orientation=graphic?(Number.isFinite(viewAngle)?clamp(viewAngle,-Math.PI,Math.PI):pose==='turn'?Math.PI*smooth(phase):locomotion?.92:Math.abs(gazeX)*.82):0;
+  const rear=graphic?smooth(clamp((-Math.cos(orientation)+.10)/.55)):0;
+  const sideAmount=graphic?Math.abs(Math.sin(orientation)):0;
   const bodyTurn=graphic?clamp((locomotion?.24:0)+gazeX*.20+(['handoff','handshake','reach'].includes(pose)?.20:0),-.48,.48):0;
-  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009)*(1-Math.abs(bodyTurn)*.28);
+  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009)*(1-Math.abs(bodyTurn)*.28)*(1-sideAmount*.24);
   c.scale(torsoScale,1);
   if(graphic){
    c.beginPath();c.moveTo(-61,39);c.quadraticCurveTo(-58,25,-39,18);c.lineTo(42,18);
@@ -892,6 +895,7 @@ class MotionEngine {
   line(c,-61,115,61,115,tint(coat,.55),2);c.restore();
   c.save();c.globalAlpha=.2;line(c,-50,44,-49,104,P.accent,3);
   line(c,51,45,50,107,'#bcd8e0',2);c.restore();
+  if(graphic){c.save();c.globalAlpha*=1-rear;}
   polygon(c,[[-18,22],[18,22],[5,57],[-8,57]],'#172538');
   line(c,-15,42,-16,87,'#d7c4af',3);line(c,16,42,17,85,'#d7c4af',3);
   rounded(c,-22,98,43,13,5,'#29394d');if(look>=4){line(c,-40,59,38,59,P.accent,2.4);circle(c,-37,59,3,P.accent)}
@@ -929,6 +933,22 @@ class MotionEngine {
   }else{
    line(c,-20,39,-20,87,'#d6dfd6',3);line(c,18,39,18,84,'#d6dfd6',3);
    rounded(c,-31,91,62,13,5,'#172637','#687c8c',2);
+  }
+  if(graphic){
+   c.restore();
+   if(rear>0){
+    c.save();c.globalAlpha*=rear;
+    // Back of the same coat: collar, shoulder yoke and centre seam.
+    polygon(c,[[-38,22],[-18,15],[18,15],[39,24],[23,36],[-22,36]],tint(coatHi,.72),outline,1.4);
+    c.beginPath();c.moveTo(-55,48);c.quadraticCurveTo(0,63,55,48);
+    c.strokeStyle=tint(coat,.57);c.lineWidth=1.8;c.stroke();
+    line(c,0,38,0,117,tint(coat,.54),1.5);
+    if(['overalls','apron'].includes(profile.jacket)){
+     line(c,-30,25,28,89,tint(coatHi,.83),8);line(c,30,25,-28,89,tint(coatHi,.83),8);
+    }
+    if(profile.jacket==='uniform')for(const side of [-1,1])rounded(c,side*39-12,23,24,7,2,'#baa278');
+    c.restore();
+   }
   }
   // arm joints: shoulder/elbow/wrist vary continuously with actions
   const type=pose==='type',point=pose==='point',gesture=pose==='gesture',celebrate=pose==='celebrate',walkpose=['walk','run','march','sneak'].includes(pose);
@@ -1034,8 +1054,9 @@ class MotionEngine {
     line(c,handX+6,handY+1,handX+15,handY-3,skin,5);
    }
   }
-  arm(-1);arm(1);
+  if(graphic&&orientation<0){arm(1);arm(-1);}else{arm(-1);arm(1);}
   // Props are anchored to the animated torso, not laid over a static background.
+  if(graphic){c.save();c.globalAlpha*=1-rear*.82;}
   if(pose==='read'||pose==='hold'){
    c.save();c.translate((wrists[-1].x+wrists[1].x)/2,(wrists[-1].y+wrists[1].y)/2-2);
    c.rotate(Math.atan2(wrists[1].y-wrists[-1].y,wrists[1].x-wrists[-1].x));
@@ -1061,6 +1082,7 @@ class MotionEngine {
   }else if(pose==='think'){
    c.save();c.globalAlpha=.68;circle(c,43,-66,4,P.secondary);circle(c,51,-88,6,P.secondary);c.restore();
   }
+  if(graphic)c.restore();
   c.restore();
   // independent head neck pivot
   c.save();c.translate(weight.x+sw*.25+Math.sin(Math.PI*phase)*(pose==='recoil'?-7:0),4+weight.drop+profile.neck+(pose==='nod'?Math.sin(Math.PI*phase*2)*4*acting:0));
@@ -1069,9 +1091,10 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
-  const yaw=graphic?clamp(gazeX*.88+(locomotion?.18:0),-1,1):0;
+  const yaw=graphic?clamp(Math.sin(orientation)*.88+gazeX*.35,-1,1):0;
   const turn=yaw*.24;
   if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.72:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.74:editorial?.84:1));
+  if(graphic){c.save();c.globalAlpha*=1-rear;}
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    const a=Math.abs(yaw),sign=yaw<0?-1:1;
@@ -1247,7 +1270,33 @@ class MotionEngine {
    g.addColorStop(0,tint(skin,.87)+'80');g.addColorStop(1,tint(skin,.87)+'00');
    c.fillStyle=g;c.fillRect(x-12,-27,24,24);
   }
-  if(graphic)c.restore();
+  if(graphic){
+   c.restore(); // face projection
+   c.restore(); // front visibility
+   if(rear>0){
+    c.save();c.globalAlpha*=rear;
+    // Rear skull, nape and individually recognizable hair/hat silhouette.
+    const h=profile.hairStyle|| (look<4?'cap':look===5?'hat':'part');
+    const bald=h==='bald',long=['long','bob','ponytail','bun'].includes(h);
+    polygon(c,[[-37,-89],[-26,-111],[21,-111],[38,-88],[36,-36],[24,-9],[13,5],[-13,5],[-26,-9],[-38,-36]],material(c,-36,-90,36,10,skin),outline,2);
+    circle(c,-37,-48,8,skin,outline,1);circle(c,37,-48,8,skin,outline,1);
+    if(!bald){
+     c.beginPath();c.moveTo(-42,-80);c.bezierCurveTo(-46,-128,36,-143,44,-81);
+     c.lineTo(36,long?8:-29);c.quadraticCurveTo(0,long?23:-8,-36,long?8:-29);c.closePath();
+     c.fillStyle=material(c,-35,-105,35,-26,hair);c.fill();c.strokeStyle=outline;c.lineWidth=2;c.stroke();
+     if(h==='bun')circle(c,3,-105,22,hair,outline,2);
+     if(h==='ponytail')polygon(c,[[13,-80],[30,-70],[25,23],[9,35],[3,-19]],hair,outline,2);
+     if(h==='curly')for(let i=0;i<7;i++)circle(c,-30+i*10,-100+(i%2)*3,12,hair);
+     if(['cap','hat','helmet','chef'].includes(h)){
+      const hat=h==='helmet'?'#d4a740':h==='chef'?'#f1e9dc':coatHi;
+      rounded(c,-46,-132,92,51,20,hat,outline,2);
+      rounded(c,-47,-92,94,11,3,tint(hat,.75),outline,1.5);
+     }else for(let i=0;i<7;i++){const xx=-27+i*9;c.beginPath();c.moveTo(xx,-107);c.quadraticCurveTo(xx+5,-72,xx*.65,-36);c.strokeStyle=tint(hair,1.3);c.lineWidth=.9;c.stroke();}
+    }
+    if(profile.detail==='headphones'){rounded(c,-45,-69,12,37,5,'#657e85',outline,1);rounded(c,33,-69,12,37,5,'#657e85',outline,1);}
+    c.restore();
+   }
+  }
   c.restore();c.restore();
   const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
   return {wrist:{x:x+(facing<0?-1:1)*scale*(weight.x+wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
