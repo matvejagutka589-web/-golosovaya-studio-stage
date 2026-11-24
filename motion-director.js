@@ -349,7 +349,8 @@ function drawGroup(engine,scene,t,P){
   const {time,...options}=cast[i];
   const costume=kind==='march'?'uniform':kind==='workers'?'workwear':historical?'period':kind==='meeting'?'business':kind==='classroom'?'casual':null;
   if(historical&&['type-phone','check-watch'].includes(options.pose))options.pose='idle';
-  engine.human(time,{...options,costume,P});
+  const viewAngle=kind==='audience'||kind==='classroom'?Math.PI-(i%3)*.16:kind==='march'?1.25:kind==='crowd'?[-1.25,.32,2.68,1.12][i%4]:kind==='workers'?[-.92,.65,1.35,2.9][i%4]:undefined;
+  engine.human(time,{...options,costume,viewAngle,P});
  }
 }
 // Shared scene-space wrist targets, phase-driven motion and object ownership.
@@ -366,7 +367,7 @@ function eventPhase(scene,t,localTime,art){
 }
 function drawPair(engine,scene,t,phase,P){
  const kind=scene.pair||'high-five',q=pairTargets(kind,phase),c=engine.c;
- const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,actionStrength:q.strength,actionPhase:phase,P};
+ const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,viewAngle:1.10,actionStrength:q.strength,actionPhase:phase,P};
  const a=engine.human(t,{...base,x:122,y:432,variant:scene.variant,facing:1,contactTarget:q.a});
  const b=engine.human(t,{...base,x:310,y:432,variant:scene.secondaryVariant,facing:-1,contactTarget:q.b});
  const aw=a.wrist,bw=b.wrist;
@@ -620,7 +621,7 @@ function render(engine,seconds,transitionPass=false){
  }
  case 'portrait':{const comic=engine.options.characterStyle==='graphic';const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:comic?420:460,scale:comic?1.83:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
  case 'street':{const running=pose==='run';if(!['alley','station','park'].includes(location))rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
-  else engine.human(t,{x:360-p*87,y:519,scale:.61,pose:running?'run':'walk',
+  else engine.human(t,{x:360-p*87,y:519,scale:.61,pose:running?'run':'walk',facing:-1,viewAngle:1.05,
    emotion:'focus',walk:t*1.5+.7,variant:second,P});break;}
  case 'history':if(engine.options.characterStyle==='graphic'){
    // Historical cutaway is grounded in the set rather than a floating title card.
