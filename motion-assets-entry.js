@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -33,15 +34,10 @@ async function prepare(){
  })().catch(e=>{pending=null;cache.clear();throw e;});
  return pending;
 }
-const identity=new T.Quaternion();
-function boneNamed(root,pattern){let result=null;root.traverse(o=>{if(!result&&o.isBone&&pattern.test(o.name.toLowerCase().replace(/[^a-z]/g,'')))result=o;});return result;}
-function findArm(root,side){
- const r=side===1?'right':'left',s=side===1?'r':'l';
- const get=names=>boneNamed(root,new RegExp('^(?:'+names.map(n=>'(?:'+r+n+'|'+n+r+'|'+s+n+'|'+n+s+')').join('|')+')$'));
- let upper=get(['upperarm','arm']),fore=get(['lowerarm','forearm','elbow']),hand=get(['hand','wrist']);
- if(hand&&!fore)fore=hand.parent?.isBone?hand.parent:null;
- if(fore&&!upper)upper=fore.parent?.isBone?fore.parent:null;
- return upper&&fore&&hand?{upper,fore,hand}:null;
+function mapBones(root){
+ const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
+ const r=resolveRig([...names.keys()]),chain=obj=>{const a=names.get(obj.upper),b=names.get(obj.fore),c=names.get(obj.hand);return a&&b&&c?{upper:a,fore:b,hand:c}:null;};
+ return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),coverage:rigCoverage(r)};
 }
 function rotateToward(bone,child,goal,amount=1){
  bone.updateWorldMatrix(true,true);
@@ -51,11 +47,18 @@ function rotateToward(bone,child,goal,amount=1){
  const delta=new T.Quaternion().setFromUnitVectors(a.normalize(),b.normalize());
  const local=parentQ.multiply(delta.multiply(worldQ));bone.quaternion.slerp(local,amount);bone.updateWorldMatrix(true,true);
 }
-function reach(arm,target){
- if(!arm)return;
- const {upper,fore,hand}=arm,goal=v(target);
- // CCD with bounded iterations, preserves the imported skeleton's bone lengths.
- for(let i=0;i<4;i++){rotateToward(fore,hand,goal,.82);rotateToward(upper,hand,goal,.68);}
+function reach(arm,target,pole){
+ if(!arm)return null;
+ const {upper,fore,hand}=arm,goal=v(target);upper.updateWorldMatrix(true,true);
+ const start=upper.getWorldPosition(new T.Vector3()),joint=fore.getWorldPosition(new T.Vector3()),end=hand.getWorldPosition(new T.Vector3());
+ const l1=start.distanceTo(joint),l2=joint.distanceTo(end),d=goal.clone().sub(start),len=d.length();
+ if(l1<1e-5||l2<1e-5||len<1e-5)return end.toArray();
+ d.normalize();const reachLen=clamp(len,Math.abs(l1-l2)+.0005,l1+l2-.0005);
+ const hint=v(pole||[0,-1,0]);hint.addScaledVector(d,-hint.dot(d));if(hint.lengthSq()<1e-6)hint.set(0,0,1).addScaledVector(d,-d.z);if(hint.lengthSq()<1e-6)hint.set(1,0,0);hint.normalize();
+ const along=(l1*l1-l2*l2+reachLen*reachLen)/(2*reachLen),bend=Math.sqrt(Math.max(0,l1*l1-along*along));
+ const elbow=start.clone().addScaledVector(d,along).addScaledVector(hint,bend),endGoal=start.clone().addScaledVector(d,reachLen);
+ rotateToward(upper,fore,elbow,1);rotateToward(fore,hand,endGoal,1);
+ return hand.getWorldPosition(new T.Vector3()).toArray();
 }
 function makeCharacter(id,variant){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
@@ -69,14 +72,14 @@ function makeCharacter(id,variant){
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));}return c;};
+  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
- const arms={'1':findArm(root,1),'-1':findArm(root,-1)},head=boneNamed(root,/^(?:head|mixamorighead)$/);
+ const {arms,legs,head,hip,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[];root.traverse(o=>{if(o.isBone)rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);});
- return {id,holder,root,mixer,clips,arms,head,rest,actions:new Map()};
+ return {id,holder,root,mixer,clips,arms,legs,head,hip,coverage,rest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -92,7 +95,7 @@ function animate(c,pose,t,p){
  idle.reset().play();idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-weight);
  if(move!==idle){move.reset().play();move.time=one?clamp(p)*Math.max(.001,move.getClip().duration-.001):t*(loc&&pose==='run'?1.05:1)%move.getClip().duration;move.setEffectiveWeight(weight);}
  c.mixer.update(0);
- if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);
+ if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);if(c.head&&pose==='gesture')c.head.rotateY(.08*Math.sin(p*Math.PI*2));
  c.holder.updateMatrixWorld(true);
 }
 function texture(kind){
@@ -157,17 +160,25 @@ class World{
   const id=choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p);
-  // Imported library does not provide a seated clip. Pose the hip/knee chain
-  // where the bone names permit; otherwise retain the stable standing clip.
-  if(seated){const hip=boneNamed(c.root,/^(?:hips|pelvis)$/);if(hip){const thighL=boneNamed(c.root,/^(?:left(?:upleg|upperleg|thigh)|(?:upleg|upperleg|thigh)l)$/),thighR=boneNamed(c.root,/^(?:right(?:upleg|upperleg|thigh)|(?:upleg|upperleg|thigh)r)$/);if(thighL&&thighR){thighL.rotateX(-.85);thighR.rotateX(-.85);c.holder.position.y=-.28;}}}
+  // Place feet on the floor with a forward knee pole and lower hips to
+  // a real chair seat. Both legs remain fixed-length imported bones.
+  if(seated){
+   const hipY=(c.hip||c.legs[1].upper).getWorldPosition(new T.Vector3()).y;
+   c.holder.position.y+=.49-hipY;c.holder.updateMatrixWorld(true);
+   for(const side of [-1,1]){
+    const foot=new T.Vector3(side*.13,.075,.40).applyAxisAngle(new T.Vector3(0,1,0),yaw);foot.x+=x;foot.z+=z;
+    reach(c.legs[side],foot.toArray(),[Math.sin(yaw),0,Math.cos(yaw)]);
+    const ankle=c.legs[side].hand;ankle.rotateX(.12);
+   }
+  }
   c.holder.updateMatrixWorld(true);
   const manual=['read','book','inspect','write','type','camera','carry','lift'].includes(pose);
   for(const side of [-1,1]){
    let dest=targets?.[side]||(side===contactSide?target:null);
    if(!dest&&manual){const local=new T.Vector3(side*.12,pose==='camera'?1.48:seated?.90:1.13,.35);local.applyAxisAngle(new T.Vector3(0,1,0),yaw);dest=[x+local.x,local.y,z+local.z];}
-   if(dest)reach(c.arms[side],dest);
+   if(dest)reach(c.arms[side],dest,[side*Math.cos(yaw),-.65,-side*Math.sin(yaw)]);
   }
-  const hands={};for(const side of [-1,1]){const arm=c.arms[side];hands[side]=arm?arm.hand.getWorldPosition(new T.Vector3()).toArray():[x+side*.15,1.13,z+.23];}
+  const hands={};for(const side of [-1,1])hands[side]=c.arms[side].hand.getWorldPosition(new T.Vector3()).toArray();
   const at=hands[1].map((a,i)=>(a+hands[-1][i])*.5);
   if(prop==='sample'){this.draw('cylinder',[at[0],at[1]+.09,at[2]],[.07,.23,.07],'#68aaa4');this.box([at[0],at[1]+.21,at[2]],[.075,.035,.075],'#435c60');}
   if(prop==='envelope')this.box([hands[contactSide][0],hands[contactSide][1]+.045,hands[contactSide][2]+.025],[.26,.16,.025],'#cdb58d',yaw);
@@ -183,5 +194,5 @@ class World{
   this.renderer.render(this.scene,this.camera);
  }
 }
-window.StudioAsset3D={version:1,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:2,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
