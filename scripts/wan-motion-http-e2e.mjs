@@ -80,6 +80,23 @@ try{
  const last=await req('/api/video/render/assets?'+new URLSearchParams({projectId}));
  assert.equal(last.data.clipFormats['0-0'],'jpg');
  assert.equal(last.data.wanMotionScenes.length,0);
+ const external=join(folder,'external-format.mp4');
+ ff(['-f','lavfi','-i','testsrc2=size=480x864:rate=16:duration=3',
+  '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-an',external]);
+ const strict=await req('/api/video/render/wan-import?'+q+'&approved=1&reconstruction=1',{
+  method:'POST',type:'video/mp4',body:await readFile(external)});
+ assert.equal(strict.status,422);
+ const normalized=await req('/api/video/render/wan-import?'+q+'&approved=1&reconstruction=1&normalizeExternal=1',{
+  method:'POST',type:'video/mp4',body:await readFile(external)});
+ assert.equal(normalized.status,200,JSON.stringify(normalized.data));
+ assert.equal(normalized.data.normalizedExternal,true);
+ const externalQuality=await req('/api/video/render/wan-quality?'+q);
+ assert.equal(externalQuality.data.engine,'external-ai-claimed-unverified');
+ const finalRevert=await req('/api/video/render/wan-revert?'+q,{method:'POST'});
+ assert.equal(finalRevert.status,200);
+ const finalImage=await req('/api/video/render/parallax-source?'+q);
+ assert.deepEqual(finalImage.bytes,original);
+
  console.log('VERIFIED END-TO-END: image import → frozen movie REJECT → moving movie PASS → private preview → exact-byte restore');
  console.log(JSON.stringify({imageBytes:original.length,fakeRejected:frozenTest.status,
   acceptedCodec:'h264',verifiedSeconds:valid.data.duration,
