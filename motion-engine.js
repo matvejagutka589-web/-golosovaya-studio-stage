@@ -473,6 +473,49 @@ class MotionEngine {
   }
   c.restore();
  }
+ // Deterministic atmosphere, with independent back/front layers. No assets or APIs.
+ weather(t,P,kind='clear',layer='back',intensity=1){
+  const c=this.c,front=layer==='front',k=Math.max(0,Math.min(1.5,Number(intensity)||0));
+  if(kind==='clear'||k===0)return;
+  const mod=(x,n)=>((x%n)+n)%n;
+  c.save();
+  if(kind==='rain'||kind==='storm'||kind==='snow'||kind==='wind'||kind==='embers'||kind==='dust'){
+   const rain=kind==='rain'||kind==='storm',snow=kind==='snow',wind=kind==='wind',ember=kind==='embers';
+   const count=rain?(front?38:60):snow?(front?24:43):(front?13:27);
+   const speed=rain?420:snow?34:wind?75:ember?-47:14;
+   c.globalAlpha=(front?.43:.24)*k;
+   for(let i=0;i<count;i++){
+    const depth=.55+((i*37)%100)/100;
+    const y=mod(i*137.1+t*speed*depth+ (front?133:0),H+80)-40;
+    const x=mod(i*79.23+t*(rain?-90:wind?130:22)*depth+Math.sin(t*.9+i*2)* (snow?19:6),W+80)-40;
+    if(rain){line(c,x,y,x-6*depth,y+20*depth,front?'#ccecff':'#8cbed5',front?1.5:1);}
+    else if(snow)circle(c,x,y,(front?2.8:1.6)*depth,'#edf7ff');
+    else if(wind){c.save();c.translate(x,y);c.rotate(t*2+i);polygon(c,[[-5,0],[0,-3],[6,0],[0,3]],'#bca271');c.restore();}
+    else circle(c,x,y,(front?2.4:1.2)*depth,ember?'#ffac55':'#cfb899');
+   }
+   if(kind==='storm'&&!front){
+    const p=mod(t,7.1),flash=Math.max(0,1-Math.abs(p-2.3)/.12)*.14;
+    c.globalAlpha=flash*k;rounded(c,0,0,W,H,0,'#d5e8ff');
+   }
+  }else if(kind==='fog'||kind==='smoke'){
+   const col=kind==='fog'?'#b4d0dc':'#8c8c8c';
+   c.globalAlpha=(front?.10:.23)*k;
+   for(let i=0;i<5;i++){
+    const x=mod(i*149+t*(kind==='fog'?12:21),W+320)-160;
+    const y=(front?560:275)+i*30+Math.sin(t*.35+i)*20;
+    const g=c.createRadialGradient(x,y,5,x,y,front?165:220);
+    g.addColorStop(0,col);g.addColorStop(1,col+'00');rounded(c,0,0,W,H,0,g);
+   }
+  }else if(!front&&['sunset','moonlight','neon','spotlight','emergency'].includes(kind)){
+   const x=216+Math.sin(t*.7)*140,y=kind==='spotlight'?65:185;
+   const col=kind==='sunset'?'#ffc179':kind==='moonlight'?'#80b7ff':kind==='neon'?'#ce74ff':kind==='emergency'?(Math.sin(t*2.2)>0?'#ef7265':'#779ef0'):'#f4d8ab';
+   const g=c.createRadialGradient(x,y,1,x,y,330);
+   g.addColorStop(0,col+'aa');g.addColorStop(1,col+'00');
+   c.globalAlpha=.24*k;rounded(c,0,0,W,H,0,g);
+   if(kind==='spotlight'){c.globalAlpha=.12*k;polygon(c,[[x-5,y],[x+5,y],[x+150,620],[x-150,620]],col);}
+  }
+  c.restore();
+ }
  // V13: independent near-plane graphics, moving faster than the far background.
  // No photos, network fetch, animated sprites or extra shaders.
  foreground(t,P,kind='workshop',motion=0,depth=true){
