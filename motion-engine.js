@@ -7,6 +7,20 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
 const pulse=(t,at,d=.15)=>clamp(1-Math.abs(t-at)/d);
 const hex=(a)=>'#'+a;
+// V19 material shading, local to the rig (no network, textures or model calls).
+function tint(hex,factor){
+ const n=parseInt(hex.slice(1),16);
+ return '#'+[n>>16&255,n>>8&255,n&255].map(v=>Math.round(clamp(v*factor,0,255)).toString(16).padStart(2,'0')).join('');
+}
+function material(c,x1,y1,x2,y2,base){
+ const g=c.createLinearGradient(x1,y1,x2,y2);
+ g.addColorStop(0,tint(base,1.13));g.addColorStop(.43,base);g.addColorStop(1,tint(base,.65));return g;
+}
+function sleeve(c,x,y,u,v,color,width){
+ const len=Math.hypot(u-x,v-y)||1,nx=-(v-y)/len,ny=(u-x)/len;
+ line(c,x,y,u,v,material(c,x+nx*width/2,y+ny*width/2,x-nx*width/2,y-ny*width/2,color),width);
+ line(c,x+nx*width*.23,y+ny*width*.23,u+nx*width*.23,v+ny*width*.23,tint(color,1.16),1.1);
+}
 // V17: a stance phase with a stationary ground-height foot and a smooth swing.
 // Phase offsets ensure the two feet alternate; walking never has both in flight.
 function stepCycle(cycle,running=false){
@@ -418,11 +432,14 @@ class MotionEngine {
    const hipX=i*26,footX=hipX+step.x,footY=164-step.lift-bob;
    const kneeX=hipX+step.x*.56,kneeY=129-step.lift*.38-bob*.45;
    line(c,hipX,103,kneeX,kneeY,'#121724',29);line(c,kneeX,kneeY,footX-3,footY-10,'#121724',27);
-   line(c,hipX,105,kneeX,kneeY,coat,21);line(c,kneeX,kneeY,footX-3,footY-10,coat,19);
-   rounded(c,footX-22,footY-9,44,18,6,look%2?'#ac7e85':'#e2d4b3',outline,5);
+   sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
+   const shoe=look%2?'#ac7e85':'#e2d4b3';
+   rounded(c,footX-22,footY-9,44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,3);
+   line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
+   for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
   }
   // neck, head shadow
-  rounded(c,-17,7,33,43,10,skin,outline,4);
+  rounded(c,-17,7,33,43,10,material(c,-17,8,17,42,skin),outline,3);
   // torso slightly rotates while gesturing
   const torsoAngle=bodyReaction*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
@@ -430,8 +447,16 @@ class MotionEngine {
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
   c.scale(torsoScale,1);
-  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
-  polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],coatHi);
+  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),outline,4.5);
+  polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
+  // Folds and stitched hems follow the body transform, not the camera.
+  c.save();c.globalAlpha=.45;
+  for(const side of [-1,1]){
+   c.strokeStyle=tint(coat,.68);c.lineWidth=1.8;c.beginPath();c.moveTo(side*57,49);
+   c.quadraticCurveTo(side*35,77,side*54,111);c.stroke();
+   line(c,side*57,106,side*30,113,tint(coat,1.22),1.2);
+  }
+  line(c,-61,115,61,115,tint(coat,.55),2);c.restore();
   c.save();c.globalAlpha=.2;line(c,-50,44,-49,104,P.accent,3);
   line(c,51,45,50,107,'#bcd8e0',2);c.restore();
   polygon(c,[[-18,22],[18,22],[5,57],[-8,57]],'#172538');
@@ -516,17 +541,23 @@ class MotionEngine {
    }
    wrists[side]={x:handX,y:handY};
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
-   line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
-   circle(c,handX,handY,12,skin,outline,3);line(c,handX-3,handY-4,handX+4,handY-5,'#be7f69',2);
+   sleeve(c,shX,shY,elbowX,elbowY,coat,23);sleeve(c,elbowX,elbowY,handX,handY,coat,20);
+   // A wrist-aligned cuff and palm give the arm a readable joint and silhouette.
+   const angle=Math.atan2(handY-elbowY,handX-elbowX)-Math.PI/2;
+   c.save();c.translate(handX,handY);c.rotate(angle);
+   rounded(c,-10,-17,20,9,3,material(c,-10,-17,10,-8,coatHi),outline,1.5);
+   rounded(c,-9,-9,18,22,7,material(c,-9,-9,9,13,skin),outline,2);
+   c.restore();
    if(point&&side===1){
     line(c,handX+4,handY-7,handX+21,handY-16,skin,6);
     circle(c,handX+21,handY-16,3,skin);
    }else if(pose==='wave'&&side===1){
-    // A five-finger open palm instead of a single extended finger.
-    for(let k=-2;k<=2;k++){
-     const fx=handX+k*4;
-     line(c,fx,handY-5,fx+k*1.5,handY-17-(2-Math.abs(k))*2,skin,3.5);
+    // Four fingers plus an opposing thumb, all following the eased action.
+    for(let k=0;k<4;k++){
+     const fx=handX-6+k*4;
+     line(c,fx,handY-4,fx+(k-1.5)*1.5*acting,handY-8-[9,13,11,7][k]*acting,skin,3.5);
     }
+    line(c,handX-7,handY+1,handX-7-7*acting,handY-3-4*acting,skin,4);
    }else if(celebrate){
     for(let k=-1;k<=1;k++)line(c,handX+k*4,handY-6,handX+k*5,handY-14,skin,3);
    }else if(gesture&&side===1){
@@ -559,13 +590,20 @@ class MotionEngine {
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
   c.scale(profile.headX,profile.headY);
-  rounded(c,-41,-104,83,119,31,skin,outline,6);
+  // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
+  rounded(c,-41,-104,83,119,31,material(c,-36,-90,37,12,skin),outline,4);
+  c.save();c.globalAlpha=.24;
+  c.strokeStyle=tint(skin,.66);c.lineWidth=1.7;c.beginPath();c.moveTo(-33,-19);
+  c.quadraticCurveTo(-31,7,-11,12);c.stroke();c.restore();
   c.save();c.globalAlpha=.15;const faceLight=c.createRadialGradient(-22,-77,5,0,-43,82);
   faceLight.addColorStop(0,'#fff6dd');faceLight.addColorStop(1,'#4b2335');
   rounded(c,-37,-100,75,108,28,faceLight);c.restore();
   // hair / colored shadow / ear details
   polygon(c,[[28,-94],[41,-75],[39,-16],[26,2],[20,-4],[29,-36]],'#b8826f');
-  circle(c,-40,-49,12,skin,outline,3);circle(c,41,-47,12,skin,outline,3);
+  circle(c,-40,-49,12,skin,outline,2);circle(c,41,-47,12,skin,outline,2);
+  for(const side of [-1,1]){
+   c.strokeStyle=tint(skin,.74);c.lineWidth=2;c.beginPath();c.arc(side*41,-48,6,side<0?-.9:1.2,side<0?1.5:3.7);c.stroke();
+  }
   polygon(c,[[-43,-82],[-40,-110],[-23,-126],[18,-123],[39,-106],[45,-76],[25,-87],[8,-88],[-15,-81]],hair);
   // Outfit variants 0-3 knit beanies, 4/6 asymmetrical hair, 5 beret, 7 side-parted fringe.
   if(look<4){
@@ -606,13 +644,20 @@ class MotionEngine {
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
    const eyeX=side===-1?-29:11;
-   rounded(c,eyeX,eyeY,17,eyeH,Math.min(6,eyeH/2),'#fff7df',outline,2);
+   // Almond-shaped lids instead of rectangular eyes. Clip the iris during blinks.
+   c.save();c.beginPath();c.moveTo(eyeX,eyeY+eyeH*.55);
+   c.quadraticCurveTo(eyeX+8.5,eyeY-eyeH*.38,eyeX+17,eyeY+eyeH*.5);
+   c.quadraticCurveTo(eyeX+8.5,eyeY+eyeH*1.37,eyeX,eyeY+eyeH*.55);
+   c.closePath();c.fillStyle='#fff7df';c.fill();c.strokeStyle=outline;c.lineWidth=1.7;c.stroke();c.clip();
    if(eyeH>6){
     const px=eyeX+9+Math.sin(t*.88)*.65+clamp(gazeX,-1,1)*3.4;
     const py=eyeY+eyeH*.57+clamp(gazeY,-1,1)*1.8;
-    circle(c,px,py,Math.min(4,eyeH*.27),'#1b293c');
-    circle(c,px-1.3,py-1.5,1,'#fff');
+    const radius=Math.min(4.6,eyeH*.32);
+    circle(c,px,py,radius,['#526f6a','#77604e','#465c78','#78654d'][look%4]);
+    circle(c,px,py,radius*.60,'#18212b');
+    circle(c,px-1.3,py-1.5,.95,'#fff');
    }
+   c.restore();
    if(happy&&closing<.5){
     line(c,eyeX-3,eyeY+eyeH+4,eyeX+5,eyeY+eyeH+6,'#a36e66',1.4);
    }
@@ -658,7 +703,12 @@ class MotionEngine {
   else if(angry){c.strokeStyle='#813c3f';c.lineWidth=3.7;c.beginPath();c.moveTo(-12,6);c.quadraticCurveTo(0,-2,12,6);c.stroke()}
   else if(surprise){rounded(c,-8,-1,16,21,8,'#733747','#bc7770',2)}
   else line(c,-8,2,10,1,'#824c4a',2.8);
-  circle(c,-29,-15,7,'#e5a28a');circle(c,27,-15,7,'#d8987e');
+  // Blush and cheek contour blend softly rather than flat circles.
+  for(const side of [-1,1]){
+   const x=side*26,g=c.createRadialGradient(x,-15,1,x,-15,12);
+   g.addColorStop(0,tint(skin,.87)+'80');g.addColorStop(1,tint(skin,.87)+'00');
+   c.fillStyle=g;c.fillRect(x-12,-27,24,24);
+  }
   c.restore();c.restore();
   const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
   return {wrist:{x:x+(facing<0?-1:1)*scale*(wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
