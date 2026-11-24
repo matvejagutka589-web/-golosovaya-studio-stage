@@ -369,7 +369,7 @@ function render(engine,seconds,transitionPass=false){
   const interaction=handshake||handoff;
   const firstTalking=localTime<.52;
   const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen'].includes(pose)?pose:'gesture';
-  const partnerPose=interaction?pose:firstTalking?'gesture':'point';
+  const partnerPose=interaction?pose:firstTalking?'listen':'gesture';
   const actorSpeech=mouth===null?null:firstTalking?mouth:0;
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
   const firstEmotion=interaction?'happy':['nod','recoil','listen'].includes(pose)?emotion:firstTalking?'speak':emotion;
@@ -377,15 +377,15 @@ function render(engine,seconds,transitionPass=false){
   const coverage=interaction?'two-shot':scene.shot||'two-shot';
   if(coverage==='reaction'){
    // Listen over the foreground partner's shoulder; hero remains visible.
-   engine.human(t,{x:244,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
+   engine.human(t,{x:222,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
      facing:1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
-   engine.human(t,{x:395,y:502,scale:1.13,pose:'listen',emotion:secondEmotion,variant:second,
+   engine.human(t,{x:366,y:511,scale:1.06,pose:'listen',emotion:secondEmotion,variant:second,
      facing:-1,gazeX:.60,actionStrength:acting*.60,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else if(coverage==='reverse'){
    // Reverse angle gives the other character visual priority.
-   engine.human(t,{x:37,y:502,scale:1.13,pose:'listen',emotion:firstEmotion,variant:v,
+   engine.human(t,{x:66,y:511,scale:1.06,pose:'listen',emotion:firstEmotion,variant:v,
      facing:1,gazeX:.70,actionStrength:acting*.62,actionPhase:localTime,mouthOpen:actorSpeech,P});
-   engine.human(t,{x:224,y:448,scale:1.22,pose:partnerPose,emotion:secondEmotion,variant:second,
+   engine.human(t,{x:220,y:448,scale:1.22,pose:partnerPose,emotion:secondEmotion,variant:second,
      facing:-1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else{
    engine.human(t,{x:129,y:464,scale:.91,pose:mainPose,emotion:firstEmotion,variant:v,
