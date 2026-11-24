@@ -4,6 +4,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let getModel=()=>({}),getCode=()=>'',flash=()=>{},askCode=()=>{},refresh=async()=>{};
+let batchPending=null,batchUrls=[];
 let busy=false,assets={clips:[],clipFormats:{}},pending=null,previewUrl=null,session=null;
 const note=message=>{const node=$('wan-status');if(node)node.textContent=String(message||'').slice(0,440);};
 function modelKey(index){const m=getModel();return m.director+'-'+index;}
@@ -50,6 +51,11 @@ async function sync(){
   isGenerated?'Подходит: сцена создана как AI/авторская иллюстрация.':
   hasStill?'Загруженный JPG/PNG: отметь, что это твоя собственная AI-иллюстрация.':
   'Сначала создай или добавь изображение JPG/PNG в эту сцену.';
+}
+async function sourceHash(blob){
+ if(!global.crypto?.subtle)throw Error('Для проверки исходников необходим безопасный HTTPS');
+ const digest=await global.crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+ return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
 }
 async function jpgBytes(blob){
  if(blob.size<=1_850_000)return {bytes:new Uint8Array(await blob.arrayBuffer()),
@@ -125,7 +131,8 @@ async function exportBatch(){
    note('Подготовка сцены '+(entries.length+1)+' из '+indices.length);
    const r=await fetch('/api/video/render/parallax-source?'+query(model,index),{headers:{'X-Video-Access':code},cache:'no-store'});
    if(!r.ok)throw Error('Исходник сцены '+(index+1)+' недоступен');
-   entries.push({index,...await jpgBytes(await r.blob())});
+   const original=await r.blob();
+   entries.push({index,sourceHash:await sourceHash(original),...await jpgBytes(original)});
   }
   const kit=global.__studioWanMotionKit.packBatch(model,entries,runner);
   const url=global.URL.createObjectURL(new Blob([kit.bytes],{type:'application/zip'}));
@@ -134,6 +141,76 @@ async function exportBatch(){
   note('Пакет '+entries.length+' сцен готов. Распакуй и запусти python gpu-wan-runner.py --dry-run для проверки, затем без флага на локальной GPU. Импорт MP4 после просмотра.');
  }catch(e){note('Пакет Wan: '+String(e.message||e).slice(0,260))}
  finally{busy=false;await sync()}
+}
+function releaseBatch(){
+ for(const url of batchUrls)global.URL.revokeObjectURL(url);
+ batchUrls=[];batchPending=null;
+ $('wan-batch-preview')?.replaceChildren();
+ if($('wan-batch-accept'))$('wan-batch-accept').disabled=true;
+}
+async function previewBatch(){
+ if(busy)return;
+ const file=$('wan-batch-file')?.files?.[0];releaseBatch();if(!file)return;
+ if(!getCode()){askCode();return}
+ if(file.size>128*1024*1024)return note('Архив превышает 128 МБ');
+ busy=true;
+ try{
+  const model=getModel(),code=getCode(),id=model.id,concept=Number(model.director);
+  const entries=global.__studioWanMotionKit.readResults(new Uint8Array(await file.arrayBuffer()),model);
+  await sync();
+  if(id!==getModel().id||concept!==Number(getModel().director)||code!==getCode())throw Error('Проект изменился');
+  const eligible=batchEligible(model,assets),list=$('wan-batch-preview');
+  for(const entry of entries){
+   if(!eligible.includes(entry.index))continue;
+   const card=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');
+   const video=document.createElement('video'),blob=new Blob([entry.bytes],{type:'video/mp4'}),url=global.URL.createObjectURL(blob);
+   batchUrls.push(url);video.src=url;video.controls=true;video.playsInline=true;video.preload='metadata';video.style.cssText='width:100%;max-width:180px;display:block;margin:8px 0';
+   check.type='checkbox';label.append(check,document.createTextNode(' Сцена '+(entry.index+1)+' — просмотрена, AI-реконструкция'));
+   card.append(video,label);list.append(card);entry.blob=blob;entry.check=check;
+   check.addEventListener('change',()=>{$('wan-batch-accept').disabled=busy||!entries.some(e=>e.check?.checked)});
+  }
+  batchPending={id,concept,code,entries:entries.filter(e=>e.check)};
+  if(!batchPending.entries.length)throw Error('Нет сцен, которые можно безопасно заменить');
+  note('Просмотри '+batchPending.entries.length+' видео и отметь подходящие. Архивные и уже заменённые сцены пропущены.');
+ }catch(e){releaseBatch();note('Импорт архива: '+String(e.message||e).slice(0,260))}
+ finally{busy=false;await sync()}
+}
+async function acceptBatch(){
+ if(busy||!batchPending)return;
+ const job=batchPending,model=getModel();
+ const same=()=>job.id===getModel().id&&job.concept===Number(getModel().director)&&job.code===getCode();
+ if(!same())return note('Проект изменился; заново открой архив.');
+ const selected=job.entries.filter(e=>e.check.checked);
+ if(!selected.length||!confirm('Заменить '+selected.length+' просмотренных сцен? Исходники сохранятся.'))return;
+ busy=true;$('wan-batch-accept').disabled=true;
+ const report=[];
+ try{
+  for(const entry of selected){
+   if(!same())throw Error('Проект изменился. Остальные сцены не загружены.');
+   await sync();if(!same())throw Error('Проект изменился');
+   if(!batchEligible(model,assets).includes(entry.index)){report.push('Сцена '+(entry.index+1)+': пропущена');continue}
+   try{
+    const q=query(model,entry.index),headers={'X-Video-Access':job.code};
+    const original=await fetch('/api/video/render/parallax-source?'+q,{headers,cache:'no-store'});
+    if(!original.ok||await sourceHash(await original.blob())!==entry.sourceHash)throw Error('Исходное изображение изменилось');
+    if(!same())throw Error('Проект изменился');
+    q.set('approved','1');q.set('reconstruction','1');
+    const result=await fetch('/api/video/render/wan-import?'+q,{method:'POST',headers:{...headers,'Content-Type':'video/mp4'},body:entry.blob,cache:'no-store'});
+    const data=await result.json().catch(()=>({}));
+    if(!result.ok)throw Error(data.error||'HTTP '+result.status);
+    report.push('Сцена '+(entry.index+1)+': принята'+(data.quality?.warnings?.length?' с замечаниями':''));
+    entry.check.checked=false;entry.check.disabled=true;
+   }catch(e){report.push('Сцена '+(entry.index+1)+': '+String(e.message||e).slice(0,120))}
+   note('Обработано '+report.length+' из '+selected.length);
+  }
+ }catch(e){report.push(String(e.message||e))}
+ finally{
+  busy=false;
+  if(same()){await refresh();await sync()}
+  $('wan-batch-report').textContent=report.join('\n');
+  $('wan-batch-accept').disabled=!same()||!job.entries.some(e=>e.check.checked&&!e.check.disabled);
+  note('Импорт завершён. Принятые сцены доступны в обычном монтаже Studio.');
+ }
 }
 async function preview(){
  if(busy)return;
@@ -239,6 +316,8 @@ function init(options){
  $('wan-own-ai')?.addEventListener('change',sync);
  $('wan-export')?.addEventListener('click',exportKit);
  $('wan-batch')?.addEventListener('click',exportBatch);
+ $('wan-batch-file')?.addEventListener('change',previewBatch);
+ $('wan-batch-accept')?.addEventListener('click',acceptBatch);
  $('wan-import-file')?.addEventListener('change',preview);
  $('wan-confirm-reconstruction')?.addEventListener('change',sync);
  $('wan-import')?.addEventListener('click',accept);
@@ -248,5 +327,5 @@ function init(options){
  sync();
  note('Выбери сгенерированный кадр. Wan2.2 создаст настоящие новые кадры только на внешней GPU, не на сервере Studio.');
 }
-global.__studioWanMotionUI=Object.freeze({init,sync,exportKit,exportBatch,batchEligible,preview,accept,revert,inspect,play,release});
+global.__studioWanMotionUI=Object.freeze({init,sync,exportKit,exportBatch,batchEligible,previewBatch,acceptBatch,releaseBatch,preview,accept,revert,inspect,play,release});
 })(window);
