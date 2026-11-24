@@ -28,13 +28,13 @@ function updateDirector(){
 const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setStatus(s){$('status').textContent=s}
 function render(){engine.draw(time);$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
-let lastFrame=-1;
+let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;
  const elapsed=Math.max(0,Math.min(duration,(now-mark)/1000)),frame=Math.floor(elapsed*30);
  // Do not render redundant 60/120Hz display frames for a 30fps video.
  if(frame!==lastFrame||elapsed>=duration){
-  time=elapsed>=duration?duration:frame/30;lastFrame=frame;render();
+  time=elapsed>=duration?duration:frame/30;lastFrame=frame;render();if(recording)recordedFrames++;
  }
  if(elapsed>=duration){stop();return}
  raf=requestAnimationFrame(tick);
@@ -210,7 +210,7 @@ $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>5
 function runPreflight(){
  const report=window.MotionQuality.frameCheck(engine.options.plan,{
   captions:engine.options.captions||[],style:$('theme').value,
-  transitionStyle:$('cuts').value,voiceDuration:voiceAudio?.duration||null,
+  transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,voiceDuration:voiceAudio?.duration||null,
   voiceEnvelope:engine.options.voiceEnvelope||null
  });
  window.__motionLastQA=report;
@@ -233,7 +233,7 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
  if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
  const report=runPreflight();
  if(!report.ok){setStatus('Экспорт остановлен: '+report.errors.slice(0,2).join('; '));return}
- cancelRequested=false;
+ cancelRequested=false;recordedFrames=0;
  const outputWidth=Number($('quality').value)===1080?1080:720;
  engine.setResolution(outputWidth,Math.round(outputWidth*16/9));recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}recorded=null;
@@ -273,10 +273,15 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
   await new Promise((resolve,reject)=>{let checker=setInterval(()=>{if(!recording){clearInterval(checker);resolve()}else if(!playing||time>=duration-.01){clearInterval(checker);resolve()}},140);});
   stop();if(recorder.state!=='inactive')recorder.stop();recorded=await done;
   if(cancelRequested){recorded=null;setStatus('Запись прервана. Неполный файл не сохраняется.');return}
-  setStatus(`Видео записано: ${(recorded.size/1e6).toFixed(1)} МБ. Проверь результат после скачивания.`);
+  if(!recorded||recorded.size<1000)throw Error('Записан пустой видеофайл');
+  const expected=Math.max(1,Math.floor(duration*30)),coverage=Math.min(1,recordedFrames/expected);
+  if(coverage<.45){recorded=null;throw Error('Недостаточно отрисованных кадров: '+Math.round(coverage*100)+'%. Попробуй 720p и не сворачивай вкладку.')}
+  const lowFps=coverage<.85;
+  if(lowFps){$('qaReport').textContent+='\nПредупреждение: отрисовано '+recordedFrames+' из '+expected+' ожидаемых кадров. Возможны рывки.';}
+  setStatus(`Видео записано: ${(recorded.size/1e6).toFixed(1)} МБ.${lowFps?' Возможны пропуски кадров.':''}`);
   activeUrl=URL.createObjectURL(recorded);const name='golosovaya-motion-'+Date.now()+'.'+recordFormat;
   $('result').innerHTML='';const a=document.createElement('a');a.href=activeUrl;a.download=name;a.textContent='Скачать '+name;$('result').append(a);$('result').style.display='block';$('mp4').disabled=recordFormat==='mp4';
-  if(recordFormat==='mp4')setStatus('MP4 создан прямо в браузере.');
+  if(recordFormat==='mp4')setStatus('MP4 создан прямо в браузере.'+(lowFps?' Возможны пропуски кадров.':''));
  }catch(e){setStatus('Ошибка экспорта: '+String(e.message||e).slice(0,200))}
  finally{for(const track of [...(stream?.getTracks()||[]),...(combined?.getTracks()||[])])track.stop();recording=false;$('export').disabled=false;$('cancel').disabled=true;exportVoice?.pause();if(exportVoice)exportVoice.src='';try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
 };
