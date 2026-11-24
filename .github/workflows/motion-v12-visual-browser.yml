@@ -1,4 +1,4 @@
-name: Motion V14 expressive characters and silent video QA
+name: Motion V15 camera coverage and silent MP4 QA
 on:
   workflow_dispatch:
   push:
@@ -7,12 +7,12 @@ on:
       - 'motion-director.js'
       - 'motion-engine.js'
       - 'motion-lab.html'
-      - 'scripts/motion-v12-browser-preview.mjs'
+      - 'scripts/motion-v15-browser-coverage.mjs'
       - '.github/workflows/motion-v12-visual-browser.yml'
 permissions:
   contents: read
 concurrency:
-  group: v14-visual-gallery-${{ github.ref }}
+  group: v15-camera-coverage-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   render-visual-gallery:
@@ -37,12 +37,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Render 16 storyframes, 12 acting portraits and silent MP4
-        run: node scripts/motion-v12-browser-preview.mjs
+      - name: Verify eight camera setups and render 192-frame silent movie
+        run: node scripts/motion-v15-browser-coverage.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: motion-v14-visual-gallery
-          path: motion-v12-visual-preview/
+          name: motion-v15-camera-coverage
+          path: motion-v15-coverage/
           if-no-files-found: warn
           retention-days: 7
