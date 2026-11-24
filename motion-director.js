@@ -280,7 +280,7 @@ function render(engine,seconds,transitionPass=false){
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
  const location=scene.location||'workshop';
  if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
- else if(['room','device','dialogue','portrait','letter','phone','history','evidence'].includes(scene.mode))engine.interior(t,P,location);
+ else if(['archive','cafe','home','office','workshop'].includes(location))engine.interior(t,P,location);
  else engine.skyline(t,P);
  engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
  switch(scene.mode){
@@ -349,7 +349,7 @@ function render(engine,seconds,transitionPass=false){
   panel(c,51,scene.shot==='insert'?'СООБЩЕНИЕ':'ЗВОНОК',scene.title,P);break;
  }
  case 'chase':{
-  rect(c,0,457,432,311,'#172239');
+  if(location!=='alley'&&location!=='station'&&location!=='park')rect(c,0,457,432,311,'#172239');
   for(let j=0;j<9;j++){const y=479+j*27,shift=(t*105+j*93)%460;
    rect(c,shift-65,y,48+(j%3)*5,2,j%2?'#bb8a77':'#596c82',1);}
   for(let j=0;j<5;j++)rect(c,35+j*90,530,48,7,'#7f7373',2);
@@ -431,7 +431,7 @@ function render(engine,seconds,transitionPass=false){
   break;
  }
  case 'portrait':{const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:460,scale:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
- case 'street':{const running=pose==='run';rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
+ case 'street':{const running=pose==='run';if(!['alley','station','park'].includes(location))rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
   else engine.human(t,{x:360-p*87,y:519,scale:.61,pose:running?'run':'walk',
    emotion:'focus',walk:t*1.5+.7,variant:second,P});break;}
  case 'history':rect(c,40,76,354,400,'#cbb38c',13);rect(c,56,94,321,366,'#a89170',7);rect(c,72,114,284,108,'#23283b',5);text(c,'АРХИВ',216,159,28,'#f7d3a0');text(c,'ДОКУМЕНТЫ',216,198,15,'#e4c4a2');for(let i=0;i<6;i++)rect(c,77,251+i*27,240+i%3*13,7,'#67543c',2);engine.human(t,{x:303,y:497,scale:.78,pose:'gesture',emotion:'focus',variant:v,P});break;
@@ -455,7 +455,7 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
- case 'reveal':rect(c,0,400,432,368,'#101728');engine.human(t,{x:216,y:459,scale:1.22,pose:pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture',emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;
+ case 'reveal':{const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture',emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
  }
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
