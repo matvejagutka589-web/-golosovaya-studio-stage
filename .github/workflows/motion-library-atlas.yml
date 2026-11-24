@@ -1,0 +1,29 @@
+name: Motion library visual atlas
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/motion-library-atlas.yml'
+      - 'scripts/motion-library-atlas.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: motion-library-atlas
+  cancel-in-progress: true
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --prefix /tmp/motion-v12-deps --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+      - run: node scripts/motion-library-atlas.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-library-atlas
+          path: motion-library-atlas/
+          retention-days: 7
