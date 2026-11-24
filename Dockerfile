@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim AS assets-build
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /assets
-COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs studio-performance.mjs studio-scene-density.mjs studio-drama.mjs studio-face.mjs studio-realistic-cast.mjs studio-set-materials.mjs studio-gait.mjs ./
+COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs studio-performance.mjs studio-scene-density.mjs studio-drama.mjs studio-face.mjs studio-realistic-cast.mjs studio-set-materials.mjs studio-gait.mjs studio-contact.mjs ./
 RUN npm install --no-save --no-package-lock three@0.180.0 esbuild@0.25.10 && ./node_modules/.bin/esbuild motion-assets-entry.js --bundle --format=esm --minify --outfile=motion-assets.bundle.js && node studio-assets-build.mjs
 
 FROM node:22-bookworm-slim AS studio-app
@@ -52,3 +52,5 @@ RUN node -e 'const fs=require("fs");const p="/app/studio-visual-proof/realistic-
 RUN node -e 'const fs=require("fs");const p="/app/studio-visual-proof/realistic-environment.jpg";if(fs.existsSync(p)){const a=fs.readFileSync(p).toString("base64").match(/.{1,1800}/g);for(let i=0;i<a.length;i++){console.log("ROCKETBOX_ENV_IMAGE "+i+"/"+a.length+" "+a[i]);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,220);}}'
 
 RUN node -e 'const fs=require("fs");const p="/app/studio-visual-proof/realistic-walk.jpg";if(fs.existsSync(p)){const a=fs.readFileSync(p).toString("base64").match(/.{1,1800}/g);for(let i=0;i<a.length;i++){console.log("ROCKETBOX_WALK_IMAGE "+i+"/"+a.length+" "+a[i]);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,220);}}'
+
+RUN node -e 'const fs=require("fs");const p="/app/studio-visual-proof/realistic-contact.jpg";if(fs.existsSync(p)){const a=fs.readFileSync(p).toString("base64").match(/.{1,1800}/g);for(let i=0;i<a.length;i++){console.log("ROCKETBOX_CONTACT_IMAGE "+i+"/"+a.length+" "+a[i]);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,220);}}'

@@ -15,6 +15,7 @@ import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength} from './studio-gait.mjs';
+import {contactBeat} from './studio-contact.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -150,6 +151,23 @@ function gripHand(c,side,kind,forward){
   rotateToward(bone,child,target,.9);
  }}
 }
+// Match the actual palm centre, not a wrist offset assumed for every rig.
+function reachPalm(c,side,target,grip,direction){
+ const goal=v(target),toward=v(direction).normalize(),arm=c.arms[side],pole=[0,-1,0];
+ const centre=v(palmCenter(c,side)),wrist=arm.hand.getWorldPosition(new T.Vector3());
+ let offset=centre.distanceTo(wrist);if(!Number.isFinite(offset))offset=.045;offset=clamp(offset,.025,.10);
+ const aim=goal.clone().addScaledVector(toward,-offset);
+ reach(arm,aim.toArray(),pole);
+ gripHand(c,side,grip,toward.toArray());
+ for(let i=0;i<2;i++){
+  const p=v(palmCenter(c,side)),delta=goal.clone().sub(p);if(delta.length()<.008)break;
+  if(delta.length()>.16)delta.setLength(.16);
+  const targetWrist=arm.hand.getWorldPosition(new T.Vector3()).add(delta);
+  reach(arm,targetWrist.toArray(),pole);
+  const mid=c.fingers[side][1]?.[0];if(mid){const wp=arm.hand.getWorldPosition(new T.Vector3()),len=wp.distanceTo(mid.getWorldPosition(new T.Vector3()));rotateToward(arm.hand,mid,wp.clone().addScaledVector(toward,len),.9);}
+ }
+ return goal.distanceTo(v(palmCenter(c,side)));
+}
 function express(c,beat,gaze,mood,t,variant){
  if(c.head){c.head.rotateX(beat.head[0]);c.head.rotateY(beat.head[1]);c.head.rotateZ(beat.head[2]);
  if(gaze){c.head.updateWorldMatrix(true,true);const direction=v(gaze).sub(c.head.getWorldPosition(new T.Vector3())).normalize(),forward=new T.Vector3(0,0,1).applyQuaternion(c.holder.getWorldQuaternion(new T.Quaternion())),a=Math.atan2(direction.x,direction.z)-Math.atan2(forward.x,forward.z);c.head.rotateY(clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.42,.42)*.66);c.head.rotateX(clamp(-Math.asin(clamp(direction.y,-1,1)),-.18,.18)*.45);}}
@@ -165,10 +183,10 @@ function groundWalk(c,x,z,yaw,distance,pose){
  const yawQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),forward=[Math.sin(yaw),0,Math.cos(yaw)],samples=[];
  for(const side of [-1,1]){
   const step=plantedFoot(distance,side,pose),base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ);goal.x+=x;goal.z+=z;
-  const leg=c.legs[side],actual=reach(leg,goal.toArray(),forward);
+  const leg=c.legs[side],before=leg.hand.getWorldPosition(new T.Vector3()),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),actual=reach(leg,goal.toArray(),forward);
   const parent=leg.hand.parent.getWorldQuaternion(new T.Quaternion()).invert(),pitch=new T.Quaternion().setFromAxisAngle(new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),step.pitch),rotation=pitch.multiply(yawQ.clone()).multiply(base.q);
   leg.hand.quaternion.copy(parent.multiply(rotation));leg.hand.updateWorldMatrix(true,true);
-  samples.push({side,plant:step.plant,error:actual?goal.distanceTo(v(actual)):null,goal:goal.toArray()});
+  samples.push({side,plant:step.plant,error:actual?goal.distanceTo(v(actual)):null,goal:goal.toArray(),actual,before:before.toArray(),hip:hip.toArray(),lengths:[hip.distanceTo(knee),knee.distanceTo(before)]});
  }
  return samples;
 }
@@ -277,7 +295,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -349,7 +367,7 @@ class World{
   const stage=this.sets.get(setKey);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false}=args;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
   const id=this.lens.realisticPilot?'pilot/'+pickRealistic(variant,this.location,pose):choose(this.location,variant,pose),wardrobe=this.lens.realisticPilot?realisticWardrobe(this.location):'original',key=id+'|'+variant+'|'+wardrobe+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);
@@ -366,14 +384,15 @@ class World{
    }
   }
   c.holder.updateMatrixWorld(true);
-  if(c.realistic&&!seated&&['walk','march','sneak'].includes(pose)){this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
+  if(c.realistic&&this.lens.gaitExperiment&&!seated&&['walk','march','sneak'].includes(pose)){this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
   const worldPoint=local=>{const q=v(local).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};
   for(const side of [-1,1]){
    const explicit=targets?.[side]||(side===contactSide?target:null);
    const dest=explicit||(profile.hands[side]?worldPoint(profile.hands[side]):null);
-   const grip=interaction==='high-five'?'open':interaction==='handshake'?'grasp':profile.grips[side]||'relaxed';
+   const grip=explicit&&contactGrip?contactGrip:interaction==='high-five'?'open':interaction==='handshake'?'grasp':profile.grips[side]||'relaxed';
    if(dest){
     // Reach the wrist behind the desired palm contact, not the contact itself.
+    if(c.realistic&&explicit&&contactDirection){const error=reachPalm(c,side,dest,grip,contactDirection);this.lastContacts.push({side,error,target:dest,actual:palmCenter(c,side),id:c.id});continue;}
     const toward=explicit&&interaction?new T.Vector3(-side*Math.cos(yaw),.05,side*Math.sin(yaw)):new T.Vector3(Math.sin(yaw),grip==='book'?.13:0,Math.cos(yaw));
     const wristGoal=v(dest).addScaledVector(toward,-.035);
     reach(c.arms[side],wristGoal.toArray(),[side*Math.cos(yaw),-.8,-side*Math.sin(yaw)]);
@@ -398,5 +417,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,lookFor,narrativeMood,prepare,prepareRealistic,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

@@ -606,7 +606,7 @@ const server=http.createServer(async (req,res)=>{
       res.writeHead(200,{'Content-Type':pathname.endsWith('.glb')?'model/gltf-binary':pathname.endsWith('.json')?'application/json':'text/plain; charset=utf-8','Content-Length':content.length,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(content);return;
     }
     // Public synthetic QA samples only. No user files or arbitrary paths.
-    if(req.method==='GET'&&/^\/studio-visual-proof\/(?:report\.json|realistic-audit\.json|realistic-pilot\.jpg|realistic-pilot\.webm|realistic-cast\.jpg|realistic-environment\.jpg|realistic-walk\.jpg|studio-batch-report\.json|(?:history|mystery|science|technology|travel|friendship)\.jpg|(?:studio|diagnostic)-(?:history|mystery|science|technology|travel|friendship)\.webm)$/.test(pathname)){
+    if(req.method==='GET'&&/^\/studio-visual-proof\/(?:report\.json|realistic-audit\.json|realistic-pilot\.jpg|realistic-pilot\.webm|realistic-cast\.jpg|realistic-environment\.jpg|realistic-walk\.jpg|realistic-contact\.jpg|studio-batch-report\.json|(?:history|mystery|science|technology|travel|friendship)\.jpg|(?:studio|diagnostic)-(?:history|mystery|science|technology|travel|friendship)\.webm)$/.test(pathname)){
       const file=new URL('.'+pathname,import.meta.url);let info;try{info=await stat(file);}catch{return fail(res,404,'Proof not available');}
       res.writeHead(200,{'Content-Type':pathname.endsWith('.json')?'application/json':pathname.endsWith('.jpg')?'image/jpeg':'video/webm','Content-Length':info.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});createReadStream(file).pipe(res);return;
     }
