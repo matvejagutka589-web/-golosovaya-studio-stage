@@ -1,4 +1,4 @@
-name: Studio 3D — six real browser exports
+name: Studio Asset 3D V5 — six real browser exports
 on:
   workflow_dispatch:
   push:
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Browser tools
         run: |
@@ -41,18 +41,19 @@ jobs:
               let ready=false;
               for(let i=0;i<12;i++){
                 const res=await page.goto(url+'?auto3d='+i,{waitUntil:'load',timeout:20000});
-                const state=await page.evaluate(()=>({version:window.Motion3D?.version,style:document.querySelector('#characterStyle')?.value,status:document.querySelector('#status')?.textContent}));
+                const state=await page.evaluate(()=>({version:window.StudioAsset3D?.version,ready:window.StudioAsset3D?.ready,style:document.querySelector('#characterStyle')?.value,status:document.querySelector('#status')?.textContent}));
                 fs.writeFileSync(out+'/deployment.json',JSON.stringify({status:res.status(),state,responses},null,2));
-                if(res.status()===200&&state.version>=6&&responses.some(r=>r.status===200)){ready=true;break;}
+                if(res.status()===200&&state.version>=5&&state.ready===true&&responses.some(r=>r.status===200)){ready=true;break;}
                 await page.waitForTimeout(4000);
               }
               assert.ok(ready,'Deployed WebGL renderer is unavailable');
-              await page.locator('#characterStyle').selectOption('3d');
+              await page.locator('#characterStyle').selectOption('asset3d');
+              await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
               await page.screenshot({path:out+'/preview.png'});
               await page.locator('#batchSix').click();
               const saved=new Set();
               const start=Date.now();
-              while(Date.now()-start<330000){
+              while(Date.now()-start<660000){
                 const links=await page.locator('#batchResult a[download]').evaluateAll(nodes=>nodes.map(a=>a.download));
                 for(const name of links){
                   if(saved.has(name)||!/^studio-(history|mystery|science|technology|travel|friendship)(\.webm|-frames\.png)$/.test(name)&&name!=='studio-batch-report.json')continue;
@@ -71,7 +72,7 @@ jobs:
               }
               const report=JSON.parse(fs.readFileSync(out+'/studio-batch-report.json','utf8'));
               assert.equal(report.ok,6);
-              for(const id of expected){assert.ok(saved.has('studio-'+id+'.webm'));assert.ok(report.results.find(r=>r.id===id&&r.renderer==='webgl-3d-v1'&&r.frames===360));}
+              for(const id of expected){assert.ok(saved.has('studio-'+id+'.webm'));assert.ok(report.results.find(r=>r.id===id&&r.renderer==='three-asset-v1'&&r.rendererVersion>=5&&r.lensMode==='three-depth-aware'&&r.frames===360));}
               assert.deepEqual(errors,[]);
             }finally{
               fs.writeFileSync(out+'/browser-errors.json',JSON.stringify(errors,null,2));
