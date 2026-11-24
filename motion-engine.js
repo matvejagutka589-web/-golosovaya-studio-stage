@@ -74,6 +74,7 @@ const EXTRA_PROFILES=[
 ].map(([name,shoulder,headX,headY,jacket,detail,hairStyle,coat,coatHi,skin,hair],i)=>Object.freeze({name,shoulder,headX,headY,neck:(i%5)-2,jacket,detail,hairStyle,coat,coatHi,skin,hair}));
 const CHARACTER_PROFILES=Object.freeze([...LEGACY_PROFILES,...EXTRA_PROFILES]);
 const characterId=v=>((Math.trunc(Number(v)||0)%CHARACTER_PROFILES.length)+CHARACTER_PROFILES.length)%CHARACTER_PROFILES.length;
+const ACTION_PROFILES=Object.freeze({"shrug":{"joints":[-82,60,-96,29,82,60,96,29],"amp":8,"rate":2.4},"cross-arms":{"joints":[-69,70,31,75,69,75,-32,82],"amp":2,"rate":1.4},"clap":{"joints":[-60,55,-9,42,60,55,9,42],"amp":12,"rate":5},"salute":{"joints":[-61,83,-58,117,77,15,37,-64],"amp":2,"rate":1.2},"stop":{"joints":[-61,83,-58,117,74,42,92,-10],"amp":4,"rate":2},"reach":{"joints":[-61,83,-58,117,81,41,125,33],"amp":7,"rate":2},"push":{"joints":[-75,63,-106,49,75,63,106,49],"amp":8,"rate":2.5},"pull":{"joints":[-78,68,-30,77,78,68,30,77],"amp":8,"rate":2.5},"lift":{"joints":[-72,74,-36,2,72,74,36,2],"amp":6,"rate":1.5},"carry":{"joints":[-72,88,-34,107,72,88,34,107],"amp":3,"rate":2},"cup":{"joints":[-61,83,-58,117,68,51,28,-1],"amp":2,"rate":1.8},"write":{"joints":[-65,76,-32,132,61,87,18,136],"amp":4,"rate":9},"draw":{"joints":[-65,76,-32,132,76,50,105,17],"amp":10,"rate":3},"camera":{"joints":[-67,42,-27,-40,67,42,27,-40],"amp":2,"rate":1.5},"search":{"joints":[-62,81,-58,116,74,12,41,-60],"amp":4,"rate":1.7},"open-door":{"joints":[-61,83,-58,117,85,63,123,70],"amp":10,"rate":1.7},"knock":{"joints":[-62,83,-58,117,78,20,97,4],"amp":9,"rate":7},"cover-face":{"joints":[-62,16,-24,-37,62,16,24,-37],"amp":2,"rate":1.8},"wipe-tears":{"joints":[-60,83,-58,117,61,17,20,-30],"amp":5,"rate":3},"whisper":{"joints":[-63,83,-59,117,70,22,40,-2],"amp":2,"rate":2},"explain":{"joints":[-78,52,-104,24,78,52,104,24],"amp":9,"rate":3},"argue":{"joints":[-74,45,-84,12,77,16,112,-28],"amp":12,"rate":5},"plead":{"joints":[-65,57,-14,28,65,57,14,28],"amp":4,"rate":2},"offer":{"joints":[-64,82,-60,117,83,65,108,66],"amp":4,"rate":2},"receive":{"joints":[-72,72,-32,62,72,72,32,62],"amp":5,"rate":2},"inspect":{"joints":[-68,75,-26,38,68,75,26,38],"amp":3,"rate":2},"point-down":{"joints":[-62,83,-58,117,78,95,116,134],"amp":4,"rate":2},"point-up":{"joints":[-62,83,-58,117,74,-8,103,-83],"amp":3,"rate":2},"stretch":{"joints":[-79,-2,-95,-84,79,-2,95,-84],"amp":7,"rate":1},"dance":{"joints":[-83,38,-115,-12,82,38,115,-12],"amp":19,"rate":5},"balance":{"joints":[-85,40,-126,39,85,40,126,39],"amp":5,"rate":2},"shovel":{"joints":[-63,72,-18,110,83,46,46,76],"amp":13,"rate":3},"hammer":{"joints":[-64,82,-36,125,72,4,77,-63],"amp":20,"rate":5},"sweep":{"joints":[-68,77,-25,121,70,73,25,103],"amp":12,"rate":3},"play-music":{"joints":[-75,47,-39,25,72,82,13,86],"amp":7,"rate":7},"book":{"joints":[-70,73,-35,61,70,73,35,61],"amp":3,"rate":2},"check-watch":{"joints":[-68,62,-10,49,65,70,-3,48],"amp":2,"rate":2},"type-phone":{"joints":[-69,75,-24,56,69,75,24,56],"amp":3,"rate":9},"take-note":{"joints":[-71,76,-31,89,69,87,18,85],"amp":5,"rate":8},"eat":{"joints":[-69,78,-35,105,68,38,20,0],"amp":4,"rate":3},"drink":{"joints":[-61,83,-58,117,69,34,18,-5],"amp":3,"rate":2},"applaud":{"joints":[-68,44,-12,31,68,44,12,31],"amp":14,"rate":6},"conduct":{"joints":[-82,24,-111,-8,77,2,107,-49],"amp":14,"rate":4},"shield":{"joints":[-70,37,-37,-17,70,37,37,-17],"amp":3,"rate":1.5},"hands-hips":{"joints":[-81,68,-41,102,81,68,41,102],"amp":2,"rate":1.3},"bow":{"joints":[-65,80,-45,117,65,80,45,117],"amp":2,"rate":1.2},"sit":{"joints":[-62,78,-31,125,62,78,31,125],"amp":2,"rate":1.5},"crouch":{"joints":[-67,75,-44,106,67,75,44,106],"amp":3,"rate":1.7},"jump":{"joints":[-79,14,-93,-47,79,14,93,-47],"amp":5,"rate":3},"march":{"joints":[-65,70,-44,88,65,70,44,88],"amp":7,"rate":4},"sneak":{"joints":[-70,52,-84,35,70,52,84,35],"amp":4,"rate":3},"turn":{"joints":[-66,76,-52,113,66,76,52,113],"amp":4,"rate":2}});
 const palettes={
  amber:{accent:'#ffb86c',accentDark:'#e27942',sky:'#081831',base:'#201929',secondary:'#4ee1cf',pink:'#ef739b'},
  cyan:{accent:'#5cebd2',accentDark:'#268e9d',sky:'#071728',base:'#1d1d30',secondary:'#ffb86c',pink:'#ea8cbe'},
@@ -534,10 +535,11 @@ class MotionEngine {
   const shadow=c.createRadialGradient(0,0,4,0,0,83);
   shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
   circle(c,0,0,83,shadow);c.restore();
-  const locomotion=pose==='run'||pose==='walk';
+  const custom=ACTION_PROFILES[pose];
+  const locomotion=['run','walk','march','sneak'].includes(pose);
   const identityPhase=characterId(variant)*.73;
   const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(walk*TAU)**2:
-   Math.sin(t*2.1+identityPhase)*.85;
+   Math.sin(t*2.1+identityPhase)*.85-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0);
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
   const outline='#101321';
@@ -550,12 +552,12 @@ class MotionEngine {
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
-  const bodyReaction=pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
+  const bodyReaction=pose==='bow'?.22:pose==='sneak'?.10:pose==='dance'?Math.sin(t*3)*.09:pose==='turn'?Math.sin(t*2)*.08:pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
    const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26,footX=hipX+step.x,footY=164-step.lift-bob;
+   const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164-step.lift-bob+(pose==='jump'?bob:0);
    const kneeX=hipX+step.x*.56,kneeY=129-step.lift*.38-bob*.45;
    line(c,hipX,103,kneeX,kneeY,'#121724',29);line(c,kneeX,kneeY,footX-3,footY-10,'#121724',27);
    sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
@@ -661,6 +663,7 @@ class MotionEngine {
     handX=side*72+drive*(running?39:26);
     handY=running?78-Math.max(0,Math.cos(phase))*10:107-Math.max(0,Math.cos(phase))*5;
    }
+   else if(custom){const j=side===-1?0:4,q=Math.sin(t*custom.rate+side*.8)*custom.amp;[elbowX,elbowY,handX,handY]=custom.joints.slice(j,j+4);elbowX+=q*.3;elbowY+=q*.4;handX+=q;handY+=q*.65;}
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
    // Blend all arm joints from neutral to the target pose. Smooth actionStrength
@@ -718,6 +721,16 @@ class MotionEngine {
    rounded(c,-11,-22,25,43,5,'#121927','#687d88',3);
    rounded(c,-7,-15,18,27,2,'#398a9f');rounded(c,-4,-9,12,3,1,P.accent);
    circle(c,2,17,2,'#adbfd0');c.restore();
+  }else if(['cup','drink','eat','write','draw','camera','book','take-note','type-phone','hammer','shovel','sweep','play-music'].includes(pose)){
+   c.save();c.translate(wrists[1].x,wrists[1].y);c.rotate(-.16+Math.sin(t*3)*.08);
+   if(['cup','drink','eat'].includes(pose)){rounded(c,-13,-22,25,29,4,'#d9b899',outline,2);circle(c,15,-8,7,null,'#d9b899',3);}
+   else if(['write','draw','take-note'].includes(pose)){line(c,-5,4,15,-27,'#d0ac69',4);}
+   else if(pose==='camera'){rounded(c,-22,-15,40,28,4,'#263344',outline,2);circle(c,0,-1,9,'#85aeb9',outline,2);}
+   else if(pose==='type-phone'){rounded(c,-12,-23,24,43,4,'#284c65',outline,2);}
+   else if(pose==='book'){rounded(c,-38,-22,45,45,3,'#a97b52',outline,2);line(c,-31,-14,0,-14,'#ecd9b7',2);}
+   else if(pose==='play-music'){rounded(c,-30,-14,35,43,12,'#a96d49',outline,2);line(c,0,0,44,-27,'#d1b582',6);}
+   else{line(c,0,10,12,-58,'#b28c5d',6);rounded(c,0,-63,24,12,2,'#71808a',outline,1);}
+   c.restore();
   }else if(pose==='think'){
    c.save();c.globalAlpha=.68;circle(c,43,-66,4,P.secondary);circle(c,51,-88,6,P.secondary);c.restore();
   }
@@ -984,6 +997,7 @@ class MotionEngine {
 }
 MotionEngine.stepCycle=stepCycle;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
+MotionEngine.actions=Object.freeze([...['idle','walk','run','type','point','gesture','celebrate','read','hold','phone','think','listen','recoil','nod','wave','handoff','handshake'],...Object.keys(ACTION_PROFILES)]);
 MotionEngine.characters=CHARACTER_PROFILES.map((p,id)=>({id,name:p.name||'Герой '+(id+1)}));
 window.MotionEngine=MotionEngine;window.MotionPalettes=Object.keys(palettes);
 })();
