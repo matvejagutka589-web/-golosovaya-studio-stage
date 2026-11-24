@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {resolveRig,rigCoverage} from './studio-rig-map.mjs';
 const revision='2fd9ec82fbe1613d40ae38aadcca3f410725f740',base='https://raw.githubusercontent.com/memoriesrohit/avatar-studio/'+revision+'/';
-const models=[['daniel_formal','8ef0dab613030fef266fc6a19521298e6f4f246e'],['sophia_formal','6301b282f68fd1f95f2e461313666647db3cd56a']];
+import {realisticCast as models} from './studio-realistic-cast.mjs';
 await mkdir('/app/studio-assets/pilot',{recursive:true});const audit=[];
 for(const [id,sha] of models){
  const b=execFileSync('curl',['-fsSL','--retry','2','--max-time','90',base+'models/'+id+'.glb'],{maxBuffer:24*1024*1024});
