@@ -792,7 +792,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,gaitDistance=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   const legExtra=this.options.characterStyle==='graphic'?33:0;
@@ -827,11 +827,14 @@ class MotionEngine {
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
   const gestureLean=graphic?(['read','book','write','take-note','inspect'].includes(pose)?.075:pose==='handoff'||pose==='handshake'?.085:pose==='recoil'?-.09:pose==='run'?.09:pose==='gesture'?.035:0):0;
   const bodyReaction=pose==='bow'?.22:pose==='sneak'?.10:pose==='dance'?Math.sin(t*3)*.09:pose==='turn'?Math.sin(t*2)*.08:pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
-  const weight=graphic?weightShift(pose,t,walk,acting,phase,identityPhase):{x:0,drop:0,counter:0};
+  const weight=graphic?weightShift(pose,t,Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.50:.62)/((pose==='run'?74:46)*scale):walk,acting,phase,identityPhase):{x:0,drop:0,counter:0};
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
-   const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
+   const stride=pose==='run'?74:46,stance=pose==='run'?.50:.62;
+   const grounded=graphic&&locomotion&&Number.isFinite(gaitDistance);
+   const gait=grounded?gaitDistance*stance/(stride*scale):walk;
+   const step=locomotion?stepCycle(gait+(i===1?0:.5),pose==='run'):{x:0,lift:0};
    const hipX=i*26+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
    const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
    const joint=editorial?solveJoint(hipX,103+weight.drop,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
@@ -982,7 +985,7 @@ class MotionEngine {
    }
    else if(walkpose){
     // Arms counter-swing opposite to the stepping leg with deliberate elbow flexion.
-    const running=pose==='run',phase=walk*TAU+(side===1?Math.PI:0),drive=Math.sin(phase)*(pose==='sneak'?.45:pose==='march'?1.22:1);
+    const running=pose==='run',cycle=graphic&&Number.isFinite(gaitDistance)?gaitDistance*(running?.50:.62)/((running?74:46)*scale):walk,phase=cycle*TAU+(side===1?Math.PI:0),drive=Math.sin(phase)*(pose==='sneak'?.45:pose==='march'?1.22:1);
     elbowX=side*65+drive*(running?24:15);
     elbowY=running?70+Math.cos(phase)*5:89+Math.cos(phase)*3;
     handX=side*72+drive*(running?39:26);
@@ -1182,7 +1185,7 @@ class MotionEngine {
   c.save();c.strokeStyle=hair;c.lineWidth=4;c.lineCap='round';
   for(const side of [-1,1]){
    const far=graphic?Math.max(0,side*yaw):0;
-   c.save();c.translate(side*20*far*.58,0);c.scale(1-far*.58,1);
+   c.save();if(graphic){c.translate(side*20*far*.58,0);c.scale(1-far*.58,1);}
    const a=side*10,b=side*30,baseline=-52+browDrift;
    const lift=surprise?-9:sad?side*-3:angry?side*4:happy?2:0;
    const mid=angry?side*4:sad?-5:surprise?-5:1;
@@ -1199,7 +1202,7 @@ class MotionEngine {
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
    const eyeX=side===-1?-29:11,far=graphic?Math.max(0,side*yaw):0;
-   c.save();const center=eyeX+8.5;c.translate(center,0);c.scale(1-far*.68,1);c.translate(-center,0);
+   c.save();if(graphic){const center=eyeX+8.5;c.translate(center,0);c.scale(1-far*.68,1);c.translate(-center,0);}
    // Almond-shaped lids instead of rectangular eyes. Clip the iris during blinks.
    c.save();c.beginPath();c.moveTo(eyeX,eyeY+eyeH*.55);
    c.quadraticCurveTo(eyeX+8.5,eyeY-eyeH*.38,eyeX+17,eyeY+eyeH*.5);
