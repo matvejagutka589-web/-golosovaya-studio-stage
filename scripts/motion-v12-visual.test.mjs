@@ -7,7 +7,7 @@ for(const file of ['motion-director.js','motion-quality.js']){
  vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),sandbox,{filename:file,timeout:10000});
 }
 const D=sandbox.window.MotionDirector,Q=sandbox.window.MotionQuality;
-assert.equal(D.version,15);
+assert.equal(D.version,16);
 assert.equal(Q.version,12);
 const stories=[
  'В старом архиве исследователь нашёл письмо. Затем прочитал его. Потом побежал за преступником по тёмному переулку. Разгадка оказалась неожиданной.',
