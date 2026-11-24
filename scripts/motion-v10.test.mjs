@@ -8,7 +8,7 @@ for(const path of ['motion-director.js','motion-soundscape.js','motion-quality.j
  vm.runInContext(readFileSync(new URL('../'+path,import.meta.url),'utf8'),scope,{filename:path,timeout:8000});
 }
 const director=scope.window.MotionDirector,sound=scope.window.MotionSoundscape,qa=scope.window.MotionQuality;
-assert.equal(director.version,9);
+assert.ok(director.version>=9,'Director must support V9 scene contract');
 assert.equal(sound.version,10);assert.equal(qa.version,10);
 const plan={version:3,duration:12,scenes:[
  {index:0,mode:'letter',pose:'read',start:0,end:2.6,transition:'cut',title:'Тайный документ',text:'Письмо'},
