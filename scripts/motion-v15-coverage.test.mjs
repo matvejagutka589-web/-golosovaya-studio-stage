@@ -149,3 +149,32 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  assert.equal(tested,600);
  assert.ok(drawCalls>200000);
  console.log('V19 DETAIL QA PASS: 600 identity/action/emotion combinations.');
+
+ // V20: all environmental detail layers must draw independently and stay deterministic.
+ const envOps=[];
+ const envCtx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{
+  get:(o,k)=>k in o?o[k]:(...args)=>envOps.push([k,...args]),
+  set:(o,k,v)=>{envOps.push(['set',k,v]);o[k]=v;return true;}
+ });
+ const envEngine=new E({getContext:()=>envCtx});
+ const envSignatures=[];
+ for(const kind of ['archive','cafe','home','office','workshop','alley','station','park']){
+  const snapshot=t=>{envOps.length=0;assert.equal(envEngine.setDetail(t,P,kind),true);
+   assert.ok(envOps.length>=15);return JSON.stringify(envOps);};
+  const a=snapshot(.5),b=snapshot(.5),later=snapshot(2.5);
+  assert.equal(a,b,'Background details must render deterministically');
+  if(['cafe','office','workshop','alley','park'].includes(kind))
+   assert.notEqual(a,later,'Expected independent environmental motion: '+kind);
+  envSignatures.push(a);
+ }
+ assert.equal(new Set(envSignatures).size,8);
+ assert.equal(envEngine.setDetail(0,P,'unknown'),false);
+ // An indoor story ending must still render the established indoor location.
+ const remembered=D.create('Друзья встретились в кафе. Он спросил про поезд. Она кивнула.',6);
+ const calledSets=[];
+ const oldInterior=envEngine.interior.bind(envEngine);
+ envEngine.interior=(t,p,kind)=>{calledSets.push(kind);return oldInterior(t,p,kind);};
+ envEngine.setOptions({plan:remembered,duration:6,captions:[],transitionStyle:'cut'});
+ envEngine.draw(5.5);
+ assert.equal(calledSets.at(-1),'cafe');
+ console.log('V20 WORLD QA PASS: 8 distinct deterministic environments, 5 animated layers and final-shot set continuity.');
