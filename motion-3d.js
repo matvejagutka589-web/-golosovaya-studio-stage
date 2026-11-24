@@ -96,27 +96,48 @@ function solve(a,goal,upper,lower,hint){
  const along=(upper*upper-lower*lower+d*d)/(2*d),height=Math.sqrt(Math.max(0,upper*upper-along*along));
  return {joint:add(a,add(mul(dir,along),mul(bend,height))),end:add(a,mul(dir,d))};
 }
-function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,prop=null,seated=false}){
+// Distance-driven gait: the stance foot moves backwards exactly as far
+// as the root moves forwards, rather than cycling on an unrelated clock.
+function gaitSample(distance,side,run=false){
+ const stride=run?.78:.49,stance=run?.43:.62,travel=stride*stance;
+ const q=((distance/stride+(side===1?0:.5))%1+1)%1;
+ if(q<stance)return {z:travel*.5-stride*q,lift:0,stance:true,pitch:mix(-.09,.15,q/stance)};
+ const u=(q-stance)/(1-stance);
+ return {z:mix(-travel*.5,travel*.5,smooth(u)),lift:(run?.145:.085)*Math.sin(Math.PI*u),stance:false,pitch:.25*Math.sin(Math.PI*2*u)};
+}
+function actingArc(p,pose){
+ const q=clamp(p),r=(a,b)=>smooth((q-a)/(b-a)),hold=r(.04,.24)*(1-r(.78,.99));
+ const jump=pose==='jump'?4*clamp((q-.26)/.42)*(1-clamp((q-.26)/.42)):0;
+ const load=pose==='jump'?r(.02,.15)*(1-r(.15,.26)):0,land=pose==='jump'?r(.68,.79)*(1-r(.79,.99)):0;
+ return {hold,jump,load,land,lean:pose==='recoil'?-.13*hold:pose==='inspect'||pose==='read'?.09*hold:pose==='reach'?.12*hold:0};
+}
+function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1}){
  const i=((Number(variant)||0)%32+32)%32,skin=skins[i%6],coat=i===10||i===15?'#d3dad3':palette[(i*5)%6],trouser='#303c43',h=1+(i%5-2)*.035,slim=.88+(i%4)*.06;
  const to=a=>[x+a[0]*Math.cos(yaw)+a[2]*Math.sin(yaw),a[1]*h,z-a[0]*Math.sin(yaw)+a[2]*Math.cos(yaw)];
+ const local=a=>{const v=sub(a,[x,0,z]);return [v[0]*Math.cos(yaw)-v[2]*Math.sin(yaw),v[1]/h,v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];};
  const ball=(p,s,c)=>w.ball(to(p),s.map(v=>v*h),c,yaw),box=(p,s,c)=>w.box(to(p),s.map(v=>v*h),c,yaw),rod=(a,b,d,c)=>w.rod(to(a),to(b),d*h,c);
- const gait=['walk','run','march','sneak'].includes(pose),phase=t*(pose==='run'?12:7),bob=gait?.032*Math.abs(Math.sin(phase)):0,hip=seated?.72:.96+bob,shoulder=hip+.53;
+ const gait=['walk','run','march','sneak'].includes(pose),run=pose==='run',phase=distance/(run?.78:.49)*Math.PI*2,arc=actingArc(p,pose);
+ const bob=gait?(run?.026:.013)*Math.cos(phase*2):0,hip=seated?.72:.935+bob+arc.jump*.32-arc.load*.12-arc.land*.10-(pose==='crouch'?.23*arc.hold:0),shoulder=hip+.53;
+ const sway=gait?.027*Math.cos(phase):.012*Math.sin(t*.83+i),lean=arc.lean+(gait?(run?.055:.025):0),breath=.006*Math.sin(t*2.1+i);
+ const upper=a=>[a[0]+sway*(a[1]-hip)/.53,a[1],a[2]+lean*(a[1]-hip)/.53];
  // Ground contact ellipse is geometry, not a screen-space sprite.
  w.ball([x,.012,z],[.73,.018,.47],'#414a47');
  const mesh=(type,p,s,c)=>w.draw(type,to(p),s.map(v=>v*h),c,yaw);
- mesh('jacket',[0,hip+.235,0],[.45*slim,.64,.28],coat);
+ mesh('jacket',upper([0,hip+.235,0]),[.45*slim,.64,.28+breath],coat);
  mesh('pants',[0,hip-.065,0],[.36*slim,.23,.25],trouser);
  // Collar, shirt, lapels and closure are physical details on the torso.
  const formal=[10,12,15,20,21,30].includes(i),lining=formal?'#d7d8cf':'#35474d';
- box([0,shoulder-.075,.119],[.105,.18,.025],lining);
- for(const side of [-1,1]){w.rod(to([side*.115,shoulder-.025,.102]),to([side*.025,shoulder-.20,.146]),.038*h,coat);if(formal)box([side*.108,hip+.18,.142],[.075,.055,.018],coat);}
- for(let k=0;k<3;k++)ball([0,hip+.12+k*.085,.15],[.017,.017,.012],'#555858');
- rod([0,shoulder-.02,0],[0,shoulder+.15,0],.13,skin);
- const headY=shoulder+.27;
- mesh('head',[0,headY,0],[.26+(i%4)*.012,.34+(i%5)*.009,.28],skin);if(i===10||i===11){for(const side of [-1,1])ball([side*.12,headY+.05,-.02],[.075,.17,.25],'#b8b6ae');}else{mesh('haircap',[0,headY+.105,-.023],[.29,.23,.30],hair[i%6]);if([9,13,19,24,27,29].includes(i))ball([0,headY-.09,-.095],[.25,.40,.15],hair[i%6]);}
+ box(upper([0,shoulder-.075,.119]),[.105,.18,.025],lining);
+ for(const side of [-1,1]){w.rod(to(upper([side*.115,shoulder-.025,.102])),to(upper([side*.025,shoulder-.20,.146])),.038*h,coat);if(formal)box(upper([side*.108,hip+.18,.142]),[.075,.055,.018],coat);}
+ for(let k=0;k<3;k++)ball(upper([0,hip+.12+k*.085,.15]),[.017,.017,.012],'#555858');
+ rod(upper([0,shoulder-.02,0]),upper([0,shoulder+.15,0]),.13,skin);
+ const headY=shoulder+.27+(pose==='nod'?.024*Math.sin(p*Math.PI*2):0),headYaw=pose==='inspect'||pose==='read'?-.09:pose==='recoil'?-.22*arc.hold:.10*Math.sin(t*.84+i);
+ const headPoint=a=>{const dx=a[0],dz=a[2];return upper([dx*Math.cos(headYaw)+dz*Math.sin(headYaw),a[1],-dx*Math.sin(headYaw)+dz*Math.cos(headYaw)]);};
+ const hb=(p,s,c)=>w.ball(to(headPoint(p)),s.map(v=>v*h),c,yaw+headYaw),hm=(type,p,s,c)=>w.draw(type,to(headPoint(p)),s.map(v=>v*h),c,yaw+headYaw),hx=(p,s,c)=>w.box(to(headPoint(p)),s.map(v=>v*h),c,yaw+headYaw);
+ hm('head',[0,headY,0],[.26+(i%4)*.012,.34+(i%5)*.009,.28],skin);if(i===10||i===11){for(const side of [-1,1])hb([side*.12,headY+.05,-.02],[.075,.17,.25],'#b8b6ae');}else{hm('haircap',[0,headY+.105,-.023],[.29,.23,.30],hair[i%6]);if([9,13,19,24,27,29].includes(i))hb([0,headY-.09,-.095],[.25,.40,.15],hair[i%6]);}
  // Hair, ears, eyes and nose are actual geometry in the head frame.
- const blink=Math.pow(Math.max(0,Math.cos(t*1.53+i*.37)),100);for(const side of [-1,1]){ball([side*.135,headY-.025,0],[.043,.068,.045],skin);ball([side*.055,headY+.015,.126],[.044,.018*(1-.93*blink),.012],'#d8d3c9');ball([side*.055+.004*Math.sin(t*.8+i),headY+.015,.134],[.018,.017*(1-.93*blink),.007],'#323a3c');box([side*.054,headY+.039,.124],[.055,.008,.012],hair[i%6]);}
- ball([0,headY-.036,.144],[.048,.066,.053],skin);ball([0,headY-.092,.119],[.073,.013+.006*Math.sin(t*8)**2,.017],'#70453f');if([9,10,15,20,27].includes(i)){for(const side of [-1,1]){box([side*.055,headY+.045,.148],[.065,.012,.015],'#65564d');box([side*.055,headY-.012,.148],[.065,.009,.015],'#65564d');}box([0,headY+.018,.148],[.035,.01,.015],'#65564d');}
+ const blink=Math.pow(Math.max(0,Math.cos(t*1.53+i*.37)),100);for(const side of [-1,1]){hb([side*.135,headY-.025,0],[.043,.068,.045],skin);hb([side*.055,headY+.015,.126],[.044,.018*(1-.93*blink),.012],'#d8d3c9');hb([side*.055+.004*Math.sin(t*.8+i),headY+.015,.134],[.018,.017*(1-.93*blink),.007],'#323a3c');hx([side*.054,headY+.039,.124],[.055,.008,.012],hair[i%6]);}
+ hb([0,headY-.036,.144],[.048,.066,.053],skin);hb([0,headY-.092,.119],[.073,.013+.006*Math.sin(t*8)**2,.017],'#70453f');if([9,10,15,20,27].includes(i)){for(const side of [-1,1]){hx([side*.055,headY+.045,.148],[.065,.012,.015],'#65564d');hx([side*.055,headY-.012,.148],[.065,.009,.015],'#65564d');}hx([0,headY+.018,.148],[.035,.01,.015],'#65564d');}
  const hands={};
  const bendLimb=(a,b,upper,lower,hint,radii,color)=>{
   const q=solve(a,b,upper,lower,hint),j=q.joint,e=q.end;
@@ -124,22 +145,30 @@ function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,prop=
   w.limb(points,radii.map(v=>v*h),color);return e;
  };
  for(const side of [-1,1]){
-  const swing=gait?Math.sin(phase+side*Math.PI*.5):0,foot=[side*.11,seated?.12:.085+Math.max(0,swing)*.11,gait?swing*.22:seated?.31:0];
-  const ankle=bendLimb([side*.11,hip,0],foot,.46,.44,[0,0,1],[.09,.082,.066,.065,.063,.052,.043].map(v=>v*slim),trouser);
+  const step=gait?gaitSample(distance,side,run):{z:0,lift:0,stance:true,pitch:0},swing=gait?step.z/(run?.20:.16):0,foot=[side*.11,seated?.12:.065+step.lift+arc.jump*.32,gait?step.z/h:seated?.31:0];
+  const ankle=bendLimb([side*.11,hip,0],foot,.48,.46,[0,0,1],[.09,.082,.066,.065,.063,.052,.043].map(v=>v*slim),trouser);
   mesh('shoe',add(ankle,[0,-.025,.065]),[.14,.105,.26],'#282e34');
-  let elbow=[side*.27,shoulder-.27,gait?-swing*.14:.02],hand=[side*.25,shoulder-.52,gait?-swing*.24:.04];
-  if(['book','read','inspect','type','write'].includes(pose)){elbow=[side*.23,shoulder-.24,.16];hand=[side*.12,shoulder-.32,.35];}
-  if(['handoff','handshake','reach','wave','recoil','point','gesture'].includes(pose)){const q=smooth(p/.3)*smooth((1-p)/.15);elbow=[side*.28,shoulder-.15*q,.12*q];hand=[side*.22,shoulder-.48+q*(pose==='wave'?.72:.24),.04+q*.34];}
-  if(target&&side===1){const local=sub(target,[x,0,z]);hand=[local[0]*Math.cos(yaw)-local[2]*Math.sin(yaw),local[1]/h,local[0]*Math.sin(yaw)+local[2]*Math.cos(yaw)];elbow=[mix(side*.23,hand[0],.43),mix(shoulder-.10,hand[1],.45),mix(0,hand[2],.53)];}
-  const a=[side*.22*slim,shoulder-.05,0],goal=hand;const wrist=bendLimb(a,goal,.30,.28,[side*.65,-.45,.35],[.071,.065,.052,.052,.049,.043,.038],coat);hands[side]=wrist;ball(wrist,[.072,.102,.058],skin);
+  let hand=[side*.25,shoulder-.52,gait?-swing*(run?.26:.15):.04+.009*Math.sin(t*1.6+side+i)];
+  if(['book','read','inspect','type','write'].includes(pose)){hand=[side*.12,shoulder-.32,.35];if(pose==='write'||pose==='type'){hand[1]+=.012*Math.sin(t*(pose==='type'?17:6)+side);hand[2]+=.015*Math.sin(t*4+side);}}
+  if(['handoff','handshake','reach','wave','recoil','point','gesture'].includes(pose)){const q=arc.hold,active=side===contactSide||pose==='recoil';if(active){hand=[side*(.22+(pose==='recoil'?.15:.02)*q),shoulder-.48+q*(pose==='wave'?.66:pose==='recoil'?.45:.24),.04+q*.34];if(pose==='gesture')hand[1]+=.04*q*Math.sin(p*Math.PI*4);if(pose==='wave')hand[0]+=.055*q*Math.sin(p*Math.PI*6);}}
+  if(pose==='jump')hand=[side*.24,shoulder-.50+arc.jump*.65,.03+arc.jump*.15];
+  if(pose==='carry'||pose==='lift')hand=[side*.15,shoulder-.40+arc.hold*.05,.31];
+  if(pose==='think'&&side===1)hand=[.08,shoulder+.12,.16];
+  if(pose==='camera')hand=[side*.10,shoulder+.16,.20];
+  hand=upper(hand);
+  const destination=targets?.[side]||(side===contactSide?target:null);if(destination)hand=local(destination);
+  const a=upper([side*.22*slim,shoulder-.05,0]),goal=hand;const wrist=bendLimb(a,goal,.30,.28,[side*.65,-.45,.35],[.071,.065,.052,.052,.049,.043,.038],coat);hands[side]=wrist;ball(wrist,[.072,.102,.058],skin);
  }
  if(prop==='sample'){const at=mul(add(hands[-1],hands[1]),.5);w.draw('cylinder',to(add(at,[0,.08,.035])),[.075,.24,.075],'#73bbab',yaw);mesh('shoe',add(at,[0,.20,.035]),[.078,.035,.078],'#435c60');}
  if(prop==='book'||pose==='book'||pose==='read'){const at=mul(add(hands[-1],hands[1]),.5);box(add(at,[0,.04,.035]),[.32,.22,.045],'#8a6045');box(add(at,[0,.04,.060]),[.29,.20,.015],'#e2d2ac');}
- if(prop==='envelope'){if(target)w.box(add(to(hands[1]),[0,.045,.03]),[.28,.17,.025],'#d4b88b',yaw);else box([.12,shoulder-.29,.34],[.28,.17,.025],'#d4b88b');}
+ if(prop==='envelope'){w.box(add(to(hands[contactSide]),[0,.045,.03]),[.28,.17,.025],'#d4b88b',yaw);}
+ if(pose==='camera'){const at=mul(add(hands[-1],hands[1]),.5);box(at,[.21,.13,.11],'#26353c');w.draw('cylinder',to(add(at,[0,0,.083])),[.10,.11,.10],'#465d66',yaw,[[Math.cos(yaw),0,-Math.sin(yaw)],[Math.sin(yaw),0,Math.cos(yaw)],[0,-1,0]]);}
+ if(pose==='carry'||pose==='lift'){const at=mul(add(hands[-1],hands[1]),.5);box(add(at,[0,.06,.06]),[.37,.28,.28],'#96774e');}
+ return {hands:{'-1':to(hands[-1]),'1':to(hands[1])}};
 }
 function render(engine,seconds){
  const plan=engine.options.plan;if(!plan?.scenes?.length)return false;
- const s=plan.scenes.find(q=>seconds>=q.start&&seconds<q.end)||plan.scenes.at(-1),m=s.semantic?.mode||s.mode,p=clamp((seconds-s.start)/(s.end-s.start)),id=s.location||'office',pose=s.pose||'idle';
+ const s=plan.scenes.find(q=>seconds>=q.start&&seconds<q.end)||plan.scenes.at(-1),m=s.semantic?.mode||s.mode,shot=clamp((seconds-s.start)/(s.end-s.start)),eventStart=s.composition?.eventStart??s.start,eventEnd=s.composition?.eventEnd??s.end,p=clamp((seconds-eventStart)/Math.max(.01,eventEnd-eventStart)),id=s.location||'office',pose=s.pose||'idle';
  const weather=s.atmosphere||'clear',sky=weather==='rain'?'#637987':weather==='sunset'?'#d4ad82':['basement','archive'].includes(id)?'#73736d':'#a3b6ba';
  const group=m==='group',pair=m==='pair'||m==='dialogue',moving=['walk','run','march','sneak'].includes(pose)||m==='chase';
  const zoom=group?8.6:pair?6.7:m==='device'?6.8:4.9,angle=(m==='device'?.48:pair?.06:m==='evidence'?-.27:.16)+(p-.5)*.11;
@@ -147,14 +176,20 @@ function render(engine,seconds){
  const eye=[target[0]+Math.sin(angle)*zoom,2.25+(group?.42:0),Math.cos(angle)*zoom];
  const w=shared||(shared=new World());w.start(engine.canvas.width,engine.canvas.height,eye,target,sky,weather==='rain'?[.2,1,.4]:[-.6,1,.7],group?.75:.66);
  set(w,id,seconds);
- const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop};
+ const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:s.emotion};
  if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.62,z-.14],[.78,.10,.5],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z-.14],[x+side*.30,.62,z-.14],.05,'#555b58');}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
- else if(pair){const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),hand=[0,kind==='high-five'?1.7:1.23,.12],contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind);actor(w,{...A,x:-.70,yaw:.72,pose:kind==='high-five'?'wave':contact?'handoff':pose,target:contact?[mix(-.43,hand[0],q),hand[1],.12]:null});actor(w,{...A,x:.70,yaw:-.72,variant:s.secondaryVariant,pose:contact?'handoff':'idle',target:contact?[mix(.43,hand[0],q),hand[1],.12]:null});if(['gift','key','book-exchange','tool-exchange'].includes(kind)){const q2=smooth((p-.43)/.12),xx=mix(mix(-.43,0,q),mix(.43,0,q),q2);w.box([xx,1.27,.13],kind==='gift'?[.22,.2,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');}}
- else if(m==='device'){w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,target:[.2,.9,.55]});}
+ else if(pair){
+  const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind),exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
+  const high=kind==='high-five',pump=kind==='handshake'?Math.sin(p*Math.PI*6)*.025*q:0,yy=(high?1.58:1.23)+pump;
+  const xa=-.43,xb=.43,receive=exchange?smooth((p-.51)/.27):0;
+  const aa=actor(w,{...A,x:xa,yaw:.65,pose:high?'wave':contact?'handoff':pose,contactSide:1,target:contact?[mix(-.24,-.022,q),yy,.23]:null});
+  const bb=actor(w,{...A,x:xb,yaw:-.65,variant:s.secondaryVariant,pose:contact?'handoff':'idle',contactSide:-1,target:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
+  if(exchange){const q2=smooth((p-.43)/.12),at=add(mul(aa.hands[1],1-q2),mul(bb.hands[-1],q2));w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
+ } else if(m==='device'){w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
- else{actor(w,{...A,x:moving?mix(-.85,.85,smooth(p)):0,yaw:moving?.9:.15,pose:m==='letter'?'read':pose});if(m==='chase')actor(w,{...A,x:mix(-1.6,.1,smooth(p)),z:-.6,yaw:.9,variant:s.secondaryVariant,pose:'run'});}
+ else{const d=moving?1.7*smooth(p):0;actor(w,{...A,x:moving?-.85+d:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':pose});if(m==='chase')actor(w,{...A,x:-1.6+d,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
  const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(weather==='rain'||weather==='fog'||weather==='storm')engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed='webgl-3d-v1';return true;
 }
-window.Motion3D={render,version:2,geometry,model,view,perspective,solve};
+window.Motion3D={render,version:3,geometry,model,view,perspective,solve,gaitSample,actingArc};
 const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(this.options.characterStyle==='3d'){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
 })();
