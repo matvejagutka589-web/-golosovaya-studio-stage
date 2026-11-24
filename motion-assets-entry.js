@@ -2,6 +2,10 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
 
@@ -100,12 +104,56 @@ function animate(c,pose,t,p){
  if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);if(c.head&&pose==='gesture')c.head.rotateY(.08*Math.sin(p*Math.PI*2));
  c.holder.updateMatrixWorld(true);
 }
-function texture(kind){
- const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),im=x.createImageData(128,128);
- let seed=kind==='wood'?13:42;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- for(let y=0;y<128;y++)for(let i=0;i<128;i++){const k=(y*128+i)*4,n=random(),a=kind==='wood'?Math.sin(i*.47+Math.sin(y*.10)*1.7)*12:kind==='fabric'?((i%3===0||y%3===0)?-9:3):0,g=225+n*24+a;im.data[k]=im.data[k+1]=im.data[k+2]=clamp(g,0,255);im.data[k+3]=255;}
- x.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;return t;
+// Coherent material profiles, no random frame-to-frame noise. The grade
+// operates in linear light before the Three.js ACES/output conversion.
+const LOOKS={
+ archive:{key:2.4,hemi:1.12,fill:.65,rim:1.15,exposure:1.06,warm:0xffd4a2,cool:0xbacdde,fog:[8,27],grade:[1.05,1,.94],sat:.94,practical:0xffbc77},
+ basement:{key:1.55,hemi:.88,fill:.78,rim:1.45,exposure:1.03,warm:0xe8d9bd,cool:0xa5c5d8,fog:[5,19],grade:[.96,1.01,1.045],sat:.82,practical:0xffc997},
+ alley:{key:1.85,hemi:1.10,fill:.85,rim:1.5,exposure:1.06,warm:0xcbdce5,cool:0x8bbad8,fog:[6,24],grade:[.94,1.01,1.06],sat:.87,practical:0xffca85},
+ factory:{key:2.1,hemi:1.1,fill:.67,rim:1.2,exposure:1.08,warm:0xffdfaf,cool:0xc1dbe8,fog:[9,30],grade:[1.02,1,.97],sat:.88},
+ laboratory:{key:2.25,hemi:1.30,fill:.80,rim:.9,exposure:1.07,warm:0xf2f5ec,cool:0xc2e8ff,fog:[11,35],grade:[.97,1.02,1.035],sat:.92,practical:0xb6e7ff},
+ school:{key:2.2,hemi:1.25,fill:.72,rim:.8,exposure:1.08,warm:0xffe3c2,cool:0xc5e3ff,fog:[10,32],grade:[1.025,1,.97],sat:.99},
+ 'server-room':{key:1.8,hemi:1.12,fill:.85,rim:1.4,exposure:1.08,warm:0xc8e5ff,cool:0x9adfe5,fog:[8,27],grade:[.94,1.025,1.06],sat:.90,practical:0x79daff},
+ office:{key:2.1,hemi:1.25,fill:.7,rim:1,exposure:1.09,warm:0xffe7ca,cool:0xc4dbef,fog:[10,32],grade:[1.02,1,.98],sat:.98},
+ garage:{key:2,hemi:1.08,fill:.78,rim:1.2,exposure:1.07,warm:0xffdab3,cool:0xb4cddb,fog:[8,25],grade:[1.025,1,.96],sat:.90},
+ station:{key:2.4,hemi:1.3,fill:.65,rim:1,exposure:1.08,warm:0xffe3b9,cool:0xc6e4ff,fog:[13,40],grade:[1.02,1,.98],sat:.98},
+ bridge:{key:2.65,hemi:1.3,fill:.65,rim:1.1,exposure:1.10,warm:0xffe8c3,cool:0xc9eaff,fog:[12,45],grade:[1.02,1,.98],sat:1.02},
+ mountain:{key:2.8,hemi:1.4,fill:.67,rim:1.2,exposure:1.10,warm:0xffecd5,cool:0xc3e6ff,fog:[10,40],grade:[.99,1.02,1.04],sat:1.03},
+ beach:{key:2.65,hemi:1.4,fill:.65,rim:1.25,exposure:1.11,warm:0xffdfa6,cool:0xc4e5ff,fog:[12,42],grade:[1.045,1,.95],sat:1.04},
+ cafe:{key:2.15,hemi:1.15,fill:.7,rim:1.25,exposure:1.08,warm:0xffcc91,cool:0xd1def0,fog:[8,27],grade:[1.05,1,.94],sat:1.02,practical:0xffb96b},
+ square:{key:2.5,hemi:1.3,fill:.7,rim:1.05,exposure:1.10,warm:0xffe3b9,cool:0xc2e0ff,fog:[12,38],grade:[1.025,1,.97],sat:1.01}
+};
+function lookFor(id,weather){
+ const l={...(LOOKS[id]||LOOKS.office)};
+ if(weather==='rain'||weather==='storm'){l.key*=.78;l.hemi*=1.08;l.fill*=1.14;l.warm=0xd5e6f3;l.cool=0xa1c6e1;l.grade=[.94,1.01,1.065];l.sat*=.88;l.fog=[5,20];}
+ if(weather==='fog'){l.fog=[3.8,16];l.key*=.82;l.hemi*=1.10;l.sat*=.85;}
+ if(weather==='sunset'){l.warm=0xffbf82;l.cool=0xa8c6f1;l.grade=[1.06,1,.94];l.rim*=1.18;}
+ return l;
 }
+function surface(kind){
+ const size=256,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const ctx=canvas.getContext('2d'),im=ctx.createImageData(size,size),bump=new Uint8Array(size*size);
+ const hash=(a,b)=>{let q=Math.sin(a*127.1+b*311.7+17.1)*43758.5453123;return q-Math.floor(q);};
+ const noise=(x,y,step)=>{const ix=Math.floor(x/step),iy=Math.floor(y/step),fx=smooth(x/step-ix),fy=smooth(y/step-iy);return mix(mix(hash(ix,iy),hash(ix+1,iy),fx),mix(hash(ix,iy+1),hash(ix+1,iy+1),fx),fy);};
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=y*size+x,n=.58*noise(x,y,32)+.28*noise(x,y,9)+.14*hash(x,y);
+  let height=n,albedo=.88+.12*n;
+  if(kind==='wood'){const grain=.5+.5*Math.sin(x*.19+noise(x,y,51)*5+Math.sin(y*.035)*1.7);height=.66*n+.34*grain;albedo=.80+.17*height;}
+  if(kind==='fabric'){const weave=((x%4===0)||(y%4===0))?.34:.72;height=.78*weave+.22*n;albedo=.89+.09*height;}
+  if(kind==='metal'){height=.40+.17*hash(x,Math.floor(y/3));albedo=.91+.08*n;}
+  if(kind==='paper'){height=.48+.13*hash(x,y);albedo=.91+.08*n;}
+  if(kind==='sand'){height=.42*n+.58*hash(x,y);albedo=.83+.16*height;}
+  const k=i*4,c=Math.round(clamp(albedo)*255);im.data[k]=im.data[k+1]=im.data[k+2]=c;im.data[k+3]=255;bump[i]=Math.round(clamp(height)*255);
+ }
+ ctx.putImageData(im,0,0);const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=2;
+ const heights=new T.DataTexture(bump,size,size,T.RedFormat,T.UnsignedByteType);heights.wrapS=heights.wrapT=T.RepeatWrapping;heights.magFilter=T.LinearFilter;heights.minFilter=T.LinearFilter;heights.needsUpdate=true;
+ return {map,bump:heights};
+}
+const GradeShader={
+ uniforms:{tDiffuse:{value:null},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.095}},
+ vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform sampler2D tDiffuse;uniform vec3 tint;uniform float saturation,edge;varying vec2 uv0;void main(){vec3 c=texture2D(tDiffuse,uv0).rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,saturation)*tint;vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));gl_FragColor=vec4(max(c,vec3(0.)),1.);}'
+};
 class World{
  constructor(){
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -117,26 +165,28 @@ class World{
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
-  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.textures={wood:texture('wood'),stone:texture('stone'),fabric:texture('fabric')};this.shadows=true;this.usePost=false;
+  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
+  this.composer=new EffectComposer(this.renderer,new T.WebGLRenderTarget(1,1,{type:T.UnsignedByteType,depthBuffer:true}));this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new ShaderPass(GradeShader);this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
+  this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  if(this.canvas.width!==w||this.canvas.height!==h)this.renderer.setSize(w,h,false);
+  if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();
-  this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.staticRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
+  this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.staticRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
   for(const c of this.characters.values())c.used=false;
  }
  geom(type){
-  if(!this.geometry.has(type)){const data=window.Motion3D.geometry(type),g=new T.BufferGeometry(),pos=[],norm=[];for(let i=0;i<data.length;i+=6){pos.push(data[i],data[i+1],data[i+2]);norm.push(data[i+3],data[i+4],data[i+5]);}g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));this.geometry.set(type,g);}
+  if(!this.geometry.has(type)){const data=window.Motion3D.geometry(type),g=new T.BufferGeometry(),pos=[],norm=[];for(let i=0;i<data.length;i+=6){pos.push(data[i],data[i+1],data[i+2]);norm.push(data[i+3],data[i+4],data[i+5]);}g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i]+.5,pos[i+2]+.5);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));this.geometry.set(type,g);}
   return this.geometry.get(type);
  }
  mat(col,type,unlit=0){
   const key=col+'|'+type+'|'+unlit;if(this.materials.has(key))return this.materials.get(key);
   const wood=/^#(?:76|95|a3|65|9b|a5|8d|b4|80|83|ad|96|b7)/.test(col),metal=['#435c60','#465d66','#374c55','#536a73','#52636a'].includes(col);
-  const m=new T.MeshStandardMaterial({color:col,roughness:metal?.36:.82,metalness:metal?.55:0,envMapIntensity:metal?.45:.25});
+  const m=new T.MeshStandardMaterial({color:col,roughness:metal?.43:.86,metalness:metal?.48:0,envMapIntensity:metal?.43:.24});
   if(unlit){m.emissive.set(col);m.emissiveIntensity=.8;}
-  if(type==='box'||type==='ridge'||type==='rock'){m.map=wood?this.textures.wood:this.textures.stone;m.bumpMap=m.map;m.bumpScale=.008;}
+  if(type==='box'||type==='ridge'||type==='rock'){const tex=this.textures[metal?'metal':wood?'wood':'stone'];m.map=tex.map;m.bumpMap=tex.bump;m.bumpScale=metal?.0025:wood?.0045:.008;}
   this.materials.set(key,m);return m;
  }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
@@ -171,7 +221,7 @@ class World{
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
  staticSet(id,build){
-  this.location=id;
+  this.location=id;const look=lookFor(id,this.weather);this.key.intensity=look.key;this.hemi.intensity=look.hemi;this.fill.intensity=look.fill;this.rim.intensity=look.rim;this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?2.4:0;this.practical.color.set(look.practical||0xffffff);
   if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
@@ -217,8 +267,8 @@ class World{
   // Keep at most 16 live cloned rigs, reuse across frames; shared imported
   // geometry/textures belong to the asset library, never dispose them here.
   if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
-  this.renderer.render(this.scene,this.camera);
+  this.composer.render(0);
  }
 }
-window.StudioAsset3D={version:3,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:4,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
