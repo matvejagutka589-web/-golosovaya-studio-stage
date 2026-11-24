@@ -53,6 +53,29 @@ try{
  report.lowMotion=report.results.actions.filter(x=>x.motion<.12).map(x=>x.pose);
  report.artisticQualityVerified=false;
  await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
+ // Eight crowd types in one deterministic 12-second movie, real Canvas and FFmpeg.
+ const groupCases=[['march','square'],['audience','theatre'],['queue','station'],['meeting','office'],['dance','park'],['workers','factory'],['classroom','school'],['crowd','market']];
+ const framesDir=join(out,'group-frames');await mkdir(framesDir,{recursive:true});
+ await page.evaluate(cases=>{
+  const canvas=document.createElement('canvas'),engine=new window.MotionEngine(canvas);
+  engine.setResolution(720,1280);
+  const plan={version:3,seed:31,duration:12,scenes:cases.map(([group,location],i)=>({index:i,start:i*1.5,end:(i+1)*1.5,mode:i===cases.length-1?'reveal':'group',group,location,camera:i%2?'track':'push',shot:'wide',transition:'cut',variant:8,secondaryVariant:11,pose:'gesture',emotion:'focus',text:group}))};
+  if(!window.MotionDirector.validate(plan))throw Error('Invalid crowd montage');
+  engine.setOptions({plan,duration:12,captions:[],transitionStyle:'cut',cinemaGrade:'cinema'});
+  window.__groupProof={engine,canvas};
+ },groupCases);
+ for(let i=0;i<288;i++){
+  const data=await page.evaluate(t=>{const {engine,canvas}=window.__groupProof;engine.draw(t);return canvas.toDataURL('image/jpeg',.88).split(',')[1];},i/24);
+  await writeFile(join(framesDir,'frame-'+String(i).padStart(4,'0')+'.jpg'),Buffer.from(data,'base64'));
+ }
+ const mp4=join(out,'group-proof.mp4');
+ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate','24','-i',join(framesDir,'frame-%04d.jpg'),'-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',mp4],{timeout:90000});
+ const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',mp4],{encoding:'utf8'}));
+ assert.equal(Number(probe.streams[0].nb_read_frames),288);assert.equal(probe.streams[0].width,720);assert.equal(probe.streams[0].height,1280);assert.equal(probe.streams[0].avg_frame_rate,'24/1');assert.ok(Math.abs(Number(probe.format.duration)-12)<.1);
+ execFileSync('ffmpeg',['-v','error','-i',mp4,'-f','null','-'],{timeout:60000});
+ await writeFile(join(out,'group-report.json'),JSON.stringify({cases:groupCases,probe,artisticQualityVerified:false},null,2));
+ await (await import('node:fs/promises')).rm(framesDir,{recursive:true,force:true});
+ console.log('GROUP VIDEO PASS: 8 scene types, 288 real rendered frames, 720p, 24 fps');
  assert.deepEqual(errors,[]);
  console.log('ATLAS PASS',JSON.stringify({characters:32,actions:69,environments:42,lowMotion:report.lowMotion,plan:report.plan.scenes.map(s=>[s.pose,s.location])}));
 }finally{await browser.close()}
