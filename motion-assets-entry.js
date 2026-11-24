@@ -166,7 +166,7 @@ class World{
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
   this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
-  this.composer=new EffectComposer(this.renderer,new T.WebGLRenderTarget(1,1,{type:T.UnsignedByteType,depthBuffer:true}));this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new ShaderPass(GradeShader);this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
+  const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;this.composer=new EffectComposer(this.renderer,new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true}));this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new ShaderPass(GradeShader);this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
  }
