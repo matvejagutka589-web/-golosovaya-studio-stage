@@ -1,0 +1,40 @@
+name: V24 script to MP4 end-to-end (no voice)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-engine.js'
+      - 'motion-director.js'
+      - 'motion-quality.js'
+      - 'motion-cinema.js'
+      - 'motion-lab-ui.js'
+      - 'motion-lab.html'
+      - 'scripts/motion-director.test.mjs'
+      - 'scripts/motion-v24-e2e.mjs'
+      - '.github/workflows/motion-v24-e2e.yml'
+permissions:
+  contents: read
+jobs:
+  story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Director and structural regression (independent of audio tests)
+        run: |
+          node scripts/motion-v15-coverage.test.mjs
+          node scripts/motion-director.test.mjs
+      - name: Install free browser test dependencies
+        run: |
+          npm install --prefix /tmp/motion-v12-deps --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - name: Render and decode full story
+        run: node scripts/motion-v24-e2e.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-v24-story-proof
+          path: motion-v24-e2e/
+          retention-days: 7
