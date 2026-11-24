@@ -1,0 +1,48 @@
+// V15 deterministic offline story coverage QA. No audio, TTS, APIs or paid services.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const scope={window:{},console};vm.createContext(scope);
+vm.runInContext(readFileSync(new URL('../motion-director.js',import.meta.url),'utf8'),scope,{filename:'motion-director.js'});
+const D=scope.window.MotionDirector;
+assert.equal(D.version,15);
+const cases=[
+ ['dialogue','Они молча сидели в кафе',0,'two-shot'],
+ ['dialogue','Они молча сидели в кафе',1,'reaction'],
+ ['dialogue','Они молча сидели в кафе',2,'reverse'],
+ ['dialogue','Он спросил друга, куда идти',0,'reverse'],
+ ['dialogue','Она внимательно слушала собеседника',0,'reaction'],
+ ['dialogue','Он передал товарищу секретный конверт',2,'two-shot'],
+ ['dialogue','Они пожали руки',1,'two-shot'],
+ ['phone','Он увидел новое сообщение на экране',0,'insert'],
+ ['phone','Внезапно зазвонил телефон',0,'over-shoulder'],
+ ['chase','Он оглянулся, услышав шаги',0,'reaction'],
+ ['chase','Вдали тянулась длинная улица',0,'wide'],
+ ['chase','За ним началась погоня',0,'tracking']
+];
+for(const [mode,text,index,expected] of cases)
+ assert.equal(D.shotFor(mode,text,index,''),expected,mode+' / '+text);
+const original=Array.from({length:6},(_,i)=>({
+ index:i,mode:'dialogue',location:'cafe',camera:'push',shot:'two-shot',
+ pose:i===3?'handshake':'gesture',emotion:'focus',variant:4,secondaryVariant:7,
+ title:'Друзья',text:'История',start:i*2,end:(i+1)*2
+}));
+const plan=JSON.parse(JSON.stringify(original));
+D.composeShots(plan,23);
+for(let i=0;i<plan.length;i++){
+ assert.equal(plan[i].pose,original[i].pose,'Acting cannot change for visual variety');
+ assert.equal(plan[i].mode,original[i].mode,'Scene meaning must remain');
+ assert.equal(plan[i].start,original[i].start,'Timing must remain stable');
+ assert.equal(plan[i].variant,4,'Lead actor must remain identifiable');
+ assert.equal(plan[i].secondaryVariant,7,'Second actor must stay identifiable');
+ assert.ok(Math.abs(plan[i].composition.horizontal)<=12,'Two-shot safe framing');
+}
+assert.ok(new Set(plan.map(x=>x.shot)).size>=2,'Repeated talk scenes need more than one camera setup');
+assert.equal(plan[3].pose,'handshake','Physical contact must remain untouched');
+const example='Друзья встретились в кафе и начали разговор. Один спросил про поезд. Второй внимательно слушал. Они пожали руки. В конце раскрыли тайну.';
+const story=D.create(example,18);
+assert.ok(D.validate(story),'Generated story must have intact ordered scenes');
+assert.ok(story.scenes.some(x=>x.mode==='dialogue'),'Story needs dialoguing actors');
+assert.equal(JSON.stringify(story),JSON.stringify(D.create(example,18)),'Director should be stable for the same text');
+assert.equal(story.scenes.at(-1).mode,'reveal');
+console.log('V15 COVERAGE QA PASS: 12 semantic coverage cases, actor continuity, two-person choreography and timeline.');
