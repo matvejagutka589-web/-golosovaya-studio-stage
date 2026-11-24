@@ -39,6 +39,8 @@ async function sync(){
  const hasArchive=Boolean(assets.clipSources?.[key]);
  const hasStill=['jpg','png'].includes(format);
  if($('wan-batch'))$('wan-batch').disabled=busy||!batchEligible(getModel(),assets).length;
+ if($('wan-proof-source'))$('wan-proof-source').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
+ if($('wan-proof-prompt'))$('wan-proof-prompt').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
  $('wan-export').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
  $('wan-import-file').disabled=busy||!hasStill||hasArchive||(!isGenerated&&!$('wan-own-ai')?.checked);
  $('wan-revert').disabled=busy||!hasWan;
@@ -73,6 +75,32 @@ async function jpgBytes(blob){
   if(!jpeg||jpeg.size>1_850_000)throw Error('Не удалось сохранить кадр до 2 МБ без потери качества');
   return {bytes:new Uint8Array(await jpeg.arrayBuffer()),format:'jpg'};
  }finally{bmp.close?.();}
+}
+async function proofSource(){
+ if(busy||!getCode())return;
+ const model=getModel(),index=Number($('wan-scene').value),code=getCode();
+ await sync();const key=model.director+'-'+index;
+ if(!['jpg','png'].includes(assets.clipFormats?.[key])||assets.clipSources?.[key]||
+  (!assets.originalArtScenes?.includes(key)&&!assets.illustrationScenes?.includes(key)&&!$('wan-own-ai')?.checked))return note('Требуется собственная иллюстрация.');
+ busy=true;
+ try{
+  const r=await fetch('/api/video/render/parallax-source?'+query(model,index),{headers:{'X-Video-Access':code},cache:'no-store'});
+  if(!r.ok)throw Error('Исходник недоступен');
+  if(model.id!==getModel().id||Number(model.director)!==Number(getModel().director))throw Error('Проект изменился');
+  const frame=await jpgBytes(await r.blob()),url=global.URL.createObjectURL(new Blob([frame.bytes],{type:frame.format==='png'?'image/png':'image/jpeg'}));
+  const a=document.createElement('a');a.href=url;a.download='scene-'+(index+1)+'.'+frame.format;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>global.URL.revokeObjectURL(url),15000);
+  note('Исходник скачан. Внешний сервис получит его только если ты сам загрузишь изображение туда.');
+ }catch(e){note(String(e.message||e))}
+ finally{busy=false;await sync()}
+}
+async function proofPrompt(){
+ const m=getModel(),i=Number($('wan-scene').value),scene=m.concepts?.[m.director]?.scenes?.[i];
+ if(!scene)return;
+ const prompt=global.__studioWanMotionKit.makePrompt(scene,m.topic);
+ if($('wan-proof-text')){$('wan-proof-text').value=prompt;$('wan-proof-text').hidden=false;}
+ try{await global.navigator.clipboard.writeText(prompt);note('Промпт скопирован.')}
+ catch{note('Промпт доступен в текстовом поле.')}
 }
 async function exportKit(){
  if(busy)return {ok:false,reason:'busy'};
@@ -246,6 +274,7 @@ async function accept(){
  try{
   const q=query(m,index);q.set('approved','1');q.set('reconstruction','1');
   if($('wan-own-ai')?.checked)q.set('ownAiImage','1');
+  if($('wan-normalize-external')?.checked)q.set('normalizeExternal','1');
   const resp=await fetch('/api/video/render/wan-import?'+q,{
    method:'POST',headers:{'X-Video-Access':getCode(),'Content-Type':'video/mp4'},
    body:pending,cache:'no-store'});
@@ -315,6 +344,8 @@ function init(options){
  $('wan-scene')?.addEventListener('change',()=>{release();sync();});
  $('wan-own-ai')?.addEventListener('change',sync);
  $('wan-export')?.addEventListener('click',exportKit);
+ $('wan-proof-source')?.addEventListener('click',proofSource);
+ $('wan-proof-prompt')?.addEventListener('click',proofPrompt);
  $('wan-batch')?.addEventListener('click',exportBatch);
  $('wan-batch-file')?.addEventListener('change',previewBatch);
  $('wan-batch-accept')?.addEventListener('click',acceptBatch);
