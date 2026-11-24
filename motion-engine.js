@@ -617,7 +617,8 @@ class MotionEngine {
    Math.sin(t*2.1+identityPhase)*.85-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0);
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
-  const outline='#101321';
+  const editorial=this.options.characterStyle!=='legacy';
+  const outline=editorial?'#26303b':'#101321';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
   const profile=CHARACTER_PROFILES[look];
   const [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
@@ -634,10 +635,10 @@ class MotionEngine {
    const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
    const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164-step.lift-bob+(pose==='jump'?bob:0);
    const kneeX=hipX+step.x*.56,kneeY=129-step.lift*.38-bob*.45;
-   line(c,hipX,103,kneeX,kneeY,'#121724',29);line(c,kneeX,kneeY,footX-3,footY-10,'#121724',27);
+   line(c,hipX,103,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
    sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
    const shoe=look%2?'#ac7e85':'#e2d4b3';
-   rounded(c,footX-22,footY-9,44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,3);
+   rounded(c,footX-(editorial?18:22),footY-9,editorial?36:44,18,6,material(c,footX,footY-9,footX,footY+9,shoe),outline,editorial?1.5:3);
    line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
   }
@@ -650,7 +651,7 @@ class MotionEngine {
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
   c.scale(torsoScale,1);
-  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),outline,4.5);
+  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),editorial?tint(coat,.52):outline,editorial?1.7:4.5);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
   // Folds and stitched hems follow the body transform, not the camera.
   c.save();c.globalAlpha=.45;
@@ -758,7 +759,7 @@ class MotionEngine {
     elbowY=mix(83,(shY+handY)/2+15,acting);
    }
    wrists[side]={x:handX,y:handY};
-   line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
+   line(c,shX,shY,elbowX,elbowY,editorial?tint(coat,.52):outline,editorial?25:30);line(c,elbowX,elbowY,handX,handY,editorial?tint(coat,.52):outline,editorial?22:27);
    sleeve(c,shX,shY,elbowX,elbowY,coat,23);sleeve(c,elbowX,elbowY,handX,handY,coat,20);
    // A wrist-aligned cuff and palm give the arm a readable joint and silhouette.
    const angle=Math.atan2(handY-elbowY,handX-elbowX)-Math.PI/2;
@@ -817,9 +818,17 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
-  c.scale(profile.headX,profile.headY);
+  c.scale(profile.headX*(editorial?.81:1),profile.headY*(editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
-  rounded(c,-41,-104,83,119,31,material(c,-36,-90,37,12,skin),outline,4);
+  if(editorial){
+   // Less oversized head; asymmetric, tapered jaw and softly shaded facial planes.
+   c.beginPath();c.moveTo(-36,-87);c.bezierCurveTo(-43,-111,-13,-117,15,-110);
+   c.bezierCurveTo(40,-107,44,-80,38,-44);c.bezierCurveTo(38,-12,18,12,3,16);
+   c.bezierCurveTo(-15,14,-35,-7,-37,-34);c.closePath();
+   c.fillStyle=material(c,-36,-90,37,12,skin);c.fill();c.strokeStyle=tint(skin,.54);c.lineWidth=1.6;c.stroke();
+   polygon(c,[[23,-75],[36,-46],[27,-15],[12,8],[20,-25]],tint(skin,.90));
+   polygon(c,[[-30,-68],[-17,-76],[-12,-38],[-27,-22]],tint(skin,1.07));
+  }else rounded(c,-41,-104,83,119,31,material(c,-36,-90,37,12,skin),outline,4);
   c.save();c.globalAlpha=.24;
   c.strokeStyle=tint(skin,.66);c.lineWidth=1.7;c.beginPath();c.moveTo(-33,-19);
   c.quadraticCurveTo(-31,7,-11,12);c.stroke();c.restore();
@@ -884,7 +893,7 @@ class MotionEngine {
   const secondBlink=((t+look*.23)%6.8+6.8)%6.8;
   const closing=Math.max(smooth(pulse(blinkTime,1.87,.16)),smooth(pulse(secondBlink,5.4,.14)));
   const squint=happy ? .20 : angry ? .12 : sad ? .08 : 0;
-  const eyeH=Math.max(2,(surprise?20:15)*(1-squint)*(1-closing*.91));
+  const eyeH=Math.max(2,(surprise?(editorial?15:20):(editorial?11:15))*(1-squint)*(1-closing*.91));
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
    const eyeX=side===-1?-29:11;
@@ -896,7 +905,7 @@ class MotionEngine {
    if(eyeH>6){
     const px=eyeX+9+Math.sin(t*.88)*.65+clamp(gazeX,-1,1)*3.4;
     const py=eyeY+eyeH*.57+clamp(gazeY,-1,1)*1.8;
-    const radius=Math.min(4.6,eyeH*.32);
+    const radius=Math.min(editorial?3.7:4.6,eyeH*.32);
     circle(c,px,py,radius,['#526f6a','#77604e','#465c78','#78654d'][look%4]);
     circle(c,px,py,radius*.60,'#18212b');
     circle(c,px-1.3,py-1.5,.95,'#fff');
@@ -935,7 +944,7 @@ class MotionEngine {
   }else if(profile.detail==='brow'){
    line(c,-28,-56,-9,-53,'#2c303d',6);line(c,9,-53,29,-56,'#2c303d',6);
   }
-  line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);
+  if(editorial){polygon(c,[[0,-34],[-7,-13],[3,-10],[6,-15]],tint(skin,.86));line(c,-6,-12,2,-10,tint(skin,.65),1.2);line(c,1,-31,5,-16,tint(skin,1.09),1.2);}else{line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);}
   const audioDriven=Number.isFinite(mouthOpen)?clamp(mouthOpen):null;
   const speaking=emotion==='surprise'||(audioDriven===null?
     (emotion==='speak'&&Math.sin(t*11+look*1.7)>.05)||(emotion==='happy'&&Math.sin(t*12+look*1.3)>.65):
