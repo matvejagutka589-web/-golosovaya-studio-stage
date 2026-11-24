@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'server.mjs'
+      - 'studio-preflight.mjs'
+      - 'scripts/studio-preflight.test.mjs'
+      - 'wan-free-colab.ipynb'
+      - 'motion-offline-export.js'
       - 'wan-motion-quality.mjs'
       - 'wan-motion-verify.mjs'
       - 'free-wan-motion-kit.js'
@@ -51,6 +55,16 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:18777/health
+      - name: Verify deployed browser assets and integration preflight
+        run: |
+          for asset in motion-lab.html motion-engine.js motion-director.js motion-cinema.js motion-soundscape.js motion-audio-mixer.js motion-quality.js motion-offline-export.js motion-lab-ui.js free-wan-motion-kit.js free-wan-motion-ui.js wan-free-colab.ipynb; do
+            curl -fsS "http://127.0.0.1:18777/$asset" -o "/tmp/$asset"
+            test -s "/tmp/$asset"
+          done
+          for script in motion-engine motion-director motion-cinema motion-soundscape motion-audio-mixer motion-quality motion-offline-export motion-lab-ui free-wan-motion-kit free-wan-motion-ui; do
+            node --check "/tmp/$script.js"
+          done
+          node --test scripts/studio-preflight.test.mjs scripts/wan-colab-notebook.test.mjs
       - name: Upload real moving MP4, reject frozen one, preview and revert unchanged JPEG
         env:
           STUDIO_STAGING_ACCESS_CODE: INTEGRATION_ONLY_NO_REAL_USER_SECRET_2026_11
