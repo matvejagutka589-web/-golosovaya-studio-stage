@@ -45,6 +45,22 @@ function cameraOnlyLikelihood(a,b){
  return {raw,compensated:best,
   isOnlyCamera:best<Math.min(2.0,raw*.27)&&raw>3};
 }
+// A brightness pulse on a static photograph is not subject animation.
+// Fit a global affine luminance change, then measure the residual structure.
+// Require several strong matches; slight exposure changes in moving footage are fine.
+function exposureOnly(a,b){
+ let sx=0,sy=0,sxx=0,sxy=0,raw=0,n=0;
+ for(let i=0;i<PIXELS;i+=5){
+  const x=a[i],y=b[i];sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;raw+=Math.abs(x-y);n++;
+ }
+ raw/=n;const variance=sxx-sx*sx/n;
+ if(raw<2||variance/n<64)return false;
+ const gain=Math.max(.4,Math.min(2,(sxy-sx*sy/n)/variance)),offset=(sy-gain*sx)/n;
+ let residual=0;
+ for(let i=0;i<PIXELS;i+=5)residual+=Math.abs(Math.max(0,Math.min(255,gain*a[i]+offset))-b[i]);
+ residual/=n;
+ return residual<.9&&residual<raw*.12;
+}
 function summary(frames){
  if(!Array.isArray(frames)||frames.length<10||frames.length>MAX_FRAMES||
   frames.some(f=>!Buffer.isBuffer(f)||f.length!==PIXELS))
@@ -75,6 +91,9 @@ function summary(frames){
  const cameraLikePairs=cameraPairs.filter(x=>x.isOnlyCamera).length;
  const cameraOnlyFraction=cameraPairs.length?cameraLikePairs/cameraPairs.length:0;
  const mostlyCameraOnly=cameraPairs.length>=6&&cameraOnlyFraction>=.68;
+ const exposurePairs=frames.slice(1).filter((b,i)=>exposureOnly(frames[i],b)).length;
+ const exposureOnlyFraction=exposurePairs/changes.length;
+ const mostlyExposureOnly=exposurePairs>=6&&exposureOnlyFraction>=.8;
  const repeatedLumaJumps=flashes>=3;
  const manyHardCuts=changes.filter(x=>x>60).length>=2;
  // Reject only almost byte-identical streams. A blinking eye or fingers
@@ -91,6 +110,7 @@ function summary(frames){
  const cameraOnlyReject=mostlyCameraOnly&&cameraOnlyFraction>=.9&&
   cameraPairs.filter(x=>x.isOnlyCamera).every(x=>x.compensated<.75);
  if(cameraOnlyReject)warnings.push('Клип похож на простой сдвиг фотографии, а не на нейросетевую анимацию объектов');
+ if(mostlyExposureOnly)warnings.push('Изменения почти полностью объясняются общей яркостью кадра; движение объектов не подтверждено');
  const status=frozen||cameraOnlyReject?'REJECT':warnings.length?'REVIEW':'PASS';
  return {
   reviewed:'real-decoded-frames-grayscale',status,
@@ -101,6 +121,7 @@ function summary(frames){
   brightnessMin:r(quantile(brightness,0)),brightnessMax:r(quantile(brightness,1)),
   flickerEvents:flashes,hardCutEvents:changes.filter(x=>x>60).length,
   cameraOnlyLikelihood:r(cameraOnlyFraction),cameraOnlyPairs:cameraLikePairs,
+  exposureOnlyFraction:r(exposureOnlyFraction),exposureOnlyPairs:exposurePairs,
   warnings,
   verifiedHistoricalAccuracy:false,verifiedArtisticQuality:false,
   requiresHumanVisualReview:true,
