@@ -211,6 +211,69 @@ def score_visual_continuity(video):
             'staticTail': static_tail, 'frozen': frozen,
             'notice': 'Heuristic only. Artist must inspect identity, hands and physics.'}
 
+def run_batch(root, args):
+    """Validate every job before submitting any GPU work, run serially."""
+    batch = json.loads((root / 'wan-batch.json').read_text('utf-8'))
+    entries = batch.get('scenes', [])
+    if (batch.get('schema') != 'golosovaya-wan-batch-v1'
+            or batch.get('studioPaysGpu') is not False
+            or not isinstance(entries, list) or not 1 <= len(entries) <= 10):
+        raise ValueError('Invalid batch manifest')
+    jobs, seen = [], set()
+    for entry in entries:
+        index = entry.get('index')
+        if type(index) is not int or not 0 <= index < 10 or index in seen:
+            raise ValueError('Invalid or duplicate scene index')
+        seen.add(index)
+        prefix, fmt = f'scene-{index+1:02d}', entry.get('format')
+        if entry.get('prefix') != prefix or fmt not in ('jpg', 'png'):
+            raise ValueError('Invalid scene filename')
+        job = root / (prefix + '-job')
+        job.mkdir(exist_ok=True)
+        if job.is_symlink():
+            raise ValueError('Refusing symlink job directory')
+        for source, target in [(prefix+'-manifest.json', 'motion-manifest.json'),
+                               (prefix+'-graph.json', 'wan22-api-workflow.json'),
+                               (prefix+'.'+fmt, 'scene-first-frame.'+fmt)]:
+            data = (root / source).read_bytes()
+            if len(data) > 2_000_000:
+                raise ValueError('Oversized scene input')
+            dest = job / target
+            if dest.is_symlink():
+                raise ValueError('Refusing symlink input')
+            dest.write_bytes(data)
+        m, _, _ = verified_project(job)
+        expected = f'animated-scene-{index+1:02d}.mp4'
+        if (m.get('projectId') != batch.get('projectId')
+                or m.get('conceptIndex') != batch.get('conceptIndex')
+                or m.get('sceneIndex') != index or m.get('outputFile') != expected):
+            raise ValueError('Scene identity mismatch')
+        runner = job / 'gpu-wan-runner.py'
+        if runner.is_symlink():
+            raise ValueError('Refusing symlink runner')
+        runner.write_bytes(Path(__file__).read_bytes())
+        jobs.append((job, expected))
+    if not args.dry_run:
+        local_origin(args.host, args.port)
+    report = []
+    for job, expected in jobs:
+        cmd = [sys.executable, str(job / 'gpu-wan-runner.py'), '--host', args.host,
+               '--port', str(args.port), '--candidates', str(args.candidates)]
+        if args.dry_run:
+            cmd.append('--dry-run')
+        result = subprocess.run(cmd, cwd=job, check=False)
+        report.append({'scene': expected, 'status': 'PASS' if result.returncode == 0 else 'FAILED'})
+        if result.returncode:
+            break  # no automatic resubmission or further quota usage after errors
+        if not args.dry_run:
+            (root / expected).write_bytes((job / expected).read_bytes())
+    (root / 'wan-batch-report.json').write_text(json.dumps(report, indent=2), 'utf-8')
+    if len(report) != len(jobs) or any(x['status'] != 'PASS' for x in report):
+        raise RuntimeError('Batch stopped; completed outputs preserved')
+    print('BATCH VERIFIED', len(report), 'scenes', 'DRY RUN' if args.dry_run else 'LOCAL GPU')
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Real image-to-video via self-hosted local Wan2.2 ComfyUI')
     parser.add_argument('--dry-run', action='store_true',
@@ -222,6 +285,8 @@ def main(argv=None):
 
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parent
+    if (root / 'wan-batch.json').is_file():
+        return run_batch(root, args)
     manifest, graph, image = verified_project(root)
     graph['56']['inputs']['image'] = image.name
     plan = root / 'wan22-resolved-api.json'
