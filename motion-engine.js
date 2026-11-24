@@ -389,7 +389,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   // Contact shadow anchors the character to the scene plane (before legs/body).
   c.save();c.globalAlpha=.23;c.translate(0,169);c.scale(1,.25);
@@ -424,10 +424,12 @@ class MotionEngine {
   // neck, head shadow
   rounded(c,-17,7,33,43,10,skin,outline,4);
   // torso slightly rotates while gesturing
-  c.save();c.rotate(bodyReaction*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
-    (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0));
+  const torsoAngle=bodyReaction*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
+    (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
+  c.save();c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
-  c.scale(profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009),1);
+  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
+  c.scale(torsoScale,1);
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],coat,outline,7);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],coatHi);
   c.save();c.globalAlpha=.2;line(c,-50,44,-49,104,P.accent,3);
@@ -502,6 +504,16 @@ class MotionEngine {
    elbowY=mix(83,elbowY,acting);
    handX=mix(side*60,handX,acting);
    handY=mix(116,handY,acting);
+   // Shared scene-space target is inverse-transformed into each actor's rig.
+   // The same contact point stays aligned despite differing outfits and facing.
+   if(side===1&&contactTarget&&Number.isFinite(contactTarget.x)&&Number.isFinite(contactTarget.y)){
+    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1)),dy=(contactTarget.y-y)/scale-bob;
+    const tx=(dx*Math.cos(torsoAngle)+dy*Math.sin(torsoAngle))/torsoScale;
+    const ty=-dx*Math.sin(torsoAngle)+dy*Math.cos(torsoAngle);
+    handX=mix(side*60,tx,acting);handY=mix(116,ty,acting);
+    elbowX=mix(side*65,(shX+handX)/2+10,acting);
+    elbowY=mix(83,(shY+handY)/2+15,acting);
+   }
    wrists[side]={x:handX,y:handY};
    line(c,shX,shY,elbowX,elbowY,outline,30);line(c,elbowX,elbowY,handX,handY,outline,27);
    line(c,shX,shY,elbowX,elbowY,coat,23);line(c,elbowX,elbowY,handX,handY,coat,20);
@@ -648,6 +660,9 @@ class MotionEngine {
   else line(c,-8,2,10,1,'#824c4a',2.8);
   circle(c,-29,-15,7,'#e5a28a');circle(c,27,-15,7,'#d8987e');
   c.restore();c.restore();
+  const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
+  return {wrist:{x:x+(facing<0?-1:1)*scale*(wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
+   y:y+scale*(bob+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
  }
  characterProfile(variant){
   const id=((Math.trunc(Number(variant)||0)%8)+8)%8;
