@@ -1,0 +1,65 @@
+name: Live Studio perspective art proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-studio-perspective.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        style: [graphic]
+    env:
+      STYLE: ${{ matrix.style }}
+    steps:
+      - run: |
+          npm install --prefix /tmp/style-proof --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - name: Compare identical story through public Studio
+        run: |
+          mkdir -p style-proof
+          cat >/tmp/style-proof/proof.cjs <<'JS'
+          const {chromium}=require('playwright-core');
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          (async()=>{
+            const style=process.env.STYLE;
+            const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+            try{
+              const page=await browser.newPage({viewport:{width:430,height:900},acceptDownloads:true});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('https://studio-ffmpeg-production.up.railway.app/motion-lab.html',{waitUntil:'load',timeout:60000});
+              await page.waitForFunction(()=>typeof window.MotionEngine?.prototype.comicSet==='function'&&window.MotionCinema?.version>=17&&document.querySelectorAll('#characterStyle option').length===5);
+              await page.locator('#characterStyle').selectOption(style);
+              await page.locator('#script').fill('В старом архиве историк прочитал письмо. На заводе рабочие трудились. В переулке он встретил незнакомца и передал ключ.');
+              await page.locator('#dur').fill('12');
+              await page.locator('#apply').click();
+              const start=Date.now();
+              await page.locator('#offlineExport').click();
+              await page.locator('#result a').waitFor({timeout:240000});
+              const download=page.waitForEvent('download',{timeout:30000});
+              await page.locator('#result a').click();
+              await (await download).saveAs('style-proof/'+style+'.webm');
+              const report={style,ms:Date.now()-start,errors,status:await page.locator('#status').innerText(),plan:await page.locator('#director-plan').innerText(),url:page.url()};
+              fs.writeFileSync('style-proof/report.json',JSON.stringify(report,null,2));assert.deepEqual(errors,[]);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/style-proof/proof.cjs
+          ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames,avg_frame_rate:format=duration -of json "style-proof/$STYLE.webm" > style-proof/probe.json
+          node -e "const a=require('./style-proof/probe.json');require('node:assert/strict').equal(+a.streams[0].nb_read_frames,360)"
+          ffmpeg -v error -i "style-proof/$STYLE.webm" -f null -
+          ffmpeg -v error -y -i "style-proof/$STYLE.webm" -vf "fps=1,scale=216:384,tile=6x2" -frames:v 1 style-proof/contact.jpg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-perspective-${{ matrix.style }}
+          path: style-proof/
+          retention-days: 7
