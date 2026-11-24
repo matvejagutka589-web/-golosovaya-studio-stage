@@ -5,7 +5,7 @@ import {randomBytes} from 'node:crypto';
 const dest='/proof';await mkdir(dest,{recursive:true});
 const cases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."]];
 const report={source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
-const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:randomBytes(32).toString('hex'),STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0'},stdio:['ignore','pipe','pipe']});
+const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:randomBytes(32).toString('hex'),STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',b=>process.stdout.write(b));server.stderr.on('data',b=>process.stderr.write(b));
 let browser;
 try{
@@ -18,6 +18,19 @@ try{
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
  report.version=await page.evaluate(()=>window.StudioAsset3D.version);
+ // Pilot only: compare two clothed textured rigs on the actual Studio world.
+ try{
+  const pilot=await page.evaluate(async()=>{
+   await window.StudioAsset3D.prepareRealistic();const plan=window.MotionDirector.create('В офисе коллеги обсуждали проект. Они улыбнулись. Один удивился.',12,{graphic:true});
+   for(const scene of plan.scenes){scene.variant=0;scene.secondaryVariant=9;}
+   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,diagnosticProof:true});engine.setResolution(432,768);
+   const sheet=document.createElement('canvas');sheet.width=432;sheet.height=768;const ctx=sheet.getContext('2d');
+   for(let i=0;i<4;i++){engine.draw((i+.5)*3);if(engine._rendererUsed!=='three-asset-v1')throw Error('Wrong pilot renderer');ctx.drawImage(engine.canvas,i%2*216,Math.floor(i/2)*384,216,384);}
+   const rigs=[...window.StudioAsset3D.world().characters.values()].filter(x=>x.realistic).map(x=>({id:x.id,morphMeshes:x.morphs.length,fingers:Object.values(x.fingers).flat().filter(x=>x.length>=3).length}));
+   if(!rigs.some(x=>x.id.includes('daniel'))||!rigs.some(x=>x.id.includes('sophia'))||rigs.some(x=>!x.morphMeshes))throw Error('Pilot did not render both facial rigs');
+   return {jpeg:sheet.toDataURL('image/jpeg',.8).split(',')[1],rigs};
+  });await writeFile(dest+'/realistic-pilot.jpg',Buffer.from(pilot.jpeg,'base64'));console.log('ROCKETBOX_RENDER',JSON.stringify(pilot.rigs));report.realisticPilot={ok:true,rigs:pilot.rigs};
+ }catch(e){report.realisticPilot={ok:false,error:String(e)};console.log('ROCKETBOX_FAILURE',String(e));}
  if(report.version!==10)throw Error('Wrong asset renderer version '+report.version);
  for(const [id,script] of cases){
   const result=await page.evaluate(({id,script})=>{

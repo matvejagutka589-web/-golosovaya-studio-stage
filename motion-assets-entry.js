@@ -43,11 +43,18 @@ async function prepare(){
  })().catch(e=>{pending=null;cache.clear();propCache.clear();throw e;});
  return pending;
 }
+async function prepareRealistic(){
+ await Promise.all(['daniel_formal','sophia_formal'].map(async name=>{
+  const id='pilot/'+name;if(cache.has(id))return;const g=await loader.loadAsync(base+id+'.glb');
+  let morphs=0;g.scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary)morphs+=Object.keys(o.morphTargetDictionary).length;});
+  if(!morphs||!g.animations.some(x=>x.name==='Idle'))throw Error('Pilot lacks face or animation');cache.set(id,g);
+ }));
+}
 function mapBones(root){
  const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
  const r=resolveRig([...names.keys()]),chain=obj=>{const a=names.get(obj.upper),b=names.get(obj.fore),c=names.get(obj.hand);return a&&b&&c?{upper:a,fore:b,hand:c}:null;};
- const fingers={};for(const side of [-1,1]){const suffix=side===1?'R':'L';fingers[side]=['Index','Middle','Ring','Pinky','Thumb'].map(name=>[1,2,3,4].map(j=>names.get(name+j+'.'+suffix)).filter(Boolean));}
- return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest'),fingers,coverage:rigCoverage(r)};
+ const fingers={};for(const side of [-1,1]){const suffix=side===1?'R':'L';fingers[side]=['Index','Middle','Ring','Pinky','Thumb'].map(name=>[1,2,3,4].map(j=>names.get(name+j+'.'+suffix)||[...names.values()].find(b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'').endsWith((side===1?'right':'left')+'hand'+name.toLowerCase()+j))).filter(Boolean));}
+ return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest')||[...names.values()].find(b=>/spine2$/i.test(b.name)),fingers,coverage:rigCoverage(r)};
 }
 function rotateToward(bone,child,goal,amount=1){
  bone.updateWorldMatrix(true,true);
@@ -72,7 +79,8 @@ function reach(arm,target,pole){
 }
 function makeCharacter(id,variant){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
- const root=clone(g.scene),holder=new T.Group();holder.add(root);
+ const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
+ if(realistic){const allowed=['Outfit_original','Skin_original'],other=['Outfit_formal','Skin_formal','Top_shirt','Skin_shirt','Top_tee','Skin_tee','Trousers','Shoes'];root.traverse(o=>{if(o.isMesh){const label=o.name.replace(/\.\d+$/,'');if(other.some(k=>label===k||label.startsWith(k+'_')))o.visible=false;if(allowed.some(k=>label===k||label.startsWith(k+'_')))o.visible=true;}});}
  root.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(root),height=box.max.y-box.min.y;
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
@@ -82,14 +90,14 @@ function makeCharacter(id,variant){
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
+  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic)return c;c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L')shoulders[-1]=o;if(o.name==='Shoulder.R')shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
- return {id,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,actions:new Map()};
+ return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -99,7 +107,7 @@ function animate(c,pose,t,p,distance=0){
  // Explicit absolute clip time: exports are deterministic even with nonsequential seeks.
  for(const [b,pos,q,s] of c.rest){b.position.copy(pos);b.quaternion.copy(q);b.scale.copy(s);}
  c.mixer.stopAllAction();
- const name=roles[pose]||'Idle_Neutral',idle=action(c,'Idle'),move=action(c,name);
+ const realRoles={walk:'Walk',march:'Walk',sneak:'Walk',run:'Walk',wave:'Wave',gesture:'Talk',point:'Talk',think:'Think',idle:'Idle',recoil:'Shrug',handoff:'Idle',handshake:'Idle'};const name=c.realistic?(realRoles[pose]||'Idle'):(roles[pose]||'Idle_Neutral'),idle=action(c,'Idle'),move=action(c,name);
  const loc=['walk','run','march','sneak'].includes(pose),one=['wave','handoff','handshake','reach','recoil','gesture','point','lift'].includes(pose);
  const weight=move===idle?0:one?smooth(p/.15)*smooth((1-p)/.15):1;
  idle.reset().play();idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-weight);
@@ -317,7 +325,7 @@ class World{
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false}=args;
-  const id=choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
+  const id=this.lens.realisticPilot?([9,13,19,24,27,29].includes(variant)?'pilot/sophia_formal':'pilot/daniel_formal'):choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance);
   const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze);c.holder.updateMatrixWorld(true);
@@ -364,5 +372,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,lookFor,narrativeMood,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,lookFor,narrativeMood,prepare,prepareRealistic,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
