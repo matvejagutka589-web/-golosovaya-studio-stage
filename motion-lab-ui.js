@@ -14,7 +14,7 @@ function updateDirector(){
    scene.secondaryVariant=(variant+3)%8;
   }
  }
- engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto',showSceneLabels:$('sceneLabels')?.checked===true,depthMotion:$('depth')?.value!=='off'});
+ engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto',showSceneLabels:$('sceneLabels')?.checked===true,depthMotion:$('depth')?.value!=='off',cinemaGrade:$('cinemaGrade')?.value||'cinema'});
  const out=$('director-plan');
  if(out){
   const actor=choice==='auto'?'автовыбор':String(Number(choice)+1).padStart(2,'0');
@@ -124,6 +124,7 @@ $('theme').addEventListener('change',()=>{engine.setOptions({style:$('theme').va
 $('hero').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
 $('cuts').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({transitionStyle:$('cuts').value});render()});
 $('depth').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({depthMotion:$('depth').value!=='off'});render()});
+$('cinemaGrade').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({cinemaGrade:$('cinemaGrade').value});render()});
 $('sceneLabels').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({showSceneLabels:$('sceneLabels').checked});render()});
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
 $('dur').addEventListener('change',()=>{if(voiceAudio){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});render()});
