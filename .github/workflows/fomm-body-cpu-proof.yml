@@ -1,0 +1,48 @@
+name: V38 research body motion CPU proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fomm-body-cpu-proof.yml'
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare pinned research model and CPU runtime
+        run: |
+          git clone https://github.com/AliaksandrSiarohin/first-order-model.git /tmp/fomm
+          git -C /tmp/fomm checkout c0274845cb2dd8f0f2fe6da580d97b60fef90c91
+          python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet numpy==1.26.4 scipy==1.13.1 pyyaml pillow
+      - name: Download bounded research checkpoint and verify known SHA256
+        run: |
+          curl -fL --retry 2 --max-time 150 --max-filesize 850000000 https://huggingface.co/gqy2468/first-order-model/resolve/f24faf43de137ff1fc9c34b86aed6fcf5f060f5e/fashion.pth.tar -o /tmp/fashion.pth.tar
+          echo 'b83989ebdc2f0c766034fbec004099ab70733cf4c562794f82c8077afbf7ba7e  /tmp/fashion.pth.tar' | sha256sum -c -
+      - name: Execute full-body research checkpoint on CPU
+        env:
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '2'
+          MKL_NUM_THREADS: '2'
+        run: |
+          python scripts/fomm-body-cpu-proof.py --repo /tmp/fomm --checkpoint /tmp/fashion.pth.tar --output body-proof
+          ffprobe -v error -show_entries stream=width,height,avg_frame_rate -of json body-proof/body-proof.mp4
+          node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log(JSON.stringify(await inspectWanMotion(resolve("body-proof/body-proof.mp4"))));'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: body-motion-research-proof
+          path: |
+            body-proof/report.json
+            body-proof/body-proof.mp4
+            body-proof/source.png
+            body-proof/demo-layout.jpg
+            body-proof/driver-*.png
+          retention-days: 7
