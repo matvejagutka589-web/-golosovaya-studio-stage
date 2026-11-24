@@ -46,3 +46,45 @@ assert.ok(story.scenes.some(x=>x.mode==='dialogue'),'Story needs dialoguing acto
 assert.equal(JSON.stringify(story),JSON.stringify(D.create(example,18)),'Director should be stable for the same text');
 assert.equal(story.scenes.at(-1).mode,'reveal');
 console.log('V15 COVERAGE QA PASS: 12 semantic coverage cases, actor continuity, two-person choreography and timeline.');
+
+// Set continuity: spoken references do not teleport actors; actual travel does.
+const locationContinuityCases=[
+  [
+    "Друзья встретились в кафе. Он спросил про поезд. Она кивнула.",
+    [
+      "cafe",
+      "cafe",
+      "cafe"
+    ]
+  ],
+  [
+    "Друзья встретились в кафе. Он спросил про поезд. Затем они приехали на вокзал.",
+    [
+      "cafe",
+      "cafe",
+      "station"
+    ]
+  ],
+  [
+    "Друзья встретились в офисе. Она сказала, что ждёт письмо. Он кивнул.",
+    [
+      "office",
+      "office",
+      "office"
+    ]
+  ],
+  [
+    "Они разговаривали в кафе. Он спросил про поезд в кафе. Она кивнула.",
+    [
+      "cafe",
+      "cafe",
+      "cafe"
+    ]
+  ]
+];
+for(const [text,expected] of locationContinuityCases){
+ const p=D.create(text,6);
+ assert.ok(D.validate(p));
+ assert.deepEqual(Array.from(p.scenes,s=>s.location),expected,text);
+}
+console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel.');
