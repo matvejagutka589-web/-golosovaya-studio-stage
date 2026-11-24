@@ -2,6 +2,7 @@
 // accepted moving MP4, private preview and restoration. Synthetic moving fixture
 // is NOT an AI generation; the test proves validation/integration only.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -51,7 +52,11 @@ try{
  const stillHere=await req('/api/video/render/assets?'+new URLSearchParams({projectId}));
  assert.equal(stillHere.data.clipFormats['0-0'],'jpg');
  assert.ok(!stillHere.data.wanMotionScenes.includes('0-0'));
- const valid=await req('/api/video/render/wan-import?'+q+'&approved=1&reconstruction=1',{
+ const stale=await req('/api/video/render/wan-import?'+q+'&approved=1&reconstruction=1&sourceHash='+'0'.repeat(64),{
+  method:'POST',type:'video/mp4',body:await readFile(moving)});
+ assert.equal(stale.status,422);assert.match(stale.data.error,/Исходное изображение изменилось/);
+ const sourceHash=createHash('sha256').update(original).digest('hex');
+ const valid=await req('/api/video/render/wan-import?'+q+'&approved=1&reconstruction=1&sourceHash='+sourceHash,{
   method:'POST',type:'video/mp4',body:await readFile(moving)});
  assert.equal(valid.status,200,JSON.stringify(valid.data));
  assert.equal(valid.data.source,'wan-image-to-video');
