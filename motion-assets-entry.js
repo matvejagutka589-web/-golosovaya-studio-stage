@@ -14,6 +14,7 @@ import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial} from './studio-set-materials.mjs';
+import {plantedFoot,strideLength} from './studio-gait.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -105,7 +106,8 @@ function makeCharacter(id,variant,wardrobe='original'){
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
- return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,actions:new Map()};
+ holder.updateMatrixWorld(true);const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
+ return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -119,7 +121,7 @@ function animate(c,pose,t,p,distance=0,speaking=false,emotion='neutral'){
  const loc=['walk','run','march','sneak'].includes(pose),one=['wave','handoff','handshake','reach','recoil','gesture','point','lift'].includes(pose);
  const weight=move===idle?0:talk?.85*smooth(p/.12)*smooth((1-p)/.12):one?smooth(p/.15)*smooth((1-p)/.15):1;
  idle.reset().play();idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-weight);
- if(move!==idle){move.reset().play();move.time=talk?(t%move.getClip().duration):one?clamp(p)*Math.max(.001,move.getClip().duration-.001):loc?(stridePhase(distance,pose)%1)*move.getClip().duration:t%move.getClip().duration;move.setEffectiveWeight(weight);}
+ if(move!==idle){move.reset().play();move.time=talk?(t%move.getClip().duration):one?clamp(p)*Math.max(.001,move.getClip().duration-.001):loc?((c.realistic&&pose!=='run'?Math.max(0,distance)/strideLength(pose):stridePhase(distance,pose))%1)*move.getClip().duration:t%move.getClip().duration;move.setEffectiveWeight(weight);}
  c.mixer.update(0);
  if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);if(c.head&&pose==='gesture')c.head.rotateY(.08*Math.sin(p*Math.PI*2));
  c.holder.updateMatrixWorld(true);
@@ -156,6 +158,19 @@ function express(c,beat,gaze,mood,t,variant){
  const weights=c.realistic?faceWeights(beat,mood,t,variant):null;
  if(weights){for(const mesh of c.morphs){for(const [name,index] of Object.entries(mesh.morphTargetDictionary))mesh.morphTargetInfluences[index]=weights[name]??0;}return;}
  for(const mesh of c.morphs)for(const [name,index] of Object.entries(mesh.morphTargetDictionary)){const k=name.toLowerCase().replace(/[^a-z]/g,'');let q=null;if(/blink|eyeclosed/.test(k))q=beat.blink;else if(/smile/.test(k))q=beat.smile;else if(/jawopen|mouthopen/.test(k))q=Math.max(beat.mouth,beat.surprise*.65);else if(/browinnerup|browraise/.test(k))q=beat.surprise;else if(/browdown/.test(k))q=beat.anger;else if(/frown/.test(k))q=beat.sad;if(q!==null)mesh.morphTargetInfluences[index]=clamp(q);}
+}
+// World-space anchor remains fixed during support; IK handles actual limb
+// length. Orientation uses the model's own neutral ankle, not a guessed axis.
+function groundWalk(c,x,z,yaw,distance,pose){
+ const yawQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),forward=[Math.sin(yaw),0,Math.cos(yaw)],samples=[];
+ for(const side of [-1,1]){
+  const step=plantedFoot(distance,side,pose),base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ);goal.x+=x;goal.z+=z;
+  const leg=c.legs[side],actual=reach(leg,goal.toArray(),forward);
+  const parent=leg.hand.parent.getWorldQuaternion(new T.Quaternion()).invert(),pitch=new T.Quaternion().setFromAxisAngle(new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),step.pitch),rotation=pitch.multiply(yawQ.clone()).multiply(base.q);
+  leg.hand.quaternion.copy(parent.multiply(rotation));leg.hand.updateWorldMatrix(true,true);
+  samples.push({side,plant:step.plant,error:actual?goal.distanceTo(v(actual)):null,goal:goal.toArray()});
+ }
+ return samples;
 }
 function palmCenter(c,side){const wrist=c.arms[side].hand.getWorldPosition(new T.Vector3()),middle=c.fingers[side][1]?.[0];return middle?wrist.lerp(middle.getWorldPosition(new T.Vector3()),.62).toArray():wrist.toArray();}
 // Coherent material profiles, no random frame-to-frame noise. The grade
@@ -262,7 +277,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -351,6 +366,7 @@ class World{
    }
   }
   c.holder.updateMatrixWorld(true);
+  if(c.realistic&&!seated&&['walk','march','sneak'].includes(pose)){this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
   const worldPoint=local=>{const q=v(local).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};
   for(const side of [-1,1]){
    const explicit=targets?.[side]||(side===contactSide?target:null);
