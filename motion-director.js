@@ -339,9 +339,9 @@ function pairTargets(kind,phase){
 }
 function drawPair(engine,scene,t,phase,P){
  const kind=scene.pair||'high-five',q=pairTargets(kind,phase),c=engine.c;
- const base={scale:.87,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,actionStrength:q.strength,actionPhase:phase,P};
- const a=engine.human(t,{...base,x:125,y:460,variant:scene.variant,facing:1,contactTarget:q.a});
- const b=engine.human(t,{...base,x:307,y:460,variant:scene.secondaryVariant,facing:-1,contactTarget:q.b});
+ const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,actionStrength:q.strength,actionPhase:phase,P};
+ const a=engine.human(t,{...base,x:122,y:432,variant:scene.variant,facing:1,contactTarget:q.a});
+ const b=engine.human(t,{...base,x:310,y:432,variant:scene.secondaryVariant,facing:-1,contactTarget:q.b});
  const aw=a.wrist,bw=b.wrist;
  const x=aw.x+(bw.x-aw.x)*q.acquired,y=aw.y+(bw.y-aw.y)*q.acquired;
  if(['high-five','fist-bump'].includes(kind))return;
@@ -432,7 +432,7 @@ function render(engine,seconds,transitionPass=false){
    const glow=c.createRadialGradient(241,365,6,241,365,200);
    glow.addColorStop(0,'#f3b87332');glow.addColorStop(1,'#f3b87300');
    rect(c,0,90,432,500,glow);
-   engine.human(t,{x:235,y:424,scale:1.31,pose:'read',emotion,variant:v,gazeY:.65,mouthOpen:mouth,P});
+   engine.human(t,{x:216,y:389,scale:1.57,pose:'read',emotion,variant:v,gazeY:.65,mouthOpen:mouth,P});
    panel(c,52,'ЧИТАЕТ ПИСЬМО',scene.title,P);
   }else{
    // Insert shot of a moving opened letter; hands and seal occupy foreground.
