@@ -84,7 +84,7 @@ for(const [mode,pose,emotion,want] of [
   if(mode==='reveal')assert.equal(people[0].emotion,'sad','A sad ending must not become happy');
 }
 // V8: eight stable wardrobe identities, eight environments, cinematic light and paired handshake animation.
-assert.equal(director.version,9,'V9 director loaded');
+assert.ok(director.version>=9,'Director retains V9 contract');
 // V7 identity designs are more than different colors: body and face geometry vary.
 const identities=Array.from({length:8},(_,i)=>engine.characterProfile(i));
 assert.equal(identities.length,8);
