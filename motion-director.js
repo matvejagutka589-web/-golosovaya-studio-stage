@@ -83,7 +83,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index===total-1)chosen='reveal';
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
- const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
+ const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|спросил|ответил|ответила|рассказал|говорил|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
  if(index<total-1&&chosen===prev&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
@@ -113,6 +113,23 @@ function shotFor(mode,fragment,index,previous){
 }
 function setFor(fragment,overall,mode,previousLocation=''){
  const str=String(fragment||'');
+ // V16 continuity: a place mentioned in dialogue is not necessarily the current set.
+ // Prefer explicit locative wording over incidental nouns and relationship cues.
+ const locative=[
+  ['station',/(?:на (?:станции|вокзале|перроне|платформе)|в метро|в поезде)/i],
+  ['park',/(?:в (?:парке|саду|лесу|сквере))/i],
+  ['alley',/(?:в переулке|на (?:тёмной |темной |ночной )?улице)/i],
+  ['cafe',/(?:в (?:кафе|ресторане|кофейне))/i],
+  ['archive',/(?:в (?:архиве|хранилище))/i],
+  ['home',/(?:в (?:квартире|комнате|спальне)|дома)/i],
+  ['office',/(?:в (?:офисе|банке|кабинете))/i],
+  ['workshop',/(?:в (?:мастерской|лаборатории))/i]
+ ];
+ const explicit=locative.find(([,rx])=>rx.test(str));
+ if(explicit)return explicit[0];
+ const speech=/(?:сказал|спросил|ответил|рассказал|говорил|обсудил|поинтересовал|упомянул|слушал|кивнул)/i.test(str);
+ const moved=/(?:приехал|приш[её]л|пришла|пришли|прибыл|вернул|переш[её]л|перешла|вош[её]л|вошла|выш[её]л|вышла|отправилс|отправилас|направилс|направилас|побежал|убежал|поехал)/i.test(str);
+ if(previousLocation&&speech&&!moved)return previousLocation;
  // Prefer the location explicitly named in the current beat; global topic is fallback.
  if(/(?:станци|вокзал|метро|платформ|поезд|перрон)/i.test(str))return 'station';
  if(/(?:парке|парка|парк|сад|лес|дерев|природ|сквер)/i.test(str))return 'park';
