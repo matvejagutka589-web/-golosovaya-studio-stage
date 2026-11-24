@@ -371,6 +371,7 @@ function actingArc(p,pose){
  return {hold,jump,load,land,lean:pose==='recoil'?-.13*hold:pose==='inspect'||pose==='read'?.09*hold:pose==='reach'?.12*hold:0};
 }
 function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1}){
+ if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide});
  const i=((Number(variant)||0)%32+32)%32,skin=skins[i%6],coat=i===10||i===15?'#d3dad3':palette[(i*5)%6],trouser='#303c43',h=1+(i%5-2)*.035,slim=.88+(i%4)*.06;
  const to=a=>[x+a[0]*Math.cos(yaw)+a[2]*Math.sin(yaw),a[1]*h,z-a[0]*Math.sin(yaw)+a[2]*Math.cos(yaw)];
  const local=a=>{const v=sub(a,[x,0,z]);return [v[0]*Math.cos(yaw)-v[2]*Math.sin(yaw),v[1]/h,v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];};
@@ -457,7 +458,7 @@ function render(engine,seconds){
  const weather=s.atmosphere||'clear',sky=weather==='rain'?'#637987':weather==='sunset'?'#d4ad82':['basement','archive'].includes(id)?'#73736d':'#a3b6ba';
  const group=m==='group',pair=m==='pair'||m==='dialogue',moving=['walk','run','march','sneak'].includes(pose)||m==='chase';
  const camera=cameraFor(s,shot,p,engine.canvas.width/engine.canvas.height);
- const w=shared||(shared=new World()),light=lighting(id,weather);w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,camera);
+ const asset=engine.options.characterStyle==='asset3d',w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light=lighting(id,weather);w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,camera);
  set(w,id,seconds);
  const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:s.emotion};
  if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.62,z-.14],[.78,.10,.5],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z-.14],[x+side*.30,.62,z-.14],.05,'#555b58');}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
@@ -472,8 +473,8 @@ function render(engine,seconds){
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
  else{const d=moving?1.7*smooth(p):0;actor(w,{...A,x:moving?-.85+d:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':pose});if(m==='chase')actor(w,{...A,x:-1.6+d,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=w.usePost?'depth-aware':'direct';engine._shotKind=camera.kind;
- const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(weather==='rain'||weather==='fog'||weather==='storm')engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed='webgl-3d-v1';return true;
+ const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(weather==='rain'||weather==='fog'||weather==='storm')engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed=asset?'three-asset-v1':'webgl-3d-v1';return true;
 }
 window.Motion3D={render,version:6,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting,cameraFor};
-const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(this.options.characterStyle==='3d'){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
+const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(['3d','asset3d'].includes(this.options.characterStyle)){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
 })();

@@ -4,7 +4,7 @@ let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null
 for(const actor of window.MotionEngine.characters||[]){if(actor.id<8)continue;const option=document.createElement('option');option.value=String(actor.id);option.textContent=String(actor.id+1).padStart(2,'0')+' · '+actor.name;$('hero').append(option)}
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d'].includes($('characterStyle')?.value)});
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes($('characterStyle')?.value)});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
  const choice=$('hero')?.value||'auto';
  if(choice!=='auto'){
@@ -28,7 +28,9 @@ function updateDirector(){
 
 const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setStatus(s){$('status').textContent=s}
-function render(){try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери другой стиль для 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
+let assetLoading=null;
+async function ensureAssets(){if($('characterStyle')?.value!=='asset3d')return true;if(window.StudioAsset3D?.ready)return true;if(!assetLoading){setStatus('Загрузка библиотеки 3D-моделей…');assetLoading=import('./motion-assets.bundle.js').then(m=>m.prepare()).then(()=>{setStatus('3D-модели загружены.');return true;}).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}return assetLoading;}
+function render(){if(engine.options.characterStyle==='asset3d'&&!window.StudioAsset3D?.ready)return;try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери другой стиль для 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;
@@ -134,7 +136,7 @@ $('theme').addEventListener('change',()=>{engine.setOptions({style:$('theme').va
 $('hero').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
 $('cuts').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({transitionStyle:$('cuts').value});render()});
 $('depth').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({depthMotion:$('depth').value!=='off'});render()});
-$('characterStyle')?.addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
+$('characterStyle')?.addEventListener('change',async()=>{if(recording)return;stop();updateDirector();if(await ensureAssets())render();});
 $('cinemaGrade').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({cinemaGrade:$('cinemaGrade').value});render()});
 $('sceneLabels').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({showSceneLabels:$('sceneLabels').checked});render()});
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
@@ -223,8 +225,8 @@ function runPreflight(){
   '\nСистема проверяет тайминги, наличие содержательных кадров и технические сбои; она не оценивает художественный уровень.';
  return report;
 }
-$('qaCheck').onclick=()=>{
- if(recording)return;
+$('qaCheck').onclick=async()=>{
+ if(recording||!(await ensureAssets()))return;
  stop();updateDirector();
  if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
  const report=runPreflight();
@@ -233,7 +235,7 @@ $('qaCheck').onclick=()=>{
 };
 let converterBusy=false,offlineBusy=false,mp4Url=null;
 async function exportOffline(autoMP4=false){
- if(recording||offlineBusy||converterBusy)return;
+ if(recording||offlineBusy||converterBusy||!(await ensureAssets()))return;
  const accessSnapshot=$('access').value.trim();
  if(autoMP4&&accessSnapshot.length<24){setStatus('Для готового MP4 введи код доступа к Studio.');$('access').focus();return}
  stop();updateDirector();
@@ -321,13 +323,13 @@ function makeBatchFrameSheet(engine,plan,fps){
  }};
 }
 async function runBatch(limit){
- if(recording||offlineBusy||converterBusy)return;
+ if(recording||offlineBusy||converterBusy||!(await ensureAssets()))return;
  stop();offlineBusy=true;recording=true;cancelRequested=false;
  const controls=['offlineExport','autoMP4','export','batchProof','batchSix','batchTen','batchAll','mp4','qaCheck'].filter(id=>$(id));
  const disabled=controls.map(id=>[id,$(id).disabled]);
  for(const [id] of disabled)$(id).disabled=true;$('cancel').disabled=false;
  const out=$('batchResult');out.replaceChildren();for(const url of batchLinks)URL.revokeObjectURL(url);batchLinks=[];
- const batchStyle=$('characterStyle')?.value==='3d'?'3d':'graphic';
+ const batchStyle=['3d','asset3d'].includes($('characterStyle')?.value)?$('characterStyle').value:'graphic';
  const results=[],files=[],started=Date.now(),selected=limit===3?batchCases.filter(x=>['technology','nature','history'].includes(x[0])):batchCases.slice(0,limit);
  try{
   if(!window.VideoEncoder||!window.VideoFrame)throw Error('Для пакетного теста нужен Chrome с WebCodecs');
@@ -347,6 +349,7 @@ async function runBatch(limit){
      onProgress:(done,total)=>{setStatus('Тест '+(idx+1)+'/'+selected.length+' · '+id+' · '+done+'/'+total);$('progress').firstElementChild.style.width=((idx+done/total)/selected.length*100)+'%'}});}
     finally{proof.restore();}
     if(batchStyle==='3d'&&testEngine._rendererUsed!=='webgl-3d-v1')throw Error('3D renderer not used');
+    if(batchStyle==='asset3d'&&testEngine._rendererUsed!=='three-asset-v1')throw Error('Asset renderer not used');
     if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
     files.push({name:'studio-'+id+'.webm',blob:result.blob});
     addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
@@ -383,7 +386,7 @@ if($('batchTen'))$('batchTen').onclick=()=>runBatch(10);
 $('batchAll').onclick=()=>runBatch(20);
 $('offlineExport').onclick=()=>exportOffline(false);
 $('autoMP4').onclick=()=>exportOffline(true);
-$('export').onclick=async()=>{if(recording||offlineBusy||converterBusy)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
+$('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||!(await ensureAssets()))return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
  stop();updateDirector();
  if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
  const report=runPreflight();
@@ -447,5 +450,5 @@ async function convertMP4(key){if(!recorded||converterBusy)return;if(key.length<
  const blob=await res.blob();if(blob.size<1000)throw Error('Пустой MP4');if(mp4Url)URL.revokeObjectURL(mp4Url);mp4Url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=mp4Url;a.download='golosovaya-motion-'+Date.now()+'.mp4';a.textContent='Скачать готовый MP4';$('result').append(document.createElement('div'),a);setStatus('MP4 создан с помощью FFmpeg; проверь скачанный файл.');
  }catch(e){setStatus('Конвертация не выполнена: '+String(e.message||e).slice(0,200));$('mp4').disabled=false}finally{converterBusy=false}}
 $('mp4').onclick=()=>convertMP4($('access').value.trim());
-updateDirector();render();
+updateDirector();ensureAssets().then(ok=>{if(ok)render();});
 })();

@@ -600,8 +600,13 @@ const server=http.createServer(async (req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
+    // Strict allowlist for build-pinned public 3D assets. No proxy or arbitrary paths.
+    if(req.method==='GET'&&(/^\/studio-assets\/(?:Male\/(?:Suit|Casual_2|Casual_Hoodie|Worker|Adventurer|Beach)|Female\/(?:Casual|Formal|Worker|Adventurer))\.glb$/.test(pathname)||pathname==='/studio-assets/LICENSE-Quaternius.txt'||pathname==='/studio-assets/manifest.json')){
+      const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
+      res.writeHead(200,{'Content-Type':pathname.endsWith('.glb')?'model/gltf-binary':pathname.endsWith('.json')?'application/json':'text/plain; charset=utf-8','Content-Length':content.length,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(content);return;
+    }
     // Motion Lab is a standalone code-animation canvas. No external AI requests.
-    if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js','/motion-3d.js'].includes(pathname)){
+    if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js','/motion-3d.js','/motion-assets.bundle.js'].includes(pathname)){
       const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
       res.writeHead(200,{'Content-Type':pathname.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
         'Content-Length':content.length,'Cache-Control':'no-store',
