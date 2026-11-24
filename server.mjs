@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { timingSafeEqual, randomBytes } from 'node:crypto';
+import { timingSafeEqual, randomBytes, createHash } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
@@ -1657,6 +1657,10 @@ const server=http.createServer(async (req,res)=>{
       guardedClipWrites.add(lock);
       let staged=null;
       try{
+        const expectedHash=url.searchParams.get('sourceHash');
+        if(expectedHash!==null&&(!/^[a-f0-9]{64}$/.test(expectedHash)||
+           createHash('sha256').update(await readFile(old.path)).digest('hex')!==expectedHash))
+          throw Error('Исходное изображение изменилось или неверная контрольная сумма');
         const bytes=await limitBody(req,max);
         validateVideoBytes(bytes);
         // Unique create-only path. Never overwrite the original image or MP4.
