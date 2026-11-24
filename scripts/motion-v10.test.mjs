@@ -9,7 +9,7 @@ for(const path of ['motion-director.js','motion-soundscape.js','motion-quality.j
 }
 const director=scope.window.MotionDirector,sound=scope.window.MotionSoundscape,qa=scope.window.MotionQuality;
 assert.ok(director.version>=9,'Director must support V9 scene contract');
-assert.equal(sound.version,10);assert.equal(qa.version,10);
+assert.equal(sound.version,10);assert.ok(qa.version>=10,'Quality API retains V10 contract');
 const plan={version:3,duration:12,scenes:[
  {index:0,mode:'letter',pose:'read',start:0,end:2.6,transition:'cut',title:'Тайный документ',text:'Письмо'},
  {index:1,mode:'phone',pose:'phone',start:2.6,end:5.1,transition:'dissolve',title:'Звонок',text:'Звонок'},
