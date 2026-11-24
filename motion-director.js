@@ -18,9 +18,11 @@ const MOTIFS=[
 const ACTION_RULES=[["stretch","размялся|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","нёс |несла |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["sit","сел на|села на|сидел|сидела"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const PLACE_RULES=[["library","библиотек"],["school","школ|класс|аудитори"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
-const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрание|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
+const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрани[еяию]|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
+const ROLE_RULES=[[/историк|архивист/i,20],[/инженер/i,14],[/программист/i,8],[/механик/i,17],[/исследовательниц/i,27],[/врач|доктор/i,15],[/девушк|она\b/i,29],[/офицер/i,23],[/детектив/i,30],[/репорт[её]р/i,16],[/уч[её]ный/i,10],[/повар/i,25],[/музыкант/i,26],[/школьник/i,28]];
+const roleFrom=s=>ROLE_RULES.find(([rx])=>rx.test(s))?.[1]??null;
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
-const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
+const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
 const pairFrom=s=>PAIR_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const WEATHER_RULES=[['storm',/гроз[аыу]|гром|молни[яию]/i],['rain',/дожд|ливень|ливнем/i],['snow',/снег|снеж|метель/i],['fog',/туман|дымка/i],['smoke',/дым|задым/i],['wind',/ветер|ветра|ветром|порыв/i],['embers',/искры|угли|кост[её]р/i],['dust',/пыль|пыльн/i],['sunset',/закат|рассвет|золотой час/i],['moonlight',/лунный свет|под луной|лунная ночь/i],['neon',/неон|неонов/i],['spotlight',/прожектор|свет софитов/i],['emergency',/аварийное освещение|сигнальные огни/i]];
 const atmosphereFrom=(text,location)=>WEATHER_RULES.find(([,rx])=>rx.test(text))?.[0]||(['rain','snow'].includes(location)?location:'clear');
@@ -232,27 +234,39 @@ function create(text,duration=18){
  const parents=[],parts=pieces(text,planned,parents),count=parts.length;
  const overall=theme(text),seed=hash(text||'Golosovaya');
  const castSize=window.MotionEngine?.characterCount||32;
+ const mainRole=roleFrom(text),hero=mainRole===null?seed%castSize:mainRole%castSize;
+ const partner=(/незнакомец|детектив/i.test(text)?30:mainRole===20?21:mainRole===14?17:(hero+3)%castSize)%castSize;
  const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
  const minimum=1.4,free=Math.max(0,duration-count*minimum);
  let position=0,prev='';const scenes=[];
  for(let i=0;i<count;i++){
   const end=i===count-1?duration:position+minimum+free*weights[i]/total;
-  const parent=parents[i],group=groupFrom(parent?.text||parts[i]),pair=pairFrom(parent?.text||parts[i]);
+  const parent=parents[i],beatText=parent?.text||parts[i],group=groupFrom(beatText),pair=pairFrom(beatText),explicit=explicitAction(beatText);
   let mode=chooseMode(parts[i],overall,i,count,seed,prev);
-  if(pair&&i<count-1)mode='pair';
-  else if(group&&i<count-1&&!['dialogue','evidence'].includes(mode))mode='group';
+  if(i<count-1){
+   if(pair)mode='pair';
+   else if(group)mode='group';
+   else if(explicit)mode='action';
+   else if(/письм|конверт|записк/i.test(beatText))mode=chooseMode(beatText,overall,i,count,seed,prev);
+   else if(/телефон|смартфон|звонок|сообщени/i.test(beatText))mode='phone';
+   else if(/компьютер|серверн|программ/i.test(beatText))mode='device';
+   else if(mode==='phone'||mode==='device')mode='portrait';
+  }
   const cam=['push','drift','track','pull'][(seed+i*3)%4];
   const shot=i===count-1?'hero':shotFor(mode,parts[i],i,prev);
   const previousScene=scenes[scenes.length-1];
   const sameBeat=i>0&&parents[i-1]?.id===parent?.id;
   // Keep the named set of the complete sentence even if a cut separates a location from its action.
-  const location=sameBeat?previousScene.location:setFor(parent?.text||parts[i],overall,mode,previousScene?.location||'');
+  const namedPlace=PLACE_RULES.some(([,rx])=>rx.test(beatText))||/на вокзале|на станции|в кафе|в парке|в архиве|в офисе|в мастерской|в переулке|на улице|дома|в комнате|в квартире/i.test(beatText);
+  const moved=/приехал|приш[её]л|пришла|переш[её]л|выш[её]л|вышла|уш[её]л|ушла|поехал|отправилс/i.test(beatText);
+  const retain=previousScene&&!namedPlace&&!moved&&(pair||explicit||group||atmosphereFrom(beatText,'')!=='clear'||/увидел|увидела|удивил|задумал|улыбнул/i.test(beatText));
+  const location=sameBeat||retain?previousScene.location:setFor(beatText,overall,mode,previousScene?.location||'');
   const transition=!previousScene?'cut':
    mode==='chase'||mode==='street'?'slide':
    previousScene.location===location?'dissolve':
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
-   pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%castSize,secondaryVariant:(seed%castSize+3)%castSize,metric:metricFrom(parts[i]),
+   pose:explicit||actionFrom(mode==='letter'||mode==='phone'||mode==='device'?beatText:parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:hero,secondaryVariant:partner===hero?(hero+3)%castSize:partner,metric:metricFrom(parts[i]),
    location,atmosphere:atmosphereFrom(parent?.text||parts[i],location),group:mode==='group'||mode==='reveal'?group:null,pair:mode==='pair'||mode==='reveal'?pair:null,beat:parent?.id??i,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
