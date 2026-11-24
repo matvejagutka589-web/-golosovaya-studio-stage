@@ -277,6 +277,7 @@ function render(engine,seconds,transitionPass=false){
  c.rotate(roll*Math.sin(Math.PI*localTime));
  c.scale(zoom*crop*hookPush,zoom*crop*hookPush);
  c.translate(-216,-315);
+ const grade=scene.qaFallback?'off':engine.options.cinemaGrade;
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
  const location=scene.location||'workshop';
  if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
@@ -460,20 +461,20 @@ function render(engine,seconds,transitionPass=false){
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
   (scene.composition?.horizontal||0)*.18;
- engine.foreground(t,P,location,nearMotion,engine.options.depthMotion!==false);
+ engine.foreground(t,P,location,nearMotion,!scene.qaFallback&&engine.options.depthMotion!==false);
  c.restore();
  // V16 grade belongs to each moving source shot, before blending / subtitles.
  // Rendering it once per shot prevents double-grading during a dissolve.
- if(window.MotionCinema?.apply&&engine.options.cinemaGrade!=='off'){
+ if(window.MotionCinema?.apply&&grade!=='off'){
   window.MotionCinema.apply(c,t,{location,mode:scene.mode,emotion:scene.emotion},
-    engine.options.cinemaGrade||'cinema');
+    grade||'cinema');
  }
  // Scene identification remains in the user-facing storyboard, not in exported frames.
  // Scene transitions render a moving slice of the previous scene to a reusable
  // low-res scratch canvas. No AI API, shader, network call or persistent memory growth.
  // Subtitles are applied after the dissolve so they do not appear twice.
  const sceneIndex=plan.scenes.indexOf(scene);
- const preferred=engine.options.transitionStyle||'auto';
+ const preferred=scene.qaFallback?'cut':engine.options.transitionStyle||'auto';
  const type=preferred==='auto'?(scene.transition||'cut'):preferred;
  const previous=sceneIndex>0?plan.scenes[sceneIndex-1]:null;
  const entryDuration=previous?Math.min(.30,(scene.end-scene.start)*.16,(previous.end-previous.start)*.16):0;
@@ -512,7 +513,7 @@ function render(engine,seconds,transitionPass=false){
   c.save();c.globalAlpha=(1-entryElapsed/.10)*.10;c.fillStyle=P.accent;c.fillRect(0,0,W,H);c.restore();
  }
  // Older exports without the V16 module retain the original soft vignette.
- if(!window.MotionCinema?.apply||engine.options.cinemaGrade==='off'){
+ if(!window.MotionCinema?.apply||grade==='off'){
   const vignette=c.createRadialGradient(216,370,155,216,370,520);
   vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
  }
