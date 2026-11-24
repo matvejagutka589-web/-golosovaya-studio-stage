@@ -36,6 +36,17 @@ function stepCycle(cycle,running=false){
 }
 // Analytical two-bone IK. Preserve target contact and bend direction; extend
 // only when the pose exceeds the nominal limb length.
+// Weight transfer in rig space: standing feet remain on their base positions,
+ // while the pelvis travels over the supporting leg. Periodic in gait phase.
+function weightShift(pose,t,walk,acting,phase,identity=0){
+ const gait=['walk','run','march','sneak'].includes(pose);
+ if(gait){
+  const a=walk*TAU,amp=pose==='run'?8:pose==='sneak'?4:6;
+  return {x:amp*Math.cos(a),drop:1.7*Math.cos(a*2),counter:.025*Math.sin(a)};
+ }
+ const push=pose==='handoff'||pose==='handshake'||pose==='reach'?7:pose==='recoil'?-6:0;
+ return {x:2.4*Math.sin(t*.88+identity)+push*Math.sin(Math.PI*phase)*acting,drop:1.2*Math.sin(t*1.3+identity),counter:0};
+}
 function solveJoint(ax,ay,bx,by,upper,lower,hintX,hintY){
  const dx=bx-ax,dy=by-ay,dist=Math.hypot(dx,dy),d=Math.max(.001,dist);
  const ux=dist>.001?dx/d:0,uy=dist>.001?dy/d:1;
@@ -805,16 +816,17 @@ class MotionEngine {
   const phase=clamp(Number.isFinite(actionPhase)?actionPhase:0);
   const gestureLean=graphic?(['read','book','write','take-note','inspect'].includes(pose)?.075:pose==='handoff'||pose==='handshake'?.085:pose==='recoil'?-.09:pose==='run'?.09:pose==='gesture'?.035:0):0;
   const bodyReaction=pose==='bow'?.22:pose==='sneak'?.10:pose==='dance'?Math.sin(t*3)*.09:pose==='turn'?Math.sin(t*2)*.08:pose==='recoil'?-Math.sin(Math.PI*phase)*.11:pose==='nod'?Math.sin(Math.PI*phase*2)*.019:pose==='listen'?-.035:0;
+  const weight=graphic?weightShift(pose,t,walk,acting,phase,identityPhase):{x:0,drop:0,counter:0};
   // leg joint cycles, feet separated from body
   // Two-bone leg rig: support foot and lifting swing, faster airborne motion when running.
   for(let i=-1;i<=1;i+=2){
    const step=locomotion?stepCycle(walk+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26,footX=hipX+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
+   const hipX=i*26+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
    const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
-   const joint=editorial?solveJoint(hipX,103,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
+   const joint=editorial?solveJoint(hipX,103+weight.drop,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
    const kneeX=joint.x,kneeY=joint.y;
-   line(c,hipX,103,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
-   sleeve(c,hipX,105,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
+   line(c,hipX,103+weight.drop,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
+   sleeve(c,hipX,105+weight.drop,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
    if(editorial){
     const col=tint(coat,.69),light=tint(coat,1.16);
     line(c,kneeX-6,kneeY-2,kneeX+5,kneeY+2,col,1.5);
@@ -826,11 +838,11 @@ class MotionEngine {
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
   }
   // neck, head shadow
-  rounded(c,-17,7,33,43,10,material(c,-17,8,17,42,skin),outline,3);
+  rounded(c,-17+weight.x,7+weight.drop,33,43,10,material(c,-17+weight.x,8,17+weight.x,42,skin),outline,3);
   // torso slightly rotates while gesturing
-  const torsoAngle=(bodyReaction+gestureLean)*acting+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
+  const torsoAngle=(bodyReaction+gestureLean)*acting+weight.counter+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
-  c.save();c.rotate(torsoAngle);
+  c.save();if(graphic)c.translate(weight.x,weight.drop);c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
   const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
   c.scale(torsoScale,1);
@@ -948,7 +960,7 @@ class MotionEngine {
    // Shared scene-space target is inverse-transformed into each actor's rig.
    // The same contact point stays aligned despite differing outfits and facing.
    if(side===1&&contactTarget&&Number.isFinite(contactTarget.x)&&Number.isFinite(contactTarget.y)){
-    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1)),dy=(contactTarget.y-y)/scale-bob;
+    const dx=(contactTarget.x-x)/(scale*(facing<0?-1:1))-weight.x,dy=(contactTarget.y-y)/scale-bob-weight.drop;
     const tx=(dx*Math.cos(torsoAngle)+dy*Math.sin(torsoAngle))/torsoScale;
     const ty=-dx*Math.sin(torsoAngle)+dy*Math.cos(torsoAngle);
     handX=mix(side*60,tx,acting);handY=mix(116,ty,acting);
@@ -1027,7 +1039,7 @@ class MotionEngine {
   }
   c.restore();
   // independent head neck pivot
-  c.save();c.translate(sw*.25+Math.sin(Math.PI*phase)*(pose==='recoil'?-7:0),4+profile.neck+(pose==='nod'?Math.sin(Math.PI*phase*2)*4*acting:0));
+  c.save();c.translate(weight.x+sw*.25+Math.sin(Math.PI*phase)*(pose==='recoil'?-7:0),4+weight.drop+profile.neck+(pose==='nod'?Math.sin(Math.PI*phase*2)*4*acting:0));
   c.rotate((emotion==='surprise'?-.07:emotion==='happy'?.07:emotion==='sad'?-.085:Math.sin(t*1.1)*.016)+
     (pose==='nod'?Math.sin(Math.PI*phase*2)*.075*acting:pose==='listen'?-.085*acting:pose==='recoil'?-.13*Math.sin(Math.PI*phase)*acting:0)+(pose==='phone'?.045*Math.sin(t*2):0)+
     (pose==='handoff'||pose==='handshake'?-.035*Math.sin(Math.PI*phase)*acting:0)+
@@ -1199,8 +1211,8 @@ class MotionEngine {
   }
   c.restore();c.restore();
   const wrist=wrists[1],wx=wrist.x*torsoScale,wy=wrist.y;
-  return {wrist:{x:x+(facing<0?-1:1)*scale*(wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
-   y:y+scale*(bob+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
+  return {wrist:{x:x+(facing<0?-1:1)*scale*(weight.x+wx*Math.cos(torsoAngle)-wy*Math.sin(torsoAngle)),
+   y:y+scale*(bob+weight.drop+wx*Math.sin(torsoAngle)+wy*Math.cos(torsoAngle))}};
  }
  characterProfile(variant){
   const id=characterId(variant);
@@ -1313,6 +1325,7 @@ class MotionEngine {
 MotionEngine.actorLight=actorLight;
 MotionEngine.stepCycle=stepCycle;
 MotionEngine.solveJoint=solveJoint;
+MotionEngine.weightShift=weightShift;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
 MotionEngine.environments=Object.freeze({...Object.fromEntries(['archive','cafe','home','office','workshop','station','park','alley'].map(x=>[x,{name:x,base:x}])),...EXTRA_SETS});
 MotionEngine.actions=Object.freeze([...['idle','walk','run','type','point','gesture','celebrate','read','hold','phone','think','listen','recoil','nod','wave','handoff','handshake'],...Object.keys(ACTION_PROFILES)]);
