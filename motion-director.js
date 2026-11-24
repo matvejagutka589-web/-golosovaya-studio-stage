@@ -15,10 +15,10 @@ const MOTIFS=[
  {id:'numbers',rx:/\d|рубл|доллар|процент|миллион|тысяч|стоим|цена|выгод|прибыл|заказ|доход|плат|продаж/i},
  {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
 ];
-const ACTION_RULES=[["stretch","размялся|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","нёс |несла |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["sit","сел на|села на|сидел|сидела"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
+const ACTION_RULES=[["stretch","размялся|разминался|разминалась|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","н[её]с |несла |несли |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу|показал[аи]? книгу|показывал[аи]? книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал|записал[аи]? (?:результат|заметк)"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["sit","сел на|села на|сидел|сидела|сидели"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const PLACE_RULES=[["library","библиотек"],["school","(?:в|из|около)\\s+(?:школ[еуы]|класс[еа]|аудитори[июи])|на уроке|школьный класс"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
-const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрани[еяию]|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
+const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрани[еяию]|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|студенты|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
 const ROLE_RULES=[[/историк|архивист/i,20],[/инженер/i,14],[/программист/i,8],[/механик/i,17],[/исследовательниц/i,27],[/врач|доктор/i,15],[/девушк|она\b/i,29],[/офицер/i,23],[/детектив/i,30],[/репорт[её]р/i,16],[/уч[её]ный/i,10],[/повар/i,25],[/музыкант/i,26],[/школьник/i,28]];
 const roleFrom=s=>ROLE_RULES.find(([rx])=>rx.test(s))?.[1]??null;
 // Graphic storyboard: distinguish a named acting subject from a recipient.
@@ -32,10 +32,11 @@ function subjectRoles(str){
 function semanticBeat(str,prior,seed){
  const group=groupFrom(str)||(/рабочие.{0,35}(переносил|несли|поднимали)/i.test(str)?'workers':/люди ждали поезд/i.test(str)?'queue':/ученики|школьники/i.test(str)?'classroom':null);
  const pair=pairFrom(str);
- const roles=subjectRoles(str),actor=roles[0]??prior?.actor??seed%32;
+ const roles=subjectRoles(str),encounter=/увидел[аи]? (?:незнакомца|незнакомку)|заметил[аи]? незнакомца/i.test(str);
+ const actor=roles[0]??prior?.actor??seed%32;
  const recipient=/передал[аи]?|вручил[аи]?|отдал[аи]?/i.test(str);
  const objectRole=recipient?(/механику/i.test(str)?17:/инженеру/i.test(str)?14:/историку|архивисту/i.test(str)?20:/врачу/i.test(str)?15:/программисту/i.test(str)?12:null):null;
- const partner=objectRole??roles[1]??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
+ const partner=(encounter?30:null)??objectRole??roles[1]??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
  const explicit=explicitAction(str);
  const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал/i.test(str)?'walk':null;
  const document=/письм|конверт|записк|документ/i.test(str);
@@ -43,12 +44,14 @@ function semanticBeat(str,prior,seed){
  const phone=/телефон|позвонил|позвонила|звонок|смартфон/i.test(str);
  const talk=/сказал|сказала|разговор|спросил|ответил|поговорил|обсуждал|встретил|пожали руки|пожал руку/i.test(str);
  const discovery=document&&/наш[её]л|нашла|обнаружил|отыскал/i.test(str);
- let mode=group?'group':pair?'pair':discovery?'evidence':explicit?'action':movement?'action':document?'letter':phone?'phone':computer?'device':talk?'dialogue':'action';
+ let mode=group?'group':pair?'pair':encounter?'dialogue':/погон|преслед/i.test(str)?'chase':discovery?'evidence':explicit?'action':movement?'action':document?'letter':phone?'phone':computer?'device':talk?'dialogue':'action';
  let pose=explicit||movement||(document?'read':phone?'phone':computer?'type':talk?'gesture':/задумал|размышлял/i.test(str)?'think':/испуг|вздрог/i.test(str)?'recoil':'idle');
  if(talk&&/пожали руки|пожал руку/i.test(str))pose='handshake';
+ if(encounter)pose='recoil';
+ if(/показал[аи]? книгу|показывал[аи]? книгу/i.test(str))pose='book';
  if(!explicit&&!movement&&/осмотрел|осмотрела|изучал|изучала|рассматривал/i.test(str)){mode='action';pose='inspect';}
  if(/наступил закат|поднялся туман|начался дождь|пош[её]л снег/i.test(str)&&!roles.length){mode='action';pose='idle';}
- const costume=actor===12?'business':actor===20?'period':null;
+ const costume=actor===12?'business':actor===20?'period':actor===2||actor===19?'sport':null;
  return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,explicitActor:roles.length>0};
 }
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
@@ -417,10 +420,23 @@ function drawGroup(engine,scene,t,P){
  const kind=scene.group||'crowd';
  for(let i=0;i<cast.length;i++){
   const {time,...options}=cast[i];
-  const costume=kind==='march'?'uniform':kind==='workers'?'workwear':historical?'period':kind==='meeting'?'business':kind==='classroom'?'casual':null;
+  const costume=kind==='march'?'uniform':kind==='workers'?'workwear':kind==='classroom'?'casual':historical?'period':kind==='meeting'?'business':null;
   if(historical&&['type-phone','check-watch'].includes(options.pose))options.pose='idle';
   const viewAngle=kind==='audience'||kind==='classroom'?Math.PI-(i%3)*.16:kind==='march'?1.25:kind==='crowd'?[-1.25,.32,2.68,1.12][i%4]:kind==='workers'?[-.92,.65,1.35,2.9][i%4]:undefined;
-  engine.human(time,{...options,costume,viewAngle,P});
+  const seated=engine.options.characterStyle==='graphic'&&kind==='classroom';
+  if(seated){
+   const c=engine.c,x=options.x,y=options.y,k=options.scale;
+   rect(c,x-36*k,y+72*k,72*k,66*k,'#5e4d3d',6*k);
+   rect(c,x-34*k,y+133*k,68*k,10*k,'#83694f',2*k);
+   for(const d of [-1,1])rect(c,x+d*27*k-3*k,y+138*k,6*k,62*k,'#473d37',2*k);
+  }
+  engine.human(time,{...options,costume,viewAngle,seated,P});
+  if(seated){
+   const c=engine.c,x=options.x,y=options.y,k=options.scale;
+   rect(c,x-52*k,y+113*k,104*k,15*k,'#b28b65',3*k);
+   rect(c,x-49*k,y+128*k,98*k,21*k,'#70523d',2*k);
+   for(const d of [-1,1])rect(c,x+d*42*k-3*k,y+146*k,6*k,53*k,'#473d37',2*k);
+  }
  }
 }
 // Shared scene-space wrist targets, phase-driven motion and object ownership.
@@ -679,7 +695,7 @@ function render(engine,seconds,transitionPass=false){
   // Make the opening readable immediately, without changing the scripted pose.
   const lead=scene.semantic&&scene.composition?.hook ? .30 : 0;
   const strength=(lead+(1-lead)*smooth(clamp((phase-.035)/.19)))*smooth(clamp((.99-phase)/.16));
-  engine.human(t,{x:moves?100+220*progress:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,P});
+  engine.human(t,{x:moves?100+220*progress:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,costume:scene.semantic?.costume,P});
   break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});if(engine.options.characterStyle!=='graphic'||scene.semantic?.computer)engine.desk(t,P);break;
@@ -695,14 +711,14 @@ function render(engine,seconds,transitionPass=false){
   const interaction=handshake||handoff;
   const firstTalking=localTime<.52;
   const contactTarget=interaction?{x:216,y:518+(handshake?Math.sin(t*7)*3*acting:0)}:null;
-  const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen'].includes(pose)?pose:'gesture';
+  const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen','book'].includes(pose)?pose:'gesture';
   const partnerPose=interaction?pose:firstTalking?'listen':'gesture';
   const listenerStrength=acting*.55;
   const actorSpeech=mouth===null?null:firstTalking?mouth:0;
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
   const firstEmotion=interaction?'happy':['nod','recoil','listen'].includes(pose)?emotion:firstTalking?'speak':emotion;
   const secondEmotion=interaction?'focus':firstTalking?'focus':'speak';
-  const coverage=interaction?'two-shot':scene.shot||'two-shot';
+  const coverage=interaction||pose==='recoil'?'two-shot':scene.shot||'two-shot';
   let giver,receiver;
   if(coverage==='reaction'){
    // Listen over the foreground partner's shoulder; hero remains visible.
