@@ -438,6 +438,12 @@ function render(engine,seconds,transitionPass=false){
  switch(scene.mode){
 
  case 'letter':{
+  if(engine.options.characterStyle==='graphic'){
+   // No floating duplicate document. Stage a character and one prop in the actual archive.
+   const insert=scene.shot==='insert';
+   engine.human(t,{x:216,y:insert?395:389,scale:insert?1.89:1.57,pose:'read',emotion,variant:v,gazeY:.8,mouthOpen:mouth,actionStrength:1,actionPhase:localTime,P});
+   break;
+  }
   if(scene.shot==='reading'){
    // Reading is staged as a character action, not a duplicate floating parchment.
    rect(c,28,207,124,173,'#4b3b38',9);
