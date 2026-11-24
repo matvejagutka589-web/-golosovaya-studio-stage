@@ -260,6 +260,28 @@ async function exportOffline(autoMP4=false){
 // the ordinary Studio button. No backend compute or Actions minutes required.
 const batchCases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."],["education","В школе ученики сидели на уроке. В библиотеке студент читал книгу. Учитель объяснял задачу. Ученики аплодировали."],["sport","В спортзале спортсмен разминался. Он прыгнул. На улице он побежал. Зрители аплодировали в театре."],["work","На складе рабочие переносили ящик. В мастерской механик работал молотком. В офисе сотрудники собрались на совещание. Начальник передал книгу."],["nature","В лесу фотограф шёл по тропинке. Поднялся туман. На набережной он смотрел на воду. Наступил закат."],["clinic","В больнице врач осмотрел пациента. Он записывал результаты. Врач объяснял лечение."],["cooking","На рынке повар купил продукты. На кухне он готовил обед. Он пил чай."],["reporting","В музее репортёр фотографировал. Он записал заметки. В редакции коллеги обсуждали проект."],["village","В деревне школьник шёл по дороге. Начался снег. Он открыл дверь дома."],["transport","В метро пассажиры стояли в очереди. На станции человек посмотрел на часы. Он побежал."],["holiday","В гостинице путешественник читал книгу. Он позвонил другу. В ресторане они чокнулись."],["teamwork","В порту рабочие трудились. На мосту друзья вместе несли ящик. Они остановились."],["music","В театре музыкант играл на гитаре. Зрители аплодировали. Он поклонился."],["expedition","В пустыне исследовательница шла по тропинке. Поднялся ветер. Она присела."],["aviation","В аэропорту пилот отдал честь. Он передал книгу инженеру. В гараже механик осмотрел предмет."]];
 let batchLinks=[];
+// ZIP32 store (WebM is compressed already); Blob parts avoid a giant copy.
+async function batchArchive(files){
+ const table=new Uint32Array(256);
+ for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;table[i]=c>>>0;}
+ const parts=[],directory=[];let offset=0,directorySize=0;
+ for(const {name,blob} of files){
+  const filename=new TextEncoder().encode(name);let crc=0xffffffff;
+  for(let start=0;start<blob.size;start+=1048576){
+   const bytes=new Uint8Array(await blob.slice(start,start+1048576).arrayBuffer());
+   for(const b of bytes)crc=table[(crc^b)&255]^(crc>>>8);
+  }
+  crc=(crc^0xffffffff)>>>0;
+  const local=new Uint8Array(30+filename.length),l=new DataView(local.buffer);
+  l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x800,true);l.setUint16(12,0x5d78,true);l.setUint32(14,crc,true);l.setUint32(18,blob.size,true);l.setUint32(22,blob.size,true);l.setUint16(26,filename.length,true);local.set(filename,30);
+  const central=new Uint8Array(46+filename.length),d=new DataView(central.buffer);
+  d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,0x5d78,true);d.setUint32(16,crc,true);d.setUint32(20,blob.size,true);d.setUint32(24,blob.size,true);d.setUint16(28,filename.length,true);d.setUint32(42,offset,true);central.set(filename,46);
+  parts.push(local,blob);directory.push(central);offset+=local.length+blob.size;directorySize+=central.length;
+  if(offset+directorySize>=0xffffffff)throw Error('Архив слишком большой');
+ }
+ const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,directorySize,true);e.setUint32(16,offset,true);
+ return new Blob([...parts,...directory,end],{type:'application/zip'});
+}
 function addDownload(parent,blob,name,label){
  const url=URL.createObjectURL(blob);batchLinks.push(url);
  const a=document.createElement('a');a.href=url;a.download=name;a.textContent=label;a.style.display='block';parent.append(a);
@@ -271,7 +293,7 @@ async function runBatch(limit){
  const disabled=controls.map(id=>[id,$(id).disabled]);
  for(const [id] of disabled)$(id).disabled=true;$('cancel').disabled=false;
  const out=$('batchResult');out.replaceChildren();for(const url of batchLinks)URL.revokeObjectURL(url);batchLinks=[];
- const results=[],started=Date.now(),selected=limit===3?batchCases.filter(x=>['technology','nature','history'].includes(x[0])):batchCases;
+ const results=[],files=[],started=Date.now(),selected=limit===3?batchCases.filter(x=>['technology','nature','history'].includes(x[0])):batchCases;
  try{
   if(!window.VideoEncoder||!window.VideoFrame)throw Error('Для пакетного теста нужен Chrome с WebCodecs');
   for(const [idx,[id,script]] of selected.entries()){
@@ -287,6 +309,7 @@ async function runBatch(limit){
     const result=await window.MotionOfflineExport.render(testEngine,{duration:12,width:720,fps:30,cancelled:()=>cancelRequested,
      onProgress:(done,total)=>{setStatus('Тест '+(idx+1)+'/'+selected.length+' · '+id+' · '+done+'/'+total);$('progress').firstElementChild.style.width=((idx+done/total)/selected.length*100)+'%'}});
     if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
+    files.push({name:'studio-'+id+'.webm',blob:result.blob});
     addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
     results.push({id,script,ok:true,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
     row.textContent+=' — готово';
@@ -296,7 +319,13 @@ async function runBatch(limit){
  }catch(e){results.push({ok:false,error:String(e.message||e)});}
  finally{
   const ok=results.filter(x=>x.ok).length;
-  addDownload(out,new Blob([JSON.stringify({source:location.origin,started:new Date(started).toISOString(),duration:12,expected:selected.length,ok,cancelled:cancelRequested,results},null,2)],{type:'application/json'}),'studio-batch-report.json','Скачать отчёт тестирования');
+  const reportBlob=new Blob([JSON.stringify({source:location.origin,started:new Date(started).toISOString(),duration:12,expected:selected.length,ok,cancelled:cancelRequested,results},null,2)],{type:'application/json'});
+  addDownload(out,reportBlob,'studio-batch-report.json','Скачать отчёт тестирования');
+  files.push({name:'studio-batch-report.json',blob:reportBlob});
+  if(ok){
+   try{setStatus('Упаковка готовых файлов…');const zip=await batchArchive(files);addDownload(out,zip,'studio-batch-'+ok+'.zip','Скачать все '+ok+' роликов и отчёт одним ZIP');}
+   catch(e){const p=document.createElement('p');p.textContent='Архив недоступен: '+String(e.message||e)+'. Отдельные файлы сохранены.';out.append(p);}
+  }
   offlineBusy=false;recording=false;for(const [id,value] of disabled)$(id).disabled=value;$('cancel').disabled=true;
   setStatus('Пакетный тест: '+ok+'/'+selected.length+' экспортов'+(cancelRequested?' · остановлен':'')+'. Готовые файлы и отчёт ниже.');
  }
