@@ -220,7 +220,20 @@ function composeShots(scenes,seed){
   if(previous&&previous.mode===scene.mode&&previous.camera===scene.camera)
    scene.camera=cameras[(cameras.indexOf(scene.camera)+1)%cameras.length];
   const lens=scene.group||scene.mode==='group'?'ensemble':scene.pair||scene.mode==='pair'?'interaction':scene.shot==='close-up'||scene.mode==='portrait'?'portrait':scene.shot==='insert'?'detail':scene.mode==='chase'?'motion':'standard';
-  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens};
+  // A continuous event can be edited across multiple angles without
+  // restarting the action at every cut. Preserve the wide shot first.
+  const samePair=Boolean(scene.pair&&previous?.pair===scene.pair&&previous.beat===scene.beat&&previous.location===scene.location);
+  const detailPair=samePair&&['key','gift','book-exchange','tool-exchange'].includes(scene.pair);
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair};
+ }
+ for(let i=0;i<scenes.length;){
+  const first=scenes[i];let j=i+1;
+  if(first.pair)while(j<scenes.length&&scenes[j].pair===first.pair&&scenes[j].beat===first.beat&&scenes[j].location===first.location)j++;
+  if(j-i>1){
+   const start=first.start,end=scenes[j-1].end;
+   for(let k=i;k<j;k++){scenes[k].composition.eventStart=start;scenes[k].composition.eventEnd=end;}
+  }
+  i=j;
  }
  return scenes;
 }
@@ -347,6 +360,10 @@ function pairTargets(kind,phase){
  const sway=kind==='tug'?12*Math.sin(p*Math.PI*4):kind==='carry-together'?5*Math.sin(p*Math.PI*2):0;
  return {strength:contact,a:{x:216-spread+sway,y},b:{x:216+spread+sway,y},acquired:smooth(clamp((p-.46)/.08))};
 }
+function eventPhase(scene,t,localTime,art){
+ const {eventStart,eventEnd}=scene.composition||{};
+ return art==='graphic'&&Number.isFinite(eventStart)&&eventEnd>eventStart?clamp((t-eventStart)/(eventEnd-eventStart)):localTime;
+}
 function drawPair(engine,scene,t,phase,P){
  const kind=scene.pair||'high-five',q=pairTargets(kind,phase),c=engine.c;
  const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,actionStrength:q.strength,actionPhase:phase,P};
@@ -375,7 +392,7 @@ function drawPair(engine,scene,t,phase,P){
 }
 // Compute a camera transform from normalized shot time only, making seek,
 // preview, render and offline export agree. Protected actions receive a wide lens.
-function cameraFrame(scene,localTime){
+function cameraFrame(scene,localTime,art='editorial'){
  const u=clamp(localTime),p=smooth(u),f=scene.composition||{};
  const ensemble=scene.mode==='group'||Boolean(scene.group),pair=scene.mode==='pair'||Boolean(scene.pair);
  const protectedFrame=ensemble||pair||['handshake','handoff'].includes(scene.pose);
@@ -394,6 +411,12 @@ function cameraFrame(scene,localTime){
  const maxX=Math.max(0,(scale-1)*216-1),maxY=Math.max(0,(scale-1)*315-1);
  const dx=clamp(offsetX+travel,-maxX,maxX),dy=clamp(offsetY,-maxY,maxY);
  const roll=protectedFrame?0:clamp(Number(f.tilt)||0,-.014,.014)*Math.sin(Math.PI*u)*Math.min(1,(scale-1)*20);
+ // Intentional insert: optical crop of the same animated hands and prop,
+ // not a second oversized floating object. Never crop the first pair shot.
+ if(art==='graphic'&&!scene.qaFallback&&(f.detailPair||(scene.mode==='letter'&&scene.shot==='insert'))){
+  const pairDetail=Boolean(f.detailPair),zoom=(pairDetail?1.66:1.86)+.06*p;
+  return {scale:zoom,dx:0,dy:pairDetail?-106:-105,roll:0,pivotY:pairDetail?516:506,lens:'detail'};
+ }
  const pivotY=lens==='portrait'?367:lens==='detail'?340:315;
  return {scale,dx,dy,roll,pivotY,lens};
 }
@@ -416,7 +439,7 @@ function render(engine,seconds,transitionPass=false){
  const acting=smooth(clamp((localTime-.07)/.20))*smooth(clamp((.98-localTime)/.20));
  c.setTransform(engine.canvas.width/W,0,0,engine.canvas.height/H,0,0);engine.clear(P.base);
  c.save();
- const camera=cameraFrame(scene,localTime);
+ const camera=cameraFrame(scene,localTime,engine.options.characterStyle);
  c.translate(216+camera.dx,camera.pivotY+camera.dy);
  c.rotate(camera.roll);
  c.scale(camera.scale,camera.scale);
@@ -441,7 +464,7 @@ function render(engine,seconds,transitionPass=false){
   if(engine.options.characterStyle==='graphic'){
    // No floating duplicate document. Stage a character and one prop in the actual archive.
    const insert=scene.shot==='insert';
-   engine.human(t,{x:216,y:insert?395:389,scale:insert?1.89:1.57,pose:'read',emotion,variant:v,gazeY:.8,mouthOpen:mouth,actionStrength:1,actionPhase:localTime,P});
+   engine.human(t,{x:216,y:389,scale:1.57,pose:'read',emotion,variant:v,gazeY:.8,mouthOpen:mouth,actionStrength:1,actionPhase:localTime,P});
    break;
   }
   if(scene.shot==='reading'){
@@ -531,7 +554,7 @@ function render(engine,seconds,transitionPass=false){
   }
   panel(c,69,'ПОГОНЯ',scene.title,P);break;
  }
- case 'pair':drawPair(engine,scene,t,localTime,P);break;
+ case 'pair':drawPair(engine,scene,t,eventPhase(scene,t,localTime,engine.options.characterStyle),P);break;
  case 'group':drawGroup(engine,scene,t,P);break;
  case 'action':{
   const moves=['walk','run','march','sneak'].includes(pose);
@@ -624,7 +647,7 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
- case 'reveal':{if(scene.pair){drawPair(engine,scene,t,localTime,P);break;}if(scene.group){drawGroup(engine,scene,t,P);break;}const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
+ case 'reveal':{if(scene.pair){drawPair(engine,scene,t,eventPhase(scene,t,localTime,engine.options.characterStyle),P);break;}if(scene.group){drawGroup(engine,scene,t,P);break;}const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
  }
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
@@ -695,5 +718,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,cameraFrame,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
