@@ -1,4 +1,4 @@
-/* Motion Director V15: deterministic offline scene planning from a Russian script.
+/* Motion Director V16: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -446,6 +446,12 @@ function render(engine,seconds,transitionPass=false){
   (scene.composition?.horizontal||0)*.18;
  engine.foreground(t,P,location,nearMotion,engine.options.depthMotion!==false);
  c.restore();
+ // V16 grade belongs to each moving source shot, before blending / subtitles.
+ // Rendering it once per shot prevents double-grading during a dissolve.
+ if(window.MotionCinema?.apply&&engine.options.cinemaGrade!=='off'){
+  window.MotionCinema.apply(c,t,{location,mode:scene.mode,emotion:scene.emotion},
+    engine.options.cinemaGrade||'cinema');
+ }
  // Scene identification remains in the user-facing storyboard, not in exported frames.
  // Scene transitions render a moving slice of the previous scene to a reusable
  // low-res scratch canvas. No AI API, shader, network call or persistent memory growth.
@@ -487,8 +493,11 @@ function render(engine,seconds,transitionPass=false){
  }else if(!transitionPass&&previous&&type==='cut'&&entryElapsed<.10){
   c.save();c.globalAlpha=(1-entryElapsed/.10)*.10;c.fillStyle=P.accent;c.fillRect(0,0,W,H);c.restore();
  }
- const vignette=c.createRadialGradient(216,370,155,216,370,520);
- vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
+ // Older exports without the V16 module retain the original soft vignette.
+ if(!window.MotionCinema?.apply||engine.options.cinemaGrade==='off'){
+  const vignette=c.createRadialGradient(216,370,155,216,370,520);
+  vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#030714a0');rect(c,0,0,W,H,vignette);
+ }
  if(!transitionPass){
   if(subtitleAlpha<.999){c.save();c.globalAlpha=subtitleAlpha;engine.caption(seconds,P);c.restore()}
   else engine.caption(seconds,P);
@@ -497,5 +506,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,composeShots,shotFor,MODE_LABELS,version:15,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
