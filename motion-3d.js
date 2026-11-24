@@ -31,13 +31,97 @@ function geometry(type){
  else if(type==='sphere'){const at=(i,j)=>{const a=i*Math.PI/12,b=j*Math.PI*2/20;return [Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)];};for(let i=0;i<12;i++)for(let j=0;j<20;j++){const a=at(i,j),b=at(i+1,j),c=at(i+1,j+1),d=at(i,j+1);for(const n of [a,b,c,a,c,d])emit(mul(n,.5),n);}}
  else {const top=type==='cone'?0:.5;for(let j=0;j<20;j++){const a=j*Math.PI/10,b=(j+1)*Math.PI/10,A=[Math.cos(a)*.5,-.5,Math.sin(a)*.5],B=[Math.cos(b)*.5,-.5,Math.sin(b)*.5],C=[Math.cos(b)*top,.5,Math.sin(b)*top],D=[Math.cos(a)*top,.5,Math.sin(a)*top];const n=unit([Math.cos((a+b)/2),type==='cone'?.5:0,Math.sin((a+b)/2)]);tri(A,B,C,n);tri(A,C,D,n);tri([0,-.5,0],B,A,[0,-1,0]);if(top)tri([0,.5,0],D,C,[0,1,0]);}}
  return new Float32Array(out);}
-const VS='attribute vec3 p;attribute vec3 n;uniform mat4 vp,m;varying vec3 N,W;void main(){vec4 w=m*vec4(p,1.);W=w.xyz;vec3 a=m[0].xyz,b=m[1].xyz,c=m[2].xyz;N=normalize(a*n.x/max(dot(a,a),.00001)+b*n.y/max(dot(b,b),.00001)+c*n.z/max(dot(c,c),.00001));gl_Position=vp*w;}';
-const FS='precision mediump float;varying vec3 N,W;uniform vec3 col,sky,eye,key;uniform float unlit;void main(){vec3 n=normalize(N);float d=max(dot(n,normalize(key)),0.);float rim=pow(1.-max(dot(n,normalize(eye-W)),0.),3.);float oc=clamp(W.y*.8+.47,.38,1.);vec3 lit=col*(.43+.65*d)*oc+vec3(.07,.10,.13)*rim;lit=mix(lit,col,unlit);float f=smoothstep(8.,32.,length(eye-W));gl_FragColor=vec4(mix(lit,sky,f),1.);}';
+function ortho(l,r,b,t,n,f){return new Float32Array([2/(r-l),0,0,0,0,2/(t-b),0,0,0,0,-2/(f-n),0,-(r+l)/(r-l),-(t+b)/(t-b),-(f+n)/(f-n),1]);}
+const VS='attribute vec3 p;attribute vec3 n;uniform mat4 vp,m,lightVP;varying vec3 N,W;varying vec4 L;void main(){vec4 w=m*vec4(p,1.);W=w.xyz;L=lightVP*w;vec3 a=m[0].xyz,b=m[1].xyz,c=m[2].xyz;N=normalize(a*n.x/max(dot(a,a),.00001)+b*n.y/max(dot(b,b),.00001)+c*n.z/max(dot(c,c),.00001));gl_Position=vp*w;}';
+const DEPTH_VS='attribute vec3 p;uniform mat4 vp,m;void main(){gl_Position=vp*m*vec4(p,1.);}';
+// Encode depth into RG, independent of optional depth-texture extensions.
+const DEPTH_FS='precision mediump float;void main(){float z=min(gl_FragCoord.z,.99998);vec2 enc=fract(z*vec2(1.,255.));enc.x-=enc.y/255.;gl_FragColor=vec4(enc,0.,1.);}';
+const FS=`precision mediump float;
+varying vec3 N,W;varying vec4 L;
+uniform vec3 col,sky,eye,key,keyTint,fillTint;
+uniform float unlit,rough,metal,shadowEnabled,texel;
+uniform sampler2D shadowMap;
+float depthAt(vec2 uv){vec2 a=texture2D(shadowMap,uv).rg;return a.x+a.y/255.;}
+float visibility(vec3 n,vec3 k){
+ vec3 v=L.xyz/L.w*.5+.5;
+ if(shadowEnabled<.5||v.x<.003||v.x>.997||v.y<.003||v.y>.997||v.z<0.||v.z>1.)return 1.;
+ float bias=.0015+.003*(1.-max(dot(n,k),0.)),result=0.;
+ for(int i=-1;i<=1;i++){for(int j=-1;j<=1;j++){float d=depthAt(v.xy+vec2(float(i),float(j))*texel*1.35);result+=step(v.z-bias,d);}}
+ return result/9.;
+}
+void main(){
+ vec3 n=normalize(N),k=normalize(key),v=normalize(eye-W),h=normalize(k+v);
+ float ndl=max(dot(n,k),0.),vis=visibility(n,k),hemi=.5+.5*n.y;
+ float spec=pow(max(dot(n,h),0.),mix(88.,7.,rough))*(1.-rough)*(.10+.45*metal)*vis;
+ float rim=pow(1.-max(dot(n,v),0.),3.)*.075;
+ float ambient=.32+.22*hemi,oc=clamp(W.y*.85+.68,.54,1.);
+ vec3 base=col*(fillTint*ambient*oc+keyTint*ndl*(.12+.70*vis));
+ base+=keyTint*spec+fillTint*rim;
+ // Fine stable surface variation; no animated noise or screen-space flicker.
+ float grain=sin(W.x*29.+W.z*23.)*sin(W.y*31.+W.z*17.);
+ base*=1.+grain*.018*rough;
+ base=mix(base,col,unlit);
+ float haze=smoothstep(9.,33.,length(eye-W));
+ gl_FragColor=vec4(clamp(mix(base,sky,haze),0.,1.),1.);
+}`;
+function material(type,col){
+ const cloth=['jacket','pants','haircap','limb'].includes(type);
+ return cloth?[.86,0]:type==='head'?[.72,0]:type==='shoe'?[.47,0]:['#435c60','#465d66','#374c55','#536a73'].includes(col)?[.30,.55]:[.68,0];
+}
+function lighting(id,weather){
+ const indoor=!['alley','station','bridge','square','beach','mountain','river','forest','park'].includes(id);
+ if(weather==='rain'||weather==='storm')return {key:[.15,1,.55],warm:[.83,.93,1.08],fill:[.81,.94,1.11]};
+ if(weather==='sunset')return {key:[.95,.63,.55],warm:[1.19,.89,.60],fill:[.72,.85,1.10]};
+ if(id==='basement'||id==='archive')return {key:[-.60,1,.85],warm:[1.17,1.02,.76],fill:[.78,.86,1.02]};
+ if(id==='server-room'||id==='laboratory')return {key:[-.55,1,.85],warm:[.96,1.04,1.08],fill:[.80,.96,1.13]};
+ return {key:indoor?[-.6,1,.9]:[-.8,1,.65],warm:[1.10,1.02,.87],fill:[.86,.94,1.06]};
+}
 let shared=null;
 class World{
- constructor(){this.canvas=document.createElement('canvas');const g=this.g=this.canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:true});if(!g)throw Error('3D требует WebGL. Выбери резервный 2D режим.');const compile=(type,src)=>{let sh=g.createShader(type);g.shaderSource(sh,src);g.compileShader(sh);if(!g.getShaderParameter(sh,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(sh));return sh;};let p=this.p=g.createProgram();g.attachShader(p,compile(g.VERTEX_SHADER,VS));g.attachShader(p,compile(g.FRAGMENT_SHADER,FS));g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));this.loc={};for(const k of ['vp','m','col','sky','eye','key','unlit'])this.loc[k]=g.getUniformLocation(p,k);this.a=[g.getAttribLocation(p,'p'),g.getAttribLocation(p,'n')];this.mesh={};for(const k of ['box','sphere','cylinder','cone',...Object.keys(profiles)]){const data=geometry(k),buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);this.mesh[k]={buf,count:data.length/6};}this.dynamic=g.createBuffer();g.enable(g.DEPTH_TEST);}
- start(w,h,eye,target,sky,key,fov=.64){const g=this.g;if(g.isContextLost())throw Error('WebGL context lost');if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}g.viewport(0,0,w,h);g.clearColor(...rgb(sky),1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.useProgram(this.p);g.uniformMatrix4fv(this.loc.vp,false,matrix(perspective(w/h,fov),view(eye,target)));g.uniform3fv(this.loc.sky,rgb(sky));g.uniform3fv(this.loc.eye,eye);g.uniform3fv(this.loc.key,key);this.last=null;this.calls=0;}
- draw(type,p,s,col,yaw=0,basis=null,unlit=0){const g=this.g,o=this.mesh[type];if(this.last!==type){g.bindBuffer(g.ARRAY_BUFFER,o.buf);for(let i=0;i<2;i++){g.enableVertexAttribArray(this.a[i]);g.vertexAttribPointer(this.a[i],3,g.FLOAT,false,24,i*12);}this.last=type;}g.uniformMatrix4fv(this.loc.m,false,model(p,s,yaw,basis));g.uniform3fv(this.loc.col,rgb(col));g.uniform1f(this.loc.unlit,unlit);g.drawArrays(g.TRIANGLES,0,o.count);this.calls++;}
+ constructor(){
+  this.canvas=document.createElement('canvas');const g=this.g=this.canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:true});if(!g)throw Error('3D требует WebGL. Выбери резервный 2D режим.');
+  const compile=(type,src)=>{let sh=g.createShader(type);g.shaderSource(sh,src);g.compileShader(sh);if(!g.getShaderParameter(sh,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(sh));return sh;};
+  const program=(vs,fs)=>{const p=g.createProgram(),a=compile(g.VERTEX_SHADER,vs),b=compile(g.FRAGMENT_SHADER,fs);g.attachShader(p,a);g.attachShader(p,b);g.linkProgram(p);g.deleteShader(a);g.deleteShader(b);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));return p;};
+  this.p=program(VS,FS);this.depth=program(DEPTH_VS,DEPTH_FS);this.loc={};for(const k of ['vp','m','col','sky','eye','key','unlit','lightVP','keyTint','fillTint','rough','metal','shadowEnabled','shadowMap','texel'])this.loc[k]=g.getUniformLocation(this.p,k);
+  this.dloc={vp:g.getUniformLocation(this.depth,'vp'),m:g.getUniformLocation(this.depth,'m')};this.dp=g.getAttribLocation(this.depth,'p');this.a=[g.getAttribLocation(this.p,'p'),g.getAttribLocation(this.p,'n')];
+  this.mesh={};for(const k of ['box','sphere','cylinder','cone',...Object.keys(profiles)]){const data=geometry(k),buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);this.mesh[k]={buf,count:data.length/6};}
+  this.dynamic=g.createBuffer();g.enable(g.DEPTH_TEST);
+  // Standard WebGL 1 framebuffer: color stores packed depth, renderbuffer tests depth.
+  this.shadowSize=Math.min(1024,g.getParameter(g.MAX_TEXTURE_SIZE)||1024);
+  this.shadowTex=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.shadowTex);
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,this.shadowSize,this.shadowSize,0,g.RGBA,g.UNSIGNED_BYTE,null);
+  for(const [k,v] of [[g.TEXTURE_MIN_FILTER,g.NEAREST],[g.TEXTURE_MAG_FILTER,g.NEAREST],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,k,v);
+  this.shadowFbo=g.createFramebuffer();this.shadowDepth=g.createRenderbuffer();g.bindFramebuffer(g.FRAMEBUFFER,this.shadowFbo);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,this.shadowTex,0);
+  g.bindRenderbuffer(g.RENDERBUFFER,this.shadowDepth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,this.shadowSize,this.shadowSize);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,this.shadowDepth);
+  this.shadows=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,null);
+ }
+ start(w,h,eye,target,sky,key,fov=.64,light={}){
+  const g=this.g;if(g.isContextLost())throw Error('WebGL context lost');if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
+  this.frame={w,h,eye,sky,key,warm:light.warm||[1,1,1],fill:light.fill||[1,1,1],vp:matrix(perspective(w/h,fov),view(eye,target))};
+  const center=[target[0],.8,-.4],lightEye=add(center,mul(unit(key),9));this.frame.lightVP=matrix(ortho(-4.8,4.8,-4.8,4.8,.2,23),view(lightEye,center));
+  this.queue=[];this.calls=0;
+ }
+ draw(type,p,s,col,yaw=0,basis=null,unlit=0){this.queue.push({type,m:model(p,s,yaw,basis),col,unlit,cast:!(type==='sphere'&&s[1]<.025)});this.calls++;}
+ finish(){
+  const g=this.g,f=this.frame;
+  const bind=(cmd,depth)=>{
+   const o=cmd.data?{buf:this.dynamic,count:cmd.data.length/6}:this.mesh[cmd.type];
+   g.bindBuffer(g.ARRAY_BUFFER,o.buf);if(cmd.data)g.bufferData(g.ARRAY_BUFFER,cmd.data,g.DYNAMIC_DRAW);
+   if(depth){g.enableVertexAttribArray(this.dp);g.vertexAttribPointer(this.dp,3,g.FLOAT,false,24,0);g.uniformMatrix4fv(this.dloc.m,false,cmd.m);}
+   else{for(let i=0;i<2;i++){g.enableVertexAttribArray(this.a[i]);g.vertexAttribPointer(this.a[i],3,g.FLOAT,false,24,i*12);}g.uniformMatrix4fv(this.loc.m,false,cmd.m);g.uniform3fv(this.loc.col,rgb(cmd.col));g.uniform1f(this.loc.unlit,cmd.unlit||0);const [rough,metal]=material(cmd.type,cmd.col);g.uniform1f(this.loc.rough,rough);g.uniform1f(this.loc.metal,metal);}
+   g.drawArrays(g.TRIANGLES,0,o.count);
+  };
+  if(this.shadows){
+   g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,null);g.bindFramebuffer(g.FRAMEBUFFER,this.shadowFbo);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clearColor(1,1,1,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.useProgram(this.depth);g.uniformMatrix4fv(this.dloc.vp,false,f.lightVP);
+   for(const cmd of this.queue)if(cmd.cast!==false)bind(cmd,true);
+  }
+  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,f.w,f.h);g.clearColor(...rgb(f.sky),1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.useProgram(this.p);
+  for(const [k,m] of [['vp',f.vp],['lightVP',f.lightVP]])g.uniformMatrix4fv(this.loc[k],false,m);
+  for(const [k,v] of [['sky',rgb(f.sky)],['eye',f.eye],['key',f.key],['keyTint',f.warm],['fillTint',f.fill]])g.uniform3fv(this.loc[k],v);
+  g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,this.shadowTex);g.uniform1i(this.loc.shadowMap,0);g.uniform1f(this.loc.shadowEnabled,this.shadows?1:0);g.uniform1f(this.loc.texel,1/this.shadowSize);
+  for(const cmd of this.queue)bind(cmd,false);
+  this.queue=[];g.bindTexture(g.TEXTURE_2D,null);
+ }
  // A single flexible tube spans both bones; no disconnected joint spheres.
  limb(points,radii,col){
   const g=this.g,rows=[],segments=10;
@@ -47,9 +131,7 @@ class World{
    rows.push(Array.from({length:segments},(_,j)=>{const a=j*Math.PI*2/segments,n=add(mul(x,Math.cos(a)),mul(z,Math.sin(a)));return {p:add(points[i],mul(n,radii[i])),n};}));
   }
   const out=[];for(let i=0;i<rows.length-1;i++)for(let j=0;j<segments;j++){const k=(j+1)%segments;for(const o of [rows[i][j],rows[i+1][j],rows[i+1][k],rows[i][j],rows[i+1][k],rows[i][k]])out.push(...o.p,...o.n);}
-  g.bindBuffer(g.ARRAY_BUFFER,this.dynamic);g.bufferData(g.ARRAY_BUFFER,new Float32Array(out),g.DYNAMIC_DRAW);
-  for(let i=0;i<2;i++){g.enableVertexAttribArray(this.a[i]);g.vertexAttribPointer(this.a[i],3,g.FLOAT,false,24,i*12);}
-  g.uniformMatrix4fv(this.loc.m,false,model([0,0,0],[1,1,1]));g.uniform3fv(this.loc.col,rgb(col));g.uniform1f(this.loc.unlit,0);g.drawArrays(g.TRIANGLES,0,out.length/6);this.last=null;this.calls++;
+  this.queue.push({type:'limb',data:new Float32Array(out),m:model([0,0,0],[1,1,1]),col,unlit:0,cast:true});this.calls++;
  }
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
  ball(p,s,c,y=0){this.draw('sphere',p,s,c,y);}
@@ -121,7 +203,7 @@ function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targe
  const sway=gait?.027*Math.cos(phase):.012*Math.sin(t*.83+i),lean=arc.lean+(gait?(run?.055:.025):0),breath=.006*Math.sin(t*2.1+i);
  const upper=a=>[a[0]+sway*(a[1]-hip)/.53,a[1],a[2]+lean*(a[1]-hip)/.53];
  // Ground contact ellipse is geometry, not a screen-space sprite.
- w.ball([x,.012,z],[.73,.018,.47],'#414a47');
+ if(!w.shadows)w.ball([x,.012,z],[.73,.018,.47],'#414a47');
  const mesh=(type,p,s,c)=>w.draw(type,to(p),s.map(v=>v*h),c,yaw);
  mesh('jacket',upper([0,hip+.235,0]),[.45*slim,.64,.28+breath],coat);
  mesh('pants',[0,hip-.065,0],[.36*slim,.23,.25],trouser);
@@ -174,7 +256,7 @@ function render(engine,seconds){
  const zoom=group?8.6:pair?6.7:m==='device'?6.8:4.9,angle=(m==='device'?.48:pair?.06:m==='evidence'?-.27:.16)+(p-.5)*.11;
  const target=[moving?mix(-.65,.65,smooth(p))*.6:0,1.03,0];
  const eye=[target[0]+Math.sin(angle)*zoom,2.25+(group?.42:0),Math.cos(angle)*zoom];
- const w=shared||(shared=new World());w.start(engine.canvas.width,engine.canvas.height,eye,target,sky,weather==='rain'?[.2,1,.4]:[-.6,1,.7],group?.75:.66);
+ const w=shared||(shared=new World()),light=lighting(id,weather);w.start(engine.canvas.width,engine.canvas.height,eye,target,sky,light.key,group?.75:.66,light);
  set(w,id,seconds);
  const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:s.emotion};
  if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.62,z-.14],[.78,.10,.5],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z-.14],[x+side*.30,.62,z-.14],.05,'#555b58');}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
@@ -188,8 +270,9 @@ function render(engine,seconds){
  } else if(m==='device'){w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
  else{const d=moving?1.7*smooth(p):0;actor(w,{...A,x:moving?-.85+d:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':pose});if(m==='chase')actor(w,{...A,x:-1.6+d,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
+ w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';
  const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(weather==='rain'||weather==='fog'||weather==='storm')engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed='webgl-3d-v1';return true;
 }
-window.Motion3D={render,version:3,geometry,model,view,perspective,solve,gaitSample,actingArc};
+window.Motion3D={render,version:4,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting};
 const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(this.options.characterStyle==='3d'){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
 })();
