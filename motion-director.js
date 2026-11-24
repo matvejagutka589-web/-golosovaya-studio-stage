@@ -275,9 +275,13 @@ function composeShots(scenes,seed){
    const m=scene.semantic.mode,fullBody=['jump','dance','bow','crouch','sit','lift','carry','stretch','march'].includes(action);
    const hands=['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone'].includes(action);
    const sameAction=previous?.beat===scene.beat&&previous?.variant===scene.variant&&previous?.pose===action;
-   coverage=collective||interaction||m==='dialogue'||fullBody||travel?'wide':
+   coverage=collective||interaction||m==='dialogue'||fullBody?'wide':travel?(m==='action'?'follow':'wide'):
     m==='letter'?'letter':m==='device'?'wide':m==='phone'?'wide':hands?'hands':reaction?'face':'medium';
+   // Establish the action before punching in. Same-beat cuts use distinct scale,
+   // not random tilts or a repeated close-up of the same body.
+   if(!sameAction&&hands&&i>0&&previous?.location!==scene.location)coverage='medium';
    if(sameAction&&(coverage==='hands'||coverage==='face')&&previous?.composition?.coverage===coverage)coverage='medium';
+   else if(sameAction&&previous?.composition?.coverage==='medium'&&hands)coverage='hands';
    if(!sameAction&&i>0&&previous?.location!==scene.location&&coverage==='medium')coverage='wide';
   }
   scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit,coverage};
@@ -524,11 +528,20 @@ function cameraFrame(scene,localTime,art='editorial'){
  if(art==='graphic'&&!scene.qaFallback&&scene.semantic&&f.coverage){
   const m=scene.semantic.mode;
   if(f.detailPair)return fitCoverage([142,440,290,575],1.62+.04*p,216,398);
-  if(f.coverage==='wide')return {scale:1,dx:0,dy:0,roll:0,pivotY:384,lens:'standard'};
+  if(f.coverage==='follow'){
+   const phase=Number.isFinite(f.eventStart)&&Number.isFinite(f.eventEnd)?clamp((scene.start+u*(scene.end-scene.start)-f.eventStart)/(f.eventEnd-f.eventStart)):u;
+   const x=112+208*smooth(phase);
+   return fitCoverage([x-91,302,x+91,646],1.07+.025*Math.sin(Math.PI*phase),216,402);
+  }
+  if(f.coverage==='wide'){
+   if(ensemble||pair||m==='dialogue'||m==='chase'||['jump','stretch','dance','march','carry','lift'].includes(scene.pose))return {scale:1,dx:0,dy:0,roll:0,pivotY:384,lens:'standard'};
+   return fitCoverage([42,220,390,683],1.035+.025*p,216,410);
+  }
   if(f.coverage==='letter')return fitCoverage([112,270,320,550],(f.hook?1.40:1.23)+.04*p,216,368);
-  if(f.coverage==='hands')return fitCoverage([100,280,332,585],(f.hook?1.38:1.23)+.04*p,216,390);
-  if(f.coverage==='face')return fitCoverage([137,275,295,505],(f.hook?1.50:1.34)+.04*p,216,350);
-  return fitCoverage([104,280,328,665],1.10+.045*p,216,400);
+  if(f.coverage==='hands')return fitCoverage([88,310,344,623],(f.hook?1.38:1.32)+.065*p,216,411);
+  if(f.coverage==='face')return fitCoverage([132,292,300,508],(f.hook?1.65:1.48)+.065*p,216,340);
+  const reverse=scene.camera==='pull';
+  return fitCoverage([88,280,344,680],1.10+.06*(reverse?1-p:p),216+(f.horizontal||0)*.35,408);
  }
  if(art==='graphic'&&!scene.qaFallback&&(f.detailPair||(scene.mode==='letter'&&scene.shot==='insert'))){
   const pairDetail=Boolean(f.detailPair),zoom=(pairDetail?1.66:1.86)+.06*p;
@@ -702,7 +715,10 @@ function render(engine,seconds,transitionPass=false){
   // Make the opening readable immediately, without changing the scripted pose.
   const lead=scene.semantic&&scene.composition?.hook ? .30 : 0;
   const strength=(lead+(1-lead)*smooth(clamp((phase-.035)/.19)))*smooth(clamp((.99-phase)/.16));
-  engine.human(t,{x:moves?100+220*progress:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,costume:scene.semantic?.costume,P});
+  const graphic=engine.options.characterStyle==='graphic';
+  const travel=moves&&graphic?208:220;
+  const actorX=moves?(graphic?112:100)+travel*progress:216;
+  engine.human(t,{x:actorX,y:moves&&graphic?426:438,scale:moves&&graphic?.94:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?travel*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,costume:scene.semantic?.costume,P});
   break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});if(engine.options.characterStyle!=='graphic'||scene.semantic?.computer)engine.desk(t,P);break;
@@ -719,7 +735,7 @@ function render(engine,seconds,transitionPass=false){
   const firstTalking=localTime<.52;
   const contactTarget=interaction?{x:216,y:518+(handshake?Math.sin(t*7)*3*acting:0)}:null;
   const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen','book'].includes(pose)?pose:'gesture';
-  const partnerPose=interaction?pose:firstTalking?'listen':'gesture';
+  const partnerPose=interaction?pose:pose==='recoil'?'idle':firstTalking?'listen':'gesture';
   const listenerStrength=acting*.55;
   const actorSpeech=mouth===null?null:firstTalking?mouth:0;
   const partnerSpeech=mouth===null?null:firstTalking?0:mouth;
@@ -803,7 +819,7 @@ function render(engine,seconds,transitionPass=false){
  // V16 grade belongs to each moving source shot, before blending / subtitles.
  // Rendering it once per shot prevents double-grading during a dissolve.
  if(window.MotionCinema?.apply&&grade!=='off'){
-  window.MotionCinema.apply(c,t,{location,mode:scene.mode,emotion:scene.emotion},
+  window.MotionCinema.apply(c,t,{location,mode:scene.mode,emotion:scene.emotion,atmosphere,enableBeams:false,graphic:engine.options.characterStyle==='graphic'},
     grade||'cinema');
  }
  if(!scene.qaFallback)window.MotionCinema?.artStyle?.(engine,engine.options.characterStyle||'editorial');
