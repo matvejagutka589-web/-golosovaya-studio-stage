@@ -31,7 +31,7 @@ try{
   window.__motionV4QA={canvas,engine,plan,duration};
   return {directorVersion:window.MotionDirector.version,modes:plan.scenes.map(s=>s.mode),looks:[...new Set(plan.scenes.map(s=>s.variant))],locations:[...new Set(plan.scenes.map(s=>s.location))]};
  },{script,duration});
- assert.equal(planning.directorVersion,9);assert.ok(planning.modes.length>=6);
+ assert.ok(planning.directorVersion>=9,'Director must support V9 scene contract');assert.ok(planning.modes.length>=6);
  assert.deepEqual(planning.modes.slice(0,2),['evidence','letter'],'Discovery and reading must be different scenes');
  assert.ok(planning.locations.includes('archive'),'Archive missing from historical plot');
  assert.ok(planning.locations.includes('cafe'),'Cafe missing from character interaction');
