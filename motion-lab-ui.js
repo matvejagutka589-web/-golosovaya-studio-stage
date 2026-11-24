@@ -28,9 +28,19 @@ function updateDirector(){
 const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setStatus(s){$('status').textContent=s}
 function render(){engine.draw(time);$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
-function tick(now){if(!playing)return;time=Math.min(duration,(now-mark)/1000);render();if(time>=duration){stop();return}raf=requestAnimationFrame(tick)}
+let lastFrame=-1;
+function tick(now){
+ if(!playing)return;
+ const elapsed=Math.max(0,Math.min(duration,(now-mark)/1000)),frame=Math.floor(elapsed*30);
+ // Do not render redundant 60/120Hz display frames for a 30fps video.
+ if(frame!==lastFrame||elapsed>=duration){
+  time=elapsed>=duration?duration:frame/30;lastFrame=frame;render();
+ }
+ if(elapsed>=duration){stop();return}
+ raf=requestAnimationFrame(tick);
+}
 function start(at=time,playVoice=true){
- stop();time=Math.min(at,duration);playing=true;mark=performance.now()-1000*time;
+ stop();time=Math.min(at,duration);lastFrame=-1;playing=true;mark=performance.now()-1000*time;
  if(playVoice&&voiceAudio){
   voiceAudio.currentTime=time;
   voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'));
@@ -227,12 +237,12 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
  const outputWidth=Number($('quality').value)===1080?1080:720;
  engine.setResolution(outputWidth,Math.round(outputWidth*16/9));recording=true;time=0;render();$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}recorded=null;
- let ctx,dest,mic,exportVoice=null,toneNodes=[];
+ let ctx,dest,mic,stream,combined,exportVoice=null,toneNodes=[];
  try{
-  const browserFmt=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
+  const browserFmt=['video/mp4;codecs=avc1.420028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
   if(!browserFmt)throw Error('MediaRecorder не поддерживает доступные видеокодеки');
   recordFormat=browserFmt.startsWith('video/mp4')?'mp4':'webm';
-  const stream=canvas.captureStream(30);
+  stream=canvas.captureStream(30);
   ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();dest=ctx.createMediaStreamDestination();
   // Offline synthesized ambient soundtrack (no copyrighted tracks and no model calls).
   const startAudio=ctx.currentTime+.05;
@@ -253,7 +263,7 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
    osc.connect(gain).connect(mix.music);osc.start(startAudio);osc.stop(startAudio+duration+.05);toneNodes.push(osc);
   }
   if(voiceAudio){voiceAudio.pause();exportVoice=new Audio(sourceUrl);exportVoice.preload='auto';exportVoice.currentTime=0;mic=ctx.createMediaElementSource(exportVoice);mic.connect(mix.voiceInput)}
-  const vtrack=stream.getVideoTracks()[0];const atrack=dest.stream.getAudioTracks()[0];const combined=new MediaStream([vtrack,atrack]);
+  const vtrack=stream.getVideoTracks()[0];const atrack=dest.stream.getAudioTracks()[0];combined=new MediaStream([vtrack,atrack]);
   const safeBitrate=Math.max(1_800_000,Math.min(5_000_000,Math.floor(27*1024*1024*8/duration-160_000)));
   recorder=new MediaRecorder(combined,{mimeType:browserFmt,videoBitsPerSecond:safeBitrate,audioBitsPerSecond:128000});const chunks=[];
   const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>resolve(new Blob(chunks,{type:browserFmt}));recorder.onerror=e=>reject(new Error('Ошибка MediaRecorder'))});
@@ -268,7 +278,7 @@ $('export').onclick=async()=>{if(recording)return;if(!('MediaRecorder'in window)
   $('result').innerHTML='';const a=document.createElement('a');a.href=activeUrl;a.download=name;a.textContent='Скачать '+name;$('result').append(a);$('result').style.display='block';$('mp4').disabled=recordFormat==='mp4';
   if(recordFormat==='mp4')setStatus('MP4 создан прямо в браузере.');
  }catch(e){setStatus('Ошибка экспорта: '+String(e.message||e).slice(0,200))}
- finally{recording=false;$('export').disabled=false;$('cancel').disabled=true;exportVoice?.pause();if(exportVoice)exportVoice.src='';try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
+ finally{for(const track of [...(stream?.getTracks()||[]),...(combined?.getTracks()||[])])track.stop();recording=false;$('export').disabled=false;$('cancel').disabled=true;exportVoice?.pause();if(exportVoice)exportVoice.src='';try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
 };
 $('cancel').onclick=()=>{cancelRequested=true;recording=false;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись остановлена. Неполный файл не будет опубликован.')};
 $('mp4').onclick=async()=>{if(!recorded||converterBusy)return;const key=$('access').value.trim();if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;$('mp4').disabled=true;setStatus('Конвертация в MP4 через FFmpeg.');try{
