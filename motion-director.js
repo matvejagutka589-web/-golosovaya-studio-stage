@@ -224,7 +224,15 @@ function composeShots(scenes,seed){
   // restarting the action at every cut. Preserve the wide shot first.
   const samePair=Boolean(scene.pair&&previous?.pair===scene.pair&&previous.beat===scene.beat&&previous.location===scene.location);
   const detailPair=samePair&&['key','gift','book-exchange','tool-exchange'].includes(scene.pair);
-  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair};
+  const sameLocation=previous?.location===scene.location;
+  const action=scene.pose,travel=['walk','run','march','sneak'].includes(action)||scene.mode==='chase'||scene.mode==='street';
+  const reaction=['surprise','sad','angry'].includes(scene.emotion)||['recoil','listen','think'].includes(action);
+  const collective=Boolean(scene.group)||scene.mode==='group',interaction=Boolean(scene.pair)||['handoff','handshake'].includes(action);
+  const quiet=['read','hold','write','inspect','take-note','book','idle','sit'].includes(action);
+  // Graphic-specific shot intent. Existing modes and action timing remain unchanged.
+  const intent=detailPair?'insert':collective?'establish':interaction?'two-shot':travel?'follow':reaction?'reaction':scene.mode==='letter'?'reading':scene.mode==='portrait'?'portrait':quiet?'observe':scene.mode==='dialogue'?'dialogue':!sameLocation?'establish':'medium';
+  const edit=!previous?'cut':sameLocation?'cut':/прошло|спустя|на следующий|позже|тем временем|через некоторое/i.test(scene.text||'')?'dissolve':'cut';
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit};
  }
  for(let i=0;i<scenes.length;){
   const first=scenes[i];let j=i+1;
@@ -420,6 +428,24 @@ function cameraFrame(scene,localTime,art='editorial'){
  if(art==='graphic'&&!scene.qaFallback&&(f.detailPair||(scene.mode==='letter'&&scene.shot==='insert'))){
   const pairDetail=Boolean(f.detailPair),zoom=(pairDetail?1.66:1.86)+.06*p;
   return {scale:zoom,dx:0,dy:pairDetail?-106:-105,roll:0,pivotY:pairDetail?516:506,lens:'detail'};
+ }
+ if(art==='graphic'&&!scene.qaFallback){
+  const intent=f.intent||'medium';
+  // Avoid random rotations, keep the action visible and preserve screen direction.
+  // All transforms are functions of absolute shot progress, so seeking is deterministic.
+  if(intent==='establish'||intent==='two-shot')return {scale:1+.012*p,dx:0,dy:0,roll:0,pivotY:384,lens};
+  if(intent==='follow'){
+   const z=1.045+.025*p,margin=(z-1)*216-1;
+   return {scale:z,dx:clamp((.5-p)*25,-margin,margin),dy:0,roll:0,pivotY:410,lens:'motion'};
+  }
+  if(intent==='reading')return {scale:1.07+.07*p,dx:0,dy:0,roll:0,pivotY:400,lens:'standard'};
+  if(intent==='portrait'||intent==='reaction'){
+   const closeUp=scene.mode==='portrait',z=closeUp?1.025+.035*p:1.10+.085*p;
+   return {scale:z,dx:0,dy:0,roll:0,pivotY:380,lens:'portrait'};
+  }
+  if(intent==='dialogue')return {scale:1.02+.025*p,dx:0,dy:0,roll:0,pivotY:420,lens:'standard'};
+  if(intent==='observe')return {scale:1.025+.055*p,dx:0,dy:0,roll:0,pivotY:430,lens:'standard'};
+  return {scale:1.03+.035*p,dx:0,dy:0,roll:0,pivotY:384,lens:'standard'};
  }
  const pivotY=lens==='portrait'?367:lens==='detail'?340:315;
  return {scale,dx,dy,roll,pivotY,lens};
@@ -677,7 +703,7 @@ function render(engine,seconds,transitionPass=false){
  // Subtitles are applied after the dissolve so they do not appear twice.
  const sceneIndex=plan.scenes.indexOf(scene);
  const preferred=scene.qaFallback?'cut':engine.options.transitionStyle||'auto';
- const type=preferred==='auto'?(scene.transition||'cut'):preferred;
+ const type=preferred==='auto'?(engine.options.characterStyle==='graphic'?(scene.composition?.edit||'cut'):(scene.transition||'cut')):preferred;
  const previous=sceneIndex>0?plan.scenes[sceneIndex-1]:null;
  const entryDuration=previous?Math.min(.30,(scene.end-scene.start)*.16,(previous.end-previous.start)*.16):0;
  const entryElapsed=Math.max(0,seconds-scene.start);
@@ -711,7 +737,7 @@ function render(engine,seconds,transitionPass=false){
    }
    c.restore();
   }
- }else if(!transitionPass&&previous&&type==='cut'&&entryElapsed<.10){
+ }else if(!transitionPass&&previous&&type==='cut'&&entryElapsed<.10&&engine.options.characterStyle!=='graphic'){
   c.save();c.globalAlpha=(1-entryElapsed/.10)*.10;c.fillStyle=P.accent;c.fillRect(0,0,W,H);c.restore();
  }
  // Older exports without the V16 module retain the original soft vignette.
