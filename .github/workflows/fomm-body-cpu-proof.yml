@@ -22,6 +22,11 @@ jobs:
           git -C /tmp/fomm checkout c0274845cb2dd8f0f2fe6da580d97b60fef90c91
           python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet numpy==1.26.4 scipy==1.13.1 pyyaml pillow
+      - name: Install and verify FFmpeg before any neural work
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
       - name: Download bounded research checkpoint and verify known SHA256
         run: |
           curl -fL --retry 2 --max-time 150 --max-filesize 850000000 https://huggingface.co/gqy2468/first-order-model/resolve/f24faf43de137ff1fc9c34b86aed6fcf5f060f5e/fashion.pth.tar -o /tmp/fashion.pth.tar
@@ -45,4 +50,5 @@ jobs:
             body-proof/source.png
             body-proof/demo-layout.jpg
             body-proof/driver-*.png
+            body-proof/frame-*.png
           retention-days: 7
