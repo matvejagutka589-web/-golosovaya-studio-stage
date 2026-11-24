@@ -420,6 +420,10 @@ function render(engine,seconds,transitionPass=false){
  else engine.skyline(t,P);
  engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
  const atmosphere=scene.qaFallback?'clear':scene.atmosphere||'clear';
+ // World-space light anchor shared by all actors in a shot, including crowds.
+ const baseMood=window.MotionCinema?.MOODS?.[location]||window.MotionCinema?.MOODS?.[window.MotionEngine?.environments?.[location]?.base];
+ const key=atmosphere==='sunset'?[390,190]:atmosphere==='moonlight'?[72,96]:atmosphere==='spotlight'?[216,35]:atmosphere==='neon'?[42,180]:baseMood?.key||(['laboratory','server-room','factory','garage','bunker'].includes(location)?[88,165]:[322,125]);
+ engine._sceneLight={key};
  engine.weather?.(t,P,atmosphere,'back',1);
  switch(scene.mode){
 
