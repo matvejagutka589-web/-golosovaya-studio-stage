@@ -115,3 +115,17 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
   assert.ok(positions[0]-positions[2]>30,'Prop must move with the hands: '+pose);
  }
  console.log('V17 MOTION QA PASS: 2000 gait samples, 6 attached-prop poses.');
+
+ // V18: test actual world-space wrist positions for every identity and both contact poses.
+ let maxContactGap=0;
+ for(let variant=0;variant<8;variant++)for(const pose of ['handoff','handshake'])for(let i=0;i<=20;i++){
+  const target={x:216,y:518+3*Math.sin(i)};
+  const opts={scale:.91,pose,actionStrength:1,actionPhase:.5,contactTarget:target,P};
+  const a=engine.human(i/10,{...opts,x:129,y:464,variant,facing:1}).wrist;
+  const b=engine.human(i/10,{...opts,x:303,y:468,variant:(variant+3)%8,facing:-1}).wrist;
+  maxContactGap=Math.max(maxContactGap,Math.hypot(a.x-b.x,a.y-b.y));
+  assert.ok(Math.hypot(a.x-target.x,a.y-target.y)<1e-6);
+  assert.ok(Math.hypot(b.x-target.x,b.y-target.y)<1e-6);
+ }
+ assert.ok(maxContactGap<1e-6,'Mirrored hand contact must not leave a visible gap');
+ console.log('V18 CONTACT QA PASS: 336 synchronized wrist pairs.');
