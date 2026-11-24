@@ -295,7 +295,90 @@ class MotionEngine {
    rounded(c,20,457,390,14,3,'#8b725e');
   }
  }
+ // V20: set-specific atmospheric layers in logical scene coordinates.
+ // Each layer is drawn behind the actors; it cannot cover faces or subtitles.
+ setDetail(t,P,kind='workshop'){
+  const c=this.c;
+  const sets=['archive','cafe','home','office','workshop','alley','station','park'];
+  if(!sets.includes(kind))return false;
+  c.save();
+  if(kind==='archive'||kind==='home'||kind==='cafe'){
+   // Fine wall grain, deliberately static in world space.
+   c.globalAlpha=.20;
+   for(let i=0;i<78;i++){
+    const x=(i*137+17)%432,y=(i*83+41)%460;
+    line(c,x,y,x+3+i%5,y+1,'#b49a84',.7);
+   }
+   c.globalAlpha=.32;
+   if(kind==='archive'){
+    for(let row=0;row<4;row++)for(let j=0;j<8;j++){
+     const x=25+j*13.3,y=145+row*65;
+     line(c,x,y-12,x+5,y-12,'#d9b78a',1.2);
+    }
+   }else if(kind==='cafe'){
+    // Steam rises and fades continuously above the existing coffee cup.
+    for(let i=0;i<3;i++){
+     const y=317-((t*12+i*11)%40);
+     c.globalAlpha=.22*Math.sin(Math.PI*(317-y)/40);
+     c.strokeStyle='#e5d5c5';c.lineWidth=1.7;c.beginPath();
+     c.moveTo(322+i*5,y);c.quadraticCurveTo(329+i*5+Math.sin(t+i)*3,y-8,321+i*5,y-14);c.stroke();
+    }
+   }else{
+    c.globalAlpha=.3;
+    for(let i=0;i<7;i++)line(c,172+i*29,86,175+i*29,310,'#b9c2c6',.8);
+   }
+  }else if(kind==='office'||kind==='workshop'){
+   // Specular streaks across glass, and small independent indicator lights.
+   c.globalAlpha=.15;
+   const glass=kind==='office'?[127,86,263,282]:[26,120,109,116];
+   c.save();c.beginPath();c.rect(...glass);c.clip();
+   polygon(c,[[glass[0]-20,glass[1]],[glass[0]+14,glass[1]],
+    [glass[0]+glass[2],glass[1]+glass[3]],[glass[0]+glass[2]-30,glass[1]+glass[3]]],'#d4f0f3');
+   c.restore();
+   c.globalAlpha=.55;
+   for(let i=0;i<5;i++){const x=32+i*17,y=kind==='office'?345:289;
+    c.globalAlpha=.30+.22*Math.sin(t*1.1+i)**2;circle(c,x,y,1.8,i%2?P.secondary:P.accent);
+   }
+  }else if(kind==='alley'){
+   // Wet paving: broken reflections become wider towards the foreground.
+   for(let i=0;i<14;i++){
+    const y=407+i*23,x=105+(i*67)%220,w=12+i*4;
+    c.globalAlpha=.12+.025*Math.sin(t*.8+i);
+    rounded(c,x,y,w,2+i*.16,1,i%2?'#e0a472':'#8db8d6');
+    line(c,x-20,y+5,x+w*.5,y+5,'#637a8e',.8);
+   }
+   c.globalAlpha=.30;
+   for(let i=0;i<9;i++){
+    const y=61+i*34;line(c,0,y,86-y*.05,y+4,'#536071',.9);
+    line(c,348+y*.04,y+8,432,y+10,'#536071',.9);
+   }
+  }else if(kind==='station'){
+   // Receding platform seams, reflected light and structural roof supports.
+   c.globalAlpha=.30;
+   for(let i=0;i<9;i++){
+    const x=25+i*48;line(c,216,400,x,768,'#9da2a1',1.4);
+   }
+   for(let i=0;i<5;i++){
+    const x=62+i*74;
+    line(c,x,178,x+25,284,'#a5bec8',2);
+    line(c,x+8,181,x+32,277,'#a5bec8',.8);
+   }
+   c.globalAlpha=.19;line(c,0,427,432,427,'#e6c984',4);
+  }else if(kind==='park'){
+   // Layered foliage highlights and a wind-driven leaf drift.
+   for(let i=0;i<32;i++){
+    const x=(i*97+13)%432,y=255+(i*37)%151;
+    c.globalAlpha=.25;circle(c,x+Math.sin(t*.6+i)*2,y,3+i%4,'#789671');
+   }
+   for(let i=0;i<7;i++){
+    const x=(i*83+t*(3+i%3))%452-10,y=270+(i*61+t*4)%179;
+    c.globalAlpha=.48;polygon(c,[[x-4,y],[x+4,y-2],[x+2,y+3]],'#a7b77a');
+   }
+  }
+  c.restore();return true;
+ }
  ambience(t,P,kind='workshop',intensity=1){
+  this.setDetail(t,P,kind);
   const c=this.c;const sunny=kind==='park'||kind==='cafe'||kind==='station'||kind==='home';
   const src=sunny?[350,150]:[78,182],x=src[0]+Math.sin(t*.35)*7,y=src[1];
   c.save();
@@ -406,8 +489,10 @@ class MotionEngine {
  human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   // Contact shadow anchors the character to the scene plane (before legs/body).
-  c.save();c.globalAlpha=.23;c.translate(0,169);c.scale(1,.25);
-  circle(c,0,0,77,'#030915');c.restore();
+  c.save();c.translate(0,169);c.scale(1,.25);
+  const shadow=c.createRadialGradient(0,0,4,0,0,83);
+  shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
+  circle(c,0,0,83,shadow);c.restore();
   const locomotion=pose==='run'||pose==='walk';
   const identityPhase=((Math.trunc(Number(variant)||0)%8)+8)%8*.73;
   const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(walk*TAU)**2:
