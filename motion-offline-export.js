@@ -31,7 +31,9 @@ async function render(engine,{duration,width=720,fps=30,onProgress=()=>{},cancel
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
  if(![720,1080].includes(width)||![24,30].includes(fps)||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
  const height=width*16/9,count=Math.round(duration*fps);
- const bitrate=Math.min(width===1080?4000000:2500000,Math.floor(24*1024*1024*8/duration));
+ // Preserve fine ink lines in short clips, while long clips remain within
+ // the same conversion budget. Never lower resolution or frame rate.
+ const bitrate=Math.min(width===1080?6000000:4000000,Math.floor(24*1024*1024*8/duration));
  let config,codec;
  for(const candidate of ['vp8','vp09.00.40.08']){
   const test={codec:candidate,width,height,bitrate,framerate:fps,latencyMode:'quality'};
