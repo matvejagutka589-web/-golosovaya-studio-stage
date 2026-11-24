@@ -601,7 +601,7 @@ const server=http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const pathname=url.pathname;
     // Motion Lab is a standalone code-animation canvas. No external AI requests.
-    if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js'].includes(pathname)){
+    if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js','/motion-3d.js'].includes(pathname)){
       const content=await readFile(new URL('./'+pathname.slice(1),import.meta.url));
       res.writeHead(200,{'Content-Type':pathname.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
         'Content-Length':content.length,'Cache-Control':'no-store',
