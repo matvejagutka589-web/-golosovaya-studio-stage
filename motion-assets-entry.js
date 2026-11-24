@@ -11,6 +11,7 @@ import {scenery} from './studio-scenery-catalog.mjs';
 import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
+import {faceWeights} from './studio-face.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -80,7 +81,7 @@ function reach(arm,target,pole){
 function makeCharacter(id,variant){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
  const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
- if(realistic){const allowed=['Outfit_original','Skin_original'],other=['Outfit_formal','Skin_formal','Top_shirt','Skin_shirt','Top_tee','Skin_tee','Trousers','Shoes'];root.traverse(o=>{if(o.isMesh){const label=o.name.replace(/\.\d+$/,'');if(other.some(k=>label===k||label.startsWith(k+'_')))o.visible=false;if(allowed.some(k=>label===k||label.startsWith(k+'_')))o.visible=true;}});}
+ if(realistic){const allowed=['Outfit_original','Skin_original'],other=['Outfit_formal','Skin_formal','Top_shirt','Skin_shirt','Top_tee','Skin_tee','Trousers','Shoes'];root.traverse(o=>{if(o.isMesh){const label=(/^mesh_\d|_\d+$/.test(o.name)?o.parent?.name||o.name:o.name).replace(/\.\d+$/,'');if(other.some(k=>label===k||label.startsWith(k+'_')))o.visible=false;if(allowed.some(k=>label===k||label.startsWith(k+'_')))o.visible=true;}});}
  root.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(root),height=box.max.y-box.min.y;
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
@@ -96,7 +97,7 @@ function makeCharacter(id,variant){
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
- const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L')shoulders[-1]=o;if(o.name==='Shoulder.R')shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
+ const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,actions:new Map()};
 }
 function action(c,name){
@@ -140,11 +141,13 @@ function gripHand(c,side,kind,forward){
   rotateToward(bone,child,target,.9);
  }}
 }
-function express(c,beat,gaze){
+function express(c,beat,gaze,mood,t,variant){
  if(c.head){c.head.rotateX(beat.head[0]);c.head.rotateY(beat.head[1]);c.head.rotateZ(beat.head[2]);
  if(gaze){c.head.updateWorldMatrix(true,true);const direction=v(gaze).sub(c.head.getWorldPosition(new T.Vector3())).normalize(),forward=new T.Vector3(0,0,1).applyQuaternion(c.holder.getWorldQuaternion(new T.Quaternion())),a=Math.atan2(direction.x,direction.z)-Math.atan2(forward.x,forward.z);c.head.rotateY(clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.42,.42)*.66);c.head.rotateX(clamp(-Math.asin(clamp(direction.y,-1,1)),-.18,.18)*.45);}}
  if(c.chest){c.chest.rotateX(beat.chest[0]);c.chest.rotateY(beat.chest[1]);c.chest.rotateZ(beat.chest[2]);}
  for(const side of [-1,1])if(c.shoulders[side])c.shoulders[side].rotateZ(-side*beat.shoulder*.55);
+ const weights=c.realistic?faceWeights(beat,mood,t,variant):null;
+ if(weights){for(const mesh of c.morphs){for(const [name,index] of Object.entries(mesh.morphTargetDictionary))mesh.morphTargetInfluences[index]=weights[name]??0;}return;}
  for(const mesh of c.morphs)for(const [name,index] of Object.entries(mesh.morphTargetDictionary)){const k=name.toLowerCase().replace(/[^a-z]/g,'');let q=null;if(/blink|eyeclosed/.test(k))q=beat.blink;else if(/smile/.test(k))q=beat.smile;else if(/jawopen|mouthopen/.test(k))q=Math.max(beat.mouth,beat.surprise*.65);else if(/browinnerup|browraise/.test(k))q=beat.surprise;else if(/browdown/.test(k))q=beat.anger;else if(/frown/.test(k))q=beat.sad;if(q!==null)mesh.morphTargetInfluences[index]=clamp(q);}
 }
 function palmCenter(c,side){const wrist=c.arms[side].hand.getWorldPosition(new T.Vector3()),middle=c.fingers[side][1]?.[0];return middle?wrist.lerp(middle.getWorldPosition(new T.Vector3()),.62).toArray():wrist.toArray();}
@@ -328,7 +331,7 @@ class World{
   const id=this.lens.realisticPilot?([9,13,19,24,27,29].includes(variant)?'pilot/sophia_formal':'pilot/daniel_formal'):choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance);
-  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze);c.holder.updateMatrixWorld(true);
+  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){
