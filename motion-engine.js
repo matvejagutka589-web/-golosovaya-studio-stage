@@ -112,6 +112,13 @@ const EXTRA_PROFILES=[
 ['Пилот',1.12,1.03,.95,'uniform','square-glasses','cap','#344e68','#7e9eb6','#b17b57','#3b2e24']
 ].map(([name,shoulder,headX,headY,jacket,detail,hairStyle,coat,coatHi,skin,hair],i)=>Object.freeze({name,shoulder,headX,headY,neck:(i%5)-2,jacket,detail,hairStyle,coat,coatHi,skin,hair}));
 const CHARACTER_PROFILES=Object.freeze([...LEGACY_PROFILES,...EXTRA_PROFILES]);
+// Stable individual facial proportions, not random per-frame decorations.
+function faceTraits(id){
+ const n=((Math.trunc(id)%32)+32)%32;
+ return {jaw:((n*7)%9-4)*1.35,chin:((n*11)%7-3)*1.35,eyeWidth:15+((n*3)%5),
+  eyeGap:((n*5)%7-3)*.9,brow:2.1+((n*7)%8)*.24,nose:((n*13)%7-3)*1.1,
+  mouth:8+((n*11)%6),age:n===10||n===11?1:n===28?0:.35,part:((n*3)%5-2)*4};
+}
 const characterId=v=>((Math.trunc(Number(v)||0)%CHARACTER_PROFILES.length)+CHARACTER_PROFILES.length)%CHARACTER_PROFILES.length;
 const ACTION_PROFILES=Object.freeze({"shrug":{"joints":[-82,60,-96,29,82,60,96,29],"amp":8,"rate":2.4},"cross-arms":{"joints":[-69,70,31,75,69,75,-32,82],"amp":2,"rate":1.4},"clap":{"joints":[-60,55,-9,42,60,55,9,42],"amp":12,"rate":5},"salute":{"joints":[-61,83,-58,117,77,15,37,-64],"amp":2,"rate":1.2},"stop":{"joints":[-61,83,-58,117,74,42,92,-10],"amp":4,"rate":2},"reach":{"joints":[-61,83,-58,117,81,41,125,33],"amp":7,"rate":2},"push":{"joints":[-75,63,-106,49,75,63,106,49],"amp":8,"rate":2.5},"pull":{"joints":[-78,68,-30,77,78,68,30,77],"amp":8,"rate":2.5},"lift":{"joints":[-72,74,-36,2,72,74,36,2],"amp":6,"rate":1.5},"carry":{"joints":[-72,88,-34,107,72,88,34,107],"amp":3,"rate":2},"cup":{"joints":[-61,83,-58,117,68,51,28,-1],"amp":2,"rate":1.8},"write":{"joints":[-65,76,-32,132,61,87,18,136],"amp":4,"rate":9},"draw":{"joints":[-65,76,-32,132,76,50,105,17],"amp":10,"rate":3},"camera":{"joints":[-67,42,-27,-40,67,42,27,-40],"amp":2,"rate":1.5},"search":{"joints":[-62,81,-58,116,74,12,41,-60],"amp":4,"rate":1.7},"open-door":{"joints":[-61,83,-58,117,85,63,123,70],"amp":10,"rate":1.7},"knock":{"joints":[-62,83,-58,117,78,20,97,4],"amp":9,"rate":7},"cover-face":{"joints":[-62,16,-24,-37,62,16,24,-37],"amp":2,"rate":1.8},"wipe-tears":{"joints":[-60,83,-58,117,61,17,20,-30],"amp":5,"rate":3},"whisper":{"joints":[-63,83,-59,117,70,22,40,-2],"amp":2,"rate":2},"explain":{"joints":[-78,52,-104,24,78,52,104,24],"amp":9,"rate":3},"argue":{"joints":[-74,45,-84,12,77,16,112,-28],"amp":12,"rate":5},"plead":{"joints":[-65,57,-14,28,65,57,14,28],"amp":4,"rate":2},"offer":{"joints":[-64,82,-60,117,83,65,108,66],"amp":4,"rate":2},"receive":{"joints":[-72,72,-32,62,72,72,32,62],"amp":5,"rate":2},"inspect":{"joints":[-68,75,-26,38,68,75,26,38],"amp":3,"rate":2},"point-down":{"joints":[-62,83,-58,117,78,95,116,134],"amp":4,"rate":2},"point-up":{"joints":[-62,83,-58,117,74,-8,103,-83],"amp":3,"rate":2},"stretch":{"joints":[-79,-2,-95,-84,79,-2,95,-84],"amp":7,"rate":1},"dance":{"joints":[-83,38,-115,-12,82,38,115,-12],"amp":19,"rate":5},"balance":{"joints":[-85,40,-126,39,85,40,126,39],"amp":5,"rate":2},"shovel":{"joints":[-63,72,-18,110,83,46,46,76],"amp":13,"rate":3},"hammer":{"joints":[-64,82,-36,125,72,4,77,-63],"amp":20,"rate":5},"sweep":{"joints":[-68,77,-25,121,70,73,25,103],"amp":12,"rate":3},"play-music":{"joints":[-75,47,-39,25,72,82,13,86],"amp":7,"rate":7},"book":{"joints":[-70,73,-35,61,70,73,35,61],"amp":3,"rate":2},"check-watch":{"joints":[-68,62,-10,49,65,70,-3,48],"amp":2,"rate":2},"type-phone":{"joints":[-69,75,-24,56,69,75,24,56],"amp":3,"rate":9},"take-note":{"joints":[-71,76,-31,89,69,87,18,85],"amp":5,"rate":8},"eat":{"joints":[-69,78,-35,105,68,38,20,0],"amp":4,"rate":3},"drink":{"joints":[-61,83,-58,117,69,34,18,-5],"amp":3,"rate":2},"applaud":{"joints":[-68,44,-12,31,68,44,12,31],"amp":14,"rate":6},"conduct":{"joints":[-82,24,-111,-8,77,2,107,-49],"amp":14,"rate":4},"shield":{"joints":[-70,37,-37,-17,70,37,37,-17],"amp":3,"rate":1.5},"hands-hips":{"joints":[-81,68,-41,102,81,68,41,102],"amp":2,"rate":1.3},"bow":{"joints":[-65,80,-45,117,65,80,45,117],"amp":2,"rate":1.2},"sit":{"joints":[-62,78,-31,125,62,78,31,125],"amp":2,"rate":1.5},"crouch":{"joints":[-67,75,-44,106,67,75,44,106],"amp":3,"rate":1.7},"jump":{"joints":[-79,14,-93,-47,79,14,93,-47],"amp":5,"rate":3},"march":{"joints":[-65,70,-44,88,65,70,44,88],"amp":7,"rate":4},"sneak":{"joints":[-70,52,-84,35,70,52,84,35],"amp":4,"rate":3},"turn":{"joints":[-66,76,-52,113,66,76,52,113],"amp":4,"rate":2}});
 const EXTRA_SETS=Object.freeze({"library":{"name":"Библиотека","base":"archive","kind":"shelves","a":"#655043","b":"#bf976c"},"school":{"name":"Школа","base":"office","kind":"board","a":"#5f796d","b":"#c7be91"},"hospital":{"name":"Больница","base":"office","kind":"bed","a":"#7c9999","b":"#d2e2dc"},"kitchen":{"name":"Кухня","base":"home","kind":"counters","a":"#9c7962","b":"#e2c3a0"},"restaurant":{"name":"Ресторан","base":"cafe","kind":"tables","a":"#845345","b":"#cfac77"},"hotel":{"name":"Отель","base":"home","kind":"doors","a":"#86745d","b":"#cabfa0"},"court":{"name":"Суд","base":"archive","kind":"columns","a":"#705b4b","b":"#b59771"},"museum":{"name":"Музей","base":"archive","kind":"frames","a":"#69707e","b":"#c6b69a"},"theatre":{"name":"Театр","base":"cafe","kind":"stage","a":"#663e58","b":"#dba768"},"factory":{"name":"Завод","base":"workshop","kind":"machines","a":"#55636c","b":"#a5a694"},"warehouse":{"name":"Склад","base":"archive","kind":"crates","a":"#66594c","b":"#b99767"},"laboratory":{"name":"Лаборатория","base":"office","kind":"tubes","a":"#456e77","b":"#8fd8c9"},"server-room":{"name":"Серверная","base":"workshop","kind":"racks","a":"#20334d","b":"#55c5ae"},"bunker":{"name":"Бункер","base":"archive","kind":"pipes","a":"#50594d","b":"#a6a88a"},"basement":{"name":"Подвал","base":"archive","kind":"pipes","a":"#4e4351","b":"#a68c79"},"newsroom":{"name":"Редакция","base":"office","kind":"screens","a":"#41566f","b":"#91b4c7"},"post-office":{"name":"Почта","base":"archive","kind":"crates","a":"#79664c","b":"#c6ab7c"},"gym":{"name":"Спортзал","base":"office","kind":"gym","a":"#4b626a","b":"#a7bfa9"},"garage":{"name":"Гараж","base":"workshop","kind":"machines","a":"#46495a","b":"#c99962"},"train":{"name":"Вагон поезда","base":"office","kind":"doors","a":"#536c77","b":"#b5ccba"},"airport":{"name":"Аэропорт","base":"station","kind":"planes","a":"#5a8296","b":"#c7d9d8"},"metro":{"name":"Метро","base":"station","kind":"tunnel","a":"#536173","b":"#8bb3c0"},"bridge":{"name":"Мост","base":"alley","kind":"bridge","a":"#37546f","b":"#adc2ce"},"river":{"name":"Набережная","base":"park","kind":"water","a":"#436779","b":"#91bfbd"},"forest":{"name":"Лес","base":"park","kind":"forest","a":"#294a40","b":"#7d9d70"},"mountain":{"name":"Горы","base":"park","kind":"mountains","a":"#42566f","b":"#d9d9cb"},"desert":{"name":"Пустыня","base":"park","kind":"dunes","a":"#b08053","b":"#e6c18b"},"beach":{"name":"Пляж","base":"park","kind":"water","a":"#397b89","b":"#e3d4a2"},"square":{"name":"Площадь","base":"alley","kind":"plaza","a":"#7d7771","b":"#d9be99"},"market":{"name":"Рынок","base":"alley","kind":"market","a":"#8c604d","b":"#ddb78a"},"village":{"name":"Деревня","base":"park","kind":"houses","a":"#637e59","b":"#d6bc89"},"harbor":{"name":"Порт","base":"station","kind":"boats","a":"#496877","b":"#c6b8a0"},"snow":{"name":"Зимняя улица","base":"alley","kind":"snow","a":"#829bb2","b":"#dce8e9"},"rain":{"name":"Дождливая улица","base":"alley","kind":"rain","a":"#405269","b":"#b3c9d8"}});
@@ -938,6 +945,22 @@ class MotionEngine {
    rounded(c,-31,91,62,13,5,'#172637','#687c8c',2);
   }
   if(graphic){
+   // Jacket-specific textile seams, pockets, buttonholes and knitted cuffs.
+   c.save();c.globalAlpha*=.78;
+   const seam=tint(coat,.55),thread=tint(coatHi,1.14),jacket=profile.jacket;
+   if(['coat','suit','uniform','lab','utility'].includes(jacket)){
+    for(const side of [-1,1]){
+     const px=side*32;
+     polygon(c,[[px-12,83],[px+12,82],[px+10,97],[px-10,98]],tint(coat,.82),seam,1.1);
+     line(c,px-12,83,px+12,82,thread,1.3);
+     for(let k=0;k<4;k++)line(c,px-9+k*6,86,px-7+k*6,86,seam,.75);
+    }
+    for(let k=0;k<3;k++){circle(c,4,68+k*15,2.6,tint(coatHi,.8),seam,.8);line(c,3,67+k*15,5,69+k*15,seam,.8);}
+   }else if(jacket==='sweater'||jacket==='hoodie'){
+    for(let i=0;i<12;i++){const xx=-48+i*8;line(c,xx,111,xx,119,seam,1.1);}
+    if(jacket==='sweater')for(let i=0;i<10;i++){const xx=-40+i*8;for(let yy=45;yy<103;yy+=9){line(c,xx-2,yy,xx,yy+3,thread,.7);line(c,xx,yy+3,xx+2,yy,thread,.7);}}
+   }
+   c.restore();
    c.restore();
    if(rear>0){
     c.save();c.globalAlpha*=rear;
@@ -1096,13 +1119,14 @@ class MotionEngine {
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
   const yaw=graphic?clamp(Math.sin(orientation)*.88+gazeX*.35,-1,1):0;
   const turn=yaw*.24;
+  const traits=faceTraits(look),express=graphic?.48+.52*acting:1;
   if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.72:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.74:editorial?.84:1));
   if(graphic){c.save();c.globalAlpha*=1-rear;}
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    const a=Math.abs(yaw),sign=yaw<0?-1:1;
    c.save();c.scale(sign,1);
-   polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36+a*3,-49],[36+a*12,-24],[35+a*3,-15],[21+a*8,5],[2+a*14,17],[-25+a*5,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,2.6);
+   polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36+a*3,-49],[36+a*12,-24],[35+a*3,-15],[21+a*8+traits.jaw,5],[2+a*14,17+traits.chin],[-25+a*5-traits.jaw,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,2.6);
    c.restore();
    c.save();if(litSide>0)c.scale(-1,1);
    polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.66));
@@ -1173,7 +1197,7 @@ class MotionEngine {
   }
   if(graphic&&(!profile.hairStyle||['part','swept','long','bob','ponytail','bun','curly'].includes(profile.hairStyle))){
    c.save();c.globalAlpha=.36;c.strokeStyle=tint(hair,1.65);c.lineWidth=1.4;c.beginPath();
-   for(let j=0;j<9;j++){const x=-34+j*7;c.moveTo(x,-111+(j%3)*2);c.quadraticCurveTo(x+8,-128+(j%2)*5,x+12,-119);}
+   for(let j=0;j<12;j++){const x=-34+j*5.4,dir=x<faceTraits(look).part?-1:1;c.moveTo(x,-111+(j%3)*2);c.quadraticCurveTo(x+dir*8,-128+(j%2)*5,x+dir*12,-119);}
    c.stroke();c.restore();
   }
   // Project the central face features toward the viewing direction, while
@@ -1186,9 +1210,10 @@ class MotionEngine {
   for(const side of [-1,1]){
    const far=graphic?Math.max(0,side*yaw):0;
    c.save();if(graphic){c.translate(side*20*far*.58,0);c.scale(1-far*.58,1);}
-   const a=side*10,b=side*30,baseline=-52+browDrift;
-   const lift=surprise?-9:sad?side*-3:angry?side*4:happy?2:0;
-   const mid=angry?side*4:sad?-5:surprise?-5:1;
+   const a=side*10,b=side*30,baseline=-52+browDrift+(graphic?traits.eyeGap*.25:0);
+   if(graphic)c.lineWidth=traits.brow+(angry?.8:0);
+   const lift=(surprise?-9:sad?side*-3:angry?side*4:happy?2:0)*express;
+   const mid=(angry?side*4:sad?-5:surprise?-5:1)*express;
    c.beginPath();c.moveTo(a,baseline+lift+mid);
    c.quadraticCurveTo(side*20,baseline-4+lift,b,baseline+lift-mid);
    c.stroke();c.restore();
@@ -1201,8 +1226,8 @@ class MotionEngine {
   const eyeH=Math.max(2,(surprise?(editorial?15:20):(editorial?11:15))*(1-squint)*(1-closing*.91));
   const eyeY=-43+(15-eyeH)*.35;
   for(const side of [-1,1]){
-   const eyeX=side===-1?-29:11,far=graphic?Math.max(0,side*yaw):0;
-   c.save();if(graphic){const center=eyeX+8.5;c.translate(center,0);c.scale(1-far*.68,1);c.translate(-center,0);}
+   const eyeX=(side===-1?-29:11)+(graphic?side*traits.eyeGap:0),far=graphic?Math.max(0,side*yaw):0;
+   c.save();if(graphic){const center=eyeX+8.5;c.translate(center,0);c.scale((1-far*.68)*traits.eyeWidth/17,1);c.translate(-center,0);}
    // Almond-shaped lids instead of rectangular eyes. Clip the iris during blinks.
    c.save();c.beginPath();c.moveTo(eyeX,eyeY+eyeH*.55);
    c.quadraticCurveTo(eyeX+8.5,eyeY-eyeH*.38,eyeX+17,eyeY+eyeH*.5);
@@ -1250,7 +1275,7 @@ class MotionEngine {
   }else if(profile.detail==='brow'){
    line(c,-28,-56,-9,-53,'#2c303d',6);line(c,9,-53,29,-56,'#2c303d',6);
   }
-  if(graphic){polygon(c,[[yaw*3,-36],[yaw*16-5,-14],[yaw*16+5,-11],[yaw*5+5,-18]],tint(skin,.82));line(c,yaw*16-4,-13,yaw*16+5,-11,tint(skin,.56),1.2);}
+  if(graphic){const n=traits.nose;polygon(c,[[yaw*3,-36],[yaw*16-5-n*.4,-14+n],[yaw*16+5+n*.4,-11+n],[yaw*5+5,-18]],tint(skin,.82));line(c,yaw*16-4,-13+n,yaw*16+5,-11+n,tint(skin,.56),1.2);}
   else if(editorial){polygon(c,[[0,-34],[-7,-13],[3,-10],[6,-15]],tint(skin,.86));line(c,-6,-12,2,-10,tint(skin,.65),1.2);line(c,1,-31,5,-16,tint(skin,1.09),1.2);}else{line(c,-1,-30,-5,-12,'#bd7a66',2.6);line(c,-5,-12,3,-10,'#bd7a66',2);}
   const audioDriven=Number.isFinite(mouthOpen)?clamp(mouthOpen):null;
   const speaking=emotion==='surprise'||(audioDriven===null?
@@ -1259,14 +1284,20 @@ class MotionEngine {
   if(speaking){
    const openness=audioDriven===null?(surprise?1:.43):Math.max(.15,audioDriven);
    const height=surprise?16:4+Math.round(openness*15);
-   rounded(c,-10,-1,20,height,5,'#713e4b','#a56b65',2);
+   rounded(c,graphic?-traits.mouth:-10,-1,graphic?traits.mouth*2:20,height,5,'#713e4b','#a56b65',2);
    if(!surprise&&height>7)line(c,-6,3+height*.42,6,3+height*.42,'#e8a9a7',2);
   }
   else if(emotion==='happy'){c.strokeStyle='#703f48';c.lineWidth=3.4;c.beginPath();c.arc(0,-2,14,.05,Math.PI-.05);c.stroke();line(c,-13,-1,-16,-3,'#b5786b',1.8);line(c,13,-1,16,-3,'#b5786b',1.8)}
   else if(emotion==='sad'){c.strokeStyle='#703f48';c.lineWidth=3.3;c.beginPath();c.arc(0,11,10,Math.PI+.25,2*Math.PI-.25);c.stroke();c.save();c.globalAlpha=.58;polygon(c,[[29,-19],[26,-11],[31,-7],[34,-12]],'#84c7d9');c.restore()}
   else if(angry){c.strokeStyle='#813c3f';c.lineWidth=3.7;c.beginPath();c.moveTo(-12,6);c.quadraticCurveTo(0,-2,12,6);c.stroke()}
   else if(surprise){rounded(c,-8,-1,16,21,8,'#733747','#bc7770',2)}
-  else line(c,-8,2,10,1,'#824c4a',2.8);
+  else line(c,graphic?-traits.mouth:-8,2,graphic?traits.mouth:10,1,'#824c4a',graphic?1.8:2.8);
+  if(graphic){
+   line(c,-traits.mouth*.6,10,traits.mouth*.6,10,tint(skin,.76),.9);
+   if(traits.age>.7){for(const side of [-1,1]){for(let j=0;j<3;j++)line(c,side*25,-27+j*5,side*32,-25+j*5,tint(skin,.7),.9);line(c,side*13,-11,side*19,4,tint(skin,.78),1);}}
+   if(angry)line(c,-2,-59,1,-52,tint(skin,.64),1.2);
+   if(surprise)for(let j=0;j<2;j++)line(c,-15+j*2,-72+j*5,15-j*2,-72+j*5,tint(skin,.76),.9);
+  }
   // Blush and cheek contour blend softly rather than flat circles.
   for(const side of [-1,1]){
    const x=side*26,g=c.createRadialGradient(x,-15,1,x,-15,12);
@@ -1417,6 +1448,7 @@ MotionEngine.actorLight=actorLight;
 MotionEngine.stepCycle=stepCycle;
 MotionEngine.solveJoint=solveJoint;
 MotionEngine.weightShift=weightShift;
+MotionEngine.faceTraits=faceTraits;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
 MotionEngine.environments=Object.freeze({...Object.fromEntries(['archive','cafe','home','office','workshop','station','park','alley'].map(x=>[x,{name:x,base:x}])),...EXTRA_SETS});
 MotionEngine.actions=Object.freeze([...['idle','walk','run','type','point','gesture','celebrate','read','hold','phone','think','listen','recoil','nod','wave','handoff','handshake'],...Object.keys(ACTION_PROFILES)]);
