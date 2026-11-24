@@ -1,4 +1,4 @@
-name: V35 research CPU portrait proof
+name: V36 research CPU portrait benchmark
 on:
   workflow_dispatch:
   push:
@@ -31,21 +31,23 @@ jobs:
               local_dir='/tmp/liveportrait/pretrained_weights',
               allow_patterns=['liveportrait/base_models/*.pth','liveportrait/retargeting_models/stitching_retargeting_module.pth'])
           PY
-      - name: Run actual pretrained neural inference on CPU
+      - name: Compare actual neural decoding on identical motion poses
         env:
           CUDA_VISIBLE_DEVICES: ''
           OMP_NUM_THREADS: '2'
           MKL_NUM_THREADS: '2'
         run: |
-          python scripts/liveportrait-cpu-proof.py --repo /tmp/liveportrait --output cpu-portrait-proof
+          python scripts/liveportrait-cpu-proof.py --repo /tmp/liveportrait --output cpu-portrait-proof --frames 8 --benchmark
           ffprobe -v error -show_entries stream=width,height,avg_frame_rate -of json cpu-portrait-proof/cpu-portrait-proof.mp4
           node --input-type=module -e 'import {inspectWanMotion} from "./wan-motion-quality.mjs"; import {resolve} from "node:path"; console.log(JSON.stringify(await inspectWanMotion(resolve("cpu-portrait-proof/cpu-portrait-proof.mp4"))));'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: liveportrait-cpu-proof-research
+          name: liveportrait-cpu-benchmark-research
           path: |
             cpu-portrait-proof/report.json
+            cpu-portrait-proof/benchmark.json
+            cpu-portrait-proof/channels_last*/*.png
             cpu-portrait-proof/cpu-portrait-proof.mp4
             cpu-portrait-proof/source-crop.jpg
           retention-days: 7
