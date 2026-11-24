@@ -121,5 +121,24 @@ async function pack(model,index,frameBytes,format,runner){
  ]);
  return {manifest:m,bytes,filename:'golosovaya-wan-motion-scene-'+String(index+1).padStart(2,'0')+'.zip'};
 }
-global.__studioWanMotionKit=Object.freeze({manifest,makePrompt,actionHint,workflow,pack});
+// V26: one bounded project package; each scene retains its own seed and graph.
+function packBatch(model,entries,runner){
+ if(!Array.isArray(entries)||entries.length<1||entries.length>10)throw Error('Выбери от 1 до 10 сцен');
+ if(typeof runner!=='string'||!runner.includes('ComfyUI')||!runner.includes('def run_batch'))throw Error('Batch runner unavailable');
+ const files=[],scenes=[],seen=new Set();
+ for(const entry of entries){
+  const {index,bytes,format}=entry;
+  if(seen.has(index))throw Error('Повтор сцены');seen.add(index);
+  const m=manifest(model,index,format);
+  if(!(bytes instanceof Uint8Array)||bytes.length<1000||bytes.length>2_000_000)throw Error('Размер исходника должен быть 1 КБ–2 МБ');
+  const prefix='scene-'+String(index+1).padStart(2,'0');
+  const graph=workflow({image:m.inputFile,prompt:m.prompt,seed:m.seed,width:m.width,height:m.height,frames:m.frames,steps:m.steps});
+  files.push([prefix+'-manifest.json',JSON.stringify(m)], [prefix+'-graph.json',JSON.stringify(graph)], [prefix+'.'+format,bytes]);
+  scenes.push({index,prefix,format,outputFile:m.outputFile});
+ }
+ const batch={schema:'golosovaya-wan-batch-v1',projectId:model.id,conceptIndex:Number(model.director),scenes,studioPaysGpu:false};
+ files.push(['wan-batch.json',JSON.stringify(batch,null,2)],['gpu-wan-runner.py',runner]);
+ return {bytes:global.__studioGpuKit.zipFiles(files,{batch:true}),manifest:batch,filename:'golosovaya-wan-project.zip'};
+}
+global.__studioWanMotionKit=Object.freeze({manifest,makePrompt,actionHint,workflow,pack,packBatch});
 })(window);
