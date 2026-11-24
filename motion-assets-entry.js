@@ -10,6 +10,7 @@ import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
 import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
 import {sceneDressing} from './studio-scene-density.mjs';
+import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -87,8 +88,8 @@ function makeCharacter(id,variant){
  if(!skins)throw Error('Cloned rig missing '+id);
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
- const rest=[];root.traverse(o=>{if(o.isBone)rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);});
- return {id,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,actions:new Map()};
+ const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L')shoulders[-1]=o;if(o.name==='Shoulder.R')shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
+ return {id,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -130,6 +131,13 @@ function gripHand(c,side,kind,forward){
   const target=p.clone().add(direction.normalize().multiplyScalar(Math.cos(bend)*length)).addScaledVector(palm,Math.sin(bend)*length);
   rotateToward(bone,child,target,.9);
  }}
+}
+function express(c,beat,gaze){
+ if(c.head){c.head.rotateX(beat.head[0]);c.head.rotateY(beat.head[1]);c.head.rotateZ(beat.head[2]);
+ if(gaze){c.head.updateWorldMatrix(true,true);const direction=v(gaze).sub(c.head.getWorldPosition(new T.Vector3())).normalize(),forward=new T.Vector3(0,0,1).applyQuaternion(c.holder.getWorldQuaternion(new T.Quaternion())),a=Math.atan2(direction.x,direction.z)-Math.atan2(forward.x,forward.z);c.head.rotateY(clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.42,.42)*.66);c.head.rotateX(clamp(-Math.asin(clamp(direction.y,-1,1)),-.18,.18)*.45);}}
+ if(c.chest){c.chest.rotateX(beat.chest[0]);c.chest.rotateY(beat.chest[1]);c.chest.rotateZ(beat.chest[2]);}
+ for(const side of [-1,1])if(c.shoulders[side])c.shoulders[side].rotateZ(-side*beat.shoulder*.55);
+ for(const mesh of c.morphs)for(const [name,index] of Object.entries(mesh.morphTargetDictionary)){const k=name.toLowerCase().replace(/[^a-z]/g,'');let q=null;if(/blink|eyeclosed/.test(k))q=beat.blink;else if(/smile/.test(k))q=beat.smile;else if(/jawopen|mouthopen/.test(k))q=Math.max(beat.mouth,beat.surprise*.65);else if(/browinnerup|browraise/.test(k))q=beat.surprise;else if(/browdown/.test(k))q=beat.anger;else if(/frown/.test(k))q=beat.sad;if(q!==null)mesh.morphTargetInfluences[index]=clamp(q);}
 }
 function palmCenter(c,side){const wrist=c.arms[side].hand.getWorldPosition(new T.Vector3()),middle=c.fingers[side][1]?.[0];return middle?wrist.lerp(middle.getWorldPosition(new T.Vector3()),.62).toArray():wrist.toArray();}
 // Coherent material profiles, no random frame-to-frame noise. The grade
@@ -287,7 +295,7 @@ class World{
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
  staticSet(id,build){
-  this.location=id;const look=lookFor(id,this.weather);this.key.intensity=look.key;this.hemi.intensity=look.hemi;this.fill.intensity=look.fill;this.rim.intensity=look.rim;this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?2.4:0;this.practical.color.set(look.practical||0xffffff);
+  this.location=id;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
   if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
@@ -298,11 +306,11 @@ class World{
   this.staticRoot.add(this.sets.get(id));
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null}=args;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false}=args;
   const id=choose(this.location,variant,pose),key=id+'|'+variant+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance);
-  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}c.holder.updateMatrixWorld(true);
+  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){
@@ -346,5 +354,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';
  }
 }
-window.StudioAsset3D={version:8,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:9,lookFor,narrativeMood,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
