@@ -1,0 +1,30 @@
+name: V25 offline frame export
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motion-offline-export.js'
+      - 'motion-lab-ui.js'
+      - 'motion-lab.html'
+      - 'scripts/motion-v25-offline.mjs'
+      - '.github/workflows/motion-v25-offline.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --prefix /tmp/motion-v12-deps --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - run: node scripts/motion-v25-offline.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-v25-offline-proof
+          path: motion-v25-offline/
+          retention-days: 7
