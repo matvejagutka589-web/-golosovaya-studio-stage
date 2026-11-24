@@ -1,4 +1,4 @@
-/* Motion Director V14: deterministic offline scene planning from a Russian script.
+/* Motion Director V15: deterministic offline scene planning from a Russian script.
  * No model calls. This is a rule-based storyboard, not natural-language understanding.
  * Scene plans are plain JSON and always validated before rendering. */
 (()=>{'use strict';
@@ -91,10 +91,21 @@ function shotFor(mode,fragment,index,previous){
  if(mode==='evidence'&&/(?:наш[её]л|нашли|наход|обнаружил|отыскал|вскрыл)/i.test(fragment))return 'discovery';
  if(mode==='letter')return /(?:прочитал|читал|читает|развернул|изучал|прочёл|задумал)/i.test(fragment)?'reading':previous==='letter'?'reading':'insert';
  if(mode==='phone')return /(?:экран|сообщени|смс|переписк)/i.test(fragment)?'insert':'over-shoulder';
- if(mode==='dialogue')return /(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(fragment)?'two-shot':
-  /(?:рукопожат|пожал руку|пожали руки)/i.test(fragment)?'two-shot':index%2?'reaction':'two-shot';
+ if(mode==='dialogue'){
+  // Physical exchange needs both hands in frame; speech turns may use
+  // medium two-shots or opposing over-the-shoulder compositions.
+  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(fragment)||
+    /(?:рукопожат|пожал руку|пожали руки)/i.test(fragment))return 'two-shot';
+  if(/(?:спросил|вопрос|ответил|ответила|возразил|переспросил)/i.test(fragment))return 'reverse';
+  if(/(?:слушал|прислушал|посмотрел|взглянул|молчал|выслушал)/i.test(fragment))return 'reaction';
+  return ['two-shot','reaction','reverse'][index%3];
+ }
  if(mode==='portrait')return 'close-up';
- if(mode==='chase')return 'tracking';
+ if(mode==='chase'){
+  if(/(?:оглянул|обернул|вздрог|испуг|заметил преслед)/i.test(fragment))return 'reaction';
+  if(/(?:далек|пустынн|широк.*улиц|длинн.*улиц|впереди|на мосту)/i.test(fragment))return 'wide';
+  return 'tracking';
+ }
  if(mode==='history')return index%2?'insert':'wide';
  if(mode==='data'||mode==='device')return 'insert';
  if(mode==='reveal')return 'hero';
@@ -154,8 +165,11 @@ function composeShots(scenes,seed){
    if(scene.mode==='chase')
     scene.shot=previous.shot==='tracking'?'wide':
       previous.shot==='wide'?'reaction':'tracking';
-   if(scene.mode==='device')
+   if(scene.mode==='device'||scene.mode==='phone')
     scene.shot=previous.shot==='insert'?'over-shoulder':'insert';
+   if(scene.mode==='dialogue'&&!['handshake','handoff'].includes(scene.pose)&&scene.shot===previous.shot)
+    scene.shot=previous.shot==='two-shot'?'reaction':
+      previous.shot==='reaction'?'reverse':'two-shot';
   }
   if(scene.mode==='portrait'||scene.mode==='reveal')horizontal=clamp(horizontal,-8,8);
   if(scene.mode==='dialogue')horizontal=clamp(horizontal,-12,12);
@@ -430,5 +444,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:14,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
+window.MotionDirector={create,render,validate,composeShots,MODE_LABELS,version:15,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:['archive','cafe','workshop','office','home','alley','station','park']};
 })();
