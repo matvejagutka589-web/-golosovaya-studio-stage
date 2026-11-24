@@ -58,6 +58,20 @@ function stepCycle(cycle,running=false){
 // only when the pose exceeds the nominal limb length.
 // Weight transfer in rig space: standing feet remain on their base positions,
  // while the pelvis travels over the supporting leg. Periodic in gait phase.
+// Event-clock motion: anticipate, exert, recover. All phases are seekable.
+function motionArc(pose,phase){
+ const p=clamp(phase),ramp=(a,b)=>smooth(clamp((p-a)/(b-a)));
+ if(pose==='jump'){
+  const load=ramp(.02,.18)*(1-ramp(.18,.30)),u=clamp((p-.30)/.36);
+  const flight=4*u*(1-u),land=ramp(.66,.76)*(1-ramp(.76,.98));
+  return {bob:load*19-flight*49+land*16,lift:flight*49,knee:flight*10,lean:.10*load-.06*flight+.08*land,effort:Math.max(load,flight,land)};
+ }
+ const hold=ramp(.04,.25)*(1-ramp(.82,.99));
+ if(pose==='crouch'||pose==='sit')return {bob:hold*(pose==='sit'?33:42),lift:0,knee:0,lean:hold*.12,effort:hold};
+ if(pose==='bow')return {bob:hold*7,lift:0,knee:0,lean:hold*.23,effort:hold};
+ if(pose==='lift'||pose==='carry')return {bob:hold*(pose==='lift'?13:3),lift:0,knee:0,lean:hold*.07,effort:hold};
+ return {bob:0,lift:0,knee:0,lean:0,effort:hold};
+}
 function weightShift(pose,t,walk,acting,phase,identity=0){
  const gait=['walk','run','march','sneak'].includes(pose);
  if(gait){
@@ -994,8 +1008,11 @@ class MotionEngine {
   const custom=ACTION_PROFILES[pose];
   const locomotion=['run','walk','march','sneak'].includes(pose);
   const identityPhase=characterId(variant)*.73;
-  const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(walk*TAU)**2:
-   Math.sin(t*2.1+identityPhase)*.85-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0);
+  const graphicMotion=this.options.characterStyle==='graphic';
+  const arc=graphicMotion?motionArc(pose,Number.isFinite(actionPhase)?actionPhase:0):null;
+  const cycle=graphicMotion&&Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.50:.62)/((pose==='run'?74:46)*scale):walk;
+  const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(cycle*TAU)**2:
+   Math.sin(t*2.1+identityPhase)*(graphicMotion?.38:.85)+(arc?arc.bob:-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0));
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
   const art=this.options.characterStyle||'editorial',graphic=art==='graphic',silhouette=art==='silhouette';
@@ -1027,7 +1044,7 @@ class MotionEngine {
    const grounded=graphic&&locomotion&&Number.isFinite(gaitDistance);
    const gait=grounded?gaitDistance*stance/(stride*scale):walk;
    const step=locomotion?stepCycle(gait+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26*anatomy.width+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob+(pose==='jump'?bob:0);
+   const hipX=i*26*anatomy.width+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob-(arc?.lift||0)-(arc?.knee||0)*(i===1?1:.6)+(!arc&&pose==='jump'?bob:0);
    const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
    const joint=editorial?solveJoint(hipX,103+weight.drop-anatomy.hipLift,footX-3,footY-10,34+legExtra*.52+anatomy.hipLift*.52,31+legExtra*.48+anatomy.hipLift*.48,guideX,guideY):{x:guideX,y:guideY};
    const kneeX=joint.x,kneeY=joint.y;
@@ -1066,7 +1083,7 @@ class MotionEngine {
   // neck, head shadow
   rounded(c,-17*anatomy.width+weight.x,7+weight.drop+torsoOffset,33*anatomy.width,43*anatomy.torsoY,10,material(c,-17+weight.x,8+torsoOffset,17+weight.x,42+torsoOffset,skin),outline,graphic?1.5:3);
   // torso slightly rotates while gesturing
-  const torsoAngle=(bodyReaction+gestureLean)*acting+weight.counter+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
+  const torsoAngle=(bodyReaction+gestureLean)*acting+(arc?.lean||0)+weight.counter+(pose==='gesture'||pose==='wave'?Math.sin(t*4)*.017*acting:pose==='run'?.065*Math.sin(walk*TAU):pose==='think'?-.035*acting:0)+
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
   c.save();if(graphic)c.translate(weight.x,weight.drop+torsoOffset);c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
@@ -1224,7 +1241,10 @@ class MotionEngine {
     handX=side*72+drive*(running?39:26);
     handY=running?78-Math.max(0,Math.cos(phase))*10:107-Math.max(0,Math.cos(phase))*5;
    }
-   else if(custom){const j=side===-1?0:4,q=Math.sin(t*custom.rate+side*.8)*custom.amp;[elbowX,elbowY,handX,handY]=custom.joints.slice(j,j+4);elbowX+=q*.3;elbowY+=q*.4;handX+=q;handY+=q*.65;}
+   else if(custom){const j=side===-1?0:4,q=Math.sin(t*custom.rate+side*.8)*custom.amp*(graphic?.58:1);[elbowX,elbowY,handX,handY]=custom.joints.slice(j,j+4);elbowX+=q*.3;elbowY+=q*.4;handX+=q;handY+=q*.65;
+    if(graphic&&pose==='jump'){const drive=arc.effort;elbowY=mix(82,elbowY,drive);handY=mix(115,handY,drive);}
+    if(graphic&&pose==='lift'){handY=mix(105,handY,smooth(clamp((phase-.22)/.48)));elbowY=mix(93,elbowY,smooth(clamp((phase-.12)/.5)));}
+   }
    else if(type){elbowX=side*67;elbowY=78;handX=side*(33+Math.sin(t*19+side)*3);handY=142+Math.sin(t*18+side)*2;}
    else{elbowX=side*65;elbowY=83;handX=side*60;handY=116;}
    // Blend all arm joints from neutral to the target pose. Smooth actionStrength
@@ -1659,6 +1679,7 @@ MotionEngine.actorLight=actorLight;
 MotionEngine.stepCycle=stepCycle;
 MotionEngine.solveJoint=solveJoint;
 MotionEngine.weightShift=weightShift;
+MotionEngine.motionArc=motionArc;
 MotionEngine.faceTraits=faceTraits;
 MotionEngine.anatomyFor=anatomyFor;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
