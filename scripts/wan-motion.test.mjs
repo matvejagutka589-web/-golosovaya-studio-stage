@@ -142,3 +142,22 @@ test('website ships the Wan controls and exact secure import path but no cloud p
  assert.doesNotMatch(kitCode,/https:\/\/cloud\.comfy\.org|api\.openai\.com|stripe/);
  assert.doesNotMatch(pyRunner,/cloud\.comfy\.org|COMFY_API_KEY|hf_token/);
 });
+
+test('V26 batch ZIP validates every scene using existing real diffusion runner without GPU',async()=>{
+ const kit=load(),dir=await mkdtemp(path.join(tmpdir(),'wan-batch-'));
+ try{
+  const frame=new Uint8Array(3000).fill(17);
+  const entries=[0,1,2].map(index=>({index,bytes:frame,format:'jpg'}));
+  const batch=kit.packBatch(model,entries,pyRunner);
+  assert.equal(batch.manifest.scenes.length,3);
+  assert.equal(batch.manifest.studioPaysGpu,false);
+  assert.throws(()=>kit.packBatch(model,[entries[0],entries[0]],pyRunner),/Повтор/);
+  const zip=path.join(dir,'batch.zip');await writeFile(zip,batch.bytes);
+  execFileSync('python3',['-c','import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert len(z.namelist())==11; z.extractall(sys.argv[2])',zip,dir]);
+  const result=spawnSync('python3',['gpu-wan-runner.py','--dry-run'],{cwd:dir,encoding:'utf8',timeout:20000});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/BATCH VERIFIED 3 scenes DRY RUN/);
+  const report=JSON.parse(await readFile(path.join(dir,'wan-batch-report.json'),'utf8'));
+  assert.equal(report.length,3);assert.ok(report.every(x=>x.status==='PASS'));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
