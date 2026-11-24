@@ -23,7 +23,7 @@ function pieces(text,targetCount){
  const sentences=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim()
   .split(/(?<=[.!?…])\s+|\s*[—–;:]\s*/).map(x=>x.trim()).filter(Boolean);
  if(!sentences.length)return ['Новая история','Продолжение истории','Итог истории'];
- const count=Math.max(3,Math.min(10,targetCount)),out=[];
+ const count=Math.max(3,Math.min(18,targetCount)),out=[];
  // Join complete neighboring sentences if there are more sentences than available cuts.
  if(sentences.length>=count){
   let from=0;
@@ -52,6 +52,7 @@ function pieces(text,targetCount){
       phrase=>phrase.replace(/\s+/g,'\u2060'));
    const words=safe.split(/\s+/).filter(Boolean);let from=0;
    for(let n=0;n<slots[i];n++){
+    if(from>=words.length)break;
     const length=Math.ceil((words.length-from)/(slots[i]-n));
     out.push(words.slice(from,from+length).join(' ').replace(/\u2060/g,' '));
     from+=length;
@@ -207,11 +208,13 @@ function create(text,duration=18){
  text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
  duration=clamp(Number(duration)||18,6,60);
  const sentences=text.split(/[.!?…]+/).map(x=>x.trim()).filter(Boolean);
- const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,10)),3,10);
+ // Budget cuts against the minimum shot hold; long scripts use 14–18 shots.
+ const limit=Math.min(18,Math.floor(duration/1.4));
+ const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,limit)),3,limit);
  const parts=pieces(text,planned),count=parts.length;
  const overall=theme(text),seed=hash(text||'Golosovaya');
  const weights=parts.map(x=>Math.max(20,x.length)),total=weights.reduce((a,b)=>a+b,0);
- const minimum=1.4,free=duration-count*minimum;
+ const minimum=1.4,free=Math.max(0,duration-count*minimum);
  let position=0,prev='';const scenes=[];
  for(let i=0;i<count;i++){
   const end=i===count-1?duration:position+minimum+free*weights[i]/total;
@@ -271,7 +274,8 @@ function render(engine,seconds,transitionPass=false){
  const offsetY=clamp(Number(framing.vertical)||0,-12,12);
  const crop=clamp(Number(framing.zoom)||1,1,1.06);
  const roll=clamp(Number(framing.tilt)||0,-.014,.014);
- const hookPush=framing.hook?1+.025*(1-smooth(clamp(localTime/.32))):1;
+ // A small deliberate opening push settles quickly; keep both actors in frame.
+ const hookPush=framing.hook?1+.035*smooth(clamp(localTime/.32)):1;
  const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
  c.translate(216+dx+offsetX,315+offsetY);
  c.rotate(roll*Math.sin(Math.PI*localTime));
