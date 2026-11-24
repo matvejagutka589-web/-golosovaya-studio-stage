@@ -12,6 +12,11 @@ function tint(hex,factor){
  const n=parseInt(hex.slice(1),16);
  return '#'+[n>>16&255,n>>8&255,n&255].map(v=>Math.round(clamp(v*factor,0,255)).toString(16).padStart(2,'0')).join('');
 }
+function actorLight(x,y,light){
+ const key=light?.key||[300,145],dx=key[0]-x,dy=key[1]-y;
+ const d=Math.hypot(dx,dy);
+ return {strength:clamp(1.24-d/900,.72,1.14),side:dx>=0?1:-1,shadowX:clamp(-dx*.12,-36,36)};
+}
 function material(c,x1,y1,x2,y2,base){
  const g=c.createLinearGradient(x1,y1,x2,y2);
  g.addColorStop(0,tint(base,1.13));g.addColorStop(.43,base);g.addColorStop(1,tint(base,.65));return g;
@@ -683,8 +688,9 @@ class MotionEngine {
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
  human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
+  const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   // Contact shadow anchors the character to the scene plane (before legs/body).
-  c.save();c.translate(0,169);c.scale(1,.25);
+  c.save();c.translate(comicLight?comicLight.shadowX*(facing<0?-1:1)/scale:0,169);c.scale(comicLight?1.20:1,.25);
   const shadow=c.createRadialGradient(0,0,4,0,0,83);
   shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
   circle(c,0,0,83,shadow);c.restore();
@@ -701,9 +707,11 @@ class MotionEngine {
   if(silhouette)c.filter='brightness(0.23) saturate(0.12)';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
   const profile=CHARACTER_PROFILES[look];
-  const [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
-  const skin=profile.skin||['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
+  let [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
+  let skin=profile.skin||['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
   const hair=profile.hair||['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
+  if(comicLight){coat=tint(coat,comicLight.strength);coatHi=tint(coatHi,comicLight.strength);skin=tint(skin,.6+.4*comicLight.strength);}
+  const litSide=(comicLight?.side||-1)*(facing<0?-1:1);
   const voiceEnergy=Number.isFinite(mouthOpen)?clamp(mouthOpen,0,1):0;
   // Per-actor easing makes gestures enter, hold and finish instead of popping instantly.
   const acting=clamp(Number.isFinite(actionStrength)?actionStrength:1);
@@ -742,12 +750,14 @@ class MotionEngine {
   polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),graphic?outline:editorial?tint(coat,.52):outline,graphic?3.3:editorial?1.7:4.5);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
   if(graphic){
-   // Hand-inked shadow masses follow the garment and its shoulder rotation.
+   // Hand-inked shadow masses follow the light direction in local rig space.
+   c.save();if(litSide>0)c.scale(-1,1);
    polygon(c,[[27,24],[54,37],[64,72],[71,119],[33,119],[17,96],[31,68]],tint(coat,.52));
    polygon(c,[[-56,42],[-39,23],[-22,28],[-38,54],[-46,89],[-59,102]],tint(coatHi,1.09));
    c.save();c.globalAlpha=.48;c.strokeStyle=tint(coat,.48);c.lineWidth=1;c.beginPath();
    for(let j=0;j<8;j++){const x=29+j*4,y=85+j*3;c.moveTo(x,y);c.lineTo(x+9,y-12);}
    c.stroke();c.restore();
+   c.restore();
    for(const side of [-1,1]){
     line(c,side*39,36,side*48,50,tint(coat,.5),1.8);
     line(c,side*45,103,side*28,109,tint(coatHi,1.16),1.1);
@@ -937,17 +947,18 @@ class MotionEngine {
     // Audio-induced head nod is deliberately small: no jittery bobbing at syllable level.
     voiceEnergy*.024*Math.sin(t*3.7+look*.4));
   const turn=graphic?clamp(gazeX,-1,1)*.12:0;
-  c.translate(turn*22,0);c.scale(profile.headX*(graphic?.90:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.88:editorial?.84:1));
+  if(graphic)c.translate(turn*22,0);c.scale(profile.headX*(graphic?.90:editorial?.81:1)*(1-Math.abs(turn)),profile.headY*(graphic?.88:editorial?.84:1));
   // Softer jaw silhouette and light falloff, retaining the existing identity dimensions.
   if(graphic){
    polygon(c,[[-39,-92],[-18,-111],[22,-109],[39,-86],[36,-31],[21,5],[2,17],[-25,4],[-38,-34]],material(c,-36,-90,37,12,skin),outline,3);
+   c.save();if(litSide>0)c.scale(-1,1);
    polygon(c,[[20,-79],[36,-55],[30,-20],[15,6],[18,-30]],tint(skin,.66));
    polygon(c,[[-33,-68],[-20,-75],[-11,-61],[-25,-52]],tint(skin,1.12));
    polygon(c,[[-31,-22],[-21,-15],[-15,-5],[-28,-9]],tint(skin,.86));
    polygon(c,[[7,-49],[18,-44],[9,-34],[5,-20],[-3,-16]],tint(skin,.82));
    c.save();c.globalAlpha=.36;c.lineWidth=.8;c.strokeStyle=tint(skin,.48);c.beginPath();
    for(let j=0;j<6;j++){const x=19+j*2.4,y=-17+j*2;c.moveTo(x,y);c.lineTo(x+4,y-9);}
-   c.stroke();c.restore();
+   c.stroke();c.restore();c.restore();
   }else if(editorial){
    // Less oversized head; asymmetric, tapered jaw and softly shaded facial planes.
    c.beginPath();c.moveTo(-36,-87);c.bezierCurveTo(-43,-111,-13,-117,15,-110);
@@ -1212,6 +1223,7 @@ class MotionEngine {
   this.caption(realTime,P);this.grain(t);
  }
 }
+MotionEngine.actorLight=actorLight;
 MotionEngine.stepCycle=stepCycle;
 MotionEngine.solveJoint=solveJoint;
 MotionEngine.characterCount=CHARACTER_PROFILES.length;
