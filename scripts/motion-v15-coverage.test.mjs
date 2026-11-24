@@ -88,3 +88,30 @@ for(const [text,expected] of locationContinuityCases){
  assert.deepEqual(Array.from(p.scenes,s=>s.location),expected,text);
 }
 console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel.');
+
+ // V17: evaluate the actual rig's foot cycle and prop translation on a lightweight canvas.
+ vm.runInContext(readFileSync(new URL('../motion-engine.js',import.meta.url),'utf8'),scope,{filename:'motion-engine.js'});
+ const E=scope.window.MotionEngine;
+ for(const running of [false,true])for(let i=0;i<1000;i++){
+  const phase=i/1000,a=E.stepCycle(phase,running),b=E.stepCycle(phase+.5,running),next=E.stepCycle(phase+.001,running);
+  assert.ok(Number.isFinite(a.x)&&a.lift>=0);
+  assert.ok(a.stance||b.stance,'At least one foot supports the rig');
+  if(a.stance)assert.equal(a.lift,0,'Support foot must stay on the ground plane');
+  assert.ok(Math.abs(a.x-next.x)<.6&&Math.abs(a.lift-next.lift)<.3,'Gait must not jump at the loop boundary');
+ }
+ const translations=[];
+ const gradient=()=>({addColorStop(){}});
+ const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,
+  translate:(x,y)=>translations.push([x,y])},{get:(o,k)=>k in o?o[k]:()=>{}});
+ const engine=new E({getContext:()=>ctx});
+ const P={accent:'#eeaa88',secondary:'#88aaee'};
+ for(const pose of ['phone','read']){
+  const positions=[];
+  for(const strength of [0,.5,1]){
+   translations.length=0;engine.human(.4,{pose,actionStrength:strength,P});
+   positions.push(translations[3][1]);
+  }
+  assert.ok(positions[0]>positions[1]&&positions[1]>positions[2],'Prop must follow eased wrist movement: '+pose);
+  assert.ok(positions[0]-positions[2]>30,'Prop must move with the hands: '+pose);
+ }
+ console.log('V17 MOTION QA PASS: 2000 gait samples, 6 attached-prop poses.');
