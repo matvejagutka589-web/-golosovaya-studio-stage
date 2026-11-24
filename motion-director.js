@@ -262,7 +262,19 @@ function composeShots(scenes,seed){
   // Graphic-specific shot intent. Existing modes and action timing remain unchanged.
   const intent=detailPair?'insert':collective?'establish':interaction?'two-shot':travel?'follow':reaction?'reaction':scene.mode==='letter'?'reading':scene.mode==='portrait'?'portrait':quiet?'observe':scene.mode==='dialogue'?'dialogue':!sameLocation?'establish':'medium';
   const edit=!previous?'cut':sameLocation?'cut':/прошло|спустя|на следующий|позже|тем временем|через некоторое/i.test(scene.text||'')?'dissolve':'cut';
-  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit};
+  // The semantic storyboard uses purposeful coverage, not a random lens.
+  // Only a plot-relevant close view is allowed to open a scene.
+  let coverage=null;
+  if(scene.semantic){
+   const m=scene.semantic.mode,fullBody=['jump','dance','bow','crouch','sit','lift','carry','stretch','march'].includes(action);
+   const hands=['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone'].includes(action);
+   const sameAction=previous?.beat===scene.beat&&previous?.variant===scene.variant&&previous?.pose===action;
+   coverage=collective||interaction||m==='dialogue'||fullBody||travel?'wide':
+    m==='letter'?'letter':m==='device'?'wide':m==='phone'?'wide':hands?'hands':reaction?'face':'medium';
+   if(sameAction&&(coverage==='hands'||coverage==='face')&&previous?.composition?.coverage===coverage)coverage='medium';
+   if(!sameAction&&i>0&&previous?.location!==scene.location&&coverage==='medium')coverage='wide';
+  }
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit,coverage};
  }
  for(let i=0;i<scenes.length;){
   const first=scenes[i];let j=i+1;
@@ -454,6 +466,17 @@ function drawPair(engine,scene,t,phase,P){
 }
 // Compute a camera transform from normalized shot time only, making seek,
 // preview, render and offline export agree. Protected actions receive a wide lens.
+// Fit a declared region of interest into the viewport while retaining the
+// entire background. Bounds are conservative rig-space estimates, not image QA.
+function fitCoverage(bounds,desiredScale,focusX=216,focusY=365){
+ const [l,top,r,bottom]=bounds,pad=12;
+ const scale=Math.max(1,Math.min(desiredScale,(W-2*pad)/Math.max(1,r-l),(H-2*pad)/Math.max(1,bottom-top)));
+ const lowX=Math.max(W-W*scale,pad-l*scale),highX=Math.min(0,W-pad-r*scale);
+ const lowY=Math.max(H-H*scale,pad-top*scale),highY=Math.min(0,H-pad-bottom*scale);
+ const tx=lowX<=highX?clamp(focusX-(l+r)*scale/2,lowX,highX):clamp(focusX-(l+r)*scale/2,W-W*scale,0);
+ const ty=lowY<=highY?clamp(focusY-(top+bottom)*scale/2,lowY,highY):clamp(focusY-(top+bottom)*scale/2,H-H*scale,0);
+ return {scale,dx:tx+216*(scale-1),dy:ty+384*(scale-1),roll:0,pivotY:384,lens:scale>1.35?'detail':'standard'};
+}
 function cameraFrame(scene,localTime,art='editorial'){
  const u=clamp(localTime),p=smooth(u),f=scene.composition||{};
  const ensemble=scene.mode==='group'||Boolean(scene.group),pair=scene.mode==='pair'||Boolean(scene.pair);
@@ -475,6 +498,15 @@ function cameraFrame(scene,localTime,art='editorial'){
  const roll=protectedFrame?0:clamp(Number(f.tilt)||0,-.014,.014)*Math.sin(Math.PI*u)*Math.min(1,(scale-1)*20);
  // Intentional insert: optical crop of the same animated hands and prop,
  // not a second oversized floating object. Never crop the first pair shot.
+ if(art==='graphic'&&!scene.qaFallback&&scene.semantic&&f.coverage){
+  const m=scene.semantic.mode;
+  if(f.detailPair)return fitCoverage([142,440,290,575],1.62+.04*p,216,398);
+  if(f.coverage==='wide')return {scale:1,dx:0,dy:0,roll:0,pivotY:384,lens:'standard'};
+  if(f.coverage==='letter')return fitCoverage([112,270,320,550],(f.hook?1.40:1.23)+.04*p,216,368);
+  if(f.coverage==='hands')return fitCoverage([100,280,332,585],(f.hook?1.38:1.23)+.04*p,216,390);
+  if(f.coverage==='face')return fitCoverage([137,275,295,505],(f.hook?1.50:1.34)+.04*p,216,350);
+  return fitCoverage([104,280,328,665],1.10+.045*p,216,400);
+ }
  if(art==='graphic'&&!scene.qaFallback&&(f.detailPair||(scene.mode==='letter'&&scene.shot==='insert'))){
   const pairDetail=Boolean(f.detailPair),zoom=(pairDetail?1.66:1.86)+.06*p;
   return {scale:zoom,dx:0,dy:pairDetail?-106:-105,roll:0,pivotY:pairDetail?516:506,lens:'detail'};
@@ -644,7 +676,9 @@ function render(engine,seconds,transitionPass=false){
  case 'action':{
   const moves=['walk','run','march','sneak'].includes(pose);
   const phase=eventPhase(scene,t,localTime,engine.options.characterStyle),progress=smooth(phase);
-  const strength=smooth(clamp((phase-.07)/.20))*smooth(clamp((.98-phase)/.20));
+  // Make the opening readable immediately, without changing the scripted pose.
+  const lead=scene.semantic&&scene.composition?.hook ? .30 : 0;
+  const strength=(lead+(1-lead)*smooth(clamp((phase-.035)/.19)))*smooth(clamp((.99-phase)/.16));
   engine.human(t,{x:moves?100+220*progress:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*progress:null,actionStrength:strength,actionPhase:phase,mouthOpen:mouth,P});
   break;
  }
@@ -806,5 +840,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,semanticBeat,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,semanticBeat,fitCoverage,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
