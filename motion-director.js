@@ -367,9 +367,12 @@ function eventPhase(scene,t,localTime,art){
 }
 function drawPair(engine,scene,t,phase,P){
  const kind=scene.pair||'high-five',q=pairTargets(kind,phase),c=engine.c;
+ const graphic=engine.options.characterStyle==='graphic';
+ const exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
+ const receiverHold=graphic&&exchange?smooth(clamp((phase-.54)/.24)):0;
  const base={scale:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.55,viewAngle:1.10,actionStrength:q.strength,actionPhase:phase,P};
  const a=engine.human(t,{...base,x:122,y:432,variant:scene.variant,facing:1,contactTarget:q.a});
- const b=engine.human(t,{...base,x:310,y:432,variant:scene.secondaryVariant,facing:-1,contactTarget:q.b});
+ const b=engine.human(t,{...base,x:310,y:432,variant:scene.secondaryVariant,facing:-1,actionStrength:Math.max(q.strength,receiverHold*.58),contactTarget:receiverHold>0?{x:q.b.x+receiverHold*48,y:q.b.y+receiverHold*20}:q.b});
  const aw=a.wrist,bw=b.wrist;
  const x=aw.x+(bw.x-aw.x)*q.acquired,y=aw.y+(bw.y-aw.y)*q.acquired;
  if(['high-five','fist-bump'].includes(kind))return;
@@ -538,7 +541,7 @@ function render(engine,seconds,transitionPass=false){
   // Cinematic chase alternates pursuit, wide establishing, and character reaction.
   const actionShot=scene.shot||'tracking';
   if(actionShot==='wide'){
-   engine.human(t,{x:106+214*p,y:460,scale:.88,pose:'run',emotion:'surprise',walk:t*2.1,variant:v,P});
+   engine.human(t,{x:106+214*p,y:460,scale:.88,pose:'run',emotion:'surprise',walk:t*2.1,gaitDistance:214*p,variant:v,P});
    if(/робот|дрон|механическ/i.test(scene.text||''))engine.human(t,{x:361-85*p,y:482,scale:.58,pose:'run',emotion:'focus',
      walk:t*1.91,variant:second,facing:-1,actionStrength:acting,actionPhase:localTime,P});
    else engine.human(t,{x:349-92*p,y:516,scale:.53,pose:'run',emotion:'angry',
@@ -547,7 +550,7 @@ function render(engine,seconds,transitionPass=false){
    engine.human(t,{x:212+Math.sin(t*3)*14,y:500,scale:1.48,pose:'run',emotion:'surprise',
      walk:t*2.5,variant:v,P});
   }else{
-   engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,variant:v,P});
+   engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,gaitDistance:144*p,variant:v,P});
    if(/робот|дрон|механическ/i.test(scene.text||''))engine.human(t,{x:363-66*p,y:490,scale:.72,pose:'run',emotion:'focus',
      walk:t*2.07,variant:second,facing:-1,actionStrength:acting,actionPhase:localTime,P});
    else engine.human(t,{x:358-74*p,y:518,scale:.62,pose:'run',emotion:'angry',
@@ -559,7 +562,7 @@ function render(engine,seconds,transitionPass=false){
  case 'group':drawGroup(engine,scene,t,P);break;
  case 'action':{
   const moves=['walk','run','march','sneak'].includes(pose);
-  engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
+  engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,gaitDistance:moves?220*p:null,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
   break;
  }
  case 'room':engine.human(t,{x:241,y:425,scale:1.15,pose,emotion,P,variant:v});engine.desk(t,P);break;
@@ -620,9 +623,9 @@ function render(engine,seconds,transitionPass=false){
   break;
  }
  case 'portrait':{const comic=engine.options.characterStyle==='graphic';const closePose=['wave','think','celebrate','phone','read','point','nod','recoil','listen'].includes(pose)?pose:'gesture';engine.human(t,{x:220,y:comic?420:460,scale:comic?1.83:1.6,pose:closePose,emotion:mouth!==null&&emotion==='focus'?'speak':emotion,variant:v,gazeX:Math.sin(t*.28)*.3,gazeY:closePose==='read'?.5:0,mouthOpen:mouth,actionStrength:acting,actionPhase:localTime,P});panel(c,86,closePose==='wave'?'ПРИВЕТСТВИЕ':closePose==='think'?'РАЗМЫШЛЕНИЕ':scene.emotion==='surprise'?'УДИВЛЕНИЕ':'КРУПНЫЙ ПЛАН',scene.title,P);break;}
- case 'street':{const running=pose==='run';if(!['alley','station','park'].includes(location))rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
+ case 'street':{const running=pose==='run';if(!['alley','station','park'].includes(location))rect(c,0,460,432,308,'#1b2639');for(let i=0;i<9;i++){rect(c,30+i*50,500,24,5,'#a28f74');}engine.human(t,{x:100+p*(running?210:160),y:440,scale:1.22,pose:running?'run':'walk',emotion,walk:t*(running?2.3:1.55),gaitDistance:p*(running?210:160),P,variant:v});if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,343-p*90,518,.55,P);
   else engine.human(t,{x:360-p*87,y:519,scale:.61,pose:running?'run':'walk',facing:-1,viewAngle:1.05,
-   emotion:'focus',walk:t*1.5+.7,variant:second,P});break;}
+   emotion:'focus',walk:t*1.5+.7,gaitDistance:p*87,variant:second,P});break;}
  case 'history':if(engine.options.characterStyle==='graphic'){
    // Historical cutaway is grounded in the set rather than a floating title card.
    engine.human(t,{x:226,y:415,scale:1.43,pose:pose==='read'?'read':pose==='think'?'think':'listen',emotion:'focus',variant:v,actionStrength:acting,actionPhase:localTime,P});
