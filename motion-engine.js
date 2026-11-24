@@ -1130,7 +1130,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,gaitDistance=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,viewAngle=null,gaitDistance=null,seated=false,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   const legExtra=this.options.characterStyle==='graphic'?33:0;
@@ -1155,7 +1155,8 @@ class MotionEngine {
   const graphicMotion=this.options.characterStyle==='graphic';
   const arc=graphicMotion?motionArc(pose,Number.isFinite(actionPhase)?actionPhase:0):null;
   const cycle=graphicMotion&&Number.isFinite(gaitDistance)?gaitDistance*(pose==='run'?.50:.62)/((pose==='run'?74:46)*scale):walk;
-  const bob=locomotion?-(pose==='run'?5:2.6)*Math.sin(cycle*TAU)**2:
+  const sitting=seated||pose==='sit';
+  const bob=seated?45:locomotion?-(pose==='run'?5:2.6)*Math.sin(cycle*TAU)**2:
    Math.sin(t*2.1+identityPhase)*(graphicMotion?.38:.85)+(arc?arc.bob:-(pose==='jump'?28*Math.max(0,Math.sin(t*3)):0)+(pose==='sit'?22:pose==='crouch'?30:0));
   c.translate(0,bob);const sw=Math.sin(t*1.5+identityPhase)*1.65;
   const look=characterId(variant);
@@ -1167,7 +1168,7 @@ class MotionEngine {
   if(silhouette)c.filter='brightness(0.23) saturate(0.12)';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
   const original=CHARACTER_PROFILES[look];
-  const wardrobeContext={period:{jacket:look%3===0?'coat':'suit',hairStyle:look%4===0?'cap':'part',coat:['#554b40','#494d50','#6a5a4d','#404b46'][look%4],coatHi:['#8a7b64','#777e80','#a08b72','#73827a'][look%4]},uniform:{jacket:'uniform',hairStyle:'cap',coat:'#4b5546',coatHi:'#85907a'},workwear:{jacket:'overalls',hairStyle:'cap',coat:'#4d5863',coatHi:'#89949c'},business:{jacket:'suit',hairStyle:'part',coat:'#394354',coatHi:'#748396'},casual:{jacket:'sweater',hairStyle:'swept',coat:'#506477',coatHi:'#879fab'}};
+  const wardrobeContext={period:{jacket:look%3===0?'coat':'suit',hairStyle:look%4===0?'cap':'part',coat:['#554b40','#494d50','#6a5a4d','#404b46'][look%4],coatHi:['#8a7b64','#777e80','#a08b72','#73827a'][look%4]},uniform:{jacket:'uniform',hairStyle:'cap',coat:'#4b5546',coatHi:'#85907a'},workwear:{jacket:'overalls',hairStyle:'cap',coat:'#4d5863',coatHi:'#89949c'},business:{jacket:'suit',hairStyle:'part',coat:'#394354',coatHi:'#748396'},casual:{jacket:'sweater',hairStyle:'swept',coat:'#506477',coatHi:'#879fab'},sport:{jacket:'sport',hairStyle:look===19?'ponytail':'swept',coat:'#315c67',coatHi:'#9fc6c5'}};
   const profile=costume&&wardrobeContext[costume]?{...original,...wardrobeContext[costume]}:original;
   let [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
   let skin=profile.skin||['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
@@ -1188,10 +1189,13 @@ class MotionEngine {
    const grounded=graphic&&locomotion&&Number.isFinite(gaitDistance);
    const gait=grounded?gaitDistance*stance/(stride*scale):walk;
    const step=locomotion?stepCycle(gait+(i===1?0:.5),pose==='run'):{x:0,lift:0};
-   const hipX=i*26*anatomy.width+weight.x,footX=i*26+step.x+(pose==='sit'||pose==='crouch'?i*16:0),footY=164+legExtra-step.lift-bob-(arc?.lift||0)-(arc?.knee||0)*(i===1?1:.6)+(!arc&&pose==='jump'?bob:0);
+   const hipX=i*26*anatomy.width+weight.x,footX=i*26*anatomy.width+step.x+(sitting||pose==='crouch'?i*13:0),footY=164+legExtra-step.lift-bob-(arc?.lift||0)-(arc?.knee||0)*(i===1?1:.6)+(!arc&&pose==='jump'?bob:0);
    const guideX=hipX+step.x*.56+i*(pose==='crouch'?11:4),guideY=129+legExtra*.52-step.lift*.38-bob*.45;
    const joint=editorial?solveJoint(hipX,103+weight.drop-anatomy.hipLift,footX-3,footY-10,34+legExtra*.52+anatomy.hipLift*.52,31+legExtra*.48+anatomy.hipLift*.48,guideX,guideY):{x:guideX,y:guideY};
-   const kneeX=joint.x,kneeY=joint.y;
+   // Neutral stances should extend the knee rather than maintain a perpetual squat.
+   const still=graphic&&!locomotion&&!sitting&&!['crouch','jump','lift'].includes(pose);
+   const hipY=103+weight.drop-anatomy.hipLift;
+   const kneeX=still?mix(hipX,footX-3,.52):seated?i*37:joint.x,kneeY=still?mix(hipY,footY-10,.54):seated?125:joint.y;
    line(c,hipX,103+weight.drop-anatomy.hipLift,kneeX,kneeY,editorial?tint(coat,.48):'#121724',(editorial?24:29)*anatomy.legWidth);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',(editorial?22:27)*anatomy.legWidth);
    if(graphic){
     inkLimb(c,hipX,105+weight.drop-anatomy.hipLift,kneeX,kneeY,tint(coat,.72),28*anatomy.legWidth,20*anatomy.legWidth,litSide);
@@ -1217,8 +1221,8 @@ class MotionEngine {
     const stride=pose==='run'?74:46,stance=pose==='run'?.50:.62;
     const cycle=Number.isFinite(gaitDistance)?gaitDistance*stance/(stride*scale):walk;
     const step=locomotion?stepCycle(cycle+(side===1?0:.5),pose==='run'):{x:0,lift:0};
-    if(step.lift<1&&pose!=='jump'){
-     c.save();c.translate(side*26+step.x+(pose==='sit'||pose==='crouch'?side*16:0),173+legExtra-bob);
+    if(step.lift<1&&pose!=='jump'&&!seated){
+     c.save();c.translate(side*26*anatomy.width+step.x+(sitting||pose==='crouch'?side*13:0),173+legExtra-bob);
      c.scale(1,.14);const g=c.createRadialGradient(0,0,1,0,0,23);
      g.addColorStop(0,'#080e17');g.addColorStop(1,'#080e1700');circle(c,0,0,23,g);c.restore();
     }
@@ -1469,13 +1473,19 @@ class MotionEngine {
    rounded(c,-11,-22,25,43,5,'#121927','#687d88',3);
    rounded(c,-7,-15,18,27,2,'#398a9f');rounded(c,-4,-9,12,3,1,P.accent);
    circle(c,2,17,2,'#adbfd0');c.restore();
+  }else if(pose==='carry'||pose==='lift'){
+   c.save();c.translate((wrists[-1].x+wrists[1].x)/2,(wrists[-1].y+wrists[1].y)/2-10);
+   rounded(c,-43,-33,86,63,4,'#a47c50',outline,2);
+   polygon(c,[[-43,-33],[-28,-44],[55,-44],[43,-33]],'#d4b281',outline,1.5);
+   line(c,-35,-23,35,20,'#705136',3);line(c,-35,20,35,-23,'#705136',3);
+   rounded(c,-13,-34,26,8,2,'#56483a');c.restore();
   }else if(['cup','drink','eat','write','draw','camera','book','take-note','type-phone','hammer','shovel','sweep','play-music'].includes(pose)){
    c.save();c.translate(wrists[1].x,wrists[1].y);c.rotate(-.16+Math.sin(t*3)*.08);
    if(['cup','drink','eat'].includes(pose)){rounded(c,-13,-22,25,29,4,'#d9b899',outline,2);circle(c,15,-8,7,null,'#d9b899',3);}
-   else if(['write','draw','take-note'].includes(pose)){line(c,-5,4,15,-27,'#d0ac69',4);}
+   else if(['write','draw','take-note'].includes(pose)){rounded(c,-43,-10,49,34,3,'#e0d5b9',outline,1.2);for(let i=0;i<3;i++)line(c,-37,-2+i*7,-5,-2+i*7,'#988b76',1);line(c,-5,4,15,-27,'#d0ac69',4);}
    else if(pose==='camera'){rounded(c,-22,-15,40,28,4,'#263344',outline,2);circle(c,0,-1,9,'#85aeb9',outline,2);}
    else if(pose==='type-phone'){rounded(c,-12,-23,24,43,4,'#284c65',outline,2);}
-   else if(pose==='book'){rounded(c,-38,-22,45,45,3,'#a97b52',outline,2);line(c,-31,-14,0,-14,'#ecd9b7',2);}
+   else if(pose==='book'){rounded(c,-67,-34,79,58,3,'#755742',outline,2);rounded(c,-64,-31,73,51,2,'#eee1c6',outline,1);line(c,-28,-30,-28,19,'#998366',1.5);for(let i=0;i<5;i++){line(c,-59,-21+i*7,-33,-21+i*7,'#a4937b',1);line(c,-23,-21+i*7,4,-21+i*7,'#a4937b',1);}}
    else if(pose==='play-music'){rounded(c,-30,-14,35,43,12,'#a96d49',outline,2);line(c,0,0,44,-27,'#d1b582',6);}
    else{line(c,0,10,12,-58,'#b28c5d',6);rounded(c,0,-63,24,12,2,'#71808a',outline,1);}
    c.restore();
