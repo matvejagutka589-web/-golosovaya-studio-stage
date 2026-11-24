@@ -686,7 +686,7 @@ class MotionEngine {
   rounded(c,23,548,38,49,4,'#9d654e');line(c,42,555,44,493,'#3d835d',10);line(c,44,512,25,506,'#4e9f71',7);line(c,44,524,63,513,'#3f8c62',8);circle(c,44,489,6,'#3f8c62');
  }
  // A puppet rather than simply translating a character image. Torso/arms/face/legs use different transformations.
- human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,P}){
+ human(t,{x=247,y=430,scale=1,pose='type',emotion='focus',walk=0,variant=0,facing=1,gazeX=0,gazeY=0,mouthOpen=null,actionStrength=1,actionPhase=0,contactTarget=null,costume=null,P}){
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   // Contact shadow anchors the character to the scene plane (before legs/body).
@@ -706,7 +706,9 @@ class MotionEngine {
   const outline=graphic?'#171822':editorial?'#26303b':'#101321';
   if(silhouette)c.filter='brightness(0.23) saturate(0.12)';
   const wardrobe=[['#202c40','#34475e'],['#5d345c','#a25c86'],['#38554c','#668a72'],['#6c4240','#b36f63'],['#21394b','#538e9b'],['#4c3b33','#a08263'],['#453f63','#7973ab'],['#34464e','#87aab5']];
-  const profile=CHARACTER_PROFILES[look];
+  const original=CHARACTER_PROFILES[look];
+  const wardrobeContext={period:{jacket:look%3===0?'coat':'suit',hairStyle:look%4===0?'cap':'part',coat:['#554b40','#494d50','#6a5a4d','#404b46'][look%4],coatHi:['#8a7b64','#777e80','#a08b72','#73827a'][look%4]},uniform:{jacket:'uniform',hairStyle:'cap',coat:'#4b5546',coatHi:'#85907a'},workwear:{jacket:'overalls',hairStyle:'cap',coat:'#4d5863',coatHi:'#89949c'},business:{jacket:'suit',hairStyle:'part',coat:'#394354',coatHi:'#748396'},casual:{jacket:'sweater',hairStyle:'swept',coat:'#506477',coatHi:'#879fab'}};
+  const profile=costume&&wardrobeContext[costume]?{...original,...wardrobeContext[costume]}:original;
   let [coat,coatHi]=profile.coat?[profile.coat,profile.coatHi]:wardrobe[look];
   let skin=profile.skin||['#edb18b','#e6aa8b','#f0bf9b','#d9a07f','#e5ac8d','#d9a07e','#f0b694','#d29b7d'][look];
   const hair=profile.hair||['#202332','#7f4076','#3b3434','#54372e','#222a34','#5d3d2f','#342e42','#66402f'][look];
