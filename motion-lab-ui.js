@@ -68,10 +68,9 @@ function stop(){
  }
 }
 function normalizeText(s){return s.replace(/\s+/g,' ').trim().slice(0,1600)}
-function makeCaptions(text,seconds){
+function makeCaptions(text,seconds,plan=engine.options.plan){
  const words=normalizeText(text).split(' ').filter(Boolean);
  if(!words.length)return DEMO;
- const plan=engine.options.plan;
  if(plan?.scenes?.length&&Math.abs(plan.duration-seconds)<.1){
   const captions=[];
   for(const scene of plan.scenes){
@@ -286,6 +285,41 @@ function addDownload(parent,blob,name,label){
  const url=URL.createObjectURL(blob);batchLinks.push(url);
  const a=document.createElement('a');a.href=url;a.download=name;a.textContent=label;a.style.display='block';parent.append(a);
 }
+// Sample the exact rendered canvas before WebCodecs consumes it, never a
+// second rendering pass. Small tiles keep Android memory usage bounded.
+function makeBatchFrameSheet(engine,plan,fps){
+ const samples=new Map();
+ for(const scene of plan.scenes){
+  const first=Math.ceil(scene.start*fps),last=Math.min(Math.round(plan.duration*fps)-1,Math.ceil(scene.end*fps)-1);
+  if(last<first)continue;
+  for(const part of [.25,.75]){
+   const frame=Math.round(first+(last-first)*part);
+   if(!samples.has(frame))samples.set(frame,{frame,scene:scene.index+1,time:frame/fps,label:String(scene.label||'')});
+  }
+ }
+ const frames=[...samples.values()].sort((a,b)=>a.frame-b.frame);
+ const sheet=document.createElement('canvas'),tileW=180,tileH=344,cols=Math.min(4,Math.max(1,frames.length));
+ sheet.width=cols*tileW;sheet.height=Math.max(1,Math.ceil(frames.length/cols))*tileH;
+ const ctx=sheet.getContext('2d');if(!ctx)throw Error('Canvas proof unavailable');
+ ctx.fillStyle='#15171b';ctx.fillRect(0,0,sheet.width,sheet.height);
+ const indexes=new Map(frames.map((f,i)=>[f.frame,i])),captured=new Set(),original=engine.draw;
+ engine.draw=function(t,...args){
+  const value=original.call(this,t,...args),frame=Math.round(t*fps),i=indexes.get(frame);
+  if(i!==undefined&&!captured.has(frame)){
+   const x=(i%cols)*tileW,y=Math.floor(i/cols)*tileH,f=frames[i];
+   ctx.drawImage(this.canvas,x,y,tileW,320);
+   ctx.fillStyle='#fff';ctx.font='12px sans-serif';
+   ctx.fillText('Scene '+f.scene+' / '+f.time.toFixed(2)+'s',x+6,y+336,tileW-12);
+   captured.add(frame);
+  }
+  return value;
+ };
+ return {restore(){engine.draw=original},async finish(){
+  if(!frames.length||captured.size!==frames.length)throw Error('Incomplete frame sheet: '+captured.size+'/'+frames.length);
+  const blob=await new Promise((resolve,reject)=>sheet.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+  return {blob,frames};
+ }};
+}
 async function runBatch(limit){
  if(recording||offlineBusy||converterBusy)return;
  stop();offlineBusy=true;recording=true;cancelRequested=false;
@@ -302,17 +336,28 @@ async function runBatch(limit){
    const clock=performance.now();
    try{
     const plan=window.MotionDirector.create(script,12,{graphic:true});
-    const captions=makeCaptions(script,12);
+    const captions=makeCaptions(script,12,plan);
     const recovery=window.MotionQuality.repair(plan,{captions,style:'amber',characterStyle:'graphic',transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
     if(!recovery.report.ok)throw Error('QA: '+recovery.report.errors.join('; '));
     const testEngine=new window.MotionEngine(document.createElement('canvas'),{duration:12,style:'amber',characterStyle:'graphic',plan:recovery.plan,captions,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
-    const result=await window.MotionOfflineExport.render(testEngine,{duration:12,width:720,fps:30,cancelled:()=>cancelRequested,
-     onProgress:(done,total)=>{setStatus('Тест '+(idx+1)+'/'+selected.length+' · '+id+' · '+done+'/'+total);$('progress').firstElementChild.style.width=((idx+done/total)/selected.length*100)+'%'}});
+    const proof=makeBatchFrameSheet(testEngine,recovery.plan,30);
+    let result;
+    try{result=await window.MotionOfflineExport.render(testEngine,{duration:12,width:720,fps:30,cancelled:()=>cancelRequested,
+     onProgress:(done,total)=>{setStatus('Тест '+(idx+1)+'/'+selected.length+' · '+id+' · '+done+'/'+total);$('progress').firstElementChild.style.width=((idx+done/total)/selected.length*100)+'%'}});}
+    finally{proof.restore();}
     if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
     files.push({name:'studio-'+id+'.webm',blob:result.blob});
     addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
     results.push({id,script,ok:true,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
     row.textContent+=' — готово';
+    try{
+     const visual=await proof.finish();
+     const name='studio-'+id+'-frames.png';
+     files.push({name,blob:visual.blob});
+     addDownload(out,visual.blob,name,'Кадры '+id+' · '+visual.frames.length);
+     const entry=results[results.length-1];entry.visualProof={file:name,frames:visual.frames,source:'exact pre-encode Studio canvas'};
+    }catch(e){results[results.length-1].visualProofError=String(e.message||e);}
+    finally{proof.restore();}
    }catch(e){results.push({id,script,ok:false,error:String(e.message||e)});row.textContent+=' — '+String(e.message||e).slice(0,220);}
    await new Promise(resolve=>setTimeout(resolve,0));
   }
