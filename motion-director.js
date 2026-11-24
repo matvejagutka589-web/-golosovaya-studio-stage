@@ -18,9 +18,11 @@ const MOTIFS=[
 const ACTION_RULES=[["stretch","размялся|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","нёс |несла |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["sit","сел на|села на|сидел|сидела"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const PLACE_RULES=[["library","библиотек"],["school","школ|класс|аудитори"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
-const MODE_LABELS={action:'Действие героя',letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
-const MODE_POSE={letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
-const MODE_EMOTION={letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
+const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрание|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
+const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
+const MODE_LABELS={group:'Массовая сцена',action:'Действие героя',letter:'Письмо / улика',phone:'Телефон / сообщение',chase:'Погоня / движение',room:'Комната / работа',street:'Город / движение',dialogue:'Разговор двух героев',portrait:'Эмоция / крупный план',evidence:'Тайна / улика',data:'Цифры / инфографика',history:'Архив / документ',device:'Экран / технология',reveal:'Финальное раскрытие'};
+const MODE_POSE={group:'gesture',letter:'read',phone:'phone',chase:'run',room:'type',street:'walk',dialogue:'gesture',portrait:'gesture',evidence:'gesture',data:'point',history:'gesture',device:'type',reveal:'gesture'};
+const MODE_EMOTION={group:'focus',action:'focus',letter:'focus',phone:'surprise',chase:'surprise',room:'focus',street:'happy',dialogue:'speak',portrait:'surprise',evidence:'surprise',data:'speak',history:'focus',device:'focus',reveal:'happy'};
 const ROUTES={mystery:['evidence','letter','street','history','portrait'],history:['history','letter','evidence','dialogue','portrait'],studio:['device','room','phone','data','portrait'],people:['dialogue','phone','portrait','room','street'],travel:['street','chase','dialogue','street','room'],numbers:['data','device','portrait','phone','data'],emotion:['portrait','dialogue','street','room','phone'],general:['room','dialogue','phone','street','portrait']};
 function pieces(text,targetCount){
  const sentences=String(text||'').replace(/[\u0000-\u001f<>]/g,' ').trim()
@@ -72,6 +74,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(/(?:передал|передала|передали|передаёт|передают|вручил|вручила|вручили|отдал|отдала|отдали|протянул|протянула|протянули).{0,55}(?:письм|конверт|документ|записк|пакет|ключ|предмет)/i.test(fragment))chosen='dialogue';
  else if(/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку)/i.test(fragment))chosen='dialogue';
  else if(/(?:наш[её]л|нашли|наход|обнаружил|отыскал|вскрыл).{0,65}(?:письм|конверт|документ|записк|улику)/i.test(fragment))chosen='evidence';
+ else if(groupFrom(fragment))chosen='group';
  else if(explicitAction(fragment))chosen='action';
  else if(/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|внимательно слушал)/i.test(fragment))chosen='portrait';
  else if(/(?:приветств|помахал|махал рукой|прощал)/i.test(fragment))chosen='portrait';
@@ -89,7 +92,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
  const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|спросил|ответил|ответила|рассказал|говорил|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
- if(index<total-1&&chosen===prev&&!explicitAction(fragment)&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ if(index<total-1&&chosen===prev&&!groupFrom(fragment)&&!explicitAction(fragment)&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
 function shotFor(mode,fragment,index,previous){
@@ -105,7 +108,7 @@ function shotFor(mode,fragment,index,previous){
   if(/(?:слушал|прислушал|посмотрел|взглянул|молчал|выслушал)/i.test(fragment))return 'reaction';
   return ['two-shot','reaction','reverse'][index%3];
  }
- if(mode==='action')return 'wide';
+ if(mode==='group'||mode==='action')return 'wide';
  if(mode==='portrait')return 'close-up';
  if(mode==='chase'){
   if(/(?:оглянул|обернул|вздрог|испуг|заметил преслед)/i.test(fragment))return 'reaction';
@@ -238,7 +241,7 @@ function create(text,duration=18){
    mode==='reveal'?'dissolve':i%3===0?'wipe':'dissolve';
   const item={index:i,start:Number(position.toFixed(4)),end:Number(end.toFixed(4)),mode,camera:cam,shot,transition,
    pose:actionFrom(parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:seed%castSize,secondaryVariant:(seed%castSize+3)%castSize,metric:metricFrom(parts[i]),
-   location,
+   location,group:groupFrom(parts[i]),
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   scenes.push(item);prev=mode;position=end;
  }
@@ -255,6 +258,46 @@ function panel(c,top,heading,sub,P){
  if(!scenePanelsVisible)return;
  rect(c,35,top,362,89,'#0e1c2de8',11);c.lineWidth=2;c.strokeStyle=P.accent;c.strokeRect(35,top,362,89);
  text(c,heading,216,top+39,22,'#f3e8d5',327);text(c,sub,216,top+66,12,P.secondary,330);
+}
+// Deterministic blocking: depth rows are drawn back-to-front. Each actor has
+// stable identity and phase, no per-frame randomness, and bounded travel.
+function groupActors(kind,seed=0,t=0,hero=0,secondary=3,castSize=32){
+ const specs={
+  march:{rows:3,cols:4,pose:'march',spacing:102,shift:28},
+  audience:{rows:3,cols:5,pose:'applaud',spacing:83,shift:0},
+  queue:{rows:1,cols:5,pose:'idle',spacing:76,shift:4},
+  meeting:{rows:2,cols:3,pose:'gesture',spacing:121,shift:0},
+  dance:{rows:2,cols:4,pose:'dance',spacing:101,shift:10},
+  workers:{rows:2,cols:4,pose:'carry',spacing:103,shift:12},
+  classroom:{rows:3,cols:4,pose:'sit',spacing:101,shift:0},
+  crowd:{rows:3,cols:4,pose:'walk',spacing:102,shift:19}
+ };
+ const q=specs[kind]||specs.crowd,actors=[],count=q.rows*q.cols;
+ const used=new Set(),total=Math.max(16,castSize);
+ for(let row=0;row<q.rows;row++){
+  const depth=q.rows===1?.75:row/(q.rows-1),scale=.40+depth*.25;
+  for(let col=0;col<q.cols;col++){
+   const i=row*q.cols+col,phase=((seed+i*73)%97)/97;
+   let variant=i===count-1?hero:i===count-2?secondary:(seed+i*7)%total;
+   if(i<count-2){while(used.has(variant)||variant===hero||variant===secondary)variant=(variant+1)%total;used.add(variant);}
+   let pose=q.pose;
+   if(kind==='meeting')pose=['gesture','listen','nod','explain','idle','think'][i%6];
+   if(kind==='queue')pose=['idle','check-watch','type-phone','idle','think'][i%5];
+   if(kind==='workers')pose=['carry','lift','hammer','sweep','write','inspect','pull','push'][i%8];
+   if(kind==='classroom')pose=['sit','write','book','listen'][i%4];
+   if(kind==='audience'&&i%5===0)pose='listen';
+   const sway=q.shift*Math.sin(t*.72+phase*6.28);
+   let x=216+(col-(q.cols-1)/2)*q.spacing*(.79+depth*.21)+sway;
+   let y=335+depth*155;
+   if(kind==='queue'){x=64+col*76+sway;y=435+col*10;}
+   actors.push({x:clamp(x,46,386),y,scale,pose,variant,facing:kind==='march'?1:i%2?1:-1,walk:t*(1.3+phase*.4)+phase,actionStrength:.76+phase*.22,actionPhase:(t*.48+phase)%1,time:t+phase*.8,emotion:kind==='dance'||kind==='audience'?'happy':'focus'});
+  }
+ }
+ return actors.sort((a,b)=>(a.y+a.scale*164)-(b.y+b.scale*164));
+}
+function drawGroup(engine,scene,t,P){
+ const cast=groupActors(scene.group||'crowd',engine.options.plan.seed,t,scene.variant,scene.secondaryVariant,window.MotionEngine?.characterCount||32);
+ for(const actor of cast){const {time,...options}=actor;engine.human(time,{...options,P});}
 }
 function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
@@ -388,6 +431,7 @@ function render(engine,seconds,transitionPass=false){
   }
   panel(c,69,'ПОГОНЯ',scene.title,P);break;
  }
+ case 'group':drawGroup(engine,scene,t,P);break;
  case 'action':{
   const moves=['walk','run','march','sneak'].includes(pose);
   engine.human(t,{x:moves?100+220*p:216,y:438,scale:1.18,pose,emotion,variant:v,walk:t*1.6,actionStrength:acting,actionPhase:localTime,mouthOpen:mouth,P});
@@ -475,7 +519,7 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
- case 'reveal':{const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
+ case 'reveal':{if(scene.group){drawGroup(engine,scene,t,P);break;}const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
  }
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
@@ -544,5 +588,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,groupActors,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
