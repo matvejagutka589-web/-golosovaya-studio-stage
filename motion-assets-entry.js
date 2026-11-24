@@ -149,11 +149,47 @@ function surface(kind){
  const heights=new T.DataTexture(bump,size,size,T.RedFormat,T.UnsignedByteType);heights.wrapS=heights.wrapT=T.RepeatWrapping;heights.magFilter=T.LinearFilter;heights.minFilter=T.LinearFilter;heights.needsUpdate=true;
  return {map,bump:heights};
 }
+// Read the actual scene depth before the composer's first swap. Background
+// blur is edge-aware so a far surface cannot smear over a nearer face.
 const GradeShader={
- uniforms:{tDiffuse:{value:null},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.095}},
+ uniforms:{tDiffuse:{value:null},depthMap:{value:null},hasDepth:{value:0},nearPlane:{value:.08},farPlane:{value:90},focusDistance:{value:4},aperture:{value:.65},pixel:{value:new T.Vector2(1/720,1/1280)},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.085}},
  vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:'uniform sampler2D tDiffuse;uniform vec3 tint;uniform float saturation,edge;varying vec2 uv0;void main(){vec3 c=texture2D(tDiffuse,uv0).rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,saturation)*tint;vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));gl_FragColor=vec4(max(c,vec3(0.)),1.);}'
+ fragmentShader:`precision highp float;
+ uniform sampler2D tDiffuse,depthMap;
+ uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge;
+ uniform vec2 pixel;uniform vec3 tint;varying vec2 uv0;
+ float distanceAt(vec2 p){float d=texture2D(depthMap,p).r;return nearPlane*farPlane/max(farPlane-d*(farPlane-nearPlane),.0001);}
+ void main(){
+  vec3 c=texture2D(tDiffuse,uv0).rgb;
+  if(hasDepth>.5&&aperture>.01){
+   float z=distanceAt(uv0);
+   float coc=clamp(abs(z-focusDistance)/max(z,.2),0.,1.);
+   float radius=smoothstep(.045,.65,coc)*aperture*5.5;
+   if(radius>.35){
+    vec3 sum=c*3.;float weights=3.;
+    for(int i=0;i<8;i++){
+     float angle=float(i)*.78539816;
+     vec2 q=clamp(uv0+vec2(cos(angle),sin(angle))*pixel*radius,vec2(.001),vec2(.999));
+     float sampleZ=distanceAt(q);
+     float w=1.-smoothstep(.10,.38,abs(sampleZ-z)/max(z,.3));
+     sum+=texture2D(tDiffuse,q).rgb*w;weights+=w;
+    }
+    c=sum/weights;
+   }
+  }
+  float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,saturation)*tint;
+  vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));
+  gl_FragColor=vec4(max(c,vec3(0.)),1.);
+ }`
 };
+class LensGradePass extends ShaderPass{
+ constructor(){super(GradeShader);this.depthActive=false;}
+ render(renderer,write,read,delta,mask){
+  const depth=read.depthTexture;this.depthActive=!!depth;
+  this.uniforms.depthMap.value=depth||read.texture;this.uniforms.hasDepth.value=depth?1:0;
+  super.render(renderer,write,read,delta,mask);
+ }
+}
 class World{
  constructor(){
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -166,17 +202,19 @@ class World{
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
   this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
-  const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;this.composer=new EffectComposer(this.renderer,new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true}));this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new ShaderPass(GradeShader);this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
+  const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
-  this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();
+  this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
+  this.lens=lens||{};this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
   this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.staticRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
   for(const c of this.characters.values())c.used=false;
  }
+ focusAt(point){const depth=-v(point).applyMatrix4(this.camera.matrixWorldInverse).z;this.grade.uniforms.focusDistance.value=clamp(depth,this.camera.near,this.camera.far);}
  geom(type){
   if(!this.geometry.has(type)){const data=window.Motion3D.geometry(type),g=new T.BufferGeometry(),pos=[],norm=[];for(let i=0;i<data.length;i+=6){pos.push(data[i],data[i+1],data[i+2]);norm.push(data[i+3],data[i+4],data[i+5]);}g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i]+.5,pos[i+2]+.5);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));this.geometry.set(type,g);}
   return this.geometry.get(type);
@@ -267,8 +305,8 @@ class World{
   // Keep at most 16 live cloned rigs, reuse across frames; shared imported
   // geometry/textures belong to the asset library, never dispose them here.
   if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
-  this.composer.render(0);
+  this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';
  }
 }
-window.StudioAsset3D={version:4,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:5,lookFor,prepare,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
