@@ -1,0 +1,98 @@
+name: Stage 8 — ten real Studio video exports
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-studio-ten-stories.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - id: history
+            script: "В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."
+          - id: mystery
+            script: "В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."
+          - id: science
+            script: "В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."
+          - id: technology
+            script: "В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."
+          - id: travel
+            script: "На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."
+          - id: friendship
+            script: "В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."
+          - id: education
+            script: "В школе ученики сидели на уроке. В библиотеке студент читал книгу. Учитель объяснял задачу. Ученики аплодировали."
+          - id: sport
+            script: "В спортзале спортсмен разминался. Он прыгнул. На улице он побежал. Зрители аплодировали в театре."
+          - id: work
+            script: "На складе рабочие переносили ящик. В мастерской механик работал молотком. В офисе сотрудники собрались на совещание. Начальник передал книгу."
+          - id: nature
+            script: "В лесу фотограф шёл по тропинке. Поднялся туман. На набережной он смотрел на воду. Наступил закат."
+    env:
+      STYLE: graphic
+      STORY_ID: ${{ matrix.id }}
+      STORY_SCRIPT: ${{ matrix.script }}
+    steps:
+      - run: |
+          npm install --prefix /tmp/style-proof --no-package-lock --no-save playwright-core@1.56.1
+          echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+      - name: Generate original video via deployed Studio UI
+        run: |
+          mkdir -p style-proof
+          cat >/tmp/style-proof/proof.cjs <<'JS'
+          const {chromium}=require('playwright-core');
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          (async()=>{
+            const style=process.env.STYLE;
+            const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-dev-shm-usage']});
+            try{
+              const page=await browser.newPage({viewport:{width:430,height:900},acceptDownloads:true});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              const url='https://studio-ffmpeg-production.up.railway.app/motion-lab.html';
+              let ready=false;
+              for(let i=0;i<4&&!ready;i++){
+                const response=await page.goto(url+'?proof=stage8-'+process.env.STORY_ID+'-'+i,{waitUntil:'load',timeout:60000});
+                const state=await page.evaluate(()=>({engine:typeof window.MotionEngine,comic:typeof window.MotionEngine?.prototype.comicSet,eventPhase:typeof window.MotionDirector?.eventPhase,orientation:String(window.MotionEngine?.prototype.human).includes('viewAngle'),depth:typeof window.MotionEngine?.prototype.comicDepth,cache:typeof window.MotionEngine?.prototype.paintComicDepth,light:typeof window.MotionEngine?.prototype.comicLighting,traits:typeof window.MotionEngine?.faceTraits,semantic:window.MotionDirector?.create('На улице человек шёл. Затем он ушёл.',6)?.scenes?.[0]?.composition?.intent,encoding:String(window.MotionOfflineExport?.render).includes('6000000'),cinema:window.MotionCinema?.version,styles:document.querySelectorAll('#characterStyle option').length,title:document.title}));
+                console.log('DEPLOYED STATE',response.status(),JSON.stringify(state),JSON.stringify(errors));
+                fs.writeFileSync('style-proof/diagnostics.json',JSON.stringify({state,errors,status:response.status()},null,2));
+                ready=response.status()===200&&state.comic==='function'&&state.eventPhase==='function'&&state.orientation===true&&state.depth==='function'&&state.cache==='function'&&state.light==='function'&&state.traits==='function'&&typeof state.semantic==='string'&&state.encoding===true&&state.cinema>=17&&state.styles===5;
+                if(!ready){await page.screenshot({path:'style-proof/diagnostic.png'});await page.waitForTimeout(5000);}
+              }
+              assert.ok(ready,'Required deployed perspective renderer not available');
+              await page.locator('#characterStyle').selectOption(style);
+              await page.locator('#script').fill(process.env.STORY_SCRIPT);
+              await page.locator('#dur').fill('12');
+              await page.locator('#apply').click();
+              await page.screenshot({path:'style-proof/studio-preview.png'});
+              const start=Date.now();
+              await page.locator('#offlineExport').click();
+              await page.locator('#result a').waitFor({timeout:240000});
+              const download=page.waitForEvent('download',{timeout:30000});
+              await page.locator('#result a').click();
+              await (await download).saveAs('style-proof/'+style+'.webm');
+              const report={id:process.env.STORY_ID,script:process.env.STORY_SCRIPT,style,ms:Date.now()-start,errors,status:await page.locator('#status').innerText(),plan:await page.locator('#director-plan').innerText(),url:page.url()};
+              fs.writeFileSync('style-proof/report.json',JSON.stringify(report,null,2));assert.deepEqual(errors,[]);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/style-proof/proof.cjs
+          ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames,avg_frame_rate:format=duration -of json "style-proof/$STYLE.webm" > style-proof/probe.json
+          node -e "const a=require('./style-proof/probe.json'),s=a.streams[0],q=require('node:assert/strict');q.equal(+s.nb_read_frames,360);q.equal(s.width,720);q.equal(s.height,1280);q.equal(s.avg_frame_rate,'30/1');q.ok(Math.abs(+a.format.duration-12)<0.1)"
+          ffmpeg -v error -i "style-proof/$STYLE.webm" -f null -
+          ffmpeg -v error -y -i "style-proof/$STYLE.webm" -vf "fps=1,scale=216:384,tile=6x2" -frames:v 1 style-proof/contact.jpg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-final-${{ matrix.id }}
+          path: style-proof/
+          retention-days: 7
