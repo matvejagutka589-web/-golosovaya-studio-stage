@@ -13,6 +13,7 @@ import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-cast.mjs';
+import {setSurface,applySetMaterial} from './studio-set-materials.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -273,13 +274,13 @@ class World{
   if(!this.geometry.has(type)){const data=window.Motion3D.geometry(type),g=new T.BufferGeometry(),pos=[],norm=[];for(let i=0;i<data.length;i+=6){pos.push(data[i],data[i+1],data[i+2]);norm.push(data[i+3],data[i+4],data[i+5]);}g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i]+.5,pos[i+2]+.5);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));this.geometry.set(type,g);}
   return this.geometry.get(type);
  }
- mat(col,type,unlit=0){
-  const key=col+'|'+type+'|'+unlit;if(this.materials.has(key))return this.materials.get(key);
+ mat(col,type,unlit=0,surfaceKind=null){
+  const key=col+'|'+type+'|'+unlit+'|'+(surfaceKind||'');if(this.materials.has(key))return this.materials.get(key);
   const wood=/^#(?:76|95|a3|65|9b|a5|8d|b4|80|83|ad|96|b7)/.test(col),metal=['#435c60','#465d66','#374c55','#536a73','#52636a'].includes(col);
   const wet=col==='#394f56';const m=new T.MeshStandardMaterial({color:col,roughness:wet?.20:metal?.43:.86,metalness:wet?.18:metal?.48:0,envMapIntensity:wet?.6:metal?.43:.24});
   if(unlit){m.emissive.set(col);m.emissiveIntensity=.8;}
   if(type==='box'||type==='ridge'||type==='rock'){const tex=this.textures[metal?'metal':wood?'wood':'stone'];m.map=tex.map;m.bumpMap=tex.bump;m.bumpScale=metal?.0025:wood?.0045:.008;}
-  this.materials.set(key,m);return m;
+  if(surfaceKind)applySetMaterial(m,surfaceKind);this.materials.set(key,m);return m;
  }
  // Reuse temporary primitive meshes across frames. Static objects never
  // enter the pool; cached GLB instancing retains independent transforms.
@@ -291,7 +292,7 @@ class World{
   this.meshCursor.set(key,i+1);o.matrixAutoUpdate=true;o.position.set(0,0,0);o.quaternion.identity();o.scale.set(1,1,1);o.visible=true;o.castShadow=true;o.receiveShadow=true;return o;
  }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
-  const o=this.mesh(this.geom(type),this.mat(col,type,unlit));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
+  const kind=this.lens?.realisticPilot&&this.dest!==this.dynamicRoot?setSurface(this.location,p,s,type):null;const o=this.mesh(this.geom(type),this.mat(col,type,unlit,kind));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
   o.castShadow=type!=='sphere'||s[1]>.025;o.receiveShadow=true;this.dest.add(o);
  }
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
@@ -322,15 +323,15 @@ class World{
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
  staticSet(id,build){
-  this.location=id;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
-  if(!this.sets.has(id)){const g=new T.Group();this.dest=g;build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);this.dest=this.dynamicRoot;
+  this.location=id;const setKey=id+(this.lens.realisticPilot?'|metric':'');const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
+  if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
    const batch=new T.Group();for(const list of groups.values()){const first=list[0],inst=new T.InstancedMesh(first.geometry,first.material,list.length);for(let i=0;i<list.length;i++)inst.setMatrixAt(i,list[i].matrix);inst.instanceMatrix.needsUpdate=true;inst.castShadow=first.castShadow;inst.receiveShadow=true;batch.add(inst);}
    if(this.sets.size>=4){const k=this.sets.keys().next().value;this.sets.get(k).traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.sets.delete(k);}
-   this.sets.set(id,batch);
-  }else{const g=this.sets.get(id);this.sets.delete(id);this.sets.set(id,g);}
-  const stage=this.sets.get(id);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
+   this.sets.set(setKey,batch);
+  }else{const g=this.sets.get(setKey);this.sets.delete(setKey);this.sets.set(setKey,g);}
+  const stage=this.sets.get(setKey);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false}=args;

@@ -268,8 +268,8 @@ function buildSet(w,id){
  const outside=outdoors.has(id),natural=['mountain','beach','river','forest','park'].includes(id);
  const asset=typeof w.prop==='function',woodFloor=asset&&['archive','library','cafe','office'].includes(id),floor=woodFloor?'#806447':asset&&id==='basement'?'#555b59':id==='beach'?'#b8a37e':id==='mountain'?'#828a74':outside?'#838782':id==='archive'||id==='cafe'?'#806d57':'#737771';
  w.box([0,-.12,0],[50,.2,50],floor);
- if(woodFloor){for(let j=-9;j<=9;j++)for(let k=-2;k<=2;k++){const z=k*3.2+(j%2)*1.6;w.box([j*.43,-.018,z],[.416,.025,3.18],['#7e654b','#947654','#896e50','#766047'][(j+16+k+3)%4]);}}
- else if(!natural){
+ if(woodFloor&&!w.lens?.realisticPilot){for(let j=-9;j<=9;j++)for(let k=-2;k<=2;k++){const z=k*3.2+(j%2)*1.6;w.box([j*.43,-.018,z],[.416,.025,3.18],['#7e654b','#947654','#896e50','#766047'][(j+16+k+3)%4]);}}
+ else if(!natural&&!w.lens?.realisticPilot){
   for(let i=-7;i<=7;i++)w.box([i*.85,-.013,-2],[.013,.018,18],outside?'#687573':'#565d58');
   for(let i=-7;i<=6;i++)w.box([0,-.013,i*.85],[13,.018,.014],outside?'#687573':'#565d58');
  }
