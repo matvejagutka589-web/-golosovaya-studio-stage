@@ -340,7 +340,8 @@ function render(engine,seconds,transitionPass=false){
   const actionShot=scene.shot||'tracking';
   if(actionShot==='wide'){
    engine.human(t,{x:106+214*p,y:460,scale:.88,pose:'run',emotion:'surprise',walk:t*2.1,variant:v,P});
-   if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,361-85*p,514,.36,P);
+   if(/робот|дрон|механическ/i.test(scene.text||''))engine.human(t,{x:361-85*p,y:482,scale:.58,pose:'run',emotion:'focus',
+     walk:t*1.91,variant:second,facing:-1,actionStrength:acting,actionPhase:localTime,P});
    else engine.human(t,{x:349-92*p,y:516,scale:.53,pose:'run',emotion:'angry',
      walk:t*2.08+.4,variant:second,P});
   }else if(actionShot==='reaction'){
@@ -348,7 +349,8 @@ function render(engine,seconds,transitionPass=false){
      walk:t*2.5,variant:v,P});
   }else{
    engine.human(t,{x:119+144*p,y:419,scale:1.25,pose:'run',emotion:'surprise',walk:t*2.3,variant:v,P});
-   if(/робот|дрон|механическ/i.test(scene.text||''))engine.bot(t,359-66*p,521,.55,P);
+   if(/робот|дрон|механическ/i.test(scene.text||''))engine.human(t,{x:363-66*p,y:490,scale:.72,pose:'run',emotion:'focus',
+     walk:t*2.07,variant:second,facing:-1,actionStrength:acting,actionPhase:localTime,P});
    else engine.human(t,{x:358-74*p,y:518,scale:.62,pose:'run',emotion:'angry',
      walk:t*2.22+.4,variant:second,P});
   }
