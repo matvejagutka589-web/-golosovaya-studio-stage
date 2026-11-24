@@ -1,0 +1,69 @@
+/* V25: deterministic silent WebM export with native WebCodecs, no external services. */
+(()=>{'use strict';
+const bytes=(...a)=>Uint8Array.from(a);
+function uint(value){if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid EBML integer');const a=[];do{a.unshift(value%256);value=Math.floor(value/256)}while(value);return bytes(...a)}
+function size(value){for(let n=1;n<=6;n++){if(value<2**(7*n)-1){const a=new Uint8Array(n);let v=value;for(let i=n-1;i>=0;i--){a[i]=v%256;v=Math.floor(v/256)}a[0]|=1<<(8-n);return a}}throw Error('EBML element too large')}
+function join(parts){const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length}return out}
+const el=(id,...parts)=>{const data=join(parts);return join([uint(id),size(data.length),data])};
+const num=(id,v)=>el(id,uint(v)),str=(id,v)=>el(id,new TextEncoder().encode(v));
+function float(id,v){const a=new Uint8Array(8);new DataView(a.buffer).setFloat64(0,v);return el(id,a)}
+function mux(chunks,{width,height,fps=30,codec='vp8'}){
+ if(!chunks.length||!chunks[0].key)throw Error('Missing initial keyframe');
+ const header=el(0x1a45dfa3,num(0x4286,1),num(0x42f7,1),num(0x42f2,4),num(0x42f3,8),str(0x4282,'webm'),num(0x4287,4),num(0x4285,2));
+ const info=el(0x1549a966,num(0x2ad7b1,1000000),str(0x4d80,'Golosovaya'),str(0x5741,'Golosovaya'),float(0x4489,chunks.length*1000/fps));
+ const tracks=el(0x1654ae6b,el(0xae,num(0xd7,1),num(0x73c5,1),num(0x83,1),str(0x86,codec==='vp9'?'V_VP9':'V_VP8'),num(0x23e383,Math.round(1e9/fps)),el(0xe0,num(0xb0,width),num(0xba,height))));
+ const clusters=[];let base=0,blocks=[];
+ for(let i=0;i<chunks.length;i++){
+  const ch=chunks[i],ms=Math.round(ch.timestamp/1000);
+  if(i===0||(ch.key&&ms-base>=900)||ms-base>30000){
+   if(blocks.length)clusters.push(el(0x1f43b675,num(0xe7,base),...blocks));
+   base=ms;blocks=[];
+  }
+  const delta=ms-base;
+  if(delta<0||delta>32767)throw Error('Non-monotonic frame timestamp');
+  blocks.push(el(0xa3,bytes(0x81,delta>>8,delta&255,ch.key?0x80:0),ch.data));
+ }
+ if(blocks.length)clusters.push(el(0x1f43b675,num(0xe7,base),...blocks));
+ // Unknown-size Segment is valid WebM. Blob avoids copying the entire movie again.
+ return new Blob([header,uint(0x18538067),bytes(0x01,255,255,255,255,255,255,255),info,tracks,...clusters],{type:'video/webm'});
+}
+async function render(engine,{duration,width=720,fps=30,onProgress=()=>{},cancelled=()=>false}={}){
+ if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
+ if(![720,1080].includes(width)||![24,30].includes(fps)||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
+ const height=width*16/9,count=Math.round(duration*fps);
+ const bitrate=Math.min(width===1080?4000000:2500000,Math.floor(24*1024*1024*8/duration));
+ let config,codec;
+ for(const candidate of ['vp8','vp09.00.40.08']){
+  const test={codec:candidate,width,height,bitrate,framerate:fps,latencyMode:'quality'};
+  try{const supported=await VideoEncoder.isConfigSupported(test);if(supported.supported){config=test;codec=candidate==='vp8'?'vp8':'vp9';break}}catch{}
+ }
+ if(!config)throw Error('На устройстве нет подходящего видеокодека');
+ const chunks=[];let failure,totalBytes=0;
+ const encoder=new VideoEncoder({output(chunk){
+  const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);totalBytes+=data.length;
+  if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
+  chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
+ },error(e){failure=e}});
+ const original={width:engine.canvas.width,height:engine.canvas.height};
+ try{
+  encoder.configure(config);engine.setResolution(width,height);
+  for(let i=0;i<count;i++){
+   if(cancelled())throw Error('Экспорт отменён');
+   if(failure)throw failure;
+   engine.draw(i/fps);
+   const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
+   const frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
+   try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
+   if(encoder.encodeQueueSize>=6)await encoder.flush();
+   if(i%4===0||i===count-1){onProgress(i+1,count);await new Promise(r=>setTimeout(r,0))}
+  }
+  await encoder.flush();if(failure)throw failure;if(cancelled())throw Error('Экспорт отменён');
+  chunks.sort((a,b)=>a.timestamp-b.timestamp);
+  if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
+  const blob=mux(chunks,{width,height,fps,codec});
+  if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
+  return {blob,count,width,height,fps,codec};
+ }finally{if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height)}
+}
+window.MotionOfflineExport={version:25,render,mux};
+})();
