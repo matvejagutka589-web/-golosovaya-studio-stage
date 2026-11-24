@@ -52,10 +52,22 @@ test('V27 notebook accepts bounded batch ZIPs and preserves partial outputs',()=
  assert.match(unpack,/len\(entries\)<=10/);
  assert.match(unpack,/set\(names\)!=allowed/);
  assert.match(unpack,/tempfile\.mkdtemp/);
- assert.match(render,/width=480,height=864,frames=73,steps=16/);
+ assert.match(render,/\(49,12\) if PROFILE=="proof" else \(73,16\)/);
+ assert.match(render,/width=480,height=864,frames=frame_count,steps=steps/);
  assert.match(render,/"--dry-run"/);
  assert.match(render,/CANDIDATES=1/);
  assert.match(output,/golosovaya-wan-results\.zip/);
  assert.match(output,/p\.is_file\(\)/);
  assert.doesNotMatch(render,/cloudflared|ngrok|--share/);
+});
+
+test('V31 proof mode records real GPU metadata and limits batch to one scene',()=>{
+ const render=nb.cells[6].source.join('');
+ assert.match(render,/PROFILE="proof"/);
+ assert.match(render,/e=entries\[0\]/);
+ assert.match(render,/wan-gpu-proof\.json/);
+ assert.match(render,/torch\.cuda\.get_device_name\(0\)/);
+ assert.match(render,/hashlib\.sha256/);
+ assert.match(render,/result\.check_returncode\(\)/);
+ assert.match(render,/"artisticallyReviewed":False/);
 });
