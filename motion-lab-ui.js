@@ -208,14 +208,17 @@ $('voice').onchange=async e=>{
 };
 $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>500000){setStatus('SRT слишком большой');return}const lines=readSrt(await f.text());if(!lines.length){setStatus('В SRT не найдены подходящие таймкоды');return}hasSrt=true;engine.setOptions({captions:lines});setStatus(`Загружено титров: ${lines.length}. Используются точные таймкоды.`);render()};
 function runPreflight(){
- const report=window.MotionQuality.frameCheck(engine.options.plan,{
+ const recovery=window.MotionQuality.repair(engine.options.plan,{
   captions:engine.options.captions||[],style:$('theme').value,
   transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,voiceDuration:voiceAudio?.duration||null,
   voiceEnvelope:engine.options.voiceEnvelope||null
  });
+ const report=recovery.report;
+ if(recovery.repairs.length)engine.setOptions({plan:recovery.plan});
  window.__motionLastQA=report;
  $('qaReport').style.display='block';
  $('qaReport').textContent=window.MotionQuality.summary(report)+
+  (recovery.repairs.length?'\nАвтоматически исправлены сцены: '+recovery.repairs.map(x=>x.scene).join(', '):recovery.attempts>1?'\nПовторная проверка не пройдена; исходный план сохранён.':'')+
   '\nСистема проверяет тайминги, наличие содержательных кадров и технические сбои; она не оценивает художественный уровень.';
  return report;
 }
