@@ -26,8 +26,8 @@ const engine=new sandbox.window.MotionEngine(canvas);
 const director=sandbox.window.MotionDirector;
 assert.ok(engine&&director,'Motion modules are loadable in browser-like context');
 const allModes=Object.keys(director.MODE_LABELS);
-assert.equal(allModes.length,13,'Keep every documented V3 scene mode under test');
-const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','action','reveal'];
+assert.equal(allModes.length,14,'Keep every documented V3 scene mode under test');
+const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','action','group','reveal'];
 assert.equal(expected.every(k=>allModes.includes(k)),true);
 const duration=expected.length*1.5;
 const plan={
@@ -302,3 +302,19 @@ for(const [story,pose,location] of [['В театре артист танцев�
  const p=director.create(story,6);assert.ok(director.validate(p));assert.ok(p.scenes.some(x=>x.pose===pose));assert.ok(p.scenes.some(x=>x.location===location));
 }
 console.log('PASS: 2208 rig combinations and 42 procedural environments');
+
+// Crowd choreography: bounded actor count, stable distinct identities, depth order and actual rig calls.
+for(const [kind,count] of [['march',12],['audience',15],['queue',5],['meeting',6],['dance',8],['workers',8],['classroom',12],['crowd',12]]){
+ const a=director.groupActors(kind,31,1,8,11,32),b=director.groupActors(kind,31,1.4,8,11,32);
+ assert.equal(a.length,count);assert.equal(new Set(a.map(x=>x.variant)).size,count);
+ assert.ok(a.every((x,i)=>i===0||x.y+x.scale*164>=a[i-1].y+a[i-1].scale*164));
+ assert.deepEqual(a.map(x=>x.variant),b.map(x=>x.variant));
+ assert.ok(a.every(x=>x.x>=46&&x.x<=386&&x.scale>=.4&&x.scale<=.65));
+ assert.ok(a.some((x,i)=>x.time!==b[i].time&&x.walk!==b[i].walk));
+ const p={version:3,duration:6,seed:31,scenes:[{index:0,start:0,end:3,mode:'group',group:kind,camera:'push',location:'square',variant:8,secondaryVariant:11,pose:'gesture',emotion:'focus'},{index:1,start:3,end:6,mode:'reveal',camera:'pull',location:'square',variant:8,secondaryVariant:11,pose:'gesture',emotion:'focus'}]};
+ engine.setOptions({plan:p,duration:6,captions:[],transitionStyle:'cut'});people=[];engine.draw(1.5);assert.equal(people.length,count);
+}
+for(const [story,kind] of [['На площади толпа людей собралась. Потом все ушли.','crowd'],['В театре зрители аплодировали. Затем наступила тишина.','audience'],['На заводе бригада рабочих трудились. Потом они ушли.','workers']]){
+ const p=director.create(story,6);assert.ok(p.scenes.some(s=>s.group===kind));
+}
+console.log('PASS: eight group choreographies, stable depth sorting and cast identities');
