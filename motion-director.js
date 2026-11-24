@@ -373,11 +373,11 @@ function render(engine,seconds,transitionPass=false){
    // Listen over the foreground partner's shoulder; hero remains visible.
    engine.human(t,{x:244,y:449,scale:1.21,pose:mainPose,emotion:firstEmotion,variant:v,
      facing:1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:actorSpeech,P});
-   engine.human(t,{x:423,y:553,scale:1.43,pose:'listen',emotion:secondEmotion,variant:second,
+   engine.human(t,{x:489,y:553,scale:1.54,pose:'listen',emotion:secondEmotion,variant:second,
      facing:-1,gazeX:.60,actionStrength:acting*.60,actionPhase:localTime,mouthOpen:partnerSpeech,P});
   }else if(coverage==='reverse'){
    // Reverse angle gives the other character visual priority.
-   engine.human(t,{x:15,y:542,scale:1.38,pose:'listen',emotion:firstEmotion,variant:v,
+   engine.human(t,{x:-58,y:542,scale:1.54,pose:'listen',emotion:firstEmotion,variant:v,
      facing:1,gazeX:.70,actionStrength:acting*.62,actionPhase:localTime,mouthOpen:actorSpeech,P});
    engine.human(t,{x:224,y:448,scale:1.22,pose:partnerPose,emotion:secondEmotion,variant:second,
      facing:-1,gazeX:.62,actionStrength:acting,actionPhase:localTime,mouthOpen:partnerSpeech,P});
