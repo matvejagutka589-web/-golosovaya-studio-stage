@@ -178,3 +178,18 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  envEngine.draw(5.5);
  assert.equal(calledSets.at(-1),'cafe');
  console.log('V20 WORLD QA PASS: 8 distinct deterministic environments, 5 animated layers and final-shot set continuity.');
+
+ // V21: batching keeps every grain fleck but reduces canvas paint calls.
+ const grainOps=[];
+ const grainContext=new Proxy({}, {get:(o,k)=>(...args)=>grainOps.push([k,...args])});
+ const grainCanvas={width:432,height:768,getContext:()=>grainContext};
+ const fastEngine=new E(grainCanvas);
+ fastEngine.grain(.4);
+ assert.equal(grainOps.filter(x=>x[0]==='rect').length,150);
+ assert.equal(grainOps.filter(x=>x[0]==='fill').length,2);
+ fastEngine._transitionBuffer={width:432,height:768};
+ fastEngine.setResolution(1080,1920);
+ assert.equal(grainCanvas.width,1080);
+ assert.equal(grainCanvas.height,1920);
+ assert.equal(fastEngine._transitionBuffer,null,'Old low-resolution transition must be released');
+ console.log('V21 RASTER QA PASS: 150 flecks / 2 paints, native Full HD resize.');
