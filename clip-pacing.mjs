@@ -45,3 +45,38 @@ export function reviewVideoPacing(clips,sceneTimes,sourceDurations){
  return {reviewedBy:'local-duration-analysis',voiceSpeedUnchanged:true,
   longHolds,longStills,scenes,warnings};
 }
+
+ // V29: capacity-aware allocation only for automatically weighted projects.
+ // Keep the user's manual weights and total narration duration intact.
+ export function planWanMontage(clips,duration,sourceDurations,weights,transition=0){
+  if(!Array.isArray(clips)||!Array.isArray(sourceDurations)||clips.length!==sourceDurations.length||
+     !clips.length||clips.length>10||!Number.isFinite(duration)||duration<=0||
+     !Number.isFinite(transition)||transition<0||transition>.4)throw Error('Invalid montage input');
+  const n=clips.length,raw=Array.isArray(weights)&&weights.length===n?weights.map(Number):Array(n).fill(1);
+  if(raw.some(w=>!Number.isFinite(w)||w<.5||w>4))throw Error('Invalid montage weights');
+  const wan=clips.map((c,i)=>c?.source==='wan-image-to-video'&&Number.isFinite(sourceDurations[i])&&sourceDurations[i]>=.15);
+  const average=duration/n;
+  const capacities=clips.map((c,i)=>c?.format==='mp4'&&Number.isFinite(sourceDurations[i])&&sourceDurations[i]>=.15?
+    Math.max(.25,(sourceDurations[i]-.034)*1.28-transition):Infinity);
+  if(!wan.some(Boolean)||raw.some(w=>Math.abs(w-1)>.00001))
+   return {mode:'manual-or-standard',weights:raw,adjusted:false};
+  // Redistribute time away from short video only when other shots can absorb it.
+  // Do not force extreme weighting: the established scene-timing API accepts .5–4.
+  const targets=Array(n).fill(average),limited=capacities.map(c=>Math.max(average*.5,c));
+  for(let step=0;step<n;step++){
+   let extra=0;
+   for(let i=0;i<n;i++)if(targets[i]>limited[i]){extra+=targets[i]-limited[i];targets[i]=limited[i];}
+   if(extra<.000001)break;
+   let receivers=targets.map((t,i)=>i).filter(i=>targets[i]<Math.min(limited[i],average*4)-.000001);
+   if(!receivers.length){for(let i=0;i<n;i++)targets[i]+=extra/n;break}
+   while(extra>.000001&&receivers.length){
+    const share=extra/receivers.length;let added=0;
+    for(const i of receivers){const delta=Math.min(share,Math.min(limited[i],average*4)-targets[i]);targets[i]+=delta;added+=delta;}
+    extra-=added;receivers=receivers.filter(i=>targets[i]<Math.min(limited[i],average*4)-.000001);
+    if(added<.000001)break;
+   }
+   if(extra>.000001){for(let i=0;i<n;i++)targets[i]+=extra/n;break}
+  }
+  const adjusted=targets.map(t=>Math.max(.5,Math.min(4,round(t/average))));
+  return {mode:'wan-capacity-aware',weights:adjusted,adjusted:adjusted.some(w=>Math.abs(w-1)>.001),targets:targets.map(round)};
+ }
