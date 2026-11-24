@@ -33,12 +33,14 @@ function semanticBeat(str,prior,seed){
  const group=groupFrom(str)||(/рабочие.{0,35}(переносил|несли|поднимали)/i.test(str)?'workers':/люди ждали поезд/i.test(str)?'queue':/ученики|школьники/i.test(str)?'classroom':null);
  const pair=pairFrom(str);
  const roles=subjectRoles(str),encounter=/увидел[аи]? (?:незнакомца|незнакомку)|заметил[аи]? незнакомца/i.test(str);
- const actor=roles[0]??prior?.actor??seed%32;
+ const groupLead=group==='workers'?22:group==='classroom'?(/студент/i.test(str)?8:28):null;
+ const friendLead=/два друга|двое друзей|друзья встретились/i.test(str)?12:null;
+ const actor=roles[0]??groupLead??prior?.actor??friendLead??seed%32;
  const recipient=/передал[аи]?|вручил[аи]?|отдал[аи]?/i.test(str);
  const objectRole=recipient?(/механику/i.test(str)?17:/инженеру/i.test(str)?14:/историку|архивисту/i.test(str)?20:/врачу/i.test(str)?15:/программисту/i.test(str)?12:null):null;
  const partner=(encounter?30:null)??objectRole??roles[1]??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
  const explicit=explicitAction(str);
- const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал/i.test(str)?'walk':null;
+ const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|(?:^|[^а-яё])(?:ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал)(?![а-яё])/i.test(str)?'walk':null;
  const document=/письм|конверт|записк|документ/i.test(str);
  const computer=/компьютер|ноутбук|клавиатур|программировал|за экраном/i.test(str);
  const phone=/телефон|позвонил|позвонила|звонок|смартфон/i.test(str);
@@ -48,6 +50,7 @@ function semanticBeat(str,prior,seed){
  let pose=explicit||movement||(document?'read':phone?'phone':computer?'type':talk?'gesture':/задумал|размышлял/i.test(str)?'think':/испуг|вздрог/i.test(str)?'recoil':'idle');
  if(talk&&/пожали руки|пожал руку/i.test(str))pose='handshake';
  if(encounter)pose='recoil';
+ if(discovery)pose='reach';
  if(/показал[аи]? книгу|показывал[аи]? книгу/i.test(str))pose='book';
  if(!explicit&&!movement&&/осмотрел|осмотрела|изучал|изучала|рассматривал/i.test(str)){mode='action';pose='inspect';}
  if(/наступил закат|поднялся туман|начался дождь|пош[её]л снег/i.test(str)&&!roles.length){mode='action';pose='idle';}
@@ -344,8 +347,10 @@ function create(text,duration=18,options={}){
    if(scene.beat!==lastBeat){state=semanticBeat(beat,state,seed);lastBeat=scene.beat;}
    // Weather is atmosphere rather than an unrelated replacement location.
    const explicitPlace=PLACE_RULES.find(([id,rx])=>!['snow','rain'].includes(id)&&rx.test(beat));
-   const weatherOnly=!explicitPlace&&atmosphereFrom(beat,'')!=='clear';
-   if(weatherOnly&&lastLocation)scene.location=lastLocation;
+   const outdoorCue=/на улице|под открытым небом/i.test(beat);
+   const weatherOnly=!explicitPlace&&!outdoorCue&&atmosphereFrom(beat,'')!=='clear';
+   if(outdoorCue&&!explicitPlace)scene.location='alley';
+   else if(weatherOnly&&lastLocation)scene.location=lastLocation;
    else if(!explicitPlace&&!/на улице|в переулке|в кафе|в архиве|на вокзале|в офисе|в мастерской|дома|в комнате|на станции|прибыл|приехал|приш[её]л|пришла/i.test(beat)&&lastLocation)scene.location=lastLocation;
    lastLocation=scene.location;
    const mode=state.mode;
@@ -420,9 +425,11 @@ function drawGroup(engine,scene,t,P){
  const kind=scene.group||'crowd';
  for(let i=0;i<cast.length;i++){
   const {time,...options}=cast[i];
+  if(kind==='workers'&&scene.pose==='carry')options.pose=i%3===0?'lift':'carry';
+  if(kind==='classroom')options.variant=i%4===0?9:scene.variant===8?8:28;
   const costume=kind==='march'?'uniform':kind==='workers'?'workwear':kind==='classroom'?'casual':historical?'period':kind==='meeting'?'business':null;
   if(historical&&['type-phone','check-watch'].includes(options.pose))options.pose='idle';
-  const viewAngle=kind==='audience'||kind==='classroom'?Math.PI-(i%3)*.16:kind==='march'?1.25:kind==='crowd'?[-1.25,.32,2.68,1.12][i%4]:kind==='workers'?[-.92,.65,1.35,2.9][i%4]:undefined;
+  const viewAngle=kind==='classroom'?[-.5,.3,.65,-.32][i%4]:kind==='audience'?Math.PI-(i%3)*.16:kind==='march'?1.25:kind==='crowd'?[-1.25,.32,2.68,1.12][i%4]:kind==='workers'?[-.92,.65,1.35,2.9][i%4]:undefined;
   const seated=engine.options.characterStyle==='graphic'&&kind==='classroom';
   if(seated){
    const c=engine.c,x=options.x,y=options.y,k=options.scale;
