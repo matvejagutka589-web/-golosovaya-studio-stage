@@ -15,7 +15,10 @@ function tint(hex,factor){
 function actorLight(x,y,light){
  const key=light?.key||[300,145],dx=key[0]-x,dy=key[1]-y;
  const d=Math.hypot(dx,dy);
- return {strength:clamp(1.24-d/900,.72,1.14),side:dx>=0?1:-1,shadowX:clamp(-dx*.12,-36,36)};
+ const power=clamp(light?.power??1,.35,1.4),softness=clamp(light?.softness??.65,.15,1);
+ return {strength:clamp((1.24-d/900)*power,.49,1.26),side:dx>=0?1:-1,
+  shadowX:clamp(-dx*.22,-76,76),shadowY:clamp((y-key[1])*.075,8,34),
+  softness,power,color:light?.color||'#f2ce9a',fill:light?.fill||'#708caa'};
 }
 function material(c,x1,y1,x2,y2,base){
  const g=c.createLinearGradient(x1,y1,x2,y2);
@@ -765,6 +768,38 @@ class MotionEngine {
   c.restore();
  }
  // Deterministic atmosphere, with independent back/front layers. No assets or APIs.
+ // Scene-space key and fill lighting. Back pass adds light pools and a
+ // restrained volumetric cone; front pass adds atmospheric separation.
+ comicLighting(t,P,layer='back'){
+  if(this.options.characterStyle!=='graphic'||!this._sceneLight)return;
+  const c=this.c,L=this._sceneLight,[x,y]=L.key,back=layer==='back',power=L.power??1,soft=L.softness??.65;
+  const key=L.color||'#f2ce9a',fill=L.fill||'#708caa';
+  c.save();
+  if(back){
+   const g=c.createRadialGradient(x,y,4,x,y,290+soft*100);
+   g.addColorStop(0,key+'45');g.addColorStop(.45,key+'15');g.addColorStop(1,key+'00');
+   c.globalAlpha=.72*power;rounded(c,0,0,W,H,0,g);
+   if(L.beam){
+    const end=clamp(x+(216-x)*.9,85,347),beam=c.createLinearGradient(x,y,end,690);
+    beam.addColorStop(0,key+'32');beam.addColorStop(.6,key+'0e');beam.addColorStop(1,key+'00');
+    polygon(c,[[x-9,y],[x+9,y],[end+110+soft*30,704],[end-110-soft*30,704]],beam);
+    c.globalAlpha=.16*power;
+    for(let i=0;i<20;i++){
+     const u=((i*37+t*9)%100)/100,v=((i*53)%100)/100;
+     const xx=x+(end-x)*u+(v-.5)*200*u,yy=y+(680-y)*u;
+     circle(c,xx,yy,.5+u*.85,key);
+    }
+   }
+   const bounce=c.createRadialGradient(W-x,574,5,W-x,574,245);
+   bounce.addColorStop(0,fill+'29');bounce.addColorStop(1,fill+'00');
+   c.globalAlpha=.62;rounded(c,0,0,W,H,0,bounce);
+  }else{
+   const v=c.createRadialGradient(216,385,145,216,385,465);
+   v.addColorStop(0,'#0b142000');v.addColorStop(.73,'#0b142009');v.addColorStop(1,'#0b14204a');
+   c.globalAlpha=.55;rounded(c,0,0,W,H,0,v);
+  }
+  c.restore();
+ }
  weather(t,P,kind='clear',layer='back',intensity=1){
   const c=this.c,front=layer==='front',k=Math.max(0,Math.min(1.5,Number(intensity)||0));
   if(kind==='clear'||k===0)return;
@@ -900,8 +935,18 @@ class MotionEngine {
   const c=this.c;c.save();c.translate(x,y);c.scale(scale*(facing<0?-1:1),scale);
   const comicLight=this.options.characterStyle==='graphic'?actorLight(x,y,this._sceneLight):null;
   const legExtra=this.options.characterStyle==='graphic'?33:0;
+  // Cast shadow and contact shadow share the same ground position.
+  // Soft penumbra widens with distance from the feet.
+  if(comicLight){
+   const foot=173+legExtra,dx=comicLight.shadowX*(facing<0?-1:1)/scale,dy=comicLight.shadowY/scale;
+   c.save();c.translate(dx*.48,foot+dy*.4);c.rotate(Math.atan2(dy,dx||.001));
+   c.scale(1+Math.abs(dx)/72,.15+comicLight.softness*.14);
+   const shade=c.createRadialGradient(0,0,5,0,0,57);
+   shade.addColorStop(0,'#10152182');shade.addColorStop(.48,'#10152147');shade.addColorStop(1,'#10152100');
+   circle(c,0,0,57,shade);c.restore();
+  }
   // Contact shadow anchors the character to the scene plane (before legs/body).
-  c.save();c.translate(comicLight?comicLight.shadowX*(facing<0?-1:1)/scale:0,169+legExtra);c.scale(comicLight?1.20:1,.25);
+  c.save();c.translate(0,169+legExtra);c.scale(comicLight?.78:1,comicLight?.14:.25);
   const shadow=c.createRadialGradient(0,0,4,0,0,83);
   shadow.addColorStop(0,'#03091582');shadow.addColorStop(.45,'#03091555');shadow.addColorStop(1,'#03091500');
   circle(c,0,0,83,shadow);c.restore();
@@ -958,6 +1003,22 @@ class MotionEngine {
    line(c,footX-18,footY+5,footX+18,footY+5,tint(shoe,.59),3);
    for(let k=0;k<3;k++)line(c,footX-7+k*5,footY-5,footX-4+k*5,footY-1,tint(shoe,1.18),1.2);
   }
+  if(comicLight){
+   // Grounded feet get a short, dark contact patch independent of cast-shadow direction.
+   // Draw before the torso, on the ground plane only.
+   const opacity=.20+.12*(1-comicLight.softness);
+   c.save();c.globalAlpha=opacity;
+   for(const side of [-1,1]){
+    const stride=pose==='run'?74:46,stance=pose==='run'?.50:.62;
+    const cycle=Number.isFinite(gaitDistance)?gaitDistance*stance/(stride*scale):walk;
+    const step=locomotion?stepCycle(cycle+(side===1?0:.5),pose==='run'):{x:0,lift:0};
+    if(step.lift<1&&pose!=='jump'){
+     c.save();c.translate(side*26+step.x+(pose==='sit'||pose==='crouch'?side*16:0),173+legExtra-bob);
+     c.scale(1,.14);const g=c.createRadialGradient(0,0,1,0,0,23);
+     g.addColorStop(0,'#080e17');g.addColorStop(1,'#080e1700');circle(c,0,0,23,g);c.restore();
+    }
+   }c.restore();
+  }
   // neck, head shadow
   rounded(c,-17+weight.x,7+weight.drop,33,43,10,material(c,-17+weight.x,8,17+weight.x,42,skin),outline,3);
   // torso slightly rotates while gesturing
@@ -987,6 +1048,13 @@ class MotionEngine {
    for(let j=0;j<8;j++){const x=29+j*4,y=85+j*3;c.moveTo(x,y);c.lineTo(x+9,y-12);}
    c.stroke();c.restore();
    c.restore();
+   if(comicLight){
+    c.save();c.globalAlpha=.33*comicLight.power;
+    const edge=litSide*57;
+    line(c,litSide*40,23,edge,43,comicLight.color,1.8);
+    line(c,edge,43,litSide*61,104,comicLight.color,1.2);
+    c.restore();
+   }
    for(const side of [-1,1]){
     line(c,side*39,36,side*48,50,tint(coat,.5),1.8);
     line(c,side*45,103,side*28,109,tint(coatHi,1.16),1.1);
