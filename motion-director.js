@@ -207,6 +207,7 @@ function composeShots(scenes,seed){
   }
   if(scene.mode==='portrait'||scene.mode==='reveal')horizontal=clamp(horizontal,-8,8);
   if(scene.mode==='dialogue')horizontal=clamp(horizontal,-12,12);
+  if(scene.mode==='group'||scene.group||scene.mode==='pair'||scene.pair)horizontal=0;
   const zoom=scene.shot==='insert'?1.045:scene.shot==='close-up'?1.025:
     scene.mode==='portrait'?1.015:scene.mode==='chase'?1.025:
     scene.mode==='reveal'?1.015:1;
@@ -216,7 +217,8 @@ function composeShots(scenes,seed){
     scene.mode==='portrait'||scene.mode==='dialogue'?0:(i%2===0?.003:-.003);
   if(previous&&previous.mode===scene.mode&&previous.camera===scene.camera)
    scene.camera=cameras[(cameras.indexOf(scene.camera)+1)%cameras.length];
-  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0};
+  const lens=scene.group||scene.mode==='group'?'ensemble':scene.pair||scene.mode==='pair'?'interaction':scene.shot==='close-up'||scene.mode==='portrait'?'portrait':scene.shot==='insert'?'detail':scene.mode==='chase'?'motion':'standard';
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens};
  }
  return scenes;
 }
@@ -347,6 +349,30 @@ function drawPair(engine,scene,t,phase,P){
  }
  c.restore();
 }
+// Compute a camera transform from normalized shot time only, making seek,
+// preview, render and offline export agree. Protected actions receive a wide lens.
+function cameraFrame(scene,localTime){
+ const u=clamp(localTime),p=smooth(u),f=scene.composition||{};
+ const ensemble=scene.mode==='group'||Boolean(scene.group),pair=scene.mode==='pair'||Boolean(scene.pair);
+ const protectedFrame=ensemble||pair||['handshake','handoff'].includes(scene.pose);
+ const lens=ensemble?'ensemble':pair?'interaction':f.lens||(scene.mode==='portrait'?'portrait':'standard');
+ const close=scene.shot==='close-up'&&!protectedFrame;
+ const amplitude=protectedFrame?.025:scene.mode==='chase'?.095:.075;
+ let scale=scene.camera==='push'?1+amplitude*p:scene.camera==='pull'?1+amplitude*(1-p):1+amplitude*.36;
+ scale*=protectedFrame?1:close?1.11:scene.shot==='reading'?1.05:scene.shot==='insert'?1.035:1;
+ scale*=protectedFrame?1:clamp(Number(f.zoom)||1,1,1.055);
+ if(f.hook&&!protectedFrame)scale*=1+.026*smooth(clamp(u/.36));
+ // Background art fills the viewport at scale 1. Limit camera translation
+ // to the actual overscan so no black edge is revealed on wide shots.
+ const offsetX=protectedFrame?0:clamp(Number(f.horizontal)||0,-24,24);
+ const offsetY=clamp(Number(f.vertical)||0,-12,12);
+ const travel=scene.camera==='track'?(p-.5)*(protectedFrame?8:28):scene.camera==='drift'?Math.sin((u-.5)*Math.PI)*(protectedFrame?3:8):0;
+ const maxX=Math.max(0,(scale-1)*216-1),maxY=Math.max(0,(scale-1)*315-1);
+ const dx=clamp(offsetX+travel,-maxX,maxX),dy=clamp(offsetY,-maxY,maxY);
+ const roll=protectedFrame?0:clamp(Number(f.tilt)||0,-.014,.014)*Math.sin(Math.PI*u)*Math.min(1,(scale-1)*20);
+ const pivotY=lens==='portrait'?367:lens==='detail'?340:315;
+ return {scale,dx,dy,roll,pivotY,lens};
+}
 function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
  if(!validate(plan))return false;
@@ -366,21 +392,11 @@ function render(engine,seconds,transitionPass=false){
  const acting=smooth(clamp((localTime-.07)/.20))*smooth(clamp((.98-localTime)/.20));
  c.setTransform(engine.canvas.width/W,0,0,engine.canvas.height/H,0,0);engine.clear(P.base);
  c.save();
- // Shots share the character rig, but use different arrangements and camera paths.
- const shotZoom=scene.shot==='close-up'?1.13:scene.shot==='reading'?1.075:scene.shot==='insert'?1.045:1;
- const zoom=(scene.camera==='push'?1+.09*p:scene.camera==='pull'?1.09-.09*p:1.025)*shotZoom;
- const framing=scene.composition||{};
- const offsetX=clamp(Number(framing.horizontal)||0,-24,24);
- const offsetY=clamp(Number(framing.vertical)||0,-12,12);
- const crop=clamp(Number(framing.zoom)||1,1,1.06);
- const roll=clamp(Number(framing.tilt)||0,-.014,.014);
- // A small deliberate opening push settles quickly; keep both actors in frame.
- const hookPush=framing.hook?1+.035*smooth(clamp(localTime/.32)):1;
- const dx=scene.camera==='track'?(p-.5)*28:scene.camera==='drift'?Math.sin(t*.8)*8:0;
- c.translate(216+dx+offsetX,315+offsetY);
- c.rotate(roll*Math.sin(Math.PI*localTime));
- c.scale(zoom*crop*hookPush,zoom*crop*hookPush);
- c.translate(-216,-315);
+ const camera=cameraFrame(scene,localTime);
+ c.translate(216+camera.dx,camera.pivotY+camera.dy);
+ c.rotate(camera.roll);
+ c.scale(camera.scale,camera.scale);
+ c.translate(-216,-camera.pivotY);
  const grade=scene.qaFallback?'off':engine.options.cinemaGrade;
  const pose=scene.pose,emotion=scene.emotion,v=scene.variant,second=scene.secondaryVariant??((v+1)%4),mouth=engine.speechOpenAt(t);
  const location=scene.location||'workshop';
@@ -640,5 +656,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,groupActors,pairTargets,atmosphereFrom,cameraFrame,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
