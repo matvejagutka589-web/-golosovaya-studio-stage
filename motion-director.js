@@ -60,7 +60,7 @@ function semanticBeat(str,prior,seed){
  return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,prop,explicitActor:roles.length>0};
 }
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
-const PAIR_RULES=[['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
+const PAIR_RULES=[['handshake',/пожали руки|пожал[аи]? руку|рукопожат/i],['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
 const pairFrom=s=>PAIR_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const WEATHER_RULES=[['storm',/гроз[аыу]|гром|молни[яию]/i],['rain',/дожд|ливень|ливнем/i],['snow',/снег|снеж|метель/i],['fog',/туман|дымка/i],['smoke',/дым|задым/i],['wind',/ветер|ветра|ветром|порыв/i],['embers',/искры|угли|кост[её]р/i],['dust',/пыль|пыльн/i],['sunset',/закат|рассвет|золотой час/i],['moonlight',/лунный свет|под луной|лунная ночь/i],['neon',/неон|неонов/i],['spotlight',/прожектор|свет софитов/i],['emergency',/аварийное освещение|сигнальные огни/i]];
 const atmosphereFrom=(text,location)=>WEATHER_RULES.find(([,rx])=>rx.test(text))?.[0]||(['rain','snow'].includes(location)?location:'clear');
@@ -278,7 +278,7 @@ function composeShots(scenes,seed){
    const hands=['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone'].includes(action);
    const sameAction=previous?.beat===scene.beat&&previous?.variant===scene.variant&&previous?.pose===action;
    coverage=collective||interaction||m==='dialogue'||fullBody?'wide':travel?(m==='action'?'follow':'wide'):
-    m==='letter'?'letter':m==='device'?'wide':m==='phone'?'wide':hands?'hands':reaction?'face':'medium';
+    m==='letter'?'letter':m==='device'?'workstation':m==='evidence'?'discovery':m==='phone'?'wide':hands?'hands':reaction?'face':'medium';
    // Establish the action before punching in. Same-beat cuts use distinct scale,
    // not random tilts or a repeated close-up of the same body.
    if(!sameAction&&hands&&i>0&&previous?.location!==scene.location)coverage='medium';
@@ -290,7 +290,7 @@ function composeShots(scenes,seed){
  }
  for(let i=0;i<scenes.length;){
   const first=scenes[i];let j=i+1;
-  if(first.pair||first.semantic?.mode==='action')while(j<scenes.length&&scenes[j].beat===first.beat&&scenes[j].location===first.location&&scenes[j].variant===first.variant&&scenes[j].pair===first.pair&&(first.pair||scenes[j].semantic?.mode==='action'&&scenes[j].pose===first.pose))j++;
+  if(first.pair||['action','evidence','device'].includes(first.semantic?.mode))while(j<scenes.length&&scenes[j].beat===first.beat&&scenes[j].location===first.location&&scenes[j].variant===first.variant&&scenes[j].pair===first.pair&&(first.pair||scenes[j].semantic?.mode===first.semantic?.mode&&scenes[j].pose===first.pose))j++;
   if(j-i>1){
    const start=first.start,end=scenes[j-1].end;
    for(let k=i;k<j;k++){scenes[k].composition.eventStart=start;scenes[k].composition.eventEnd=end;}
@@ -455,10 +455,11 @@ function drawGroup(engine,scene,t,P){
 // Shared scene-space wrist targets, phase-driven motion and object ownership.
 function pairTargets(kind,phase){
  const p=clamp(phase),contact=smooth(clamp((p-.10)/.32))*smooth(clamp((.94-p)/.25));
- const y=kind==='high-five'?411:kind==='fist-bump'?482:kind==='toast'?470:kind==='carry-together'?548:kind==='tug'?530:516;
- const spread=kind==='carry-together'?32:kind==='tug'?43:kind==='toast'?13:kind==='inspect-together'?17:0;
+ const y=kind==='high-five'?408:kind==='fist-bump'?482:kind==='toast'?470:kind==='carry-together'?548:kind==='tug'?530:kind==='handshake'?493:501;
+ const spread=kind==='carry-together'?32:kind==='tug'?43:kind==='toast'?13:kind==='inspect-together'?17:kind==='high-five'?3:kind==='handshake'||kind==='fist-bump'?5:9;
  const sway=kind==='tug'?12*Math.sin(p*Math.PI*4):kind==='carry-together'?5*Math.sin(p*Math.PI*2):0;
- return {strength:contact,a:{x:216-spread+sway,y},b:{x:216+spread+sway,y},acquired:smooth(clamp((p-.46)/.08))};
+ const pump=kind==='handshake'?Math.sin(p*Math.PI*6)*4*contact:0;
+ return {strength:contact,a:{x:216-spread+sway,y:y+pump},b:{x:216+spread+sway,y:y+pump},acquired:smooth(clamp((p-.46)/.08))};
 }
 function eventPhase(scene,t,localTime,art){
  const {eventStart,eventEnd}=scene.composition||{};
@@ -469,13 +470,13 @@ function drawPair(engine,scene,t,phase,P){
  const graphic=engine.options.characterStyle==='graphic';
  const exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
  const receiverHold=graphic&&exchange?smooth(clamp((phase-.54)/.24)):0;
- const base={scale:graphic?1.10:.96,pose:'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.67,viewAngle:graphic?.68:1.10,actionStrength:q.strength,actionPhase:phase,costume:scene.semantic?.costume,P};
+ const base={scale:graphic?1.10:.96,pose:kind==='high-five'?'wave':kind==='handshake'?'handshake':'handoff',emotion:kind==='tug'?'focus':'happy',gazeX:.67,viewAngle:graphic?.68:1.10,actionStrength:q.strength,actionPhase:phase,costume:scene.semantic?.costume,P};
  const approach=graphic?12*q.strength:0;
- const a=engine.human(t,{...base,x:122+approach,y:graphic?412:432,variant:scene.variant,facing:1,contactTarget:q.a});
- const b=engine.human(t,{...base,x:310-approach,y:graphic?412:432,variant:scene.secondaryVariant,facing:-1,actionStrength:Math.max(q.strength,receiverHold*.58),contactTarget:receiverHold>0?{x:q.b.x+receiverHold*48,y:q.b.y+receiverHold*20}:q.b});
+ const a=engine.human(t,{...base,x:122+approach,y:graphic?412:432,variant:scene.variant,facing:1,contactTarget:{...q.a,strength:q.strength}});
+ const b=engine.human(t,{...base,x:310-approach,y:graphic?412:432,variant:scene.secondaryVariant,facing:-1,actionStrength:Math.max(q.strength,receiverHold*.58),contactTarget:receiverHold>0?{x:q.b.x+receiverHold*48,y:q.b.y+receiverHold*20,strength:Math.max(q.strength,receiverHold)}:{...q.b,strength:q.strength}});
  const aw=a.wrist,bw=b.wrist;
  const x=aw.x+(bw.x-aw.x)*q.acquired,y=aw.y+(bw.y-aw.y)*q.acquired;
- if(['high-five','fist-bump'].includes(kind))return;
+ if(['high-five','fist-bump','handshake'].includes(kind))return;
  c.save();
  if(kind==='tug'){c.beginPath();c.moveTo(aw.x-25,aw.y);c.lineTo(aw.x,aw.y);c.quadraticCurveTo(216,(aw.y+bw.y)/2+8,bw.x,bw.y);c.lineTo(bw.x+25,bw.y);c.strokeStyle='#c4a279';c.lineWidth=5;c.stroke();}
  else if(kind==='toast'){for(const w of [aw,bw]){rect(c,w.x-10,w.y-28,20,19,'#dcab62',5);rect(c,w.x-2,w.y-10,4,16,'#dbe5d9',1);rect(c,w.x-8,w.y+6,16,3,'#dbe5d9',1);}}
@@ -530,7 +531,9 @@ function cameraFrame(scene,localTime,art='editorial'){
  // not a second oversized floating object. Never crop the first pair shot.
  if(art==='graphic'&&!scene.qaFallback&&scene.semantic&&f.coverage){
   const m=scene.semantic.mode;
-  if(f.detailPair)return fitCoverage([142,440,290,575],1.62+.04*p,216,398);
+  if(f.detailPair)return fitCoverage([134,435,298,565],1.48+.06*p,216,406);
+  if(f.coverage==='workstation')return fitCoverage([76,299,397,672],1.08+.035*p,230,423);
+  if(f.coverage==='discovery')return fitCoverage([22,310,339,671],1.08+.04*p,180,421);
   if(f.coverage==='follow'){
    const phase=Number.isFinite(f.eventStart)&&Number.isFinite(f.eventEnd)?clamp((scene.start+u*(scene.end-scene.start)-f.eventStart)/(f.eventEnd-f.eventStart)):u;
    const x=112+208*smooth(phase);
@@ -732,13 +735,13 @@ function render(engine,seconds,transitionPass=false){
  case 'device':{
   if(engine.options.characterStyle==='graphic'){
    // A workstation in the same physical world, with a seated operator and fingers on the keyboard.
-   const x=222,y=431;
    rect(c,128,493,91,117,'#374750',9);rect(c,150,603,47,11,'#253139',3);
-   engine.human(t,{x:172,y:418,scale:1.10,pose:'type',seated:true,emotion:'focus',variant:v,viewAngle:.72,gazeX:.85,gazeY:.3,costume:'casual',handTargets:{'-1':{x:199+Math.sin(t*17)*4,y:521,strength:1},'1':{x:239+Math.sin(t*21)*4,y:522,strength:1}},actionStrength:1,P});
-   // Desk front and legs occlude lower body, not the hands or the monitor.
-   c.fillStyle='#809196';c.beginPath();c.moveTo(112,535);c.lineTo(345,535);c.lineTo(383,557);c.lineTo(93,557);c.closePath();c.fill();
-   rect(c,93,557,290,16,'#4f626b',2);rect(c,107,572,12,89,'#33464e',2);rect(c,355,572,12,89,'#33464e',2);
-   rect(c,194,523,73,12,'#293c46',3);for(let j=0;j<9;j++)for(let k=0;k<2;k++)rect(c,198+j*7,525+k*4,5,2,'#a0b3b4',.5);
+   // Keyboard is drawn before the actor: fingers overlap keys, not vice versa.
+   c.fillStyle='#809196';c.beginPath();c.moveTo(112,515);c.lineTo(345,515);c.lineTo(383,550);c.lineTo(93,550);c.closePath();c.fill();
+   rect(c,194,523,73,13,'#293c46',3);for(let j=0;j<9;j++)for(let k=0;k<2;k++)rect(c,198+j*7,525+k*4,5,2,'#a0b3b4',.5);
+   engine.human(t,{x:172,y:418,scale:1.10,pose:'type',seated:true,emotion:'focus',variant:v,viewAngle:.72,gazeX:.85,gazeY:.3,costume:'casual',handTargets:{'-1':{x:199+Math.sin(t*17)*4,y:519+Math.sin(t*17)*1.7,strength:1},'1':{x:239+Math.sin(t*21)*4,y:519+Math.sin(t*21)*1.7,strength:1}},actionStrength:1,P});
+   // Front edge covers knees while keyboard and hands stay visible.
+   rect(c,93,550,290,18,'#4f626b',2);rect(c,107,568,12,93,'#33464e',2);rect(c,355,568,12,93,'#33464e',2);
    rect(c,265,358,122,124,'#182b36',7);rect(c,273,366,106,104,'#35525d',4);rect(c,320,482,12,47,'#536a73',2);rect(c,298,527,55,5,'#31454d',2);
    for(let j=0;j<8;j++){const col=j%3===0?'#dfb88b':'#7ecab9';rect(c,282,378+j*10,21+(j*19)%57,3,col,1);}
    rect(c,285,458,90,4,'#668f9a',1);circle(c,326,475,2,'#91d4bd');
@@ -811,7 +814,7 @@ function render(engine,seconds,transitionPass=false){
  case 'evidence':{
   if(engine.options.characterStyle==='graphic'&&scene.semantic?.document){
    // Physical discovery: the same letter follows the hand, not an isolated floating panel.
-   const q=smooth(clamp(localTime/.7));
+   const q=smooth(clamp(eventPhase(scene,t,localTime,engine.options.characterStyle)/.7));
    rect(c,29,441,115,126,'#68503c',5);rect(c,37,448,99,33,'#a38662',3);rect(c,37,485,99,34,'#7b6049',3);rect(c,37,523,99,34,'#7b6049',3);for(let j=0;j<3;j++)rect(c,76,461+j*37,20,4,'#c1a278',1);
    engine.human(t,{x:231,y:420,scale:1.26,pose:'reach',emotion:'focus',variant:v,facing:-1,gazeX:.68,gazeY:.4,costume:scene.semantic?.costume,actionStrength:1,actionPhase:localTime,contactTarget:{x:105+q*70,y:481-q*40,strength:1},prop:'envelope',P});
    break;
