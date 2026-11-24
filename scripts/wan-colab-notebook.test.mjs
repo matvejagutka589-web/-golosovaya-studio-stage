@@ -43,3 +43,19 @@ test('Studio serves free Colab notebook as a static standalone download',async()
  assert.match(docker,/wan-free-colab\.ipynb/);
  assert.match(html,/href="\/wan-free-colab\.ipynb"/);
 });
+
+test('V27 notebook accepts bounded batch ZIPs and preserves partial outputs',()=>{
+ const unpack=nb.cells[5].source.join('');
+ const render=nb.cells[6].source.join('');
+ const output=nb.cells[7].source.join('');
+ assert.match(unpack,/wan-batch\.json/);
+ assert.match(unpack,/len\(entries\)<=10/);
+ assert.match(unpack,/set\(names\)!=allowed/);
+ assert.match(unpack,/tempfile\.mkdtemp/);
+ assert.match(render,/width=480,height=864,frames=73,steps=16/);
+ assert.match(render,/"--dry-run"/);
+ assert.match(render,/CANDIDATES=1/);
+ assert.match(output,/golosovaya-wan-results\.zip/);
+ assert.match(output,/p\.is_file\(\)/);
+ assert.doesNotMatch(render,/cloudflared|ngrok|--share/);
+});
