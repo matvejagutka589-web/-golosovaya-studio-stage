@@ -102,5 +102,35 @@ function apply(c,t,details={},selected='cinema'){
  c.restore();
  return {mode,applied:true,location};
 }
-window.MotionCinema={version:16,apply,MOODS,presets:presetNames};
+// A single full-frame raster pass; no pixel readback or network dependency.
+// Different treatments use contrast, paper grain, ink hatch and luminance,
+// not merely a new colour palette. Cached buffers prevent allocation per frame.
+function artStyle(engine,style){
+ if(!['graphic','archival','silhouette'].includes(style))return false;
+ const c=engine.c,source=engine.canvas,w=source.width,h=source.height;
+ let buffer=engine._artBuffer;
+ if(!buffer||buffer.width!==w||buffer.height!==h){
+  if(typeof OffscreenCanvas!=='undefined')buffer=new OffscreenCanvas(w,h);
+  else if(typeof document!=='undefined')buffer=document.createElement('canvas');
+  if(!buffer)return false;buffer.width=w;buffer.height=h;engine._artBuffer=buffer;
+ }
+ const bc=buffer.getContext('2d');bc.setTransform(1,0,0,1,0,0);bc.clearRect(0,0,w,h);bc.drawImage(source,0,0);
+ c.save();c.setTransform(1,0,0,1,0,0);
+ c.filter=style==='graphic'?'saturate(0.78) contrast(1.35)':style==='archival'?'grayscale(1) contrast(1.32) sepia(0.24)':'grayscale(1) contrast(1.9) brightness(0.88)';
+ c.drawImage(buffer,0,0);c.filter='none';
+ c.setTransform(w/W,0,0,h/H,0,0);
+ if(style==='graphic'){
+  // Screen-printed diagonal ink, faint enough to preserve faces and hands.
+  c.globalAlpha=.12;c.strokeStyle='#17202a';c.lineWidth=.55;c.beginPath();
+  for(let i=-H;i<W;i+=7){c.moveTo(i,0);c.lineTo(i+H,H);}c.stroke();
+ }else if(style==='archival'){
+  c.globalAlpha=.14;c.fillStyle='#ebd3a3';c.globalCompositeOperation='multiply';c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='source-over';c.globalAlpha=.12;c.strokeStyle='#6a5a48';c.lineWidth=.6;c.beginPath();
+  for(let i=0;i<170;i++){const x=(i*137+21)%W,y=(i*79+11)%H;c.moveTo(x,y);c.lineTo(x+1+i%4,y+.6);}c.stroke();
+ }else{
+  c.globalAlpha=.15;c.fillStyle='#101728';c.globalCompositeOperation='multiply';c.fillRect(0,0,W,H);
+ }
+ c.restore();return true;
+}
+window.MotionCinema={version:17,apply,artStyle,MOODS,presets:presetNames};
 })();
