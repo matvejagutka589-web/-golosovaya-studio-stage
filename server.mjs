@@ -34,7 +34,7 @@ import {inspectProjectForRender} from './studio-preflight.mjs';
 import {createVoiceHandoffRegistry,studioVoiceOriginAllowed} from './voice-handoff.mjs';
 import {cameraFilter,CAMERA_MODES} from './camera-motion.mjs';
 import {probeStillDimensions,buildStillSceneFilter,buildVideoSceneFilter} from './smart-framing.mjs';
-import {planVideoPacing,reviewVideoPacing} from './clip-pacing.mjs';
+import {planVideoPacing,reviewVideoPacing,planWanMontage} from './clip-pacing.mjs';
 import {runParallaxVideo,validPng} from './parallax-video.mjs';
 import {renderProceduralMusic,validateMusicSettings,MUSIC_MOODS} from './free-music.mjs';
 import {renderOriginalIllustration,makeOriginalIllustration} from './free-illustration.mjs';
@@ -384,8 +384,12 @@ async function render(proj,opts) {
     // Avoid truncating actual motion clips or rushing text-heavy screenshots.
     // The rapid 3-second opener is intended for distinct still storyboard shots.
     const hookEligible=!documentMode&&clips.slice(0,3).every(c=>c.format!=='mp4');
+    const sourceDurations=await Promise.all(clips.map(c=>
+      c.format==='mp4'?secondsOf(c.path).catch(()=>null):Promise.resolve(null)));
+    const montagePlan=documentMode?{mode:'document',weights:opts.sceneWeights,adjusted:false}:
+      planWanMontage(clips,duration,sourceDurations,opts.sceneWeights,transitionSeconds);
     const schedule=planSceneTiming({
-      duration,count,weights:opts.sceneWeights,transition:transitionSeconds,
+      duration,count,weights:montagePlan.weights,transition:transitionSeconds,
       pauses,mode:timingMode,
       openingPace:hookEligible?openingPaceMode(opts.openingPaceMode):'normal'
     });
@@ -397,7 +401,7 @@ async function render(proj,opts) {
       mode:schedule.mode,alignedCuts:schedule.alignedCuts,totalCuts:schedule.totalCuts,
       cutTimes:schedule.cutTimes,sceneSeconds:sceneTimes,
       openingPace:schedule.openingPace,hookCuts:schedule.hookCuts,
-      openingCutTimes:schedule.openingCutTimes
+      openingCutTimes:schedule.openingCutTimes,montagePlan
     };
     if(hasTransition&&Math.min(...sceneTimes)<transitionSeconds+.10)throw Error('Сцены слишком короткие для перехода; выбери прямую склейку.');
     const camera=documentMode?'none':CAMERA_MODES.includes(opts.cameraMode)?opts.cameraMode:'cinematic';
@@ -415,8 +419,6 @@ async function render(proj,opts) {
     }
     // Probe real clip lengths only. Footage can be gently slowed locally, but
     // the spoken words always retain their original pitch, pace and timing.
-    const sourceDurations=await Promise.all(clips.map(c=>
-      c.format==='mp4'?secondsOf(c.path).catch(()=>null):Promise.resolve(null)));
     const pacingReport=reviewVideoPacing(clips,sceneTimes,sourceDurations);
     job.scenePacing=pacingReport;
     job.sceneFraming={
@@ -448,7 +450,8 @@ async function render(proj,opts) {
         // A 3 s uploaded clip can fill a 5 s scene: hold its last frame, don't show black.
         filters+=buildVideoSceneFilter({index:i,seconds:len,
           framing:framingPlans[i]?.mode||'classic',
-          slowdown:planVideoPacing(len,sourceDurations[i]).slowdown});
+          slowdown:planVideoPacing(len,sourceDurations[i]).slowdown,
+          grade:clip.source==='wan-image-to-video'?'wan-soft':'none'});
       }else{
         filters+=buildStillSceneFilter({index:i,seconds:len,camera,
           framing:framingPlans[i]?.mode||'classic'});
