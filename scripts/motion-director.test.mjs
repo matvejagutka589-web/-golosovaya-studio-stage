@@ -26,8 +26,8 @@ const engine=new sandbox.window.MotionEngine(canvas);
 const director=sandbox.window.MotionDirector;
 assert.ok(engine&&director,'Motion modules are loadable in browser-like context');
 const allModes=Object.keys(director.MODE_LABELS);
-assert.equal(allModes.length,14,'Keep every documented V3 scene mode under test');
-const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','action','group','reveal'];
+assert.equal(allModes.length,15,'Keep every documented V3 scene mode under test');
+const expected=['letter','phone','chase','room','street','dialogue','portrait','evidence','data','history','device','action','group','pair','reveal'];
 assert.equal(expected.every(k=>allModes.includes(k)),true);
 const duration=expected.length*1.5;
 const plan={
@@ -318,3 +318,16 @@ for(const [story,kind] of [['На площади толпа людей собр�
  const p=director.create(story,6);assert.ok(p.scenes.some(s=>s.group===kind));
 }
 console.log('PASS: eight group choreographies, stable depth sorting and cast identities');
+
+// Paired wrist targets must coincide at contact and move continuously away from it.
+for(const [kind,phrase] of [['high-five','Друзья дали пять'],['fist-bump','Они стукнулись кулаками'],['gift','Друг вручил ему подарок'],['key','Друг передал ключ'],['book-exchange','Друг передал книгу'],['tool-exchange','Мастер передал молоток'],['carry-together','Они вместе несли ящик'],['toast','Друзья чокнулись'],['tug','Они тянули канат'],['inspect-together','Они вместе рассматривали карту']]){
+ const p=director.create(phrase+'. Потом ушли.',6);
+ const selected=p.scenes.find(x=>x.pair===kind);assert.ok(selected,kind+' script routing');
+ engine.setOptions({plan:p,duration:6,captions:[],transitionStyle:'cut'});people=[];
+ engine.draw((selected.start+selected.end)/2);assert.equal(people.length,2,kind+' two actors');
+ const a=director.pairTargets(kind,0),b=director.pairTargets(kind,.5),c=director.pairTargets(kind,1);
+ assert.equal(a.strength,0);assert.equal(c.strength,0);assert.equal(b.strength,1);
+ assert.ok(b.a.x<=b.b.x);assert.equal(b.a.y,b.b.y);
+ if(['high-five','fist-bump','gift','key','book-exchange','tool-exchange'].includes(kind))assert.deepEqual(b.a,b.b);
+}
+console.log('PASS: 10 new paired choreographies, contact phase and script routing');
