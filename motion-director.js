@@ -455,6 +455,7 @@ function render(engine,seconds,transitionPass=false){
  else if(['station','park','alley'].includes(location))engine.exterior(t,P,location);
  else if(['archive','cafe','home','office','workshop'].includes(location))engine.interior(t,P,location);
  else engine.skyline(t,P);
+ engine.comicDepth?.(t,P,location);
  engine.ambience(t,P,location,scene.mode==='reveal'?.55:1);
  const atmosphere=scene.qaFallback?'clear':scene.atmosphere||'clear';
  // World-space light anchor shared by all actors in a shot, including crowds.
