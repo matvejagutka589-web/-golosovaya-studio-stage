@@ -19,7 +19,7 @@ const zipCode=await readFile(new URL('../free-gpu-kit.js',import.meta.url),'utf8
 const pyRunner=await readFile(new URL('../gpu-wan-runner.py',import.meta.url),'utf8');
 function load(){
  const window={};
- const context={window,TextEncoder,Uint8Array,DataView,Error,Buffer};
+ const context={window,TextEncoder,TextDecoder,Uint8Array,DataView,Error,Buffer};
  runInNewContext(zipCode,context);
  runInNewContext(kitCode,context);
  return window.__studioWanMotionKit;
@@ -160,4 +160,20 @@ test('V26 batch ZIP validates every scene using existing real diffusion runner w
   const report=JSON.parse(await readFile(path.join(dir,'wan-batch-report.json'),'utf8'));
   assert.equal(report.length,3);assert.ok(report.every(x=>x.status==='PASS'));
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('V28 result archive is bound to project and source, accepts partial outputs, rejects corrupted bytes',()=>{
+ const window={},context={window,TextEncoder,TextDecoder,Uint8Array,DataView,Error,Buffer};
+ runInNewContext(zipCode,context);runInNewContext(kitCode,context);
+ const k=window.__studioWanMotionKit,z=window.__studioGpuKit;
+ const frame=new Uint8Array(5500);frame.set([0,0,0,24,102,116,121,112],0);
+ const batch=k.packBatch(model,[0,1,2].map(index=>({index,bytes:new Uint8Array(3000),format:'jpg',sourceHash:'a'.repeat(64)})),pyRunner).manifest;
+ const zip=z.zipFiles([['wan-batch.json',JSON.stringify(batch)],['animated-scene-02.mp4',frame]]);
+ const got=k.readResults(zip,model);
+ assert.equal(got.length,1);assert.equal(got[0].index,1);assert.equal(got[0].sourceHash,'a'.repeat(64));
+ assert.throws(()=>k.readResults(zip,{...model,id:'different-project-0001'}),/другому проекту/);
+ assert.throws(()=>k.readResults(z.zipFiles([['wan-batch.json',JSON.stringify(batch)],['animated-scene-09.mp4',frame]]),model),/подходящих MP4/);
+ const bad=zip.slice();bad[50]^=1;
+ assert.throws(()=>k.readResults(bad,model));
+ assert.throws(()=>k.readResults(z.zipFiles([['wan-batch.json',JSON.stringify(batch)],['evil.py','bad']]),model),/Неизвестный/);
 });
