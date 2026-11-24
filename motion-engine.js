@@ -26,6 +26,17 @@ function sleeve(c,x,y,u,v,color,width){
  line(c,x,y,u,v,material(c,x+nx*width/2,y+ny*width/2,x-nx*width/2,y-ny*width/2,color),width);
  line(c,x+nx*width*.23,y+ny*width*.23,u+nx*width*.23,v+ny*width*.23,tint(color,1.16),1.1);
 }
+// Tapered inked limb surfaces with continuous joint overlap and directional
+// shading. Keep centerline endpoints identical to the original IK rig.
+function inkLimb(c,x,y,u,v,color,root,tip,litSide){
+ const len=Math.hypot(u-x,v-y)||1,nx=-(v-y)/len,ny=(u-x)/len;
+ const a=root*.5,b=tip*.5;
+ const fill=material(c,x+nx*a*litSide,y+ny*a*litSide,x-nx*a*litSide,y-ny*a*litSide,color);
+ polygon(c,[[x+nx*a,y+ny*a],[u+nx*b,v+ny*b],[u-nx*b,v-ny*b],[x-nx*a,y-ny*a]],fill,tint(color,.44),1.35);
+ circle(c,x,y,a*.87,color);
+ circle(c,u,v,b*.82,tint(color,.91));
+ line(c,x+nx*a*.48*litSide,y+ny*a*.48*litSide,u+nx*b*.46*litSide,v+ny*b*.46*litSide,tint(color,1.18),1.05);
+}
 // V17: a stance phase with a stationary ground-height foot and a smooth swing.
 // Phase offsets ensure the two feet alternate; walking never has both in flight.
 function stepCycle(cycle,running=false){
@@ -826,7 +837,10 @@ class MotionEngine {
    const joint=editorial?solveJoint(hipX,103+weight.drop,footX-3,footY-10,34+legExtra*.52,31+legExtra*.48,guideX,guideY):{x:guideX,y:guideY};
    const kneeX=joint.x,kneeY=joint.y;
    line(c,hipX,103+weight.drop,kneeX,kneeY,editorial?tint(coat,.48):'#121724',editorial?24:29);line(c,kneeX,kneeY,footX-3,footY-10,editorial?tint(coat,.48):'#121724',editorial?22:27);
-   sleeve(c,hipX,105+weight.drop,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);
+   if(graphic){
+    inkLimb(c,hipX,105+weight.drop,kneeX,kneeY,coat,26,19,litSide);
+    inkLimb(c,kneeX,kneeY,footX-3,footY-10,coat,19,14,litSide);
+   }else{sleeve(c,hipX,105+weight.drop,kneeX,kneeY,coat,21);sleeve(c,kneeX,kneeY,footX-3,footY-10,coat,19);}
    if(editorial){
     const col=tint(coat,.69),light=tint(coat,1.16);
     line(c,kneeX-6,kneeY-2,kneeX+5,kneeY+2,col,1.5);
@@ -844,9 +858,15 @@ class MotionEngine {
     (pose==='handoff'||pose==='handshake'?.025*Math.sin(Math.PI*phase)*acting:0);
   c.save();if(graphic)c.translate(weight.x,weight.drop);c.rotate(torsoAngle);
   // A visible breathing cycle without scaling the limbs and head as a single sticker.
-  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009);
+  const bodyTurn=graphic?clamp((locomotion?.24:0)+gazeX*.20+(['handoff','handshake','reach'].includes(pose)?.20:0),-.48,.48):0;
+  const torsoScale=profile.shoulder*(1+Math.sin(t*1.8+look*.52)*.008+voiceEnergy*.009)*(1-Math.abs(bodyTurn)*.28);
   c.scale(torsoScale,1);
-  polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),graphic?outline:editorial?tint(coat,.52):outline,graphic?3.3:editorial?1.7:4.5);
+  if(graphic){
+   c.beginPath();c.moveTo(-61,39);c.quadraticCurveTo(-58,25,-39,18);c.lineTo(42,18);
+   c.quadraticCurveTo(59,23,63,43);c.quadraticCurveTo(58,79,61,94);c.lineTo(70,120);
+   c.lineTo(-69,120);c.quadraticCurveTo(-57,88,-61,39);c.closePath();
+   c.fillStyle=material(c,-62,22,62,117,coat);c.fill();c.strokeStyle=outline;c.lineWidth=2.2;c.stroke();
+  }else polygon(c,[[-62,38],[-39,18],[42,18],[63,42],[72,120],[-71,120]],material(c,-62,22,62,117,coat),editorial?tint(coat,.52):outline,editorial?1.7:4.5);
   polygon(c,[[-48,36],[-14,24],[23,24],[52,39],[39,99],[-37,99]],material(c,-48,25,52,100,coatHi));
   if(graphic){
    // Hand-inked shadow masses follow the light direction in local rig space.
@@ -975,7 +995,11 @@ class MotionEngine {
    }
    wrists[side]={x:handX,y:handY};
    line(c,shX,shY,elbowX,elbowY,editorial?tint(coat,.52):outline,editorial?25:30);line(c,elbowX,elbowY,handX,handY,editorial?tint(coat,.52):outline,editorial?22:27);
-   sleeve(c,shX,shY,elbowX,elbowY,coat,23);sleeve(c,elbowX,elbowY,handX,handY,coat,20);
+   if(graphic){
+    const near=side*bodyTurn>=0?1:.91;
+    inkLimb(c,shX,shY,elbowX,elbowY,coat,27*near,21*near,litSide);
+    inkLimb(c,elbowX,elbowY,handX,handY,coat,21*near,15*near,litSide);
+   }else{sleeve(c,shX,shY,elbowX,elbowY,coat,23);sleeve(c,elbowX,elbowY,handX,handY,coat,20);}
    if(editorial){
     const angle=Math.atan2(handY-elbowY,handX-elbowX);
     const nx=-Math.sin(angle),ny=Math.cos(angle);
