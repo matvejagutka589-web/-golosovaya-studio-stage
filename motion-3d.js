@@ -466,8 +466,18 @@ function doorBeat(p,knock=false){
  const grip=smooth(p/.22)*(1-smooth((p-.86)/.14)),rest=[-.17,.94,.12],target=touch.map((v,i)=>mix(rest[i],v,grip));
  return {angle,hinge,center:point(-.43,1.025),handle,target,grip,point};
 }
-function drawDoor(w,b){
- const h=b.hinge;for(const s of [-1,1])w.box([h[0]+(s===1?0:-.86),1.05,h[2]],[.09,2.10,.13],'#635546');
+function drawDoor(w,b,location){
+ const h=b.hinge,depth=.16,wallTop=3.7,openingTop=2.16;
+ const plaster=['basement','garage','factory','bunker'].includes(location)?'#77766b':
+  ['castle','palace','archive'].includes(location)?'#a19681':'#b1aca0';
+ const left=h[0]-.91,right=h[0]+.045,partitionZ=h[2]-.025;
+ for(const [start,end] of [[-5.5,left],[right,5.5]]){
+  const center=(start+end)/2,width=end-start;
+  w.box([center,wallTop/2,partitionZ],[width,wallTop,depth],plaster);
+  w.box([center,.086,partitionZ+depth/2],[width,.172,.045],'#675a48');
+ }
+ w.box([(left+right)/2,(wallTop+openingTop)/2,partitionZ],[right-left,wallTop-openingTop,depth],plaster);
+ for(const s of [-1,1])w.box([h[0]+(s===1?0:-.86),1.05,h[2]],[.09,2.10,.13],'#635546');
  w.box([h[0]-.43,2.10,h[2]],[.95,.12,.13],'#635546');
  w.box(b.center,[.84,2.03,.065],'#947354',b.angle);
  for(const y of [.52,1.54]){w.box(b.point(-.43,y,.038),[.64,.76,.018],'#a98b66',b.angle);}
@@ -605,7 +615,7 @@ function render(engine,seconds){
   if(exchange){const q2=real?beat.pass:smooth((p-.43)/.12),at=add(mul(aa.hands[sideA],1-q2),mul(bb.hands[sideB],q2));if(asset&&camera.kind==='interaction-insert')w.focusAt(at);if(asset&&kind==='tool-exchange'){w.rod(add(at,[0,-.055,0]),add(at,[0,.18,0]),.035,'#806447');w.box(add(at,[0,.18,0]),[.19,.065,.065],'#465d66');}else if(asset&&kind==='key'){w.rod(add(at,[-.055,.045,.025]),add(at,[.07,.045,.025]),.018,'#c3a56b');w.ball(add(at,[-.07,.045,.025]),[.065,.045,.021],'#c3a56b');w.box(add(at,[.058,.020,.025]),[.022,.045,.023],'#c3a56b');}else w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
  } else if(m==='device'){chair(w,-.36,.03);w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
- else if(asset&&engine.options.realisticPilot===true&&['open-door','knock'].includes(pose)){const b=doorBeat(p,pose==='knock');drawDoor(w,b);const a=actor(w,{...A,x:-.34,z:.19,yaw:2.48,pose:'reach',target:b.target,contactSide:1,contactGrip:pose==='knock'?'grasp':'grasp',contactDirection:[.38,0,-.92]});engine._doorProof={angle:b.angle,handle:b.handle,target:b.target,actual:a.hands[1],grip:b.grip};}
+ else if(asset&&engine.options.realisticPilot===true&&['open-door','knock'].includes(pose)){const b=doorBeat(p,pose==='knock');drawDoor(w,b,id);const a=actor(w,{...A,x:-.34,z:.19,yaw:2.48,pose:'reach',target:b.target,contactSide:1,contactGrip:pose==='knock'?'grasp':'grasp',contactDirection:[.38,0,-.92]});engine._doorProof={angle:b.angle,handle:b.handle,target:b.target,actual:a.hands[1],grip:b.grip};}
  else{const path=travelFor(s,p,asset&&engine.options.realisticPilot===true),d=moving?path.distance:0;if(asset&&engine.options.realisticPilot===true&&['sit','stand-up'].includes(pose))chair(w,0,-.12);actor(w,{...A,x:moving?path.x:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':m==='chase'?'run':pose});if(m==='chase')actor(w,{...A,x:path.x-.75,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,castId:identities?.get(s.secondaryVariant),pose:'run'});}
  if(asset&&engine.options.realisticPilot===true){const allowPeople=!group&&!pair&&['environment','establishing','tracking'].includes(camera.kind);w.ambient(id,seconds,weather,allowPeople,s.variant||0);}
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=asset?w.lensMode:(w.usePost?'depth-aware':'direct');engine._shotKind=camera.kind;engine._cameraProof={kind:camera.kind,eye:camera.eye,target:camera.target,maxX:camera.maxX,maxY:camera.maxY,top:camera.top,bottom:camera.bottom};
