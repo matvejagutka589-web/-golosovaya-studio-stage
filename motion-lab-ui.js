@@ -7,7 +7,7 @@ const selectedStyle=()=>$('characterStyle')?.value||'editorial';
 const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
 const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D())});
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D()),storyboard:$('storyboard').value});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
  const choice=$('hero')?.value||'auto';
  if(choice!=='auto'){
@@ -148,6 +148,7 @@ function readSrt(input){const txt=input.replace(/\r/g,'').replace(/\uFEFF/g,'').
  return c.slice(0,100);
 }
 $('theme').addEventListener('change',()=>{engine.setOptions({style:$('theme').value});render()});
+$('storyboard').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
 $('hero').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
 $('cuts').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({transitionStyle:$('cuts').value});render()});
 $('depth').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({depthMotion:$('depth').value!=='off'});render()});
@@ -261,7 +262,7 @@ function createScreenGuard({request,visible,note=()=>{}}){
 }
 let converterBusy=false,offlineBusy=false,mp4Url=null,pendingMix=null,nativeFrames=null;
 const screenGuard=createScreenGuard({request:navigator.wakeLock?.request?()=>navigator.wakeLock.request('screen'):null,visible:()=>!document.hidden,note:s=>{$('exportGuard').textContent=s;}});
-const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','export','autoMP4','offlineExport'];
+const lockedIds=['script','theme','hero','storyboard','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','export','autoMP4','offlineExport'];
 function lockExportControls(){const states=lockedIds.map(id=>$(id)).filter(Boolean).map(el=>[el,el.disabled]);for(const [el] of states)el.disabled=true;return ()=>{for(const [el,was] of states)el.disabled=was;};}
 async function waitVisible(){if(!document.hidden)return;setStatus('Экспорт приостановлен: вернись во вкладку Studio.');while(document.hidden&&!cancelRequested)await new Promise(r=>setTimeout(r,250));}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recording&&!offlineBusy){cancelRequested=true;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись отменена при сворачивании: используй покадровый экспорт.');}else if(offlineBusy)setStatus('Вкладка скрыта; покадровый экспорт продолжится после возврата.');}else if(recording||converterBusy)void screenGuard.refresh();});
@@ -567,7 +568,7 @@ async function convertMP4(key,fromExport=false){if(!recorded||recordFormat==='mp
  }catch(e){setStatus('Конвертация не выполнена: '+String(e.message||e).slice(0,200));$('mp4').disabled=false;return false;}finally{converterBusy=false;if(!fromExport)screenGuard.stop();}}
 $('mp4').onclick=()=>convertMP4($('access').value.trim());
 // One local working draft and one independent completed render checkpoint.
-const draftFields=['theme','cinemaGrade','characterStyle','dur','quality','cuts','sceneLabels','depth','hero','script','voiceMix','musicStyle','sfx'];
+const draftFields=['theme','cinemaGrade','characterStyle','dur','quality','cuts','sceneLabels','depth','hero','storyboard','script','voiceMix','musicStyle','sfx'];
 let draftDb=null,draftTimer=null,draftRestoring=false,draftEnabled=false,draftRevision=0;
 const draftNote=s=>{$('draftStatus').textContent=s;};
 function draftOpen(){
