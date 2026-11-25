@@ -81,18 +81,21 @@ function mapBones(root){
  const fingers={};for(const side of [-1,1]){const suffix=side===1?'R':'L';fingers[side]=['Index','Middle','Ring','Pinky','Thumb'].map(name=>[1,2,3,4].map(j=>names.get(name+j+'.'+suffix)||[...names.values()].find(b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'').endsWith((side===1?'right':'left')+'hand'+name.toLowerCase()+j))).filter(Boolean));}
  return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest')||[...names.values()].find(b=>/spine2$/i.test(b.name)),fingers,coverage:rigCoverage(r)};
 }
+// World-position reads update the ancestor path on demand. A complete
+// descendant update is unnecessary for each individual IK joint rotation.
+let referenceIK=false;
 function rotateToward(bone,child,goal,amount=1){
- bone.updateWorldMatrix(true,true);
- const p=bone.getWorldPosition(new T.Vector3()),a=child.getWorldPosition(new T.Vector3()).sub(p),b=goal.clone().sub(p);
+ bone.updateWorldMatrix(true,referenceIK);
+ const p=bone.getWorldPosition(new T.Vector3()),childPosition=child.getWorldPosition(new T.Vector3()),a=childPosition.clone().sub(p),b=goal.clone().sub(p);
  if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return;
- if(bone.userData.studioRealistic){const inv=bone.parent.matrixWorld.clone().invert(),o=p.clone().applyMatrix4(inv),from=child.getWorldPosition(new T.Vector3()).applyMatrix4(inv).sub(o),to=goal.clone().applyMatrix4(inv).sub(o);if(from.lengthSq()>1e-10&&to.lengthSq()>1e-10){const q=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()).multiply(bone.quaternion);bone.quaternion.slerp(q,amount);bone.updateWorldMatrix(true,true);}return;}
+ if(bone.userData.studioRealistic){const inv=bone.parent.matrixWorld.clone().invert(),o=p.clone().applyMatrix4(inv),from=childPosition.applyMatrix4(inv).sub(o),to=goal.clone().applyMatrix4(inv).sub(o);if(from.lengthSq()>1e-10&&to.lengthSq()>1e-10){const q=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()).multiply(bone.quaternion);bone.quaternion.slerp(q,amount);bone.updateWorldMatrix(true,referenceIK);}return;}
  const worldQ=bone.getWorldQuaternion(new T.Quaternion()),parentQ=bone.parent.getWorldQuaternion(new T.Quaternion()).invert();
  const delta=new T.Quaternion().setFromUnitVectors(a.normalize(),b.normalize());
- const local=parentQ.multiply(delta.multiply(worldQ));bone.quaternion.slerp(local,amount);bone.updateWorldMatrix(true,true);
+ const local=parentQ.multiply(delta.multiply(worldQ));bone.quaternion.slerp(local,amount);bone.updateWorldMatrix(true,referenceIK);
 }
 function reach(arm,target,pole){
  if(!arm)return null;
- const {upper,fore,hand}=arm,goal=v(target);upper.updateWorldMatrix(true,true);
+ const {upper,fore,hand}=arm,goal=v(target);upper.updateWorldMatrix(true,referenceIK);
  const start=upper.getWorldPosition(new T.Vector3()),joint=fore.getWorldPosition(new T.Vector3()),end=hand.getWorldPosition(new T.Vector3());
  const l1=start.distanceTo(joint),l2=joint.distanceTo(end),d=goal.clone().sub(start),len=d.length();
  if(l1<1e-5||l2<1e-5||len<1e-5)return end.toArray();
@@ -143,8 +146,9 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
+ const morphEntries=morphs.map(mesh=>({mesh,entries:Object.entries(mesh.morphTargetDictionary)}));
  const headRest=head?{p:head.getWorldPosition(new T.Vector3()),q:head.getWorldQuaternion(new T.Quaternion())}:null,chestRest=chest?{p:chest.getWorldPosition(new T.Vector3()),q:chest.getWorldQuaternion(new T.Quaternion())}:null;
- return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,ownedMaterials,materialSlots,lastUsed:-1,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,ownedMaterials,materialSlots,lastUsed:-1,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,morphEntries,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -168,12 +172,12 @@ function animate(c,pose,t,p,distance=0,speaking=false,emotion='neutral'){
 function gripHand(c,side,kind,forward){
  const wrist=c.arms[side].hand,chains=c.fingers[side],middle=chains[1]?.[0],index=chains[0]?.[0],pinky=chains[3]?.[0];
  if(!middle||!index||!pinky)return;
- wrist.updateWorldMatrix(true,true);
+ wrist.updateWorldMatrix(true,referenceIK);
  const origin=wrist.getWorldPosition(new T.Vector3()),dir=middle.getWorldPosition(new T.Vector3()).sub(origin),across=index.getWorldPosition(new T.Vector3()).sub(pinky.getWorldPosition(new T.Vector3()));
  if(dir.lengthSq()<1e-8||across.lengthSq()<1e-8)return;
  // Align palm's finger direction, keeping the animated wrist twist bounded.
  const goal=v(forward);if(goal.lengthSq()>1e-8){const end=origin.clone().add(goal.normalize().multiplyScalar(dir.length()));rotateToward(wrist,middle,end,.72);}
- wrist.updateWorldMatrix(true,true);
+ wrist.updateWorldMatrix(true,referenceIK);
  const front=middle.getWorldPosition(new T.Vector3()).sub(wrist.getWorldPosition(new T.Vector3())).normalize();
  const span=index.getWorldPosition(new T.Vector3()).sub(pinky.getWorldPosition(new T.Vector3())).normalize();
  // Palmar normal determined from handedness and metacarpal layout.
@@ -206,12 +210,12 @@ function reachPalm(c,side,target,grip,direction){
 }
 function express(c,beat,gaze,mood,t,variant){
  if(c.head){c.head.rotateX(beat.head[0]);c.head.rotateY(beat.head[1]);c.head.rotateZ(beat.head[2]);
- if(gaze){c.head.updateWorldMatrix(true,true);const direction=v(gaze).sub(c.head.getWorldPosition(new T.Vector3())).normalize(),forward=new T.Vector3(0,0,1).applyQuaternion(c.holder.getWorldQuaternion(new T.Quaternion())),a=Math.atan2(direction.x,direction.z)-Math.atan2(forward.x,forward.z);c.head.rotateY(clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.42,.42)*.66);c.head.rotateX(clamp(-Math.asin(clamp(direction.y,-1,1)),-.18,.18)*.45);}}
+ if(gaze){c.head.updateWorldMatrix(true,referenceIK);const direction=v(gaze).sub(c.head.getWorldPosition(new T.Vector3())).normalize(),forward=new T.Vector3(0,0,1).applyQuaternion(c.holder.getWorldQuaternion(new T.Quaternion())),a=Math.atan2(direction.x,direction.z)-Math.atan2(forward.x,forward.z);c.head.rotateY(clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.42,.42)*.66);c.head.rotateX(clamp(-Math.asin(clamp(direction.y,-1,1)),-.18,.18)*.45);}}
  if(c.chest){c.chest.rotateX(beat.chest[0]);c.chest.rotateY(beat.chest[1]);c.chest.rotateZ(beat.chest[2]);}
  for(const side of [-1,1])if(c.shoulders[side])c.shoulders[side].rotateZ(-side*beat.shoulder*.55);
  const weights=c.realistic?faceWeights(beat,mood,t,variant):null;
- if(weights){for(const mesh of c.morphs){for(const [name,index] of Object.entries(mesh.morphTargetDictionary))mesh.morphTargetInfluences[index]=weights[name]??0;}return;}
- for(const mesh of c.morphs)for(const [name,index] of Object.entries(mesh.morphTargetDictionary)){const k=name.toLowerCase().replace(/[^a-z]/g,'');let q=null;if(/blink|eyeclosed/.test(k))q=beat.blink;else if(/smile/.test(k))q=beat.smile;else if(/jawopen|mouthopen/.test(k))q=Math.max(beat.mouth,beat.surprise*.65);else if(/browinnerup|browraise/.test(k))q=beat.surprise;else if(/browdown/.test(k))q=beat.anger;else if(/frown/.test(k))q=beat.sad;if(q!==null)mesh.morphTargetInfluences[index]=clamp(q);}
+ if(weights){for(const {mesh,entries} of c.morphEntries){for(const [name,index] of entries)mesh.morphTargetInfluences[index]=weights[name]??0;}return;}
+ for(const {mesh,entries} of c.morphEntries)for(const [name,index] of entries){const k=name.toLowerCase().replace(/[^a-z]/g,'');let q=null;if(/blink|eyeclosed/.test(k))q=beat.blink;else if(/smile/.test(k))q=beat.smile;else if(/jawopen|mouthopen/.test(k))q=Math.max(beat.mouth,beat.surprise*.65);else if(/browinnerup|browraise/.test(k))q=beat.surprise;else if(/browdown/.test(k))q=beat.anger;else if(/frown/.test(k))q=beat.sad;if(q!==null)mesh.morphTargetInfluences[index]=clamp(q);}
 }
 // World-space anchor remains fixed during support; IK handles actual limb
 // length. Orientation uses the model's own neutral ankle, not a guessed axis.
@@ -564,5 +568,5 @@ class World{
   this.contactShadows();this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
