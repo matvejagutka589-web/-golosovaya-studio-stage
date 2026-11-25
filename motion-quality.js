@@ -82,22 +82,41 @@ function pixelGate(data,width,height){
  if(a.flat&&!a.blank)warnings.push('Низкий локальный контраст');
  return {ok:!errors.length,errors,warnings,opacity,edge:edge/(3*n),mean:a.mean,variance:a.variance,signature:a.signature};
 }
-function frameMonitor(){
- const c=document.createElement('canvas');c.width=64;c.height=112;const ctx=c.getContext('2d',{willReadFrequently:true});
+// Each thumbnail is captured while its source frame is current. Read back
+// one small atlas rather than synchronizing the graphics pipeline for each
+// individual thumbnail. Every frame still runs the same pixel gate.
+function frameMonitor({batchSize=1}={}){
+ const width=64,height=112,stride=width*height*4;
+ if(!Number.isInteger(batchSize)||batchSize<1||batchSize>8)throw Error('Invalid QA batch');
+ const c=document.createElement('canvas');c.width=width;c.height=height*batchSize;
+ const ctx=c.getContext('2d',{willReadFrequently:batchSize===1});
  if(!ctx)throw Error('Контроль кадров недоступен');
- let checked=0,warningFrames=0,minMean=255,maxMean=0;const warnings=new Set();
- return {check(engine,index){
-  ctx.clearRect(0,0,64,112);ctx.drawImage(engine.canvas,0,0,64,112);
-  const a=pixelGate(ctx.getImageData(0,0,64,112).data,64,112);
-  checked++;minMean=Math.min(minMean,a.mean);maxMean=Math.max(maxMean,a.mean);
-  if(a.warnings.length){warningFrames++;for(const s of a.warnings)warnings.add(s);}
-  if(!a.ok)throw Error('Кадр '+(index+1)+': '+a.errors.join('; '));
-  const cam=engine._cameraProof;if(engine.options?.realisticPilot&&cam){
-   if(![cam.maxX,cam.top,cam.bottom].every(Number.isFinite))throw Error('Кадр '+(index+1)+': неверные координаты камеры');
-   if(cam.maxX>.91||cam.top>.93||cam.bottom<-.84)warnings.add('Выход расчётной рамки за безопасную область');
+ let checked=0,submitted=0,warningFrames=0,minMean=255,maxMean=0,readbacks=0;const warnings=new Set(),pending=[];
+ function flush(){
+  if(!pending.length)return [];
+  const entries=pending.splice(0),data=ctx.getImageData(0,0,width,height*entries.length).data;readbacks++;
+  const results=[];
+  for(let slot=0;slot<entries.length;slot++){
+   const {index,cameraWarning}=entries[slot],a=pixelGate(data.subarray(slot*stride,(slot+1)*stride),width,height);
+   checked++;minMean=Math.min(minMean,a.mean);maxMean=Math.max(maxMean,a.mean);
+   if(a.warnings.length){warningFrames++;for(const s of a.warnings)warnings.add(s);}
+   if(cameraWarning)warnings.add('Выход расчётной рамки за безопасную область');
+   if(!a.ok)throw Error('Кадр '+(index+1)+': '+a.errors.join('; '));
+   results.push(a);
   }
-  return a;
- },report(){return {checkedFrames:checked,warningFrames,minMean,maxMean,warnings:[...warnings]};}};
+  return results;
+ }
+ return {check(engine,index){
+  const cam=engine._cameraProof;let cameraWarning=false;
+  if(engine.options?.realisticPilot&&cam){
+   if(![cam.maxX,cam.top,cam.bottom].every(Number.isFinite))throw Error('Кадр '+(index+1)+': неверные координаты камеры');
+   cameraWarning=cam.maxX>.91||cam.top>.93||cam.bottom<-.84;
+  }
+  const y=pending.length*height;ctx.clearRect(0,y,width,height);
+  ctx.drawImage(engine.canvas,0,y,width,height);pending.push({index,cameraWarning});submitted++;
+  if(pending.length===batchSize){const results=flush();return results.at(-1);}
+  return null;
+ },flush,report(){if(pending.length)throw Error('Непроверенные кадры в очереди');return {checkedFrames:checked,submittedFrames:submitted,warningFrames,minMean,maxMean,warnings:[...warnings],readbacks,batchSize};}};
 }
 function frameDelta(a,b){
  if(!a?.pixels?.length||a.pixels.length!==b?.pixels?.length)return null;
@@ -178,5 +197,5 @@ function summary(report){
   (report.errors.length?' · ошибки: '+report.errors.join('; '):'')+
   (report.warnings.length?' · замечания: '+report.warnings.join('; '):'');
 }
-window.MotionQuality={version:24,audit,frameCheck,summary,sampleFrame,pixelGate,frameMonitor,frameDelta,sampleTimes,repair};
+window.MotionQuality={version:25,audit,frameCheck,summary,sampleFrame,pixelGate,frameMonitor,frameDelta,sampleTimes,repair};
 })();

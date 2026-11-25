@@ -73,7 +73,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
-  monitor=window.MotionQuality?.frameMonitor?.();encoder.configure(config);engine.setResolution(width,height);
+  monitor=window.MotionQuality?.frameMonitor?.({batchSize:4});encoder.configure(config);engine.setResolution(width,height);
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
@@ -85,13 +85,15 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
    if(encoder.encodeQueueSize>=limit){const waitStart=performance.now();metrics.waits+=await drainQueue(encoder,check,undefined,undefined,limit);metrics.backpressureMs+=performance.now()-waitStart;}
    if(i%4===0||i===count-1){onProgress(i+1,count);await new Promise(r=>setTimeout(r,0))}
   }
+  const qaTail=performance.now();monitor?.flush();metrics.qualityMs+=performance.now()-qaTail;check();
   const flushStart=performance.now();await boundedFlush(encoder,check);metrics.flushMs=performance.now()-flushStart;check();
   chunks.sort((a,b)=>a.timestamp-b.timestamp);
   if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
+  if(monitor&&monitor.report().checkedFrames!==count)throw Error('Не все кадры прошли проверку');
   const blob=mux(chunks,{width,height,fps,codec});
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
   chunks.length=0;return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.ready){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
-window.MotionOfflineExport={version:29,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush};
+window.MotionOfflineExport={version:30,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush};
 })();
