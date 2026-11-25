@@ -65,3 +65,27 @@ export function handDirection(pose,side,axis=1){
  if(pose==='stretch')return [side*.13*axis,.98,.10];
  return null;
 }
+
+// Full-body choreography in metres. Root movement is independent of
+// the imported idle clip; feet retain stable anchors during grounded actions.
+export const physicalActions=['jump','crouch','sit','stand-up','lift','bow'];
+export function physicalBeat(pose,p,hipHeight=.86){
+ if(!physicalActions.includes(pose))return null;
+ p=clamp(p);const rise=(a,b)=>smooth((p-a)/(b-a)),pulse=(a,b,c,d)=>rise(a,b)*(1-rise(c,d));
+ let drop=0,air=0,back=0,lean=0,reach=.18,handY=.90,width=.24,footWidth=.125,footZ=0,load=0,grip='relaxed';
+ if(pose==='jump'){
+  const prep=pulse(.03,.23,.23,.34),land=pulse(.63,.76,.78,.98),u=clamp((p-.34)/.29);
+  air=.32*4*u*(1-u);drop=.21*prep+.16*land;lean=.20*(prep+land);
+  handY=.88-.13*prep+.52*rise(.23,.45)*(1-rise(.62,.85))+air;reach=.13+.14*prep;width=.27;
+ }else if(pose==='crouch'){
+  load=pulse(.04,.30,.72,.98);drop=.34*load;back=-.11*load;lean=.31*load;handY=.91-.28*load;reach=.18+.16*load;footWidth=.15;
+ }else if(pose==='sit'||pose==='stand-up'){
+  load=pose==='sit'?rise(.12,.73):1-rise(.18,.78);drop=Math.max(0,hipHeight-.49)*load;back=-.15*load;lean=.24*pulse(.07,.30,.48,.82);handY=.86-.15*load;reach=.17+.15*load;footZ=.18;footWidth=.14;
+ }else if(pose==='lift'){
+  const lower=rise(.03,.32),up=rise(.42,.86);load=lower*(1-up);drop=.32*load;back=-.06*load;lean=.35*load;handY=.89-.54*lower+.67*up;reach=.28+.08*load;width=.18;footWidth=.15;grip='box';
+ }else if(pose==='bow'){
+  load=pulse(.08,.36,.56,.92);drop=.09*load;back=-.06*load;lean=.53*load;handY=.85-.18*load;reach=.13+.10*load;
+ }
+ const hands={};for(const s of [-1,1])hands[s]=[s*width,handY,reach];
+ return {pose,drop,air,back,lean,hands,grip,footWidth,footZ,load,holding:pose==='lift'?rise(.30,.42):0,hipY:hipHeight-drop+air};
+}

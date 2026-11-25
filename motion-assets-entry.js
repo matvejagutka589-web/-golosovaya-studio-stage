@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
-import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirection} from './studio-performance.mjs';
+import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirection,physicalBeat} from './studio-performance.mjs';
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
@@ -191,6 +191,21 @@ function normalizeRootMotion(c,x,z,yaw){
  if(!c.hip)return;const hip=c.hip.getWorldPosition(new T.Vector3()),ref=c.hipRest.clone().applyAxisAngle(new T.Vector3(0,1,0),yaw);
  c.holder.position.x+=x+ref.x-hip.x;c.holder.position.z+=z+ref.z-hip.z;c.holder.updateMatrixWorld(true);
 }
+function groundPhysical(c,x,z,yaw,beat){
+ const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw);
+ const hip=c.hip||c.legs[1].upper;
+ const offset=new T.Vector3(0,0,beat.back).applyQuaternion(q);
+ c.holder.position.add(offset);c.holder.position.y+=beat.hipY-hip.getWorldPosition(new T.Vector3()).y;c.holder.updateMatrixWorld(true);
+ const feet=[];
+ for(const side of [-1,1]){
+  const base=c.footRest[side],leg=c.legs[side],goal=new T.Vector3(side*beat.footWidth*c.legAxis,base.y+beat.air,beat.footZ).applyQuaternion(q).add(new T.Vector3(x,0,z));
+  const actual=reach(leg,goal.toArray(),[Math.sin(yaw),0,Math.cos(yaw)]);
+  leg.hand.quaternion.copy(leg.hand.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q.clone()).multiply(base.q));leg.hand.updateWorldMatrix(true,true);
+  feet.push({side,goal:goal.toArray(),actual,error:actual?goal.distanceTo(v(actual)):null});
+ }
+ if(c.chest){c.chest.rotateX(beat.lean);c.holder.updateMatrixWorld(true);}
+ return {pose:beat.pose,hipY:hip.getWorldPosition(new T.Vector3()).y,targetHip:beat.hipY,air:beat.air,feet};
+}
 function groundWalk(c,x,z,yaw,distance,pose){
  const yawQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),forward=[Math.sin(yaw),0,Math.cos(yaw)],samples=[];
  const body=locomotionBody(distance,pose);if(pose==='run'){c.holder.position.y+=body.rise;c.holder.updateMatrixWorld(true);}
@@ -315,7 +330,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;this.lastPhysical=null;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -407,6 +422,7 @@ class World{
   }
   c.holder.updateMatrixWorld(true);
   if(c.realistic&&this.lens.gaitExperiment&&!seated&&['walk','march','sneak','run'].includes(pose)){const body=locomotionBody(distance,pose);if(pose==='run'||pose==='march'||pose==='sneak'){for(const side of [-1,1]){profile.hands[side]=body.hands[side];profile.grips[side]=pose==='run'?'grasp':'relaxed';}if(c.chest){c.chest.rotateX(body.lean);c.chest.rotateY(body.twist);c.holder.updateMatrixWorld(true);}}this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
+  const physical=c.realistic&&!seated?physicalBeat(pose,p,c.hipRest.y):null;if(physical){this.lastPhysical=groundPhysical(c,x,z,yaw,physical);for(const side of [-1,1]){profile.hands[side]=physical.hands[side];profile.grips[side]=physical.grip;}}
   const worldPoint=local=>{const q=v(profilePoint(local,c.armAxis)).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};const actionTargets={};
   for(const side of [-1,1]){
    const explicit=targets?.[side]||(side===contactSide?target:null);
@@ -431,7 +447,16 @@ class World{
   if(kind==='book'){this.box([at[0],at[1]+.035,at[2]+.022],[.29,.19,.035],'#735849',yaw);this.box([at[0],at[1]+.035,at[2]+.046],[.27,.17,.018],'#e9dcbc',yaw);}
   if(kind==='pen'){const h=hands[1];this.rod([h[0],h[1]+.05,h[2]],[h[0]+.025,h[1]-.055,h[2]+.035],.012,'#314c60');}
   if(kind==='camera'){this.box([at[0],at[1]+.025,at[2]],[.20,.12,.10],'#283b46',yaw);this.rod([at[0],at[1]+.025,at[2]],[at[0]+Math.sin(yaw)*.105,at[1]+.025,at[2]+Math.cos(yaw)*.105],.095,'#465d66');}
-  if(kind==='box')this.box([at[0],at[1]+.025,at[2]+.03],[.34,.22,.23],'#96774e',yaw);
+  if(kind==='box'){
+   const off=[Math.sin(yaw)*.03,.025,Math.cos(yaw)*.03];
+   const center=at.map((v,i)=>v+off[i]);
+   if(physical&&pose==='lift'){
+    const ground=[x+Math.sin(yaw)*.36,.12,z+Math.cos(yaw)*.36],hold=physical.holding;
+    for(let i=0;i<3;i++)center[i]=mix(ground[i],center[i],hold);
+    center[1]=Math.max(.115,center[1]);
+   }
+   this.box(center,[.34,.22,.23],'#96774e',yaw);
+  }
   if(kind==='phone'){const h=hands[profile.object.anchor],forward=[Math.sin(yaw),0,Math.cos(yaw)],o=[h[0]+forward[0]*.024,h[1]+.045,h[2]+forward[2]*.024];this.box(o,[.071,.145,.012],'#242c32',yaw);this.box([o[0]+forward[0]*.008,o[1],o[2]+forward[2]*.008],[.060,.125,.005],'#627f89',yaw);}
   if(kind==='hammer'){const h=hands[1];this.rod([h[0],h[1]-.065,h[2]],[h[0],h[1]+.18,h[2]],.034,'#806447');this.box([h[0],h[1]+.18,h[2]],[.18,.06,.055],'#465d66',yaw);}
   if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}
@@ -441,9 +466,9 @@ class World{
  ambient(id,t,weather,allowPeople,seed){
   const plan=ambientPlan(id,t,weather,allowPeople,seed);
   drawAmbient(this,plan);
-  const savedAction=this.lastAction,savedGait=this.lastGait,savedContacts=this.lastContacts.slice();
+  const savedAction=this.lastAction,savedGait=this.lastGait,savedPhysical=this.lastPhysical,savedContacts=this.lastContacts.slice();
   for(const a of plan.people)this.actor(a);
-  this.lastAction=savedAction;this.lastGait=savedGait;this.lastContacts=savedContacts;
+  this.lastAction=savedAction;this.lastGait=savedGait;this.lastPhysical=savedPhysical;this.lastContacts=savedContacts;
   this.lastAmbient={people:plan.people.map(a=>({x:a.x,z:a.z,variant:a.variant})),vehicles:plan.vehicles,grass:plan.grass.length};
  }
  finish(){
