@@ -75,6 +75,17 @@ try{
   report.smoke={ok:true,samples:proof.samples,quality:proof.quality,webm:audit,mp4:out,diagnosticOnly:true};report.fullQualityVerified=false;report.pipelineVerified=false;
   await page.selectOption('#characterStyle','realistic3d');await page.waitForFunction(()=>window.StudioAsset3D?.realisticReady===true&&document.querySelector('#status')?.textContent.includes('3D-модели загружены'),{timeout:30000});await page.waitForTimeout(400);
   if((await page.locator('#status').textContent()).includes('Ошибка рендера'))throw Error('Realistic UI render failed');
+  // Reload a separate tab to verify the local draft without changing proof data.
+  const draftPage=await browser.newPage({viewport:{width:430,height:900}});
+  await draftPage.goto('http://127.0.0.1:18080/motion-lab.html',{waitUntil:'load'});
+  await draftPage.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('Сохранённого проекта')||document.querySelector('#draftStatus')?.textContent.includes('восстановлена'),{timeout:30000});
+  await draftPage.fill('#script','Тест локального восстановления');
+  await draftPage.selectOption('#musicStyle','off');
+  await draftPage.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('Черновик сохранён'),{timeout:10000});
+  await draftPage.reload({waitUntil:'load'});
+  await draftPage.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('восстановлена'),{timeout:30000});
+  if(await draftPage.inputValue('#script')!=='Тест локального восстановления'||await draftPage.inputValue('#musicStyle')!=='off'||await draftPage.inputValue('#access')!=='')throw Error('Draft restore failed or credentials retained');
+  await draftPage.close();report.localDraft={ok:true,credentialsStored:false};
   report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0;
   console.log('STUDIO_SMOKE',JSON.stringify({passed:report.smokePassed,samples:proof.samples.length,frames:proof.quality.checkedFrames,webm:audit,mp4:out}));
  }else{
