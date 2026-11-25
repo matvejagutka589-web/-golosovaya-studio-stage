@@ -4,7 +4,7 @@
 (()=>{'use strict';
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number(v)||0));
 const round=v=>Math.round(v*1000)/1000;
-const VALID=['paper','ring','footstep','handoff','swish','impact','click'];
+const VALID=['paper','ring','footstep','handoff','swish','impact','click','knock','door','cup','applause'];
 function events(plan,duration){
  const out=[],length=Math.max(0,Number(duration)||Number(plan?.duration)||0);
  if(!Array.isArray(plan?.scenes)||length<=0)return out;
@@ -15,11 +15,15 @@ function events(plan,duration){
  }
  for(let i=0;i<plan.scenes.length;i++){
   const scene=plan.scenes[i],span=Math.max(0,scene.end-scene.start);
-  const mode=scene.mode,pose=scene.pose;
+  const mode=scene.semantic?.mode||scene.mode,pose=scene.pose;
+  if(pose==='knock')for(let j=0;j<3;j++)push('knock',scene.start+span*.35+j*.16,i);
+  if(pose==='open-door')push('door',scene.start+span*.40,i);
+  if(['cup','drink'].includes(pose))push('cup',scene.start+span*.82,i);
+  if(scene.group==='audience'||pose==='clap')for(let j=0;j<4;j++)push('applause',scene.start+span*.25+j*.22,i);
   if(mode==='letter'||mode==='evidence'&&scene.shot==='discovery')push('paper',scene.start+span*.34,i);
   if(mode==='phone'||pose==='phone')push('ring',scene.start+span*.22,i);
   if(pose==='handoff'){push('paper',scene.start+span*.20,i);push('handoff',scene.start+span*.54,i)}
-  if(mode==='chase'||pose==='run'){
+  if(mode==='chase'||['run','walk','march','sneak'].includes(pose)){
    for(let k=0;k<Math.min(5,Math.floor(span/.36));k++)push('footstep',scene.start+.32+k*.37,i);
   }
   if(mode==='device'||pose==='type')push('click',scene.start+span*.45,i);
@@ -79,6 +83,10 @@ function schedule(ctx,destination,cues,startAt,options={}){
    case 'swish':makeNoise(at,.23,.032,600);break;
    case 'click':makeTone(at,360,185,.09,.019,'triangle');break;
    case 'impact':makeTone(at,138,66,.36,.11,'sine');makeNoise(at,.13,.025,320);break;
+   case 'knock':makeTone(at,175,95,.09,.060,'triangle');makeNoise(at,.06,.025,500);break;
+   case 'door':makeNoise(at,.28,.023,360);makeTone(at,260,130,.20,.014,'triangle');break;
+   case 'cup':makeTone(at,1250,970,.11,.022,'sine');break;
+   case 'applause':makeNoise(at,.11,.033,800);break;
   }
   scheduled++;
  }

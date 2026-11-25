@@ -85,5 +85,54 @@ function build(ctx,destination,duration,options={}){
  return {music,fx,voiceInput:hp,master,limiter,voiceGain:gain,
   attenuation:{music:curve(voiceEnvelope,duration,'music'),fx:curve(voiceEnvelope,duration,'fx')}};
 }
-window.MotionAudioMixer={version:11,measure,curve,automate,build};
+// Original procedural underscore. The arrangement is generated locally from
+// the storyboard; no recording, music service, or copyrighted melody is used.
+function scorePlan(plan,duration,style='auto'){
+ const length=clamp(duration,0,60),theme=String(plan?.theme||'general');
+ if(style==='off'||length<=0)return [];
+ const mood=style==='auto'?(['mystery','history'].includes(theme)?'tension':['people','emotion','travel'].includes(theme)?'warm':theme==='studio'?'pulse':'calm'):style;
+ const modes={tension:{tempo:72,root:45,chords:[[0,3,7],[0,3,8],[-2,2,5],[0,3,7]],level:.027},warm:{tempo:90,root:48,chords:[[0,4,7],[5,9,12],[-3,0,4],[7,11,14]],level:.025},pulse:{tempo:106,root:43,chords:[[0,3,7],[3,7,10],[-2,2,5],[5,8,12]],level:.024},calm:{tempo:76,root:48,chords:[[0,4,7],[0,4,9],[5,9,12],[0,4,7]],level:.021}};
+ const a=modes[mood]||modes.calm,beat=60/a.tempo,bar=beat*4,notes=[];
+ const put=(at,dur,midi,gain,kind)=>{if(at>=length||dur<=0)return;const span=Math.min(dur,length-at);if(span>.035)notes.push({at,duration:span,midi,gain,kind});};
+ for(let i=0;i*bar<length;i++){
+  const start=i*bar,ch=a.chords[i%a.chords.length];
+  put(start,bar*.98,a.root+ch[0]-12,a.level*.68,'bass');
+  for(const [j,n] of ch.entries())put(start+j*.035,bar*.93,a.root+n,a.level*.31,'pad');
+  for(let k=0;k<4;k++)if(mood==='pulse'||k===0||k===2)put(start+k*beat,beat*.66,a.root+12+ch[(i+k)%3],a.level*.29,'pluck');
+ }
+ return notes.sort((a,b)=>a.at-b.at);
+}
+function scheduleScore(ctx,destination,notes){
+ for(const n of notes){const osc=ctx.createOscillator(),gain=ctx.createGain(),end=n.at+n.duration,attack=Math.min(n.kind==='pluck'?.022:.32,n.duration*.22),release=Math.min(n.kind==='pluck'?.18:.44,n.duration*.42);
+  osc.type=n.kind==='pluck'?'triangle':'sine';osc.frequency.value=440*Math.pow(2,(n.midi-69)/12);
+  gain.gain.setValueAtTime(0,n.at);gain.gain.linearRampToValueAtTime(n.gain,n.at+attack);gain.gain.setValueAtTime(n.gain,Math.max(n.at+attack,end-release));gain.gain.linearRampToValueAtTime(0,end);
+  osc.connect(gain).connect(destination);osc.start(n.at);osc.stop(end);
+ }
+}
+function encodeWav(buffer){
+ const channels=buffer.numberOfChannels,rate=buffer.sampleRate,frames=buffer.length;
+ if(![1,2].includes(channels)||!Number.isInteger(rate)||rate<8000||rate>48000||frames<1||frames>rate*61)throw Error('Invalid audio mix format');
+ const bytes=new Uint8Array(44+frames*channels*2),v=new DataView(bytes.buffer),word=(pos,s)=>{for(let i=0;i<s.length;i++)bytes[pos+i]=s.charCodeAt(i)};
+ word(0,'RIFF');v.setUint32(4,bytes.length-8,true);word(8,'WAVE');word(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,rate,true);v.setUint32(28,rate*channels*2,true);v.setUint16(32,channels*2,true);v.setUint16(34,16,true);word(36,'data');v.setUint32(40,frames*channels*2,true);
+ const src=Array.from({length:channels},(_,i)=>buffer.getChannelData(i));let peak=0;
+ for(let i=0;i<frames;i++)for(let c=0;c<channels;c++){const x=clamp(src[c][i],-1,1);peak=Math.max(peak,Math.abs(x));v.setInt16(44+(i*channels+c)*2,Math.round(x*(x<0?32768:32767)),true);}
+ return {bytes,peak,frames,channels,rate};
+}
+async function renderMix({voice=null,plan,duration,music='auto',sfx='subtle',preset='auto',voiceEnvelope=null}={}){
+ const seconds=Number(duration);if(!Number.isFinite(seconds)||seconds<6||seconds>60)throw Error('Недопустимая длительность микса');
+ const notes=scorePlan(plan,seconds,music),cues=sfx==='off'?[]:window.MotionSoundscape.events(plan,seconds);
+ if(!voice&&!notes.length&&!cues.length)return null;
+ const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!C)throw Error('Браузер не поддерживает автономное сведение звука');
+ const rate=24000,ctx=new C(2,Math.round(seconds*rate),rate);
+ let decoded=null,metrics=null;
+ if(voice){decoded=await ctx.decodeAudioData(await voice.arrayBuffer());if(Math.abs(decoded.duration-seconds)>.45)throw Error('Длительность голоса не совпадает с видео');metrics=measure(decoded);}
+ const envelope=voice?(voiceEnvelope?.length?voiceEnvelope:Array.from({length:Math.ceil(seconds*20)},(_,i)=>{let sum=0,n=0;const ch=decoded.getChannelData(0);for(let j=i*1200;j<Math.min(ch.length,(i+1)*1200);j+=12){sum+=ch[j]*ch[j];n++;}return Math.min(1,Math.sqrt(sum/Math.max(1,n))*5);})):null;
+ const buses=build(ctx,ctx.destination,seconds,{startAt:0,voiceEnvelope:envelope,metrics,preset});
+ if(decoded){const source=ctx.createBufferSource();source.buffer=decoded;source.connect(buses.voiceInput);source.start(0);}
+ scheduleScore(ctx,buses.music,notes);window.MotionSoundscape.schedule(ctx,buses.fx,cues,0,{level:sfx,voiceOn:!!voice});
+ const output=await ctx.startRendering(),wav=encodeWav(output);
+ if(wav.peak<.00001&&voice&&metrics?.peak>.005)throw Error('Микс потерял голос');
+ return {blob:new Blob([wav.bytes],{type:'audio/wav'}),peak:wav.peak,seconds:wav.frames/wav.rate,notes:notes.length,cues:cues.length,voice:!!voice};
+}
+window.MotionAudioMixer={version:12,measure,curve,automate,build,scorePlan,encodeWav,renderMix};
 })();
