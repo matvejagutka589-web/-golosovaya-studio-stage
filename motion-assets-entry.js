@@ -12,7 +12,7 @@ import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirecti
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
-import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts} from './studio-realistic-cast.mjs';
+import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts,selectGarments,garmentLabels,hairTint,isHairMesh} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
@@ -97,21 +97,22 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
  const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
  const label=o=>(/^mesh_\d|_\d+$/.test(o.name)?o.parent?.name||o.name:o.name).replace(/\.\d+$/,'');
+ let garmentChoice={style:'authored',visible:null,available:[]};
  if(realistic){
- let formal=false;root.traverse(o=>{if(o.isMesh&&label(o)==='Outfit_formal')formal=true;});
- const top=wardrobe==='formal'&&formal?'formal':'original',allowed=['Outfit_'+top,'Skin_'+top],all=['Outfit_original','Skin_original','Outfit_formal','Skin_formal','Top_shirt','Skin_shirt','Top_tee','Skin_tee','Trousers','Shoes'];
- root.traverse(o=>{if(o.isMesh&&all.includes(label(o)))o.visible=allowed.includes(label(o));});
+  const labels=[];root.traverse(o=>{if(o.isMesh)labels.push(label(o));});
+  garmentChoice=selectGarments(labels,wardrobe,variant);
+  if(garmentChoice.visible)root.traverse(o=>{if(o.isMesh&&garmentLabels.includes(label(o)))o.visible=garmentChoice.visible.includes(label(o));});
  }
  root.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(root),height=box.max.y-box.min.y;
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
  root.position.y-=box.min.y;holder.scale.setScalar((appearance?.height??(1.73+(variant%5-2)*.035))/height);
- let skins=0,clothingMaterials=0,materialDetail={cloth:0,skin:0,bump:0};
+ let skins=0,clothingMaterials=0,hairMaterials=0,materialDetail={cloth:0,skin:0,bump:0};
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv);if(p){materialDetail[p.kind]++;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):clamp(c.roughness,.48,.76);c.metalness=p.metalness;if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
+  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv);if(p){materialDetail[p.kind]++;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):clamp(c.roughness,.48,.76);c.metalness=p.metalness;if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}if(appearance&&isHairMesh(label(o))){c.color.multiply(new T.Color().setRGB(...hairTint(variant)));hairMaterials++;}}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
@@ -120,7 +121,7 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
  const headRest=head?{p:head.getWorldPosition(new T.Vector3()),q:head.getWorldQuaternion(new T.Quaternion())}:null,chestRest=chest?{p:chest.getWorldPosition(new T.Vector3()),q:chest.getWorldQuaternion(new T.Quaternion())}:null;
- return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}

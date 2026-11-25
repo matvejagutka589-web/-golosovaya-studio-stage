@@ -36,7 +36,7 @@ export function realisticAppearance(variant,location){
  return {id,variant:n,wardrobe:family==='formal'?'formal':'original',family,palette,cycle,height,clothingTint:palettes[family][palette].map(x=>x*(cycle?.91:1))};
 }
 export function isClothingMesh(name){
- return /^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers)$/i.test(String(name||'').replace(/\.\d+$/,''));
+ return /^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers|Shoes)$/i.test(String(name||'').replace(/\.\d+$/,''));
 }
 
 // Period-inspired civilian/work wardrobe overlays, not exact uniforms.
@@ -65,3 +65,24 @@ export function accessoryParts(style,variant=0){
  if(style==='badge')return [p('box',[.085,-.10,.031],[.060,.037,.009],'#d8ded5'),p('box',[.085,-.10,.037],[.033,.008,.004],'#677c84')];
  return [];
 }
+
+// Select complete mutually exclusive garment/skin combinations.
+const garmentSets={
+ original:['Outfit_original','Skin_original'],formal:['Outfit_formal','Skin_formal'],
+ shirt:['Top_shirt','Skin_shirt','Trousers','Shoes'],tee:['Top_tee','Skin_tee','Trousers','Shoes']
+};
+export const garmentLabels=[...new Set(Object.values(garmentSets).flat())];
+export function selectGarments(labels,wardrobe='original',variant=0){
+ const present=new Set(labels),available=Object.keys(garmentSets).filter(k=>garmentSets[k].every(n=>present.has(n)));
+ if(!available.length)return {style:'authored',visible:null,available};
+ const n=((Math.floor(Number(variant)||0)%32)+32)%32;
+ const order=wardrobe==='formal'?['formal','shirt','original','tee']:n%3===1?['shirt','original','tee','formal']:n%3===2?['tee','original','shirt','formal']:['original','shirt','tee','formal'];
+ const style=order.find(k=>available.includes(k)),visible=garmentSets[style].slice();
+ return {style,visible,available};
+}
+export function hairTint(variant){
+ const n=((Math.floor(Number(variant)||0)%32)+32)%32;
+ const tones=[[1,1,1],[.82,.78,.72],[.93,.82,.70],[.73,.70,.66],[.98,.96,.92],[.86,.90,.95]];
+ return tones[Math.floor(n/3)%tones.length].slice();
+}
+export function isHairMesh(name){return /^(Hair|Hair_.*|Scalp_Hair|Eyebrows|Beard|Moustache|Mustache)(?:\.\d+)?$/i.test(String(name||''));}

@@ -39,7 +39,8 @@ try{
     if(['walk','run'].includes(pose)&&!w.lastGait?.length)throw Error('Gait missing '+pose);
     if(pose==='drink'&&w.lastAction?.kind!=='cup')throw Error('Cup action missing');
     if(!w.lastSetKey?.endsWith('|'+era))throw Error('Set era missing');
-    samples.push({location,pose,era,quality:monitor.report(),renderer:engine._rendererUsed});sc.drawImage(engine.canvas,i%4*216,Math.floor(i/4)*384,216,384);
+    const visibleCast=[...w.characters.values()].filter(c=>c.used&&c.realistic).map(c=>({id:c.id,variant:c.appearance?.variant,wardrobe:c.garmentChoice?.style,available:c.garmentChoice?.available,clothingMaterials:c.clothingMaterials,hairMaterials:c.hairMaterials}));if(!visibleCast.length||visibleCast.some(c=>!c.wardrobe))throw Error('Missing cast wardrobe diagnostics');
+    samples.push({location,pose,era,quality:monitor.report(),renderer:engine._rendererUsed,cast:visibleCast});sc.drawImage(engine.canvas,i%4*216,Math.floor(i/4)*384,216,384);
    }
    const plan=window.MotionDirector.create('В офисе инженер спросил механика. Механик ответил. Инженер улыбнулся.',6,{graphic:true});
    const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
