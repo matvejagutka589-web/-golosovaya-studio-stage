@@ -5,7 +5,8 @@ import {randomBytes} from 'node:crypto';
 const dest='/proof';await mkdir(dest,{recursive:true});
 const cases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."]];
 const report={source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
-const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:randomBytes(32).toString('hex'),STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
+const qaAccess=randomBytes(32).toString('hex');
+const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:qaAccess,STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',b=>process.stdout.write(b));server.stderr.on('data',b=>process.stderr.write(b));
 let browser;
 try{
@@ -41,17 +42,18 @@ try{
    await page.selectOption('#characterStyle','realistic3d');await page.waitForFunction(()=>window.StudioAsset3D?.realisticReady===true&&document.querySelector('#status')?.textContent.includes('3D-модели загружены'),{timeout:30000});await page.waitForTimeout(400);if((await page.locator('#status').textContent()).includes('Ошибка рендера'))throw Error('Realistic user mode render failed');report.realisticPilot.userMode=true;console.log('ROCKETBOX_UI','realistic3d rendered');await page.selectOption('#characterStyle','asset3d');
  }catch(e){report.realisticPilot={ok:false,error:String(e)};console.log('ROCKETBOX_FAILURE',String(e));}
  if(report.version!==10)throw Error('Wrong asset renderer version '+report.version);
+ if(!report.realisticPilot?.userMode)throw Error('Realistic mode failed, refusing to label fallback as realistic');
  for(const [id,script] of cases){
   const result=await page.evaluate(({id,script})=>{
    const plan=window.MotionDirector.create(script,12,{graphic:true});
-   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[]});
+   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
    engine.setResolution(432,768);
    const sheet=document.createElement('canvas');sheet.width=288*plan.scenes.length;sheet.height=512;const ctx=sheet.getContext('2d');
    const frames=[];
    for(let i=0;i<plan.scenes.length;i++){
     const s=plan.scenes[i],t=(s.start+s.end)/2;
     engine.draw(t);
-    if(engine._rendererUsed!=='three-asset-v1'||engine._lensMode!=='three-depth-aware')throw Error('Wrong renderer or missing depth lens');
+    if(engine._rendererUsed!=='three-asset-v1'||engine._lensMode!=='three-depth-aware'||![...window.StudioAsset3D.world().characters.values()].some(c=>c.used&&c.realistic))throw Error('Wrong renderer or missing realistic rig/depth lens');
     const data=engine.c.getImageData(0,0,432,768).data;let min=255,max=0,total=0,n=0;
     for(let j=0;j<data.length;j+=48){const v=(data[j]+data[j+1]+data[j+2])/3;min=Math.min(min,v);max=Math.max(max,v);total+=v;n++;}
     if(max-min<15)throw Error('Blank/uniform frame '+id+' '+i);
@@ -76,27 +78,40 @@ try{
   const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'})),v=p.streams[0];
   if(hd.count!==180||Number(v.nb_read_frames)!==180||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Math.abs(Number(p.format.duration)-6)>.05||hd.renderer!=='three-asset-v1')throw Error('Invalid Full HD output '+JSON.stringify(p));
   report.fullQualityVerified=true;report.fullHD={name,frames:180,width:v.width,height:v.height,fps:v.avg_frame_rate,duration:p.format.duration,wallMs:Date.now()-clock,codec:hd.codec,metrics:hd.metrics};console.log('ROCKETBOX_FULLHD',JSON.stringify(report.fullHD));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
+  // Exercise the same authenticated MP4 endpoint the ordinary Studio button uses.
+  try{
+   const started=Date.now(),input=Buffer.from(hd.base64,'base64');
+   const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'video/webm','x-video-access':qaAccess},body:input,signal:AbortSignal.timeout(130000)});
+   if(!res.ok)throw Error('MP4 conversion HTTP '+res.status+' '+(await res.text()).slice(0,160));
+   const mp4=Buffer.from(await res.arrayBuffer()),file='realistic-fullhd.mp4';await writeFile(dest+'/'+file,mp4);
+   const out=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+file],{encoding:'utf8'})),s=out.streams.find(x=>x.codec_type==='video');
+   if(!s||s.codec_name!=='h264'||s.width!==1080||s.height!==1920||Number(s.nb_read_frames)!==180||s.avg_frame_rate!=='30/1'||Math.abs(Number(out.format.duration)-6)>.08)throw Error('MP4 output mismatch '+JSON.stringify(out));
+   report.mp4={ok:true,file,width:s.width,height:s.height,frames:180,fps:s.avg_frame_rate,codec:s.codec_name,bytes:mp4.length,wallMs:Date.now()-started,silent:true};
+   console.log('ROCKETBOX_MP4',JSON.stringify(report.mp4));
+  }catch(e){report.mp4={ok:false,error:String(e)};console.log('ROCKETBOX_MP4_FAILURE',String(e));}
+  await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }catch(e){report.fullHDError=String(e);console.log('ROCKETBOX_FULLHD_FAILURE',String(e));}}
  // Bounded CPU-only motion proofs. These are deliberately NOT production
  // exports: 432x768 at six fps, same scene plans, actual Studio encoder.
- report.proofFormat={width:432,height:768,fps:6,duration:12,diagnostic:true};
+ report.proofFormat={width:432,height:768,fps:6,duration:12,diagnostic:true,realistic:true};
  for(const [id,script] of cases){
   const started=Date.now();const result=await page.evaluate(async ({id,script})=>{
    const plan=window.MotionDirector.create(script,12,{graphic:true});
-   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],diagnosticProof:true});
+   const engine=new window.MotionEngine(document.createElement('canvas'),{duration:12,characterStyle:'asset3d',style:'amber',plan,captions:[],diagnosticProof:true,realisticPilot:true,gaitExperiment:true});
    const v=await window.MotionOfflineExport.render(engine,{duration:12,width:432,fps:6,diagnostic:true});
    if(engine._rendererUsed!=='three-asset-v1')throw Error('Wrong renderer');
    const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed,stats:{...window.StudioAsset3D.world().frameStats}};
+   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed,metrics:v.metrics,stats:{...window.StudioAsset3D.world().frameStats}};
   },{id,script});
   const name='diagnostic-'+id+'.webm';await writeFile(dest+'/'+name,Buffer.from(result.base64,'base64'));
   const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'}));
-  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer,wallMs:Date.now()-started,stats:result.stats};
+  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer,realistic:true,metrics:result.metrics,wallMs:Date.now()-started,stats:result.stats};
   if(proof.frames!==72||proof.width!==432||proof.height!==768||proof.fps!=='6/1')throw Error('Invalid diagnostic proof '+id);
   report.videos.push(proof);console.log('STUDIO_VIDEO_PROOF',JSON.stringify(proof));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
- report.complete=report.videos.length===6&&report.errors.length===0;
+ report.complete=report.videos.length===6&&report.errors.length===0&&report.realisticPilot?.userMode===true;
+ report.pipelineVerified=!!(report.complete&&report.fullQualityVerified&&report.mp4?.ok);
 
 
 }catch(e){report.errors.push(String(e.stack||e).slice(0,1800));console.log('STUDIO_VISUAL_FAILURE',String(e.stack||e).slice(0,1500));}
-finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,fullQualityVerified:!!report.fullQualityVerified,fullHD:report.fullHD,fullHDError:report.fullHDError,errors:report.errors.slice(0,5)}));}
+finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,fullQualityVerified:!!report.fullQualityVerified,fullHD:report.fullHD,fullHDError:report.fullHDError,mp4:report.mp4,pipelineVerified:!!report.pipelineVerified,errors:report.errors.slice(0,5)}));}
