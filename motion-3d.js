@@ -459,6 +459,21 @@ function cameraFor(scene,shot,p,aspect=9/16){
 // of a portrait is reserved for captions; no fake portrait cropping.
 // Independent ensemble blocking, bounded to eight rigs for mobile export.
 // Stable variants and phase offsets survive arbitrary timeline seeks.
+// A single hinge transform governs geometry and the hand contact target.
+function doorBeat(p,knock=false){
+ p=clamp(p);const hinge=[.83,0,-.52],angle=knock?0:1.02*smooth((p-.28)/.55),c=Math.cos(angle),s=Math.sin(angle),point=(x,y,z=0)=>[hinge[0]+x*c+z*s,y,hinge[2]-x*s+z*c];
+ const handle=point(-.70,1.02,.065),touch=knock?point(-.57,1.26,.10+.075*(.5+.5*Math.cos(p*6*Math.PI))):handle;
+ const grip=smooth(p/.22)*(1-smooth((p-.86)/.14)),rest=[-.17,.94,.12],target=touch.map((v,i)=>mix(rest[i],v,grip));
+ return {angle,hinge,center:point(-.43,1.025),handle,target,grip,point};
+}
+function drawDoor(w,b){
+ const h=b.hinge;for(const s of [-1,1])w.box([h[0]+(s===1?0:-.86),1.05,h[2]],[.09,2.10,.13],'#635546');
+ w.box([h[0]-.43,2.10,h[2]],[.95,.12,.13],'#635546');
+ w.box(b.center,[.84,2.03,.065],'#947354',b.angle);
+ for(const y of [.52,1.54]){w.box(b.point(-.43,y,.038),[.64,.76,.018],'#a98b66',b.angle);}
+ w.ball(b.handle,[.075,.075,.075],'#b7a16f');
+ for(const y of [.32,1.67])w.draw('cylinder',b.point(-.018,y,0),[.045,.14,.045],'#677078');
+}
 function ensembleFor(kind,seed=0,t=0,p=.5,hero=0,secondary=3){
  const modes=['march','audience','queue','meeting','dance','workers','classroom','crowd'];kind=modes.includes(kind)?kind:'crowd';seed=(Number(seed)||0)>>>0;const q=clamp(p),members=[],used=new Set();
  const total=kind==='meeting'||kind==='classroom'||kind==='workers'?6:8;
@@ -506,6 +521,7 @@ function assetCameraFor(scene,shot,p,aspect=9/16,cinematic=false){
  else if(coverage==='hands'||mode==='letter'||['book','write','inspect'].includes(pose)){kind='object-and-face';dist=2.95;fov=.60;angle=.21;height=1.52;look=[0,1.26,.13];focus=[0,1.20,.33];lo=[-.44,.84,-.23];hi=[.44,1.87,.52];aperture=.77;}
  else if(coverage==='wide'||f.intent==='establish'){kind='environment';dist=5.3;fov=.77;height=1.66;angle=.17;look=[0,.99,0];focus=[0,1.15,.10];lo=[-.55,0,-.38];hi=[.55,1.92,.50];aperture=.32;}
  if(pose==='jump')hi[1]=2.30;
+ if(cinematic&&['open-door','knock'].includes(pose)&&!pair&&!group){kind='door-interaction';dist=4.2;fov=.66;look=[.12,1.12,-.18];focus=[.12,1.15,-.15];lo=[-.70,0,-.70];hi=[.94,2.20,.78];aperture=.46;}
  if(cinematic&&['sit','stand-up','crouch','lift','bow','jump'].includes(pose)&&!pair&&!group&&!moving){kind='full-body-action';dist=4.5;fov=.70;look=[0,1.03,.08];focus=[0,1.12,.12];lo=[-.57,-.02,-.55];hi=[.57,pose==='jump'?2.30:1.98,.68];aperture=.42;}
  if(cinematic){
   // A shot may crop irrelevant legs, never the action's hands or head.
@@ -558,7 +574,7 @@ function render(engine,seconds){
  const weather=s.atmosphere||'clear',sky=weather==='rain'?'#637987':weather==='sunset'?'#d4ad82':['basement','archive'].includes(id)?'#73736d':'#a3b6ba';
  const group=m==='group',pair=m==='pair'||m==='dialogue',moving=['walk','run','march','sneak'].includes(pose)||m==='chase';
  const asset=engine.options.characterStyle==='asset3d',camera=(asset?assetCameraFor:cameraFor)(s,shot,p,engine.canvas.width/engine.canvas.height,asset&&engine.options.realisticPilot===true);
- engine._ensembleProof=null;const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
+ engine._ensembleProof=null;engine._doorProof=null;const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
  set(w,id,seconds);
  const mood=asset?window.StudioAsset3D.narrativeMood(s.text||s.title,pose,s.pair,m):s.emotion;const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:mood};
  if(group&&asset&&engine.options.realisticPilot===true){const members=ensembleFor(s.group,plan.seed,seconds,p,s.variant,s.secondaryVariant);for(const a of members){if(a.seated){w.box([a.x,.78,a.z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([a.x+side*.30,0,a.z+.43],[a.x+side*.30,.78,a.z+.43],.05,'#555b58');chair(w,a.x,a.z);}actor(w,{...A,...a,prop:null});}engine._ensembleProof={kind:s.group||'crowd',members};}
@@ -573,11 +589,12 @@ function render(engine,seconds){
   if(exchange){const q2=real?beat.pass:smooth((p-.43)/.12),at=add(mul(aa.hands[sideA],1-q2),mul(bb.hands[sideB],q2));if(asset&&camera.kind==='interaction-insert')w.focusAt(at);if(asset&&kind==='tool-exchange'){w.rod(add(at,[0,-.055,0]),add(at,[0,.18,0]),.035,'#806447');w.box(add(at,[0,.18,0]),[.19,.065,.065],'#465d66');}else if(asset&&kind==='key'){w.rod(add(at,[-.055,.045,.025]),add(at,[.07,.045,.025]),.018,'#c3a56b');w.ball(add(at,[-.07,.045,.025]),[.065,.045,.021],'#c3a56b');w.box(add(at,[.058,.020,.025]),[.022,.045,.023],'#c3a56b');}else w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
  } else if(m==='device'){chair(w,-.36,.03);w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
+ else if(asset&&engine.options.realisticPilot===true&&['open-door','knock'].includes(pose)){const b=doorBeat(p,pose==='knock');drawDoor(w,b);const a=actor(w,{...A,x:-.34,z:.19,yaw:2.48,pose:'reach',target:b.target,contactSide:1,contactGrip:pose==='knock'?'grasp':'grasp',contactDirection:[.38,0,-.92]});engine._doorProof={angle:b.angle,handle:b.handle,target:b.target,actual:a.hands[1],grip:b.grip};}
  else{const path=travelFor(s,p,asset&&engine.options.realisticPilot===true),d=moving?path.distance:0;if(asset&&engine.options.realisticPilot===true&&['sit','stand-up'].includes(pose))chair(w,0,-.12);actor(w,{...A,x:moving?path.x:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':m==='chase'?'run':pose});if(m==='chase')actor(w,{...A,x:path.x-.75,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
  if(asset&&engine.options.realisticPilot===true){const allowPeople=!group&&!pair&&['environment','establishing','tracking'].includes(camera.kind);w.ambient(id,seconds,weather,allowPeople,s.variant||0);}
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=asset?w.lensMode:(w.usePost?'depth-aware':'direct');engine._shotKind=camera.kind;engine._cameraProof={kind:camera.kind,eye:camera.eye,target:camera.target,maxX:camera.maxX,maxY:camera.maxY,top:camera.top,bottom:camera.bottom};
  const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(['rain','fog','storm','snow','wind','embers','dust','smoke'].includes(weather)){engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);}engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed=asset?'three-asset-v1':'webgl-3d-v1';return true;
 }
-window.Motion3D={render,version:6,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting,cameraFor,assetCameraFor,travelFor,ensembleFor};
+window.Motion3D={render,version:6,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting,cameraFor,assetCameraFor,travelFor,ensembleFor,doorBeat};
 const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(['3d','asset3d'].includes(this.options.characterStyle)){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
 })();

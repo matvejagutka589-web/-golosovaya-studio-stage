@@ -457,6 +457,10 @@ class World{
    }
    this.box(center,[.34,.22,.23],'#96774e',yaw);
   }
+  if(kind==='cup'){const h=hands[1];this.prop('cup-coffee',[h[0]+Math.sin(yaw)*.045,h[1]-.042,h[2]+Math.cos(yaw)*.045],.105,yaw);}
+  if(kind==='notebook'){const h=hands[-1];this.box([h[0],h[1]+.022,h[2]],[.23,.026,.30],'#ded6c1',yaw);this.box([h[0],h[1]+.008,h[2]],[.245,.015,.31],'#5a676d',yaw);const k=hands[1];this.rod([k[0],k[1]+.045,k[2]],[k[0]+Math.sin(yaw)*.04,k[1]-.055,k[2]+Math.cos(yaw)*.04],.009,'#34434a');}
+  if(kind==='meal'){const h=hands[-1];this.draw('cylinder',[h[0],h[1]+.025,h[2]],[.23,.022,.23],'#e6dfcd');this.ball([h[0],h[1]+.055,h[2]],[.15,.052,.14],'#af8756');const k=hands[1];this.rod([k[0],k[1],k[2]],[k[0]+Math.sin(yaw)*.12,k[1]+.025,k[2]+Math.cos(yaw)*.12],.012,'#74828a');}
+  if(kind==='shovel'){const h=v(hands[-1]),l=v(hands[1]),d=l.clone().sub(h);if(d.lengthSq()>1e-6){d.normalize();const end=l.clone().addScaledVector(d,.52);end.y=Math.max(.08,end.y);this.rod(h.clone().addScaledVector(d,-.15).toArray(),end.toArray(),.032,'#8a7250');this.box([end.x,Math.max(.09,end.y-.08),end.z],[.23,.19,.045],'#65757a',yaw);}}
   if(kind==='phone'){const h=hands[profile.object.anchor],forward=[Math.sin(yaw),0,Math.cos(yaw)],o=[h[0]+forward[0]*.024,h[1]+.045,h[2]+forward[2]*.024];this.box(o,[.071,.145,.012],'#242c32',yaw);this.box([o[0]+forward[0]*.008,o[1],o[2]+forward[2]*.008],[.060,.125,.005],'#627f89',yaw);}
   if(kind==='hammer'){const h=hands[1];this.rod([h[0],h[1]-.065,h[2]],[h[0],h[1]+.18,h[2]],.034,'#806447');this.box([h[0],h[1]+.18,h[2]],[.18,.06,.055],'#465d66',yaw);}
   if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}

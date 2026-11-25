@@ -224,7 +224,7 @@ function actionFrom(text,mode){
 function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
 // V12: deterministic scene composition. Keep actors in frame while varying visual
 // framing of repeated shots; avoid semantic changes to actions, location and story.
-const handsAction=action=>['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone','check-watch'].includes(action);
+const handsAction=action=>['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone','check-watch','cup','drink','eat','shovel','open-door','knock'].includes(action);
 function composeShots(scenes,seed){
  const positions=[-18,0,18,-10,12],cameras=['push','drift','track','pull'];
  for(let i=0;i<scenes.length;i++){
@@ -276,7 +276,7 @@ function composeShots(scenes,seed){
   let coverage=null;
   if(scene.semantic){
    const m=scene.semantic.mode,fullBody=['jump','dance','bow','crouch','sit','stand-up','lift','carry','stretch','march'].includes(action);
-   const hands=['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone'].includes(action);
+   const hands=['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone','cup','drink','eat','shovel','open-door','knock'].includes(action);
    const sameAction=previous?.beat===scene.beat&&previous?.variant===scene.variant&&previous?.pose===action;
    coverage=collective||interaction||m==='dialogue'||fullBody?'wide':travel?(m==='action'?'follow':'wide'):
     m==='letter'?'letter':m==='device'?'workstation':m==='evidence'?'discovery':m==='phone'?'wide':hands?'hands':reaction?'face':'medium';

@@ -43,6 +43,10 @@ export function performance(pose,t,p,seated=false,variant=0,enhanced=false){
   case 'listen':q.head=[.025+.025*beat,.06,.065];q.torso=[.025,0,0];break;
   case 'think':move(1,.10,Y+.31,.145,'chin');q.head=[.08,-.07,.06];break;
   case 'hammer':move(1,.22,Y+.10+.20*(.5+.5*swing),.35,'grasp');q.object={kind:'hammer',anchor:1};q.torso=[.09+.04*swing,.04*beat,0];break;
+  case 'cup':case 'drink':{const sip=pose==='drink'?smooth(p/.32)*(1-smooth((p-.64)/.30)):0;hand(1,.21-.11*sip,1.08+.36*sip,.23+.03*sip,'grasp');q.object={kind:'cup',anchor:1};q.head=[-.12*sip,0,0];break;}
+  case 'draw':case 'take-note':{hand(-1,-.13,Y-.03,.30,'book');hand(1,.12+.045*Math.sin(t*5),Y+.005,.31+.024*Math.cos(t*7),'pen');q.object={kind:'notebook',anchor:-1};q.head=[.28,0,0];break;}
+  case 'shovel':{const dig=.5+.5*Math.sin(t*3.1+phase);hand(-1,-.16,Y+.08-.15*dig,.33,'grasp');hand(1,.15,Y-.21-.18*dig,.48,'grasp');q.object={kind:'shovel',anchor:'both'};q.torso=[.12+.19*dig,.07*beat,0];break;}
+  case 'eat':{const bite=smooth(p/.30)*(1-smooth((p-.64)/.30));hand(-1,-.15,Y-.12,.28,'book');hand(1,.15-.08*bite,Y-.05+.39*bite,.33-.11*bite,'pen');q.object={kind:'meal',anchor:'both'};q.head=[.12*bite,0,0];break;}
   case 'dance':{for(const s of [-1,1])move(s,s*(.30+.07*Math.sin(t*2.8+s)),Y+.13+.13*Math.sin(t*3.2+s*1.4),.18+.06*beat,'open');q.torso=[.025,.12*beat,.085*swing];q.head=[-.02,.08*beat,.04*swing];break;}
   case 'sweep':{const dx=.17*beat;move(-1,-.12+dx,Y+.08,.29,'grasp');move(1,.12+dx,Y-.16,.39,'grasp');q.object={kind:'broom',anchor:'both'};q.torso=[.13,.13*beat,0];break;}
   }
@@ -57,6 +61,7 @@ export function stridePhase(distance,pose){return Math.max(0,distance)/(pose==='
 export function anatomicalSign(leftX,rightX){return Number.isFinite(leftX)&&Number.isFinite(rightX)&&Math.abs(rightX-leftX)>.015?Math.sign(rightX-leftX):1;}
 export function profilePoint(local,axis=1){return [local[0]*axis,local[1],local[2]];}
 export function handDirection(pose,side,axis=1){
+ if(side===1&&['drink','cup'].includes(pose))return [.10*axis,.90,.12];
  if(side===1&&pose==='think')return [-.24*axis,.94,.12];
  if(side===1&&pose==='phone')return [-.16*axis,.98,.04];
  if(side===1&&pose==='wave')return [.18*axis,.96,.12];
