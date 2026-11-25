@@ -92,7 +92,7 @@ async function probeEncoder(config,check){
   if(output.length!==3||!output[0].key||output.some((x,i)=>x.timestamp!==Math.round(i*1e6/config.framerate)||x.bytes<=0))throw Error('Пробное кодирование потеряло кадры');
  }finally{if(encoder.state!=='closed')encoder.close();canvas.width=canvas.height=1;}
 }
-async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
+async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false,beforeFrame=null}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
  const {height,count,bitrate}=exportSpec(duration,width,fps,diagnostic);
  const checkCancelled=()=>{if(cancelled())throw Error('Экспорт отменён');};
@@ -109,6 +109,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
  try{
   monitor=window.MotionQuality?.frameMonitor?.({batchSize:4});encoder.configure(config);engine.setResolution(width,height);
   for(let i=0;i<count;i++){
+   if(beforeFrame)await beforeFrame();
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
    const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);metrics.drawMs+=performance.now()-drawStart;const qaStart=performance.now();if(monitor)monitor.check(engine,i);metrics.qualityMs+=performance.now()-qaStart;

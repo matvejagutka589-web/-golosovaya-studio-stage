@@ -143,6 +143,7 @@ try{
   await draftPage.click('#mp4');
   await draftPage.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Видео сохранено. Ошибка сведения'),null,{timeout:10000});
   if(await draftPage.locator('#mp4').isDisabled()||!await draftPage.locator('#result a').count())throw Error('Recoverable export was lost');
+  if(!await draftPage.locator('#exportGuard').count())throw Error('Export lifecycle status unavailable');
   await draftPage.close();report.localDraft={ok:true,credentialsStored:false,mixFailureRecoverable:true};
   // Full-resolution, real 30 fps acceptance; local synthetic Russian speech,
   // not a claim about the separately hosted voice application's quality.
