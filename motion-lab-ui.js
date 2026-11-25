@@ -300,14 +300,14 @@ async function exportOffline(autoMP4=false,expected=null,recovery=null){
    pendingMix={voice:voiceSnapshot,plan:exportEngine.options.plan,duration:result.count/result.fps,music:musicSnapshot,sfx:sfxSnapshot,preset:mixPreset,voiceEnvelope:exportEngine.options.voiceEnvelope};
   }
   // Commit the video before any fallible audio or network step.
-  const completeSaved=await saveCheckpoint({video:recorded,audio:null,mix:pendingMix,format:'webm'});if(completeSaved){await draftIO('readwrite',s=>s.delete('inProgress'));$('resumeRender').hidden=$('discardRender').hidden=true;}$('mp4').disabled=false;
+  const completeSaved=await saveCheckpoint({video:recorded,audio:null,mix:pendingMix,format:'webm'});if(completeSaved){const deleted=await draftIO('readwrite',s=>s.delete('inProgress'));if(deleted.ok)$('resumeRender').hidden=$('discardRender').hidden=true;}$('mp4').disabled=false;
   if(cancelRequested){setStatus('Видео сохранено. Сведение и MP4 можно продолжить отдельно.');return false;}
   if(!await finishPendingMix())return false;
   if(cancelRequested){setStatus('Видео и подготовленный звук сохранены. MP4 можно создать отдельно.');return false;}
   if(autoMP4){$('cancel').disabled=true;return await convertMP4(accessSnapshot,true)}
   return true;
  }catch(e){if(!recorded){setStatus(cancelRequested?'Покадровый экспорт отменён.':'Ошибка покадрового экспорта: '+String(e.message||e).slice(0,180));}else{$('mp4').disabled=false;setStatus('Кадры сохранены. Не удалось завершить экспорт: '+String(e.message||e).slice(0,160));}return false;}
- finally{offlineBusy=false;recording=false;screenGuard.stop();unlock();$('offlineExport').disabled=false;$('autoMP4').disabled=false;$('export').disabled=false;$('cancel').disabled=true;render()}
+ finally{offlineBusy=false;recording=false;screenGuard.stop();unlock();$('offlineExport').disabled=false;$('autoMP4').disabled=false;$('export').disabled=false;$('cancel').disabled=true;await refreshResume();render()}
 }
 // Browser-local acceptance suite: same planner, QA and frame exporter as
 // the ordinary Studio button. No backend compute or Actions minutes required.
