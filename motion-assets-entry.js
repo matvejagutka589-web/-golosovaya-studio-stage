@@ -14,7 +14,7 @@ import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
-import {plantedFoot,strideLength} from './studio-gait.mjs';
+import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
 import {cinemaLighting,filmFinish,actorMaterialProfile} from './studio-cinema-light.mjs';
 import {buildArchitecture} from './studio-architecture.mjs';
@@ -113,8 +113,8 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
- holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
+ return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,legAxis,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -124,11 +124,11 @@ function animate(c,pose,t,p,distance=0,speaking=false,emotion='neutral'){
  // Explicit absolute clip time: exports are deterministic even with nonsequential seeks.
  for(const [b,pos,q,s] of c.rest){b.position.copy(pos);b.quaternion.copy(q);b.scale.copy(s);}
  c.mixer.stopAllAction();
- const realRoles={walk:'Walk',march:'Walk',sneak:'Walk',run:'Walk',wave:'Wave',gesture:'Talk',point:'Talk',think:'Think',idle:'Idle',recoil:'Shrug',handoff:'Idle',handshake:'Idle'};const talk=c.realistic&&speaking&&['idle','gesture','listen','think','point'].includes(pose),name=c.realistic?(talk?(emotion==='angry'?'Argue':emotion==='happy'?'Confident':'Talk'):(realRoles[pose]||'Idle')):(roles[pose]||'Idle_Neutral'),idle=action(c,'Idle'),move=action(c,name);
+ const realRoles={walk:'Walk',march:'Walk',sneak:'Walk',run:c.clips.has('Run')?'Run':'Walk',wave:'Wave',gesture:'Talk',point:'Talk',think:'Think',idle:'Idle',recoil:'Shrug',handoff:'Idle',handshake:'Idle'};const talk=c.realistic&&speaking&&['idle','gesture','listen','think','point'].includes(pose),name=c.realistic?(talk?(emotion==='angry'?'Argue':emotion==='happy'?'Confident':'Talk'):(realRoles[pose]||'Idle')):(roles[pose]||'Idle_Neutral'),idle=action(c,'Idle'),move=action(c,name);
  const loc=['walk','run','march','sneak'].includes(pose),one=['wave','handoff','handshake','reach','recoil','gesture','point','lift'].includes(pose);
  const weight=move===idle?0:talk?.85*smooth(p/.12)*smooth((1-p)/.12):one?smooth(p/.15)*smooth((1-p)/.15):1;
  idle.reset().play();idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-weight);
- if(move!==idle){move.reset().play();move.time=talk?(t%move.getClip().duration):one?clamp(p)*Math.max(.001,move.getClip().duration-.001):loc?((c.realistic&&pose!=='run'?Math.max(0,distance)/strideLength(pose):stridePhase(distance,pose))%1)*move.getClip().duration:t%move.getClip().duration;move.setEffectiveWeight(weight);}
+ if(move!==idle){move.reset().play();move.time=talk?(t%move.getClip().duration):one?clamp(p)*Math.max(.001,move.getClip().duration-.001):loc?((c.realistic?Math.max(0,distance)/strideLength(pose):stridePhase(distance,pose))%1)*move.getClip().duration:t%move.getClip().duration;move.setEffectiveWeight(weight);}
  c.mixer.update(0);
  if(c.head&&['inspect','read','book','type','write','camera'].includes(pose))c.head.rotateX(.10);if(c.head&&pose==='gesture')c.head.rotateY(.08*Math.sin(p*Math.PI*2));
  c.holder.updateMatrixWorld(true);
@@ -193,10 +193,11 @@ function normalizeRootMotion(c,x,z,yaw){
 }
 function groundWalk(c,x,z,yaw,distance,pose){
  const yawQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw),forward=[Math.sin(yaw),0,Math.cos(yaw)],samples=[];
- let drop=0;for(const side of [-1,1]){const step=plantedFoot(distance,side,pose),leg=c.legs[side],base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ).add(new T.Vector3(x,0,z)),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),ankle=leg.hand.getWorldPosition(new T.Vector3()),L=hip.distanceTo(knee)+knee.distanceTo(ankle)-.008,h=Math.hypot(hip.x-goal.x,hip.z-goal.z),vertical=Math.sqrt(Math.max(0,L*L-h*h));drop=Math.max(drop,hip.y-goal.y-vertical);}
+ const body=locomotionBody(distance,pose);if(pose==='run'){c.holder.position.y+=body.rise;c.holder.updateMatrixWorld(true);}
+ let drop=0;for(const side of [-1,1]){const step=plantedFoot(distance,side,pose),leg=c.legs[side],base=c.footRest[side],goal=new T.Vector3(step.lateral*c.legAxis,base.y+step.lift,step.forward).applyQuaternion(yawQ).add(new T.Vector3(x,0,z)),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),ankle=leg.hand.getWorldPosition(new T.Vector3()),L=hip.distanceTo(knee)+knee.distanceTo(ankle)-.008,h=Math.hypot(hip.x-goal.x,hip.z-goal.z),vertical=Math.sqrt(Math.max(0,L*L-h*h));drop=Math.max(drop,hip.y-goal.y-vertical);}
  c.holder.position.y-=clamp(drop,0,.15);c.holder.updateMatrixWorld(true);
  for(const side of [-1,1]){
-  const step=plantedFoot(distance,side,pose),base=c.footRest[side],goal=new T.Vector3(step.lateral,base.y+step.lift,step.forward).applyQuaternion(yawQ);goal.x+=x;goal.z+=z;
+  const step=plantedFoot(distance,side,pose),base=c.footRest[side],goal=new T.Vector3(step.lateral*c.legAxis,base.y+step.lift,step.forward).applyQuaternion(yawQ);goal.x+=x;goal.z+=z;
   const leg=c.legs[side],before=leg.hand.getWorldPosition(new T.Vector3()),hip=leg.upper.getWorldPosition(new T.Vector3()),knee=leg.fore.getWorldPosition(new T.Vector3()),actual=reach(leg,goal.toArray(),forward);
   const parent=leg.hand.parent.getWorldQuaternion(new T.Quaternion()).invert(),pitch=new T.Quaternion().setFromAxisAngle(new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),step.pitch),rotation=pitch.multiply(yawQ.clone()).multiply(base.q);
   leg.hand.quaternion.copy(parent.multiply(rotation));leg.hand.updateWorldMatrix(true,true);
@@ -405,7 +406,7 @@ class World{
    }
   }
   c.holder.updateMatrixWorld(true);
-  if(c.realistic&&this.lens.gaitExperiment&&!seated&&['walk','march','sneak'].includes(pose)){this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
+  if(c.realistic&&this.lens.gaitExperiment&&!seated&&['walk','march','sneak','run'].includes(pose)){const body=locomotionBody(distance,pose);if(pose==='run'||pose==='march'||pose==='sneak'){for(const side of [-1,1]){profile.hands[side]=body.hands[side];profile.grips[side]=pose==='run'?'grasp':'relaxed';}if(c.chest){c.chest.rotateX(body.lean);c.chest.rotateY(body.twist);c.holder.updateMatrixWorld(true);}}this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
   const worldPoint=local=>{const q=v(profilePoint(local,c.armAxis)).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};const actionTargets={};
   for(const side of [-1,1]){
    const explicit=targets?.[side]||(side===contactSide?target:null);
