@@ -264,12 +264,13 @@ async function exportOffline(autoMP4=false,expected=null){
  try{
   const width=Number($('quality').value)===1080?1080:720;
   const exportEngine=new window.MotionEngine(document.createElement('canvas'),JSON.parse(JSON.stringify(engine.options)));
+  const exportStarted=performance.now();
   const result=await window.MotionOfflineExport.render(exportEngine,{duration,width,fps:30,cancelled:()=>cancelRequested,
-   onProgress:(done,total)=>{setStatus('Покадровая отрисовка без звука: '+done+' / '+total);$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
+   onProgress:(done,total)=>{const elapsed=(performance.now()-exportStarted)/1000;setStatus('Покадровая отрисовка: '+done+' / '+total+' · прошло '+Math.floor(elapsed)+' с');$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
   if(cancelRequested)return;
   recorded=result.blob;recordedVoice=null;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
   const a=document.createElement('a');a.href=activeUrl;a.download='golosovaya-offline-'+Date.now()+'.webm';a.textContent='Скачать видео без звука (WebM)';$('result').append(a);$('result').style.display='block';$('mp4').disabled=true;
-  setStatus('Созданы все '+result.count+' кадров, '+result.fps+' FPS, '+result.width+'×'+result.height+'. '+(recordedVoice?'Голос будет добавлен при конвертации MP4.':'Экспорт без звука. MP4 доступен через конвертацию.'));
+  setStatus('Созданы все '+result.count+' кадров, '+result.fps+' FPS, '+result.width+'×'+result.height+'. '+(voiceSnapshot?'Голос будет добавлен при конвертации MP4.':'WebM без звука. MP4 доступен через конвертацию.'));
   if(result.quality){$('qaReport').style.display='block';$('qaReport').textContent+='\nПроверено при экспорте: '+result.quality.checkedFrames+' / '+result.count+' кадров. '+(result.quality.warnings.length?'Замечания: '+result.quality.warnings.join('; '):'Критических дефектов нет.');}
   if(voiceSnapshot||musicSnapshot!=='off'||sfxSnapshot!=='off'){
    pendingMix={voice:voiceSnapshot,plan:exportEngine.options.plan,duration:result.count/result.fps,music:musicSnapshot,sfx:sfxSnapshot,preset:mixPreset,voiceEnvelope:exportEngine.options.voiceEnvelope};

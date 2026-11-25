@@ -42,7 +42,8 @@ RUN mkdir -p /proof && node studio-realistic-audit.mjs
 # Exhaustive multi-theme QA remains available via STUDIO_QA_MODE=full.
 ARG STUDIO_QA_MODE=smoke
 ARG STUDIO_FULLHD_QA=1
-RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && STUDIO_QA_MODE=$STUDIO_QA_MODE STUDIO_FULLHD_QA=$STUDIO_FULLHD_QA timeout 1200s node studio-asset-browser-proof.mjs
+ARG STUDIO_LONG_QA=0
+RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && STUDIO_QA_MODE=$STUDIO_QA_MODE STUDIO_FULLHD_QA=$STUDIO_FULLHD_QA STUDIO_LONG_QA=$STUDIO_LONG_QA timeout $(if [ "$STUDIO_LONG_QA" = 1 ]; then echo 3600s; else echo 1200s; fi) node studio-asset-browser-proof.mjs
 
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/

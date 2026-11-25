@@ -42,13 +42,21 @@ async function drainQueue(encoder,check,clock=()=>Date.now(),pause=()=>new Promi
  while(encoder.encodeQueueSize>=limit){check();if(clock()-began>30000)throw Error('Видеокодек не освобождает очередь');await pause();waits++;}
  check();return waits;
 }
+function exportSpec(duration,width,fps,diagnostic=false){
+ if(!(diagnostic?width===432&&fps===6:[720,1080].includes(width)&&[24,30].includes(fps))||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
+ const count=Math.round(duration*fps),seconds=count/fps,bitrate=Math.min(diagnostic?900000:width===1080?6000000:4000000,Math.floor(24*1024*1024*8/seconds));
+ return {width,height:width*16/9,count,seconds,bitrate};
+}
+// Guard encoder flush independently of queue backpressure, including cancellation.
+async function boundedFlush(encoder,check,timeout=45000,clock=()=>Date.now(),pause=()=>new Promise(r=>setTimeout(r,100))){
+ let done=false,error;const start=clock();
+ Promise.resolve().then(()=>encoder.flush()).then(()=>{done=true;},e=>{error=e;done=true;});
+ while(!done){check();if(clock()-start>=timeout)throw Error('Видеокодек не завершил запись за отведённое время');await pause();}
+ check();if(error)throw error;
+}
 async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
- if(!(diagnostic?width===432&&fps===6:[720,1080].includes(width)&&[24,30].includes(fps))||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
- const height=width*16/9,count=Math.round(duration*fps);
- // Preserve fine ink lines in short clips, while long clips remain within
- // the same conversion budget. Never lower resolution or frame rate.
- const bitrate=Math.min(diagnostic?900000:width===1080?6000000:4000000,Math.floor(24*1024*1024*8/duration));
+ const {height,count,bitrate}=exportSpec(duration,width,fps,diagnostic);
  let config,codec;
  for(const candidate of ['vp8','vp09.00.40.08']){
   const test={codec:candidate,width,height,bitrate,framerate:fps,latencyMode:'quality'};
@@ -77,7 +85,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
    if(encoder.encodeQueueSize>=limit){const waitStart=performance.now();metrics.waits+=await drainQueue(encoder,check,undefined,undefined,limit);metrics.backpressureMs+=performance.now()-waitStart;}
    if(i%4===0||i===count-1){onProgress(i+1,count);await new Promise(r=>setTimeout(r,0))}
   }
-  const flushStart=performance.now();await encoder.flush();metrics.flushMs=performance.now()-flushStart;check();
+  const flushStart=performance.now();await boundedFlush(encoder,check);metrics.flushMs=performance.now()-flushStart;check();
   chunks.sort((a,b)=>a.timestamp-b.timestamp);
   if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
   const blob=mux(chunks,{width,height,fps,codec});
@@ -85,5 +93,5 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   chunks.length=0;return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.ready){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
-window.MotionOfflineExport={version:28,render,mux,assertRenderer,drainQueue,queueLimit};
+window.MotionOfflineExport={version:29,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush};
 })();

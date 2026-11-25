@@ -139,6 +139,30 @@ try{
    const mp4Info=probe(mp4);verify(mp4Info,'h264');const audio=mp4Info.streams.find(s=>s.codec_type==='audio'&&s.codec_name==='aac');if(!audio||Number(audio.nb_read_frames)<100)throw Error('Full HD AAC missing');
    report.fullQualityVerified=true;report.fullHD={name:'realistic-fullhd.webm',width:1080,height:1920,frames:180,fps:'30/1',uniqueFrames:unique,quality:hd.quality,metrics:hd.metrics,wallMs:Date.now()-started};report.mp4={ok:true,file:'realistic-fullhd.mp4',width:1080,height:1920,frames:180,fps:'30/1',audio:'aac',speech:'local espeak-ng QA fixture',peak:hd.peak,notes:hd.notes,cues:hd.cues,bytes:result.length};console.log('STUDIO_FULLHD_AUDIO',JSON.stringify({video:report.fullHD,mp4:report.mp4}));
   }
+  // Optional long-duration real renderer test; deliberately opt-in because
+  // CPU-only 60s Full HD can take much longer than the quick release test.
+  const long=process.env.STUDIO_LONG_QA==='1';
+  if(long){
+   report.longExports=[];
+   for(const duration of [30,60]){
+    const longResult=await page.evaluate(async duration=>{
+     const script='В архиве историк нашёл письмо. Он прочитал письмо. На вокзале путешественник шёл по платформе. В офисе инженер открыл дверь. В кафе друзья пожали руки. На площади зрители аплодировали.';
+     const plan=window.MotionDirector.create(script,duration,{graphic:true});
+     const engine=new window.MotionEngine(document.createElement('canvas'),{duration,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
+     // 432x768 / 6fps is a long-duration diagnostic, not a Full HD output.
+     const v=await window.MotionOfflineExport.render(engine,{duration,width:432,fps:6,diagnostic:true,onProgress:(n,total)=>{if(n===1||n===total||(n-1)%60===0)console.log('LONG_QA_PROGRESS '+duration+' '+n+'/'+total);}});
+     if(v.count!==duration*6||v.quality?.checkedFrames!==duration*6||v.metrics.peakQueue>v.metrics.queueLimit)throw Error('Long frame contract');
+     const mix=await window.MotionAudioMixer.renderMix({plan,duration,music:'tension',sfx:'cinematic'});
+     if(!mix?.blob?.size||mix.seconds!==duration||mix.notes<3||!(mix.peak>0&&mix.peak<=1))throw Error('Long soundtrack contract');
+     const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+     return {video:btoa(binary),frames:v.count,quality:v.quality,metrics:v.metrics,mix:{seconds:mix.seconds,peak:mix.peak,notes:mix.notes,cues:mix.cues}};
+    },duration);
+    const file=dest+'/long-diagnostic-'+duration+'.webm';await writeFile(file,Buffer.from(longResult.video,'base64'));
+    const meta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',file],{encoding:'utf8',timeout:90000})),v=meta.streams[0];
+    if(v.width!==432||v.height!==768||Number(v.nb_read_frames)!==duration*6||v.avg_frame_rate!=='6/1'||Math.abs(Number(meta.format.duration)-duration)>.15)throw Error('Long diagnostic output mismatch');
+    const {video,...stats}=longResult;report.longExports.push({duration,diagnosticOnly:true,...stats});console.log('STUDIO_LONG_EXPORT',JSON.stringify(report.longExports.at(-1)));await rm(file,{force:true});
+   }
+  }
   report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0&&(process.env.STUDIO_FULLHD_QA==='0'||(report.fullQualityVerified&&report.mp4?.ok));
   console.log('STUDIO_SMOKE',JSON.stringify({passed:report.smokePassed,samples:proof.samples.length,expressions:proof.faceProof.length,frames:proof.quality.checkedFrames,webm:audit,mp4:out}));
  }else{
