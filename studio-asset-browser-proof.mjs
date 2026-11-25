@@ -20,6 +20,7 @@ try{
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
  report.version=await page.evaluate(()=>window.StudioAsset3D.version);
+ report.storyboardRegression=await page.evaluate(()=>window.MotionDirector.regression());if(report.storyboardRegression.passed!==report.storyboardRegression.total)throw Error('Storyboard regression');console.log('STUDIO_STORYBOARD_REGRESSION',JSON.stringify({passed:report.storyboardRegression.passed,total:report.storyboardRegression.total,scenes:report.storyboardRegression.scenes}));
  if(qaMode==='smoke'){
   if(report.version!==10)throw Error('Unexpected 3D renderer version');
   const proof=await page.evaluate(async()=>{

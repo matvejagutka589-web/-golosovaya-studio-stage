@@ -381,7 +381,7 @@ async function runBatch(limit){
     if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
     files.push({name:'studio-'+id+'.webm',blob:result.blob});
     addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
-    results.push({id,script,ok:true,renderer:testEngine._rendererUsed,rendererVersion:batchStyle==='asset3d'?window.StudioAsset3D?.version:batchStyle==='3d'?window.Motion3D?.version:null,realistic:batchReal.realisticPilot,lensMode:testEngine._lensMode||null,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
+    results.push({id,script,ok:true,renderer:testEngine._rendererUsed,rendererVersion:batchStyle==='asset3d'?window.StudioAsset3D?.version:batchStyle==='3d'?window.Motion3D?.version:null,realistic:batchReal.realisticPilot,lensMode:testEngine._lensMode||null,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,frameQuality:result.quality,encoderMetrics:result.metrics,plan:recovery.plan});
     row.textContent+=' — готово';
     try{
      const visual=await proof.finish();
