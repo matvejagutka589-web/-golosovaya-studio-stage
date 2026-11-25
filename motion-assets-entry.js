@@ -12,7 +12,7 @@ import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
-import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-cast.mjs';
+import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
@@ -87,11 +87,11 @@ function reach(arm,target,pole){
  rotateToward(upper,fore,elbow,1);rotateToward(fore,hand,endGoal,1);
  return hand.getWorldPosition(new T.Vector3()).toArray();
 }
-function makeCharacter(id,variant,wardrobe='original'){
+function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
  const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
- if(realistic){
  const label=o=>(/^mesh_\d|_\d+$/.test(o.name)?o.parent?.name||o.name:o.name).replace(/\.\d+$/,'');
+ if(realistic){
  let formal=false;root.traverse(o=>{if(o.isMesh&&label(o)==='Outfit_formal')formal=true;});
  const top=wardrobe==='formal'&&formal?'formal':'original',allowed=['Outfit_'+top,'Skin_'+top],all=['Outfit_original','Skin_original','Outfit_formal','Skin_formal','Top_shirt','Skin_shirt','Top_tee','Skin_tee','Trousers','Shoes'];
  root.traverse(o=>{if(o.isMesh&&all.includes(label(o)))o.visible=allowed.includes(label(o));});
@@ -99,13 +99,13 @@ function makeCharacter(id,variant,wardrobe='original'){
  root.updateMatrixWorld(true);
  const box=new T.Box3().setFromObject(root),height=box.max.y-box.min.y;
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
- root.position.y-=box.min.y;holder.scale.setScalar((1.73+(variant%5-2)*.035)/height);
- let skins=0;
+ root.position.y-=box.min.y;holder.scale.setScalar((appearance?.height??(1.73+(variant%5-2)*.035))/height);
+ let skins=0,clothingMaterials=0;
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic)return c;c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
+  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(appearance&&o.visible&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));c.roughness=Math.max(c.roughness,.70);clothingMaterials++;}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
@@ -113,7 +113,7 @@ function makeCharacter(id,variant,wardrobe='original'){
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,clothingMaterials,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -385,8 +385,8 @@ class World{
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
-  const id=this.lens.realisticPilot?'pilot/'+pickRealistic(variant,this.location,pose):choose(this.location,variant,pose),wardrobe=this.lens.realisticPilot?realisticWardrobe(this.location):'original',key=id+'|'+variant+'|'+wardrobe+'|'+this.ordinal++;
-  let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
+  const appearance=this.lens.realisticPilot?realisticAppearance(variant,this.location):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+this.ordinal++;
+  let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
@@ -438,5 +438,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
