@@ -12,13 +12,13 @@ import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirecti
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
-import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts,selectGarments,garmentLabels,hairTint,isHairMesh} from './studio-realistic-cast.mjs';
+import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,castDialogue,accessoryParts,selectGarments,garmentLabels,hairTint,isHairMesh} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial,setClock,setWetness,photoMaterials,photoKinds} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
 import {cinemaLighting,filmFinish,actorMaterialProfile,reflectionProfile,probeColors,footContact} from './studio-cinema-light.mjs';
 import {buildArchitecture,drawArchitecturalDetails} from './studio-architecture.mjs';
-import {buildOutdoor,ambientPlan,drawAmbient} from './studio-outdoor.mjs';
+import {buildOutdoor,ambientPlan,drawAmbient,forestFloor,coniferTier} from './studio-outdoor.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -409,6 +409,8 @@ class World{
  }
  focusAt(point){const depth=-v(point).applyMatrix4(this.camera.matrixWorldInverse).z;this.grade.uniforms.focusDistance.value=clamp(depth,this.camera.near,this.camera.far);}
  geom(type){
+  if(!this.geometry.has(type)&&type==='forest-floor')this.geometry.set(type,forestFloor(T));
+  if(!this.geometry.has(type)&&type==='conifer-tier')this.geometry.set(type,coniferTier(T));
   if(!this.geometry.has(type)){const data=window.Motion3D.geometry(type),g=new T.BufferGeometry(),pos=[],norm=[];for(let i=0;i<data.length;i+=6){pos.push(data[i],data[i+1],data[i+2]);norm.push(data[i+3],data[i+4],data[i+5]);}g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));const uv=[];for(let i=0;i<pos.length;i+=3)uv.push(pos[i]+.5,pos[i+2]+.5);g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));this.geometry.set(type,g);}
   return this.geometry.get(type);
  }
@@ -416,6 +418,8 @@ class World{
   const key=col+'|'+type+'|'+unlit+'|'+(surfaceKind||'');if(this.materials.has(key))return this.materials.get(key);
   const wood=/^#(?:76|95|a3|65|9b|a5|8d|b4|80|83|ad|96|b7)/.test(col),metal=['#435c60','#465d66','#374c55','#536a73','#52636a'].includes(col);
   const wet=col==='#394f56';const m=new T.MeshStandardMaterial({color:col,roughness:wet?.20:metal?.43:.86,metalness:wet?.18:metal?.48:0,envMapIntensity:wet?.6:metal?.43:.24});
+  if(type==='forest-floor'||type==='conifer-tier')m.vertexColors=true;
+  if(type==='conifer-tier')m.side=T.DoubleSide;
   if(unlit){m.emissive.set(col);m.emissiveIntensity=.8;}
   if(type==='box'||type==='ridge'||type==='rock'){const tex=this.textures[metal?'metal':wood?'wood':'stone'];m.map=tex.map;m.bumpMap=tex.bump;m.bumpScale=metal?.0025:wood?.0045:.008;}
   if(surfaceKind)applySetMaterial(m,surfaceKind);this.materials.set(key,m);return m;
@@ -431,7 +435,7 @@ class World{
  }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
   const kind=this.lens?.realisticPilot&&this.dest!==this.dynamicRoot&&!this.fixedGroupBuild?setSurface(this.location,p,s,type):null;const o=this.mesh(this.geom(type),this.mat(col,type,unlit,kind));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
-  o.castShadow=type!=='sphere'||s[1]>.025;o.receiveShadow=true;this.dest.add(o);
+  o.castShadow=type!=='forest-floor'&&(type!=='sphere'||s[1]>.025);o.receiveShadow=true;this.dest.add(o);
  }
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
  ball(p,s,c,y=0){this.draw('sphere',p,s,c,y);}
@@ -494,11 +498,13 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   this.lastDetailCount=this.detailCounts.get(setKey)||0;const stage=this.sets.get(setKey);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
-  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default'):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null}=args;
+  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
-  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
+  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}const beat=emotionalBeat(emotion,t,p,variant,speaking);
+  if(speaking&&Number.isFinite(speechOpen))beat.mouth=clamp(speechOpen)*.58;
+  express(c,beat,gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){
@@ -594,5 +600,5 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   this.contactShadows();this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,castDialogue,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

@@ -373,8 +373,8 @@ function actingArc(p,pose){
  const load=pose==='jump'?r(.02,.15)*(1-r(.15,.26)):0,land=pose==='jump'?r(.68,.79)*(1-r(.79,.99)):0;
  return {hold,jump,load,land,lean:pose==='recoil'?-.13*hold:pose==='inspect'||pose==='read'?.09*hold:pose==='reach'?.12*hold:0};
 }
-function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1,interaction=null,gaze=null,speaking=false,contactGrip=null,contactDirection=null}){
- if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide,interaction,gaze,speaking,contactGrip,contactDirection});
+function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1,interaction=null,gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null}){
+ if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide,interaction,gaze,speaking,speechOpen,castId,contactGrip,contactDirection});
  const i=((Number(variant)||0)%32+32)%32,skin=skins[i%6],coat=i===10||i===15?'#d3dad3':palette[(i*5)%6],trouser='#303c43',h=1+(i%5-2)*.035,slim=.88+(i%4)*.06;
  const to=a=>[x+a[0]*Math.cos(yaw)+a[2]*Math.sin(yaw),a[1]*h,z-a[0]*Math.sin(yaw)+a[2]*Math.cos(yaw)];
  const local=a=>{const v=sub(a,[x,0,z]);return [v[0]*Math.cos(yaw)-v[2]*Math.sin(yaw),v[1]/h,v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];};
@@ -568,6 +568,7 @@ function assetCameraFor(scene,shot,p,aspect=9/16,cinematic=false){
  }
  return {eye,target:look,focus,fov,aperture,kind,maxX,maxY,top,bottom,minDepth,cinematic};
 }
+const dialogueCasts=new WeakMap();
 function render(engine,seconds){
  const plan=engine.options.plan;if(!plan?.scenes?.length)return false;
  const s=plan.scenes.find(q=>seconds>=q.start&&seconds<q.end)||plan.scenes.at(-1),m=s.semantic?.mode||s.mode,shot=clamp((seconds-s.start)/(s.end-s.start)),eventStart=s.composition?.eventStart??s.start,eventEnd=s.composition?.eventEnd??s.end,p=clamp((seconds-eventStart)/Math.max(.01,eventEnd-eventStart)),id=s.location||'office',pose=s.pose||'idle';
@@ -576,29 +577,36 @@ function render(engine,seconds){
  const asset=engine.options.characterStyle==='asset3d',camera=(asset?assetCameraFor:cameraFor)(s.qaFallback?{...s,camera:'pull',composition:{...s.composition,horizontal:0,vertical:0,tilt:0,zoom:1,coverage:'wide'}}:s,shot,p,engine.canvas.width/engine.canvas.height,asset&&engine.options.realisticPilot===true);
  engine._ensembleProof=null;engine._doorProof=null;engine._dialogueProof=null;const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,era:s.era||'default',diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
  set(w,id,seconds);
- const mood=asset?(s.semantic?.mood||window.StudioAsset3D.narrativeMood(s.semantic?.beatText||s.text||s.title,pose,s.pair,m)):s.emotion;const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:mood};
+ const realistic=asset&&engine.options.realisticPilot===true;
+ let identities=null;
+ if(realistic){
+  if(!dialogueCasts.has(plan))dialogueCasts.set(plan,window.StudioAsset3D.castDialogue(plan.scenes));
+  identities=dialogueCasts.get(plan);
+ }
+
+ const mood=asset?(s.semantic?.mood||window.StudioAsset3D.narrativeMood(s.semantic?.beatText||s.text||s.title,pose,s.pair,m)):s.emotion;const A={variant:s.variant,castId:identities?.get(s.variant),t:seconds,p,pose,prop:s.semantic?.prop,emotion:mood};
  if(group&&asset&&engine.options.realisticPilot===true){
   const members=ensembleFor(s.group,plan.seed,seconds,p,s.variant,s.secondaryVariant),seats=members.filter(a=>a.seated);
   const furniture=a=>{w.box([a.x,.78,a.z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([a.x+side*.30,0,a.z+.43],[a.x+side*.30,.78,a.z+.43],.05,'#555b58');chair(w,a.x,a.z);};
   if(seats.length){if(w.fixedGroup&&!engine.options.referenceFurniture)w.fixedGroup('seats|'+seats.map(a=>a.x+','+a.z).join(';'),()=>{for(const a of seats)furniture(a);});else for(const a of seats)furniture(a);}
-  for(const a of members)actor(w,{...A,...a,prop:null});
+  for(const a of members)actor(w,{...A,...a,prop:null,castId:identities?.get(a.variant)});
   engine._ensembleProof={kind:s.group||'crowd',members};
  }
- else if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.78,z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z+.43],[x+side*.30,.78,z+.43],.05,'#555b58');chair(w,x,z);}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
+ else if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.78,z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z+.43],[x+side*.30,.78,z+.43],.05,'#555b58');chair(w,x,z);}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,castId:null,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
  else if(pair){
   const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind),exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
   const high=kind==='high-five',pump=kind==='handshake'?Math.sin(p*Math.PI*6)*.025*q:0,yy=(high?1.58:1.23)+pump;
   const real=asset&&engine.options.realisticPilot===true&&contact,xa=real?-.33:-.43,xb=real?.33:.43,receive=exchange?smooth((p-.51)/.27):0;
   const beat=real?window.StudioAsset3D.contactBeat(kind,p):null,sideA=real?(kind==='handshake'?1:-1):1,sideB=real?1:-1;
-  const dialogue=s.semantic?.dialogue,turn=dialogue==='listen'?'partner':dialogue?'actor':p<.53?'actor':'partner',speech=asset&&!contact&&m==='dialogue';
-  const aa=actor(w,{...A,x:xa,yaw:real?1.05:.65,pose:real&&contact?'handoff':high?'wave':contact?'handoff':pose,contactSide:sideA,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[1,0,.15]):null,gaze:asset?[xb,1.47,.04]:null,speaking:speech&&turn==='actor',target:real?beat.a:contact?[mix(-.24,-.022,q),yy,.23]:null});
-  const bb=actor(w,{...A,x:xb,yaw:real?-1.05:-.65,variant:s.secondaryVariant,pose:contact?'handoff':speech?(turn==='partner'?'gesture':'listen'):'idle',contactSide:sideB,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[-1,0,.15]):null,gaze:asset?[xa,1.47,.04]:null,speaking:speech&&turn==='partner',emotion:speech&&turn==='actor'?'focus':asset&&mood==='fear'?'neutral':mood,target:real?beat.b:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
+  const dialogue=s.semantic?.dialogue,turn=dialogue==='listen'?'partner':dialogue?'actor':p<.53?'actor':'partner',speech=asset&&!contact&&m==='dialogue',speechOpen=speech?engine.speechOpenAt(seconds):null;
+  const aa=actor(w,{...A,x:xa,yaw:real?1.05:.65,pose:real&&contact?'handoff':high?'wave':contact?'handoff':pose,contactSide:sideA,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[1,0,.15]):null,gaze:asset?[xb,1.47,.04]:null,speaking:speech&&turn==='actor',speechOpen:turn==='actor'?speechOpen:null,target:real?beat.a:contact?[mix(-.24,-.022,q),yy,.23]:null});
+  const bb=actor(w,{...A,x:xb,yaw:real?-1.05:-.65,variant:s.secondaryVariant,castId:identities?.get(s.secondaryVariant),pose:contact?'handoff':speech?(turn==='partner'?'gesture':'listen'):'idle',contactSide:sideB,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[-1,0,.15]):null,gaze:asset?[xa,1.47,.04]:null,speaking:speech&&turn==='partner',speechOpen:turn==='partner'?speechOpen:null,emotion:speech&&turn==='actor'?'focus':asset&&mood==='fear'?'neutral':mood,target:real?beat.b:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
   if(speech)engine._dialogueProof={actor:s.variant,partner:s.secondaryVariant,turn,dialogue:dialogue||null,mood};
   if(exchange){const q2=real?beat.pass:smooth((p-.43)/.12),at=add(mul(aa.hands[sideA],1-q2),mul(bb.hands[sideB],q2));if(asset&&camera.kind==='interaction-insert')w.focusAt(at);if(asset&&kind==='tool-exchange'){w.rod(add(at,[0,-.055,0]),add(at,[0,.18,0]),.035,'#806447');w.box(add(at,[0,.18,0]),[.19,.065,.065],'#465d66');}else if(asset&&kind==='key'){w.rod(add(at,[-.055,.045,.025]),add(at,[.07,.045,.025]),.018,'#c3a56b');w.ball(add(at,[-.07,.045,.025]),[.065,.045,.021],'#c3a56b');w.box(add(at,[.058,.020,.025]),[.022,.045,.023],'#c3a56b');}else w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
  } else if(m==='device'){chair(w,-.36,.03);w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
  else if(asset&&engine.options.realisticPilot===true&&['open-door','knock'].includes(pose)){const b=doorBeat(p,pose==='knock');drawDoor(w,b);const a=actor(w,{...A,x:-.34,z:.19,yaw:2.48,pose:'reach',target:b.target,contactSide:1,contactGrip:pose==='knock'?'grasp':'grasp',contactDirection:[.38,0,-.92]});engine._doorProof={angle:b.angle,handle:b.handle,target:b.target,actual:a.hands[1],grip:b.grip};}
- else{const path=travelFor(s,p,asset&&engine.options.realisticPilot===true),d=moving?path.distance:0;if(asset&&engine.options.realisticPilot===true&&['sit','stand-up'].includes(pose))chair(w,0,-.12);actor(w,{...A,x:moving?path.x:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':m==='chase'?'run':pose});if(m==='chase')actor(w,{...A,x:path.x-.75,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
+ else{const path=travelFor(s,p,asset&&engine.options.realisticPilot===true),d=moving?path.distance:0;if(asset&&engine.options.realisticPilot===true&&['sit','stand-up'].includes(pose))chair(w,0,-.12);actor(w,{...A,x:moving?path.x:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':m==='chase'?'run':pose});if(m==='chase')actor(w,{...A,x:path.x-.75,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,castId:identities?.get(s.secondaryVariant),pose:'run'});}
  if(asset&&engine.options.realisticPilot===true){const allowPeople=!group&&!pair&&['environment','establishing','tracking'].includes(camera.kind);w.ambient(id,seconds,weather,allowPeople,s.variant||0);}
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=asset?w.lensMode:(w.usePost?'depth-aware':'direct');engine._shotKind=camera.kind;engine._cameraProof={kind:camera.kind,eye:camera.eye,target:camera.target,maxX:camera.maxX,maxY:camera.maxY,top:camera.top,bottom:camera.bottom};
  const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(['rain','fog','storm','snow','wind','embers','dust','smoke'].includes(weather)){engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);}engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed=asset?'three-asset-v1':'webgl-3d-v1';return true;
