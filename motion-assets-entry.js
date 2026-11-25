@@ -18,7 +18,7 @@ import {plantedFoot,strideLength} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
 import {cinemaLighting} from './studio-cinema-light.mjs';
 import {buildArchitecture} from './studio-architecture.mjs';
-import {buildOutdoor} from './studio-outdoor.mjs';
+import {buildOutdoor,ambientPlan,drawAmbient} from './studio-outdoor.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -310,7 +310,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -430,6 +430,14 @@ class World{
   if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}
   if(c.realistic){this.lastAction={pose,variant,targets:profile.hands,actual:hands,kind:kind||null};}
   return {hands};
+ }
+ ambient(id,t,weather,allowPeople,seed){
+  const plan=ambientPlan(id,t,weather,allowPeople,seed);
+  drawAmbient(this,plan);
+  const savedAction=this.lastAction,savedGait=this.lastGait,savedContacts=this.lastContacts.slice();
+  for(const a of plan.people)this.actor(a);
+  this.lastAction=savedAction;this.lastGait=savedGait;this.lastContacts=savedContacts;
+  this.lastAmbient={people:plan.people.map(a=>({x:a.x,z:a.z,variant:a.variant})),vehicles:plan.vehicles,grass:plan.grass.length};
  }
  finish(){
   // Keep at most 16 live cloned rigs, reuse across frames; shared imported

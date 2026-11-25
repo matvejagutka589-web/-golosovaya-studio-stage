@@ -53,9 +53,10 @@ export function buildOutdoor(w,id){
   for(let i=0;i<10;i++)b(0,-.006,3-i*2.4,4.75,.012,.038,'#555e5f');
   hills(false);
  }else if(id==='station'){
-  b(-3.6,1.13,-7,1.9,2.26,15,'#617985');b(-3.6,2.32,-7,1.96,.15,15,'#a7b1ae');
-  for(let i=0;i<9;i++){const z=-.6-i*1.55;b(-2.625,1.50,z,.07,.75,1.12,'#273a45');b(-2.58,1.50,z,.025,.65,1.01,'#74939c');b(-2.56,1.50,z,.018,.64,.035,'#9aa9a6');b(-2.59,.53,z,.045,.075,1.34,'#a8b0a6');}
-  for(let i=0;i<4;i++){let z=-1.4-i*3.35;b(-2.58,1.12,z,.048,2.02,.51,'#a0a9a4');b(-2.55,1.48,z,.025,.61,.34,'#3c5763');}
+  // Rails stay static; the train is generated on the same timeline as the actors.
+  b(-3.6,-.025,-6,2.05,.03,32,'#676761');
+  for(const side of [-1,1])b(-3.6+side*.66,.035,-6,.08,.075,32,'#6d7476');
+  for(let i=0;i<34;i++)b(-3.6,.005,9-i*.91,1.72,.035,.16,'#55534e');
   for(let i=0;i<6;i++){let z=1-i*3.1;for(const s of [-1,1]){b(s*2.12,1.81,z,.14,3.62,.14,'#536369');rod([s*2.12,3.3,z],[0,3.63,z],.08,'#778789');}b(0,3.65,z,4.9,.11,.15,'#697c7d');}
   b(0,3.76,-6.5,5.4,.12,16,'#7f8e8b');b(-1.94,.004,-6.2,.14,.018,17.5,'#c0ae64');
   for(let j=0;j<48;j++)b(-1.94,.016,1-j*.34,.13,.016,.045,'#e0c77c');
@@ -71,4 +72,44 @@ export function buildOutdoor(w,id){
   for(let j=0;j<24;j++)b(0,-.008,3-j*.72,4.6,.012,.024,'#757a74');
  }
  return true;
+}
+
+// Bounded real-time set activity. All transforms derive from absolute time,
+// and use existing pooled meshes and imported rigs rather than new assets.
+const wrap=(x,n)=>((x%n)+n)%n;
+export function ambientPlan(id,t,weather='clear',allowPeople=true,seed=0){
+ t=Number.isFinite(t)?Math.max(0,t):0;
+ const people=[],vehicles=[],grass=[];
+ if(allowPeople&&['station','square','park','bridge'].includes(id)){
+  for(let i=0;i<2;i++){
+   const a=t*(.30+i*.025)+i*Math.PI+seed*.021,rx=id==='square'?1.22:.48,rz=2.0,xc=i===0?-.55:.55,zc=-6.4-i*.6;
+   const x=xc+rx*Math.sin(a),z=zc+rz*Math.cos(a),yaw=Math.atan2(rx*Math.cos(a),-rz*Math.sin(a));
+   people.push({x,z,yaw,variant:(seed+17+i*7)%32,distance:t*.65,pose:'walk',t:t+i*.39,p:.5,emotion:'neutral'});
+  }
+ }
+ if(id==='station')vehicles.push({kind:'train',x:-3.6,z:-32+wrap(20+t*2.15,72)});
+ if(id==='river'||id==='beach')vehicles.push({kind:'boat',x:-15+wrap(9+t*.68,32),z:id==='river'?-5.6:-7.1,yaw:Math.PI/2,roll:.055*Math.sin(t*1.8),y:.035*Math.sin(t*1.8)});
+ if(['park','forest','mountain'].includes(id)){
+  const power=weather==='storm'?1.0:weather==='wind'?.8:.35;
+  for(let i=0;i<12;i++){const side=i%2?1:-1,x=side*(1.64+((i*37)%9)*.12),z=-.7-i*.47,h=.13+(i%4)*.045,bend=power*.10*Math.sin(t*2.2-z*.7+i*.43);grass.push({x,z,h,bend});}
+ }
+ return {people,vehicles,grass};
+}
+export function drawAmbient(w,plan){
+ const b=(x,y,z,X,Y,Z,c)=>w.box([x,y,z],[X,Y,Z],c);
+ for(const a of plan.vehicles){
+  if(a.kind==='train'){
+   const x=a.x,z=a.z;
+   b(x,1.18,z,1.90,2.22,14.8,'#617985');b(x,2.34,z,1.98,.14,14.9,'#a7b1ae');b(x,.21,z,1.72,.26,14.5,'#39434b');
+   for(let i=0;i<9;i++){let zz=z+6.4-i*1.55;b(x+.975,1.51,zz,.06,.75,1.12,'#273a45');b(x+1.018,1.51,zz,.025,.65,1.01,'#74939c');b(x+1.039,1.51,zz,.018,.64,.035,'#9aa9a6');}
+   for(let i=0;i<4;i++){let zz=z+5.6-i*3.35;b(x+1.025,1.12,zz,.045,2.02,.51,'#a0a9a4');b(x+1.052,1.48,zz,.025,.61,.34,'#3c5763');}
+   for(const side of [-1,1])for(const zz of [-5.2,5.2])w.draw('cylinder',[x+side*.76,.17,z+zz],[.38,.14,.38],'#30383b',0,[[0,1,0],[1,0,0],[0,0,-1]]);
+  }else{
+   const {x,z,y}=a;
+   b(x,.14+y,z,1.65,.24,.55,'#584f42');b(x,.28+y,z,1.40,.09,.48,'#ac9873');
+   b(x,.43+y,z,.46,.27,.43,'#d1c6ac');b(x+.24,.46+y,z,.025,.14,.30,'#66818a');
+   w.rod([x-.3,.3+y,z],[x-.3,.88+y,z],.025,'#776957');
+  }
+ }
+ for(const g of plan.grass)for(let j=0;j<3;j++)w.rod([g.x,0,g.z],[g.x+g.bend+(j-1)*.05,g.h,g.z+(j-1)*.035],.014,['#596f46','#65794a','#405b38'][j]);
 }
