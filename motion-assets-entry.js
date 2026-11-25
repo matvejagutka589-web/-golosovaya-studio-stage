@@ -16,6 +16,7 @@ import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-
 import {setSurface,applySetMaterial} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
+import {cinemaLighting} from './studio-cinema-light.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
@@ -249,12 +250,12 @@ function surface(kind){
 // Read the actual scene depth before the composer's first swap. Background
 // blur is edge-aware so a far surface cannot smear over a nearer face.
 const GradeShader={
- uniforms:{tDiffuse:{value:null},depthMap:{value:null},hasDepth:{value:0},nearPlane:{value:.08},farPlane:{value:90},focusDistance:{value:4},aperture:{value:.65},pixel:{value:new T.Vector2(1/720,1/1280)},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.085}},
+ uniforms:{tDiffuse:{value:null},depthMap:{value:null},hasDepth:{value:0},nearPlane:{value:.08},farPlane:{value:90},focusDistance:{value:4},aperture:{value:.65},pixel:{value:new T.Vector2(1/720,1/1280)},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.085},filmContrast:{value:1},backgroundGain:{value:1},shadowTint:{value:new T.Vector3(1,1,1)},highlightTint:{value:new T.Vector3(1,1,1)}},
  vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:`precision highp float;
  uniform sampler2D tDiffuse,depthMap;
- uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge;
- uniform vec2 pixel;uniform vec3 tint;varying vec2 uv0;
+ uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge,filmContrast,backgroundGain;
+ uniform vec2 pixel;uniform vec3 tint,shadowTint,highlightTint;varying vec2 uv0;
  float distanceAt(vec2 p){float d=texture2D(depthMap,p).r;return nearPlane*farPlane/max(farPlane-d*(farPlane-nearPlane),.0001);}
  void main(){
   vec3 c=texture2D(tDiffuse,uv0).rgb;
@@ -275,6 +276,8 @@ const GradeShader={
    }
   }
   float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,saturation)*tint;
+  if(filmContrast>1.001){float lum=max(.0001,dot(c,vec3(.2126,.7152,.0722)));float gradeL=.18*pow(lum/.18,filmContrast);c*=clamp(gradeL/lum,.72,1.24);c*=mix(shadowTint,highlightTint,smoothstep(.05,.65,lum));}
+  if(hasDepth>.5&&backgroundGain<.999){float farMix=smoothstep(1.4,6.0,distanceAt(uv0)-focusDistance);c*=mix(1.,backgroundGain,farMix);}
   vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));
   gl_FragColor=vec4(max(c,vec3(0.)),1.);
  }`
@@ -367,6 +370,8 @@ class World{
  }
  staticSet(id,build){
   this.location=id;const setKey=id+(this.lens.realisticPilot?'|metric':'');const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
+  const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);
+  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather);this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);}
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}

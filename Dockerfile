@@ -12,7 +12,7 @@ RUN mkdir -p /opt/studio-asr && curl --fail --location --retry 3 --retry-delay 2
 FROM node:22-bookworm-slim AS assets-build
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /assets
-COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs studio-performance.mjs studio-scene-density.mjs studio-drama.mjs studio-face.mjs studio-realistic-cast.mjs studio-set-materials.mjs studio-gait.mjs studio-contact.mjs ./
+COPY motion-assets-entry.js studio-assets-build.mjs studio-rig-map.mjs studio-scenery-catalog.mjs studio-performance.mjs studio-scene-density.mjs studio-drama.mjs studio-face.mjs studio-realistic-cast.mjs studio-set-materials.mjs studio-gait.mjs studio-contact.mjs studio-cinema-light.mjs ./
 RUN npm install --no-save --no-package-lock three@0.180.0 esbuild@0.25.10 && ./node_modules/.bin/esbuild motion-assets-entry.js --bundle --format=esm --minify --outfile=motion-assets.bundle.js && node studio-assets-build.mjs
 
 FROM node:22-bookworm-slim AS studio-app
@@ -38,7 +38,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium curl c
 WORKDIR /qa
 COPY studio-asset-browser-proof.mjs studio-realistic-audit.mjs studio-rig-map.mjs studio-realistic-cast.mjs ./
 RUN mkdir -p /proof && node studio-realistic-audit.mjs
-RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (timeout 660s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
+ARG STUDIO_FULLHD_QA=1
+RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (STUDIO_FULLHD_QA=$STUDIO_FULLHD_QA timeout 660s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
 
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/
