@@ -450,7 +450,7 @@ $('voicePipeline').onclick=async()=>{
  tab.opener=null;
  const ctrl=new AbortController(),signal=ctrl.signal;voicePipelineController=ctrl;
  $('voicePipeline').disabled=true;$('voicePipelineCancel').disabled=false;
- const pause=()=>new Promise(resolve=>setTimeout(resolve,1800));let issuedTicket=null,received=false;
+ const pause=()=>new Promise(resolve=>setTimeout(resolve,1800));let issuedTicket=null,received=false,transientFailures=0;
  try{
   const projectId=crypto.randomUUID(),headers={'x-video-access':key},query='?projectId='+encodeURIComponent(projectId);
   const issue=await fetch('/api/video/voice-handoff/create'+query+'&mode=motion',{method:'POST',headers,signal,cache:'no-store'});
@@ -462,8 +462,9 @@ $('voicePipeline').onclick=async()=>{
   const end=Date.now()+Math.min(1800,Number(grant.expiresInSeconds)||1800)*1000;
   let file=null;
   while(Date.now()<end&&!signal.aborted){
-   const res=await fetch('/api/video/voice-handoff/motion-voice'+query,{headers,signal,cache:'no-store'});
-   if(res.status===202){await pause();continue;}
+   let res;try{res=await fetch('/api/video/voice-handoff/motion-voice'+query,{headers,signal,cache:'no-store'});}catch(error){if(signal.aborted||++transientFailures>5)throw error;voicePipelineNote('Связь прервалась. Повторяем получение озвучки…');await pause();continue;}
+   if([429,502,503,504].includes(res.status)){if(++transientFailures>5)throw Error('Сервер временно недоступен');await pause();continue;}
+   transientFailures=0;if(res.status===202){await pause();continue;}
    if(!res.ok)throw Error('Получение голоса: HTTP '+res.status);
    const blob=await res.blob();if(blob.size<80||blob.size>38e6)throw Error('Неверный размер голоса');
    file=new File([blob],'golosovaya-voice',{type:blob.type});received=true;break;
@@ -474,6 +475,7 @@ $('voicePipeline').onclick=async()=>{
   if(recording||offlineBusy||converterBusy)throw Error('Другой экспорт уже выполняется');
   voicePipelineNote('Голос получен. Проверяем длительность и строим сцены.');
   if(!(await loadVoice(file))||voiceFile!==file)throw Error('Не удалось прочитать озвучку (нужно 6–60 секунд)');
+  if(draftEnabled)await saveDraft();
   if(signal.aborted)throw Error('Ожидание отменено');
   if(normalizeText($('script').value)!==script)throw Error('Сценарий изменился');
   $('voicePipelineCancel').disabled=true;

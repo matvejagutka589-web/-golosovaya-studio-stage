@@ -113,6 +113,8 @@ try{
   const base='http://127.0.0.1:18080/api/video/voice-handoff/',id='qa-motion-'+randomBytes(8).toString('hex'),query='?projectId='+id,headers={'x-video-access':qaAccess};
   const request=(name,options={})=>fetch(base+name,{...options,signal:AbortSignal.timeout(20000)});
   const before=await request('motion-voice'+query,{headers});if(before.status!==202)throw Error('Voice must not exist before transfer');
+  const wrongOrigin=await request('complete',{method:'OPTIONS',headers:{origin:'https://untrusted.example'}});if(wrongOrigin.status!==403)throw Error('Untrusted voice origin allowed');
+  const originalOrigin='https://golosovaya-studio.radiantplover16.chatgpt.site';const cors=await request('complete',{method:'OPTIONS',headers:{origin:originalOrigin}});if(cors.status!==204||cors.headers.get('access-control-allow-origin')!==originalOrigin)throw Error('Original voice CORS not ready');
   const issued=await request('create'+query+'&mode=motion',{method:'POST',headers});if(!issued.ok)throw Error('Ticket issue HTTP '+issued.status);
   const grant=await issued.json(),upload=()=>request('complete',{method:'POST',headers:{'x-voice-handoff':grant.ticket,'Content-Type':'audio/wav'},body:voice});
   const sent=await upload();if(!sent.ok)throw Error('Handoff upload HTTP '+sent.status+' '+(await sent.text()).slice(0,120));
@@ -122,7 +124,7 @@ try{
   const unauthorized=await request('motion-voice'+query);if(unauthorized.status!==401)throw Error('Unauthenticated voice access');
   const mixed=await page.evaluate(async base64=>{const raw=Uint8Array.from(atob(base64),x=>x.charCodeAt(0)),voice=new Blob([raw],{type:'audio/wav'}),plan=window.MotionDirector.create('В офисе инженер открыл дверь. Он задумался.',6,{graphic:true});const a=await window.MotionAudioMixer.renderMix({voice,plan,duration:6,music:'tension',sfx:'cinematic'});if(!a||!a.voice||a.notes<3||a.peak<=0||a.peak>1||a.seconds!==6)throw Error('Audio mix invalid');const bytes=new Uint8Array(await a.blob.arrayBuffer());let b='';for(let i=0;i<bytes.length;i+=8192)b+=String.fromCharCode(...bytes.subarray(i,i+8192));return {base64:btoa(b),peak:a.peak,notes:a.notes,cues:a.cues,seconds:a.seconds};},transferred.toString('base64'));
   const soundtrack=Buffer.from(mixed.base64,'base64');report.audioMix={peak:mixed.peak,notes:mixed.notes,cues:mixed.cues,seconds:mixed.seconds};console.log('STUDIO_AUDIO_MIX',JSON.stringify(report.audioMix));
-  report.voiceHandoff={ok:true,bytes:transferred.length,replayRejected:true,authRequired:true};console.log('STUDIO_VOICE_HANDOFF',JSON.stringify(report.voiceHandoff));
+  report.voiceHandoff={ok:true,bytes:transferred.length,replayRejected:true,authRequired:true,originalOriginAllowed:true,untrustedOriginRejected:true};console.log('STUDIO_VOICE_HANDOFF',JSON.stringify(report.voiceHandoff));
   const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-video-access':qaAccess,'x-studio-video-bytes':String(input.length)},body:Buffer.concat([input,soundtrack]),signal:AbortSignal.timeout(130000)});
   if(!res.ok)throw Error('Smoke MP4 HTTP '+res.status+' '+(await res.text()).slice(0,120));
   await writeFile(dest+'/diagnostic-friendship.mp4',Buffer.from(await res.arrayBuffer()));

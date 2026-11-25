@@ -61,7 +61,7 @@ submit.addEventListener('click',async()=>{
  if(!valid)return;
  const file=input.files?.[0];
  if(!file){note('Выбери готовый аудиофайл из «Голосовой».');return;}
- if(file.size<80||file.size>(motion?38e6:40*1024*1024)){note('Нужен аудиофайл до 40 МБ.');return;}
+ if(file.size<80||file.size>(motion?38e6:40*1024*1024)){note(motion?'Нужен аудиофайл до 38 МБ и длительностью 6–60 секунд.':'Нужен аудиофайл до 40 МБ.');return;}
  submit.disabled=true;
  note('Загружаем голос в Studio…');
  try{
@@ -70,7 +70,7 @@ submit.addEventListener('click',async()=>{
    body:file,cache:'no-store',credentials:'omit'
   });
   const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(result.error||'Ошибка передачи '+response.status);
+  if(!response.ok||result.ok!==true||result.voiceReady!==true||!Number.isFinite(result.duration))throw Error(result.error||'Studio не подтвердила сохранение озвучки');
   note('✓ Озвучка сохранена. Длительность: '+result.duration+' сек. '+(motion?'Вернись в Studio: открытая вкладка получит голос и начнёт монтаж.':'Вернись в Studio; она увидит новый голос при обновлении статуса.'));
   input.disabled=true;
  }catch(error){note('Не удалось передать аудио: '+String(error.message).slice(0,180));submit.disabled=false;}

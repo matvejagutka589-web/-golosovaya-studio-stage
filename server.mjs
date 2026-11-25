@@ -876,7 +876,7 @@ const server=http.createServer(async (req,res)=>{
         if(!authed(req))return fail(res,401,'Неверный код доступа');
         const id=url.searchParams.get('projectId');
         if(!matchId(id))return fail(res,400,'Неверный идентификатор проекта');
-        const p=store(id),file=p.files.voice;
+        const p=projects.get(id)||loadProjectState(id,projectRoot(id)),file=p?.files?.voice;
         if(!file||p.voiceSource!=='uploaded')return json(res,202,{ready:false});
         const info=await stat(file).catch(()=>null);
         if(!info?.isFile()||info.size<80||info.size>38e6)return fail(res,422,'Файл озвучки недоступен или превышает 38 МБ');
@@ -912,12 +912,12 @@ const server=http.createServer(async (req,res)=>{
           const duration=await secondsOf(target);
           if(!Number.isFinite(duration)||duration<0.5||duration>300)throw Error('Неверная длительность аудио (0,5–300 сек.)');
           if(pending.mode==='motion'&&(duration<6||duration>60))throw Error('Для 3D Studio нужна озвучка 6–60 секунд');
-          const previous=project.files.voice,priorSource=project.voiceSource,previousTime=project.voiceUpdatedAt;
+          const previous=project.files.voice,priorSource=project.voiceSource,previousTime=project.voiceUpdatedAt,previousSubtitle=project.files.subtitle,previousOrigin=project.subtitleOrigin,previousASR=project.asrJob;
           project.files.voice=target;project.voiceSource='uploaded';project.voiceUpdatedAt=new Date().toISOString();
           delete project.files.subtitle;project.subtitleOrigin=null;
           project.asrJob={status:'EMPTY',attempts:0};
           try{await persist(project);}
-          catch(error){project.files.voice=previous;project.voiceSource=priorSource;project.voiceUpdatedAt=previousTime;throw error;}
+          catch(error){if(previous===undefined)delete project.files.voice;else project.files.voice=previous;project.voiceSource=priorSource;project.voiceUpdatedAt=previousTime;if(previousSubtitle===undefined)delete project.files.subtitle;else project.files.subtitle=previousSubtitle;project.subtitleOrigin=previousOrigin;project.asrJob=previousASR;throw error;}
           voiceHandoffs.finish(ticket);
           if(previous&&previous!==target&&previous.includes('-handoff-')&&path.dirname(previous)===projectRoot(pending.projectId))await rm(previous,{force:true}).catch(()=>{});
           return json(res,200,{ok:true,voiceReady:true,projectId:pending.projectId,
