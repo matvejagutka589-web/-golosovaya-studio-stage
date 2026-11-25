@@ -20,6 +20,7 @@ try{
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
  report.version=await page.evaluate(()=>window.StudioAsset3D.version);
+ const photoManifest=await (await fetch('http://127.0.0.1:18080/studio-assets/materials/manifest.json')).json();report.photoMaterials={installed:photoManifest.materials.map(x=>x.kind),errors:photoManifest.errors};
  report.storyboardRegression=await page.evaluate(()=>window.MotionDirector.regression());if(report.storyboardRegression.passed!==report.storyboardRegression.total)throw Error('Storyboard regression');console.log('STUDIO_STORYBOARD_REGRESSION',JSON.stringify({passed:report.storyboardRegression.passed,total:report.storyboardRegression.total,scenes:report.storyboardRegression.scenes}));
  if(qaMode==='smoke'){
   if(report.version!==10)throw Error('Unexpected 3D renderer version');
@@ -47,8 +48,9 @@ try{
    const v=await window.MotionOfflineExport.render(e,{duration:6,width:432,fps:6,diagnostic:true});
    if(v.quality?.checkedFrames!==36||v.count!==36||v.metrics.peakQueue>v.metrics.queueLimit)throw Error('Incomplete frame gate or queue overflow');
    const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));
-   return {samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
+   return {photoMaterials:window.StudioAsset3D.photoMaterials,samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
   });
+  report.photoMaterials.loaded=proof.photoMaterials;console.log('STUDIO_PHOTO_MATERIALS_BROWSER',JSON.stringify(report.photoMaterials));
   await writeFile(dest+'/realistic-pilot.jpg',Buffer.from(proof.jpeg,'base64'));
   const input=Buffer.from(proof.base64,'base64');await writeFile(dest+'/realistic-pilot.webm',input);
   const audit=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/realistic-pilot.webm'],{encoding:'utf8'})),v=audit.streams[0];

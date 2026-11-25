@@ -13,7 +13,7 @@ import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts,selectGarments,garmentLabels,hairTint,isHairMesh} from './studio-realistic-cast.mjs';
-import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
+import {setSurface,applySetMaterial,setClock,photoMaterials,photoKinds} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
 import {cinemaLighting,filmFinish,actorMaterialProfile} from './studio-cinema-light.mjs';
@@ -43,6 +43,17 @@ async function boundedLoad(items,limit,load){
 }
 const mobileBudget=()=>Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator?.deviceMemory)<=4;
 let realisticPending=null;
+let photoPending=null;
+async function preparePhotos(){
+ if(!photoPending)photoPending=(async()=>{try{
+  const response=await fetch(base+'materials/manifest.json');if(!response.ok)return;const manifest=await response.json();
+  const loader=new T.TextureLoader();for(const item of (manifest.materials||[]).slice(0,4)){if(!photoKinds.includes(item.kind)||!Number.isFinite(item.meters)||item.meters<.2||item.meters>10)continue;
+   const files=['diff','rough'].map(k=>item.maps?.[k]?.file);if(files.some((f,i)=>f!==item.kind+'-'+['diff','rough'][i]+'.jpg'))continue;
+   const loaded=await Promise.allSettled(files.map(f=>loader.loadAsync(base+'materials/'+f)));if(loaded.some(x=>x.status!=='fulfilled')){for(const x of loaded)if(x.status==='fulfilled')x.value.dispose();continue;}
+   const [diff,rough]=loaded.map(x=>x.value);for(const tex of [diff,rough]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=2;}diff.colorSpace=T.SRGBColorSpace;rough.colorSpace=T.NoColorSpace;photoMaterials.set(item.kind,{diff,rough,meters:item.meters});
+  }
+ }catch{}})();return photoPending;
+}
 async function prepare(){
  if(ready)return;
  if(!pending)pending=(async()=>{
@@ -58,11 +69,11 @@ async function prepare(){
 }
 async function prepareRealistic(){
  // Limit concurrent decode and texture uploads on mobile devices.
- if(!realisticPending)realisticPending=boundedLoad(realisticCast,mobileBudget()?1:2,async ([name])=>{
+ if(!realisticPending)realisticPending=(async()=>{await preparePhotos();await boundedLoad(realisticCast,mobileBudget()?1:2,async ([name])=>{
   const id='pilot/'+name;if(cache.has(id))return;const g=await loader.loadAsync(base+id+'.glb');
   let morphs=0;g.scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary)morphs+=Object.keys(o.morphTargetDictionary).length;});
   if(!morphs||!g.animations.some(x=>x.name==='Idle'))throw Error('Pilot lacks face or animation');cache.set(id,g);
- }).finally(()=>{realisticPending=null;});return realisticPending;
+ });})().finally(()=>{realisticPending=null;});return realisticPending;
 }
 function mapBones(root){
  const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
@@ -509,5 +520,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

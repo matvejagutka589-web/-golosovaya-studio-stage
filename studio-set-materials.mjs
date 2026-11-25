@@ -1,6 +1,8 @@
 // Metric-scale material detail. No external textures or API calls.
 // Coordinates are anchored to the set, including instanced geometry.
 export const setClock={value:0};
+export const photoMaterials=new Map();
+export const photoKinds=["wood-floor","concrete-floor","masonry","plaster"];
 export function setSurface(id,p,s,type){
  if(type!=='box')return null;
  const shore=id==='beach'||id==='river';
@@ -34,16 +36,25 @@ export function applySetMaterial(material,kind){
  material.roughness=kind==='water'?.25:kind==='wood-floor'?.54:kind==='wood'?.65:kind==='plaster'?.84:.91;
  if(kind==='water'){material.metalness=.08;material.envMapIntensity=.75;}
  material.map=null;material.bumpMap=null;
+ const photo=photoMaterials.get(kind);const usePhoto=!!(photo?.diff&&photo?.rough);
  material.onBeforeCompile=shader=>{
   shader.uniforms.studioTime=setClock;
+  if(usePhoto){shader.uniforms.studioPhotoDiff={value:photo.diff};shader.uniforms.studioPhotoRough={value:photo.rough};shader.uniforms.studioPhotoMeters={value:photo.meters};}
   shader.vertexShader='varying vec3 studioPos;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 studioP=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\n studioP=instanceMatrix*studioP;\n#endif\nstudioPos=(modelMatrix*studioP).xyz;');
   shader.fragmentShader='uniform float studioTime;\nvarying vec3 studioPos;\nfloat sh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat sn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sh(i),sh(i+vec2(1.,0.)),f.x),mix(sh(i+vec2(0.,1.)),sh(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+fields[kind]+'\ndiffuseColor.rgb*=clamp(shade,.46,1.2);');
+  if(usePhoto){
+   shader.fragmentShader='uniform sampler2D studioPhotoDiff,studioPhotoRough; uniform float studioPhotoMeters;\n'+shader.fragmentShader;
+   const projection=kind==='masonry'||kind==='plaster'?'vec2(studioPos.x+studioPos.z,studioPos.y)':'studioPos.xz';
+   // Keep the scene's period-specific tint; add photographed grain and wear.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec2 studioUV=('+projection+')/studioPhotoMeters; vec3 studioPhoto=texture2D(studioPhotoDiff,studioUV).rgb; float studioLum=dot(studioPhoto,vec3(.2126,.7152,.0722)); diffuseColor.rgb*=mix(1.,clamp(studioLum*1.7+.35,.40,1.25),.75);');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(mix(roughnessFactor,texture2D(studioPhotoRough,studioUV).r,.58),.25,1.);');
+  }
   if(kind==='water'){
    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec2 wuv=studioPos.xz;float wt=studioTime;float wh=.012*sin(dot(wuv,vec2(3.7,5.8))-wt*1.6)+.006*sin(dot(wuv,vec2(-7.1,2.9))+wt*2.1);vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);vec3 rx=cross(sy,normal),ry=cross(normal,sx);float det=dot(sx,rx);if(abs(det)>1.e-8){normal=normalize(abs(det)*normal-sign(det)*(dFdx(wh)*rx+dFdy(wh)*ry));}');
   }
  };
- material.customProgramCacheKey=()=> 'studio-metric-'+kind;
+ material.customProgramCacheKey=()=> 'studio-metric-'+kind+(usePhoto?'-photo-v1':'-procedural');
  return material;
 }
