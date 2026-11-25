@@ -1,5 +1,7 @@
 # Связь основной «Голосовой» и Studio без платного API
 
+Актуальная интеграция с исходным проектом Sites описана в [VOICE-STUDIO-INTEGRATION.md](../VOICE-STUDIO-INTEGRATION.md). Ниже сохранён ранний прототип обмена.
+
 Найден архив оригинальных исходников `golosovaya_all_code.txt`. В нём
 `web/studio.js` генерирует WAV из уже готового `renderedAudio` через
 `makeWav(audio)`, включая локальный вариант. Мы **не меняем движок голосов**.
