@@ -167,3 +167,39 @@ export function buildPeriodSet(w,id,era='default'){
  }
  return true;
 }
+
+// Small metric detail layer for sets with spare peripheral space. Keep
+// all new solid geometry outside the central performance corridor.
+export function architecturalDetails(id,era='default'){
+ const pieces=[],old=era==='historic'||['palace','castle'].includes(id),soviet=era==='soviet';
+ const add=(p,size,color,shape='box',yaw=0)=>pieces.push({p,size,color,shape,yaw});
+ const wood=old?'#655043':soviet?'#756750':'#77736a',metal='#515957',stone=old?'#b0a18b':'#9da49e';
+ if(['office','archive','library','school','cafe','museum','court','palace','castle','hospital','home','theatre'].includes(id)){
+  for(const side of [-1,1]){
+   // Deep window reveals and stepped wall trim stay at the side walls.
+   const x=side*5.40;
+   for(const z of [-.9,-3.35]){
+    add([x,1.84,z],[.10,2.12,1.34],wood);
+    add([x-side*.065,1.89,z],[.045,1.88,1.10],old?'#849696':'#819da6');
+    for(const k of [-1,0,1])add([x-side*.10,1.89,z+k*.36],[.045,1.90,.035],wood);
+    add([x-side*.14,.88,z],[.23,.08,1.49],stone);
+    add([x-side*.10,2.91,z],[.18,.10,1.50],wood);
+   }
+   for(const y of [.22,3.35,3.52])add([side*5.43,y,-2.2],[.12,.06,6.1],wood);
+  }
+ }
+ if(['factory','garage','workshop','warehouse','basement','bunker','laboratory','server-room'].includes(id)){
+  for(const side of [-1,1]){
+   for(let i=0;i<3;i++){const z=-1.2-i*1.45,x=side*5.31;add([x,1.52,z],[.11,2.72,.12],metal);for(const y of [.51,1.45,2.53])add([x,y,z],[.17,.08,.19],stone);}
+   add([side*5.28,3.03,-2.7],[.14,.14,5.4],metal);
+   for(const z of [-1.5,-3.9]){add([side*5.23,1.34,z],[.16,.46,.34],'#656d68');add([side*5.13,1.46,z],[.025,.14,.22],'#89998d');}
+  }
+ }
+ if(['alley','square','station','bridge'].includes(id)){
+  for(const side of [-1,1])for(let i=0;i<4;i++){const z=-3.2-i*2.7,x=side*(id==='alley'?2.65:id==='bridge'?2.65:3.1);add([x,.13,z],[.25,.26,.25],stone);add([x,.31,z],[.13,.35,.13],metal,'cylinder');add([x,.51,z],[.18,.07,.18],stone,'cylinder');}
+ }
+ return pieces;
+}
+export function drawArchitecturalDetails(w,id,era){
+ const details=architecturalDetails(id,era);for(const o of details)w.draw(o.shape,o.p,o.size,o.color,o.yaw);return details.length;
+}
