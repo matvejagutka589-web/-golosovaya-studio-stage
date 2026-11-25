@@ -14,6 +14,7 @@ import {runLiveProviderQA} from './live-provider-qa.mjs';
 import {videoConfigured, callVideoProvider, downloadVideo, VIDEO_MODEL, VIDEO_DURATION, VIDEO_ESTIMATED_COST_USD} from './video-provider.mjs';
 import {verifyLiveVideo} from './video-live-qa.mjs';
 import {inspectRenderedVideo} from './quality.mjs';
+import {inspectMotionMedia,validateMotionMedia} from './motion-final-quality.mjs';
 import {reviewClipSources} from './editorial-media.mjs';
 import {checkOpeningVisuals,checkMontageVisuals} from './hook-quality.mjs';
 import {buildVoiceMasterFilter,voiceMasterMode,voiceModeDescription} from './voice-master.mjs';
@@ -1494,6 +1495,8 @@ const server=http.createServer(async (req,res)=>{
         return fail(res,409,'Видеоконвейер занят; повтори конвертацию позже');
       const withVoice=/^application\/octet-stream(?:;|$)/i.test(String(req.headers['content-type']||'')),videoBytes=Number(req.headers['x-studio-video-bytes']);
       const maxVideo=32*1024*1024,maxVoice=38e6,maxBody=withVoice?maxVideo+maxVoice:maxVideo;
+      const nativeHeader=req.headers['x-studio-native-frames'],nativeFrames=nativeHeader===undefined?null:Number(nativeHeader);
+      if(nativeFrames!==null&&(!Number.isSafeInteger(nativeFrames)||nativeFrames<180||nativeFrames>1800))return fail(res,400,'Некорректное число исходных кадров');
       if(!withVoice&&!/^video\/webm(?:;|$)/i.test(String(req.headers['content-type']||'')))
         return fail(res,415,'Конвертация принимает WebM или WebM с отдельной озвучкой');
       if(withVoice&&(!Number.isSafeInteger(videoBytes)||videoBytes<5000||videoBytes>maxVideo))
@@ -1555,6 +1558,7 @@ const server=http.createServer(async (req,res)=>{
           return fail(res,422,'Неверное разрешение WebM');
         // Preserve the chosen 1080p export quality; 720p inputs remain 720p.
         const targetWidth=w>=1000?1080:720,targetHeight=targetWidth===1080?1920:1280;
+        if(nativeFrames!==null){if(w!==targetWidth||h!==targetHeight||Math.abs(duration-nativeFrames/30)>.1)return fail(res,422,'Исходный покадровый экспорт не соответствует заявленным параметрам');validateMotionMedia(await inspectMotionMedia(input),{width:w,height:h,duration:nativeFrames/30,frames:nativeFrames,output:false});}
         await new Promise((resolve,reject)=>{
           const args=['-hide_banner','-y','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',input,
             ...(withVoice?['-protocol_whitelist','file,pipe','-i',voiceInput]:[]),
@@ -1570,11 +1574,12 @@ const server=http.createServer(async (req,res)=>{
           proc.on('error',finish);
           proc.on('close',code=>finish(code===0?null:Error('FFmpeg: '+(error||code))));
         });
+        const checked=validateMotionMedia(await inspectMotionMedia(output),{width:targetWidth,height:targetHeight,duration:nativeFrames===null?duration:nativeFrames/30,frames:nativeFrames,audio:withVoice});
         const result=await readFile(output);
         if(result.length<1000||result.length>45*1024*1024)
           return fail(res,422,'Не удалось сформировать MP4');
         res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':result.length,
-          'Content-Disposition':'attachment; filename="motion-lab.mp4"','Cache-Control':'no-store',
+          'Content-Disposition':'attachment; filename="motion-lab.mp4"','Cache-Control':'no-store','x-studio-verified-frames':String(checked.frames),'x-studio-verified-size':checked.width+'x'+checked.height,'x-studio-verified-audio':String(checked.audio),
           'X-Content-Type-Options':'nosniff'});
         res.end(result);return;
       }catch(error){return fail(res,422,'Конвертация: '+String(error?.message||error).slice(0,160));}
