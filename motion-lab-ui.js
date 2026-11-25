@@ -261,30 +261,35 @@ function createScreenGuard({request,visible,note=()=>{}}){
 }
 let converterBusy=false,offlineBusy=false,mp4Url=null,pendingMix=null;
 const screenGuard=createScreenGuard({request:navigator.wakeLock?.request?()=>navigator.wakeLock.request('screen'):null,visible:()=>!document.hidden,note:s=>{$('exportGuard').textContent=s;}});
-const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voiceFile','srtFile','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','export','autoMP4','offlineExport'];
+const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','export','autoMP4','offlineExport'];
 function lockExportControls(){const states=lockedIds.map(id=>$(id)).filter(Boolean).map(el=>[el,el.disabled]);for(const [el] of states)el.disabled=true;return ()=>{for(const [el,was] of states)el.disabled=was;};}
 async function waitVisible(){if(!document.hidden)return;setStatus('Экспорт приостановлен: вернись во вкладку Studio.');while(document.hidden&&!cancelRequested)await new Promise(r=>setTimeout(r,250));}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recording&&!offlineBusy){cancelRequested=true;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись отменена при сворачивании: используй покадровый экспорт.');}else if(offlineBusy)setStatus('Вкладка скрыта; покадровый экспорт продолжится после возврата.');}else if(recording||converterBusy)void screenGuard.refresh();});
 window.addEventListener('beforeunload',event=>{if(recording||converterBusy){event.preventDefault();event.returnValue='';}});
 
-async function exportOffline(autoMP4=false,expected=null){
+async function exportOffline(autoMP4=false,expected=null,recovery=null){
  if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring||!(await ensureAssets()))return false;
  if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
  if(expected&&(normalizeText($('script').value)!==expected.script||$('access').value.trim()!==expected.key||voiceFile!==expected.file)){setStatus('Данные проекта изменились, экспорт остановлен.');return false;}
- const accessSnapshot=$('access').value.trim(),voiceSnapshot=voiceFile,musicSnapshot=$('musicStyle')?.value||'auto',sfxSnapshot=$('sfx').value,mixPreset=$('voiceMix').value;
- if(voiceAudio&&!voiceSnapshot){setStatus('Дождись проверки длительности озвучки.');return;}
+ const accessSnapshot=$('access').value.trim(),voiceSnapshot=recovery?recovery.voice:voiceFile,musicSnapshot=recovery?recovery.music:$('musicStyle')?.value||'auto',sfxSnapshot=recovery?recovery.sfx:$('sfx').value,mixPreset=recovery?recovery.preset:$('voiceMix').value;
+ if(!recovery&&voiceAudio&&!voiceSnapshot){setStatus('Дождись проверки длительности озвучки.');return;}
  if(autoMP4&&accessSnapshot.length<24){setStatus('Для готового MP4 введи код доступа к Studio.');$('access').focus();return}
- stop();updateDirector();
- if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
- const report=runPreflight();if(!report.ok){setStatus('Экспорт остановлен: '+report.errors.slice(0,2).join('; '));return}
+ const prior=await draftIO('readonly',s=>s.get('inProgress'));if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
+ if(!recovery&&prior.value?.state){setStatus('Есть незавершённый экспорт. Продолжи или удали его отдельной кнопкой.');return false;}
+ stop();if(!recovery)updateDirector();
+ if(!recovery&&!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
+ const report=recovery?{ok:true}:runPreflight();if(!report.ok){setStatus('Экспорт остановлен: '+report.errors.slice(0,2).join('; '));return}
  offlineBusy=true;recording=true;cancelRequested=false;const unlock=lockExportControls();screenGuard.start();
  $('offlineExport').disabled=true;$('autoMP4').disabled=true;$('export').disabled=true;$('cancel').disabled=false;$('mp4').disabled=true;
  if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}if(mp4Url){URL.revokeObjectURL(mp4Url);mp4Url=null}recorded=null;recordedVoice=null;pendingMix=null;$('result').replaceChildren();
  try{
-  const width=Number($('quality').value)===1080?1080:720;
-  const exportEngine=new window.MotionEngine(document.createElement('canvas'),JSON.parse(JSON.stringify(engine.options)));
+  const width=recovery?recovery.width:Number($('quality').value)===1080?1080:720,exportDuration=recovery?recovery.duration:duration;
+  const options=recovery?recovery.options:JSON.parse(JSON.stringify(engine.options));
+  const job={version:1,engineVersion:window.MotionOfflineExport.version,width,duration:exportDuration,options,voice:voiceSnapshot,music:musicSnapshot,sfx:sfxSnapshot,preset:mixPreset,autoMP4};
+  const exportEngine=new window.MotionEngine(document.createElement('canvas'),options);
   const exportStarted=performance.now();
-  const result=await window.MotionOfflineExport.render(exportEngine,{duration,width,fps:30,cancelled:()=>cancelRequested,beforeFrame:waitVisible,
+  const result=await window.MotionOfflineExport.render(exportEngine,{duration:exportDuration,width,fps:30,cancelled:()=>cancelRequested,beforeFrame:waitVisible,resume:recovery?.state||null,
+   onCheckpoint:async state=>{const saved=await draftIO('readwrite',s=>s.put({...job,state},'inProgress'));draftNote(saved.ok?'Точка восстановления: '+state.chunks.length+' / '+state.count+' кадров.':'Локальная точка не сохранена: недостаточно места или хранилище недоступно.');if(saved.ok)$('resumeRender').hidden=$('discardRender').hidden=false;},
    onProgress:(done,total)=>{const elapsed=(performance.now()-exportStarted)/1000;setStatus('Покадровая отрисовка: '+done+' / '+total+' · прошло '+Math.floor(elapsed)+' с');$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
   if(cancelRequested)return;
   recorded=result.blob;recordedVoice=null;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
@@ -295,7 +300,7 @@ async function exportOffline(autoMP4=false,expected=null){
    pendingMix={voice:voiceSnapshot,plan:exportEngine.options.plan,duration:result.count/result.fps,music:musicSnapshot,sfx:sfxSnapshot,preset:mixPreset,voiceEnvelope:exportEngine.options.voiceEnvelope};
   }
   // Commit the video before any fallible audio or network step.
-  await saveCheckpoint({video:recorded,audio:null,mix:pendingMix,format:'webm'});$('mp4').disabled=false;
+  const completeSaved=await saveCheckpoint({video:recorded,audio:null,mix:pendingMix,format:'webm'});if(completeSaved){await draftIO('readwrite',s=>s.delete('inProgress'));$('resumeRender').hidden=$('discardRender').hidden=true;}$('mp4').disabled=false;
   if(cancelRequested){setStatus('Видео сохранено. Сведение и MP4 можно продолжить отдельно.');return false;}
   if(!await finishPendingMix())return false;
   if(cancelRequested){setStatus('Видео и подготовленный звук сохранены. MP4 можно создать отдельно.');return false;}
@@ -624,8 +629,16 @@ async function restoreDraft({automatic=false}={}){
 }
 for(const id of draftFields){$(id)?.addEventListener('input',queueDraft);$(id)?.addEventListener('change',queueDraft);}
 for(const id of ['apply','reset','demo-v8','demo-v14','demo-v15'])$(id)?.addEventListener('click',queueDraft);
+async function refreshResume(){const r=await draftIO('readonly',s=>s.get('inProgress'));const exists=!!r.value?.state;$('resumeRender').hidden=$('discardRender').hidden=!exists;if(exists)$('resumeRender').textContent='Продолжить сохранённый экспорт ('+r.value.state.chunks.length+'/'+r.value.state.count+' кадров)';}
+$('resumeRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;const r=await draftIO('readonly',s=>s.get('inProgress')),job=r.value;if(!job?.state)return;try{
+ if(job.version!==1||job.engineVersion!==window.MotionOfflineExport.version||!job.options?.plan||!window.MotionDirector.validate(job.options.plan))throw Error('Версия движка изменилась. Удали старую контрольную точку.');
+ window.MotionOfflineExport.validateResume(job.state,{...window.MotionOfflineExport.exportSpec(job.duration,job.width,30),fps:30});
+ if(job.options.characterStyle==='asset3d'){const m=await import('./motion-assets.bundle.js');await m.prepare();if(job.options.realisticPilot)await window.StudioAsset3D.prepareRealistic();}
+ await exportOffline(job.autoMP4&&$('access').value.trim().length>=24,null,job);
+ }catch(e){setStatus('Восстановление: '+String(e.message||e).slice(0,180));}};
+$('discardRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring)return;if(!confirm('Удалить только незавершённый экспорт?'))return;await draftIO('readwrite',s=>s.delete('inProgress'));await refreshResume();};
 $('draftRestore').onclick=()=>restoreDraft();
-$('draftClear').onclick=async()=>{if(recording||converterBusy||draftRestoring||voiceLoadPending)return;if(!confirm('Удалить сохранённый черновик и последний экспорт с этого устройства?'))return;draftEnabled=false;clearTimeout(draftTimer);const res=await draftIO('readwrite',s=>s.clear());draftNote(res.ok?'Локальная копия удалена. Новые изменения снова будут сохраняться.':'Не удалось удалить локальную копию.');draftEnabled=true;};
+$('draftClear').onclick=async()=>{if(recording||converterBusy||draftRestoring||voiceLoadPending)return;if(!confirm('Удалить сохранённый черновик и последний экспорт с этого устройства?'))return;draftEnabled=false;clearTimeout(draftTimer);const res=await draftIO('readwrite',s=>s.clear());draftNote(res.ok?'Локальная копия удалена. Новые изменения снова будут сохраняться.':'Не удалось удалить локальную копию.');draftEnabled=true;await refreshResume();};
 window.addEventListener('pagehide',()=>{if(draftEnabled&&!draftRestoring)saveDraft();});
-updateDirector();ensureAssets().then(ok=>{if(ok)render();});restoreDraft({automatic:true});
+updateDirector();ensureAssets().then(ok=>{if(ok)render();});restoreDraft({automatic:true}).finally(refreshResume);
 })();

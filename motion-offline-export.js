@@ -92,43 +92,61 @@ async function probeEncoder(config,check){
   if(output.length!==3||!output[0].key||output.some((x,i)=>x.timestamp!==Math.round(i*1e6/config.framerate)||x.bytes<=0))throw Error('Пробное кодирование потеряло кадры');
  }finally{if(encoder.state!=='closed')encoder.close();canvas.width=canvas.height=1;}
 }
-async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false,beforeFrame=null}={}){
+const checkpointVersion=1;
+function validateResume(state,spec){
+ if(!state||state.version!==checkpointVersion||!['vp8','vp9'].includes(state.codec)||state.width!==spec.width||state.height!==spec.height||state.fps!==spec.fps||state.count!==spec.count||!Array.isArray(state.chunks)||!state.quality)throw Error('Несовместимая контрольная точка');
+ const n=state.chunks.length;if(!n||n>spec.count||n!==spec.count&&n%(spec.fps*5)!==0||state.quality.checkedFrames!==n||!Number.isFinite(state.quality.minMean)||!Number.isFinite(state.quality.maxMean)||!Array.isArray(state.quality.warnings))throw Error('Неполная контрольная точка');
+ let size=0;for(let i=0;i<n;i++){const c=state.chunks[i];if(!(c.data instanceof Uint8Array)||!c.data.length||c.timestamp!==Math.round(i*1e6/spec.fps)||i%(spec.fps*5)===0&&!c.key)throw Error('Повреждённые кадры контрольной точки');size+=c.data.length;if(size>29*1024*1024)throw Error('Контрольная точка слишком большая');}
+ return n;
+}
+function mergeQuality(a,b){
+ if(!a)return b;if(!b||!b.checkedFrames)return a;
+ return {...b,checkedFrames:a.checkedFrames+b.checkedFrames,submittedFrames:(a.submittedFrames??a.checkedFrames)+(b.submittedFrames??b.checkedFrames),warningFrames:a.warningFrames+b.warningFrames,minMean:Math.min(a.minMean,b.minMean),maxMean:Math.max(a.maxMean,b.maxMean),warnings:[...new Set([...a.warnings,...b.warnings])],readbacks:(a.readbacks||0)+(b.readbacks||0)};
+}
+async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false,beforeFrame=null,resume=null,onCheckpoint=null}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
- const {height,count,bitrate}=exportSpec(duration,width,fps,diagnostic);
+ const spec={...exportSpec(duration,width,fps,diagnostic),fps}, {height,count,bitrate}=spec,startFrame=resume?validateResume(resume,spec):0;
  const checkCancelled=()=>{if(cancelled())throw Error('Экспорт отменён');};
- const probeStarted=performance.now(),selection=await selectEncoder({width,height,bitrate,fps},{diagnostic,support:c=>VideoEncoder.isConfigSupported(c),probe:c=>probeEncoder(c,checkCancelled),check:checkCancelled}),{config,codec}=selection,probeMs=performance.now()-probeStarted;
- const chunks=[],limit=queueLimit(width,window.navigator?.deviceMemory);let failure,totalBytes=0;
+ const probeStarted=performance.now(),selection=await selectEncoder({width,height,bitrate,fps},{diagnostic,support:c=>resume&&((c.codec==='vp8'?'vp8':'vp9')!==resume.codec)?Promise.resolve({supported:false}):VideoEncoder.isConfigSupported(c),probe:c=>probeEncoder(c,checkCancelled),check:checkCancelled}),{config,codec}=selection,probeMs=performance.now()-probeStarted;
+ const chunks=resume?[...resume.chunks]:[],limit=queueLimit(width,window.navigator?.deviceMemory);let failure,totalBytes=chunks.reduce((n,c)=>n+c.data.length,0);
  const encoder=new VideoEncoder({output(chunk){
   const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);totalBytes+=data.length;
   if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
- const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={probeMs,encoderPreference:config.hardwareAcceleration,codecAttempts:selection.attempts,drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
+ const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={resumedFrames:startFrame,checkpoints:0,probeMs,encoderPreference:config.hardwareAcceleration,codecAttempts:selection.attempts,drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
   monitor=window.MotionQuality?.frameMonitor?.({batchSize:4});encoder.configure(config);engine.setResolution(width,height);
-  for(let i=0;i<count;i++){
+  const qualityReport=()=>mergeQuality(resume?.quality,monitor?.report()||null);
+  if((resume||onCheckpoint)&&!monitor)throw Error('Для восстановления необходим контроль кадров');
+  for(let i=startFrame;i<count;i++){
    if(beforeFrame)await beforeFrame();
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
    const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);metrics.drawMs+=performance.now()-drawStart;const qaStart=performance.now();if(monitor)monitor.check(engine,i);metrics.qualityMs+=performance.now()-qaStart;
    const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
    const encodeStart=performance.now(),frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
-   try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
+   try{encoder.encode(frame,{keyFrame:i===startFrame||i%fps===0})}finally{frame.close()}
    metrics.encodeMs+=performance.now()-encodeStart;metrics.peakQueue=Math.max(metrics.peakQueue,encoder.encodeQueueSize);
    if(encoder.encodeQueueSize>=limit){const waitStart=performance.now();metrics.waits+=await drainQueue(encoder,check,undefined,undefined,limit);metrics.backpressureMs+=performance.now()-waitStart;}
+   if(onCheckpoint&&((i+1)%(5*fps)===0||i===count-1)){
+    monitor.flush();await boundedFlush(encoder,check);check();chunks.sort((a,b)=>a.timestamp-b.timestamp);
+    const state={version:checkpointVersion,codec,width,height,fps,count,chunks,quality:qualityReport()};validateResume(state,spec);if(chunks.length!==i+1)throw Error('Неполный блок кадров');
+    await onCheckpoint(state);metrics.checkpoints++;
+   }
    if(i%4===0||i===count-1){onProgress(i+1,count);await new Promise(r=>setTimeout(r,0))}
   }
   const qaTail=performance.now();monitor?.flush();metrics.qualityMs+=performance.now()-qaTail;check();
   const flushStart=performance.now();await boundedFlush(encoder,check);metrics.flushMs=performance.now()-flushStart;check();
   chunks.sort((a,b)=>a.timestamp-b.timestamp);
   if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
-  if(monitor&&monitor.report().checkedFrames!==count)throw Error('Не все кадры прошли проверку');
+  if(monitor&&qualityReport().checkedFrames!==count)throw Error('Не все кадры прошли проверку');
   const blob=mux(chunks,{width,height,fps,codec});
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
-  chunks.length=0;return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
+  chunks.length=0;return {blob,count,width,height,fps,codec,quality:qualityReport(),metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.ready){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
-window.MotionOfflineExport={version:31,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush,codecCandidates,selectEncoder};
+window.MotionOfflineExport={version:32,checkpointVersion,validateResume,mergeQuality,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush,codecCandidates,selectEncoder};
 })();
