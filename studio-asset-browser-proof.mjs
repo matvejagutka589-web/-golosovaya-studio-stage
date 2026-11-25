@@ -198,19 +198,33 @@ try{
     const longResult=await page.evaluate(async duration=>{
      const script='В архиве историк нашёл письмо. Он прочитал письмо. На вокзале путешественник шёл по платформе. В офисе инженер открыл дверь. В кафе друзья пожали руки. На площади зрители аплодировали.';
      const plan=window.MotionDirector.create(script,duration,{graphic:true});
-     const engine=new window.MotionEngine(document.createElement('canvas'),{duration,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
-     // 432x768 / 6fps is a long-duration diagnostic, not a Full HD output.
-     const v=await window.MotionOfflineExport.render(engine,{duration,width:432,fps:6,diagnostic:true,onProgress:(n,total)=>{if(n===1||n===total||(n-1)%60===0)console.log('LONG_QA_PROGRESS '+duration+' '+n+'/'+total);}});
+     const makeEngine=()=>new window.MotionEngine(document.createElement('canvas'),{duration,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
+     // Real 3D renderer at diagnostic resolution; exercise restart at midpoint.
+     const options={duration,width:432,fps:6,diagnostic:true,onProgress:(n,total)=>{if(n===1||n===total||(n-1)%60===0)console.log('LONG_QA_PROGRESS '+duration+' '+n+'/'+total);}};
+     let saved=null,checkpointCount=0,interrupted=false;
+     try{await window.MotionOfflineExport.render(makeEngine(),{...options,onCheckpoint:async state=>{checkpointCount++;if(state.chunks.length===duration*3){saved=structuredClone(state);throw Error('LONG_QA_RESTART');}}});}catch(e){if(String(e.message)!=='LONG_QA_RESTART')throw e;interrupted=true;}
+     if(!interrupted||saved?.chunks.length!==duration*3)throw Error('Long midpoint checkpoint missing');
+     const engine=makeEngine(),v=await window.MotionOfflineExport.render(engine,{...options,resume:saved,onCheckpoint:async()=>{checkpointCount++;}});
+     if(v.metrics.resumedFrames!==duration*3||checkpointCount!==duration/5||engine._rendererUsed!=='three-asset-v1')throw Error('Long checkpoint restart contract');
      if(v.count!==duration*6||v.quality?.checkedFrames!==duration*6||v.metrics.peakQueue>v.metrics.queueLimit)throw Error('Long frame contract');
      const mix=await window.MotionAudioMixer.renderMix({plan,duration,music:'tension',sfx:'cinematic'});
      if(!mix?.blob?.size||mix.seconds!==duration||mix.notes<3||!(mix.peak>0&&mix.peak<=1))throw Error('Long soundtrack contract');
-     const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-     return {video:btoa(binary),frames:v.count,quality:v.quality,metrics:v.metrics,mix:{seconds:mix.seconds,peak:mix.peak,notes:mix.notes,cues:mix.cues}};
+     const pack=async blob=>{const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary);};
+     return {video:await pack(v.blob),sound:await pack(mix.blob),frames:v.count,checkpointCount,quality:v.quality,metrics:v.metrics,mix:{seconds:mix.seconds,peak:mix.peak,notes:mix.notes,cues:mix.cues}};
     },duration);
     const file=dest+'/long-diagnostic-'+duration+'.webm';await writeFile(file,Buffer.from(longResult.video,'base64'));
     const meta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',file],{encoding:'utf8',timeout:90000})),v=meta.streams[0];
     if(v.width!==432||v.height!==768||Number(v.nb_read_frames)!==duration*6||v.avg_frame_rate!=='6/1'||Math.abs(Number(meta.format.duration)-duration)>.15)throw Error('Long diagnostic output mismatch');
-    const {video,...stats}=longResult;report.longExports.push({duration,diagnosticOnly:true,...stats});console.log('STUDIO_LONG_EXPORT',JSON.stringify(report.longExports.at(-1)));await rm(file,{force:true});
+    const audio=dest+'/long-diagnostic-'+duration+'.wav',mp4=dest+'/long-diagnostic-'+duration+'.mp4';
+    await writeFile(audio,Buffer.from(longResult.sound,'base64'));
+    try{
+     // Keep native 6 fps here. Upscaling/duplicating frames is not a 30fps proof.
+     execFileSync('ffmpeg',['-v','error','-xerror','-y','-i',file,'-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-t',String(duration),'-movflags','+faststart',mp4],{timeout:90000});
+     const decoded=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate,duration:format=duration','-of','json',mp4],{encoding:'utf8',timeout:90000}));
+     const video=decoded.streams.find(s=>s.codec_type==='video'),sound=decoded.streams.find(s=>s.codec_type==='audio');
+     if(!video||video.codec_name!=='h264'||video.width!==432||video.height!==768||video.avg_frame_rate!=='6/1'||Number(video.nb_read_frames)!==duration*6||sound?.codec_name!=='aac'||!(Number(sound.nb_read_frames)>0)||Math.abs(Number(sound.duration)-duration)>.2||Math.abs(Number(decoded.format.duration)-duration)>.15)throw Error('Long diagnostic MP4 mismatch');
+     const {video:encoded,sound:track,...stats}=longResult;report.longExports.push({duration,diagnosticOnly:true,filename:'long-diagnostic-'+duration+'.mp4',...stats,decoded});console.log('STUDIO_LONG_EXPORT',JSON.stringify(report.longExports.at(-1)));
+    }finally{await rm(file,{force:true});await rm(audio,{force:true});}
    }
   }
   report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0&&(process.env.STUDIO_FULLHD_QA==='0'||(report.fullQualityVerified&&report.mp4?.ok));
