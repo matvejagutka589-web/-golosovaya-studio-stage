@@ -224,6 +224,7 @@ function actionFrom(text,mode){
 function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
 // V12: deterministic scene composition. Keep actors in frame while varying visual
 // framing of repeated shots; avoid semantic changes to actions, location and story.
+const handsAction=action=>['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone','check-watch'].includes(action);
 function composeShots(scenes,seed){
  const positions=[-18,0,18,-10,12],cameras=['push','drift','track','pull'];
  for(let i=0;i<scenes.length;i++){
@@ -286,11 +287,12 @@ function composeShots(scenes,seed){
    else if(sameAction&&previous?.composition?.coverage==='medium'&&hands)coverage='hands';
    if(!sameAction&&i>0&&previous?.location!==scene.location&&coverage==='medium')coverage='wide';
   }
-  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit,coverage};
+  const cinema=interaction?'interaction':travel?'follow':collective?'establish':reaction?'reaction':handsAction(action)?'detail':!sameLocation&&i>0?'establish':i===0?'hook':'observe';
+  scene.composition={horizontal,vertical,zoom,tilt,hook:i===0,lens,detailPair,intent,edit,coverage,cinema};
  }
  for(let i=0;i<scenes.length;){
   const first=scenes[i];let j=i+1;
-  if(first.pair||['action','evidence','device'].includes(first.semantic?.mode))while(j<scenes.length&&scenes[j].beat===first.beat&&scenes[j].location===first.location&&scenes[j].variant===first.variant&&scenes[j].pair===first.pair&&(first.pair||scenes[j].semantic?.mode===first.semantic?.mode&&scenes[j].pose===first.pose))j++;
+  if(first.pair||['action','evidence','device','street','chase','letter','phone','dialogue'].includes(first.semantic?.mode))while(j<scenes.length&&scenes[j].beat===first.beat&&scenes[j].location===first.location&&scenes[j].variant===first.variant&&scenes[j].pair===first.pair&&(first.pair||scenes[j].semantic?.mode===first.semantic?.mode&&scenes[j].pose===first.pose))j++;
   if(j-i>1){
    const start=first.start,end=scenes[j-1].end;
    for(let k=i;k<j;k++){scenes[k].composition.eventStart=start;scenes[k].composition.eventEnd=end;}
