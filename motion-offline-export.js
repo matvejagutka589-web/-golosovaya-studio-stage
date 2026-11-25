@@ -69,7 +69,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
- const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
+ const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
@@ -77,7 +77,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
-   const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);if(monitor)monitor.check(engine,i);metrics.drawMs+=performance.now()-drawStart;
+   const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);metrics.drawMs+=performance.now()-drawStart;const qaStart=performance.now();if(monitor)monitor.check(engine,i);metrics.qualityMs+=performance.now()-qaStart;
    const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
    const encodeStart=performance.now(),frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
    try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}

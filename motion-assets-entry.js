@@ -294,17 +294,23 @@ const GradeShader={
  uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge,filmContrast,backgroundGain,blurScale,filmGrain,filmShoulder,shadowLift;
  uniform vec2 pixel;uniform vec3 tint,shadowTint,highlightTint;varying vec2 uv0;
  float distanceAt(vec2 p){float d=texture2D(depthMap,p).r;return nearPlane*farPlane/max(farPlane-d*(farPlane-nearPlane),.0001);}
+ const vec2 rings[8]=vec2[8](vec2(1.,0.),vec2(.70710678,.70710678),vec2(0.,1.),vec2(-.70710678,.70710678),vec2(-1.,0.),vec2(-.70710678,-.70710678),vec2(0.,-1.),vec2(.70710678,-.70710678));
  void main(){
   vec3 c=texture2D(tDiffuse,uv0).rgb;
+  float z=0.;
+  if(hasDepth>.5&&(aperture>.01||backgroundGain<.999))z=distanceAt(uv0);
   if(hasDepth>.5&&aperture>.01){
-   float z=distanceAt(uv0);
    float coc=clamp(abs(z-focusDistance)/max(z,.2),0.,1.);
    float radius=smoothstep(.045,.65,coc)*aperture*5.5*blurScale;
    if(radius>.35){
     vec3 sum=c*3.;float weights=3.;
     for(int i=0;i<8;i++){
-     float angle=float(i)*.78539816;
-     vec2 q=clamp(uv0+vec2(cos(angle),sin(angle))*pixel*radius,vec2(.001),vec2(.999));
+     #ifdef STUDIO_REFERENCE_GRADE
+      float angle=float(i)*.78539816;vec2 direction=vec2(cos(angle),sin(angle));
+     #else
+      vec2 direction=rings[i];
+     #endif
+     vec2 q=clamp(uv0+direction*pixel*radius,vec2(.001),vec2(.999));
      float sampleZ=distanceAt(q);
      float w=1.-smoothstep(.10,.38,abs(sampleZ-z)/max(z,.3));
      sum+=texture2D(tDiffuse,q).rgb*w;weights+=w;
@@ -314,7 +320,7 @@ const GradeShader={
   }
   float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,saturation)*tint;
   if(filmContrast>1.001){float lum=max(.0001,dot(c,vec3(.2126,.7152,.0722)));float gradeL=.18*pow(lum/.18,filmContrast);c*=clamp(gradeL/lum,.72,1.24);c*=mix(shadowTint,highlightTint,smoothstep(.05,.65,lum));}
-  if(hasDepth>.5&&backgroundGain<.999){float farMix=smoothstep(1.4,6.0,distanceAt(uv0)-focusDistance);c*=mix(1.,backgroundGain,farMix);}
+  if(hasDepth>.5&&backgroundGain<.999){float farMix=smoothstep(1.4,6.0,z-focusDistance);c*=mix(1.,backgroundGain,farMix);}
   vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));
   if(filmShoulder>0.){float hi=max(0.,dot(c,vec3(.2126,.7152,.0722))-.72);c*=1./(1.+filmShoulder*hi);}
   if(shadowLift>0.){float lum=dot(c,vec3(.2126,.7152,.0722));c+=vec3(shadowLift*(1.-smoothstep(.01,.22,lum)));}
@@ -324,6 +330,7 @@ const GradeShader={
 };
 class LensGradePass extends ShaderPass{
  constructor(){super(GradeShader);this.depthActive=false;}
+ setReference(enabled){const defines=this.material.defines||(this.material.defines={});if(!!defines.STUDIO_REFERENCE_GRADE===!!enabled)return;if(enabled)defines.STUDIO_REFERENCE_GRADE=1;else delete defines.STUDIO_REFERENCE_GRADE;this.material.needsUpdate=true;}
  render(renderer,write,read,delta,mask){
   const depth=read.depthTexture;this.depthActive=!!depth;
   this.uniforms.depthMap.value=depth||read.texture;this.uniforms.hasDepth.value=depth?1:0;
@@ -372,9 +379,9 @@ class World{
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
   this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;this.lastPhysical=null;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
-  this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
+  const aspect=w/h,angle=fov*180/Math.PI;if(this.camera.aspect!==aspect||this.camera.fov!==angle){this.camera.aspect=aspect;this.camera.fov=angle;this.camera.updateProjectionMatrix();}this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateMatrixWorld(true);
   this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
-  this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
+  if(!this.scene.background?.isColor)this.scene.background=new T.Color(sky);else this.scene.background.set(sky);if(!this.scene.fog)this.scene.fog=new T.Fog(sky,10,35);else{this.scene.fog.color.set(sky);this.scene.fog.near=10;this.scene.fog.far=35;}this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
   for(const c of this.characters.values())c.used=false;
  }
  focusAt(point){const depth=-v(point).applyMatrix4(this.camera.matrixWorldInverse).z;this.grade.uniforms.focusDistance.value=clamp(depth,this.camera.near,this.camera.far);}
@@ -430,10 +437,11 @@ class World{
   else if(id==='beach'){for(const side of [-1,1])put('tree-palmdetailedtall',[side*2.5,0,-2.7],3.6,side*.4);put('rock-largec',[-1.8,0,-.5],.45,.4);}
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
+ shadowExtent(n){const camera=this.key.shadow.camera;if(camera.left!==-n||camera.right!==n||camera.top!==n||camera.bottom!==-n){Object.assign(camera,{left:-n,right:n,top:n,bottom:-n});camera.updateProjectionMatrix();}}
  staticSet(id,build){
-  this.location=id;setWetness.value=0;this.lastLighting=null;this.scene.environment=this.env.texture;this.key.shadow.normalBias=.035;this.key.shadow.camera.left=-5;this.key.shadow.camera.right=5;this.key.shadow.camera.top=5;this.key.shadow.camera.bottom=-5;this.key.shadow.camera.updateProjectionMatrix();const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
+  this.location=id;setWetness.value=0;this.lastLighting=null;this.scene.environment=this.env.texture;this.key.shadow.normalBias=.035;const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
   const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);g.blurScale.value=1;g.filmGrain.value=0;g.filmShoulder.value=0;g.shadowLift.value=0;
-  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);const r=reflectionProfile(id,this.weather);this.lastLighting={...r,contacts:0};this.scene.environment=this.skyProbe(r.probe);this.scene.environmentIntensity*=r.environment;setWetness.value=r.wetness;this.key.shadow.normalBias=r.shadowBias;Object.assign(this.key.shadow.camera,{left:-r.shadowExtent,right:r.shadowExtent,top:r.shadowExtent,bottom:-r.shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
+  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);const r=reflectionProfile(id,this.weather);this.lastLighting={...r,contacts:0};this.scene.environment=this.skyProbe(r.probe);this.scene.environmentIntensity*=r.environment;setWetness.value=r.wetness;this.key.shadow.normalBias=r.shadowBias;this.shadowExtent(r.shadowExtent);}else this.shadowExtent(5);
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id,era)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.detailCounts.set(setKey,architectural?drawArchitecturalDetails(this,id,era):0);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
