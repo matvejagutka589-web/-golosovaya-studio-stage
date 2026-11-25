@@ -2,7 +2,8 @@
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 const PI=Math.PI;
-export function performance(pose,t,p,seated=false){
+export const enhancedActions=['point','gesture','wave','stop','salute','shrug','cross-arms','clap','applaud','push','pull','phone','type-phone','check-watch','stretch','nod','listen','explain','think','hammer','sweep'];
+export function performance(pose,t,p,seated=false,variant=0,enhanced=false){
  p=clamp(p);const wave=Math.sin(t*2.1),breath=Math.sin(t*2.4)*.007,base=seated?.77:1.10;
  const q={hands:{},grips:{},head:[0,.04*wave,0],torso:[0,.025*wave,0],object:null};
  const hand=(side,x,y,z,grip='relaxed')=>{q.hands[side]=[x,y,z];q.grips[side]=grip};
@@ -20,7 +21,32 @@ export function performance(pose,t,p,seated=false){
  case 'gesture':q.head=[.035,.10*wave,.035*wave];q.torso=[0,.05*wave,0];break;
  case 'recoil':q.head=[-.14,.05,-.08];q.torso=[-.14,0,0];break;
  }
+ if(enhanced){
+  const phase=(Number(variant)||0)*.71,beat=Math.sin(t*2.7+phase),amp=.25+.75*smooth(p/.18)*smooth((1-p)/.20),swing=Math.sin(t*5.2+phase),Y=seated?.82:1.12;
+  const move=(s,x,y,z,grip='relaxed')=>hand(s,s*.25+(x-s*.25)*amp,Y-.18+(y-(Y-.18))*amp,.08+(z-.08)*amp,grip);
+  switch(pose){
+  case 'point':move(1,.24,Y+.16,.54,'point');q.head=[-.025,.13,0];q.torso=[.015,.13*amp,0];break;
+  case 'explain':case 'gesture':move(1,.26+.07*beat,Y+.08+.08*swing,.33+.04*beat,'open');move(-1,-.28,Y-.05-.05*beat,.23,'open');q.torso=[.02,.09*beat,0];break;
+  case 'wave':move(1,.39,Y+.34+.035*swing,.20,'open');q.head=[-.04,.08*beat,.05];q.torso=[0,.04*beat,-.04];break;
+  case 'stop':move(1,.24,Y+.22,.43,'open');q.torso=[-.035,.02,0];break;
+  case 'salute':move(1,.24,Y+.48,.18,'flat');q.head=[-.035,0,0];q.torso=[-.035,0,0];break;
+  case 'shrug':for(const s of [-1,1])move(s,s*.42,Y+.08,.21,'open');q.torso=[-.05,0,.035*beat];q.head=[-.04,.05,.08*beat];break;
+  case 'cross-arms':move(1,-.14,Y+.02,.20,'relaxed');move(-1,.14,Y+.10,.24,'relaxed');q.torso=[-.035,.025,0];break;
+  case 'clap':case 'applaud':{const gap=.045+.145*(.5+.5*Math.cos(t*12+phase));for(const s of [-1,1])move(s,s*gap,Y+.12,.33,'flat');q.torso=[.025,0,.025*beat];break;}
+  case 'push':for(const s of [-1,1])move(s,s*.22,Y+.02,.34+.18*smooth(p),'open');q.torso=[.13*amp,0,0];break;
+  case 'pull':for(const s of [-1,1])move(s,s*.12,Y+.04,.48-.26*smooth(p),'grasp');q.torso=[-.12*amp,0,0];break;
+  case 'phone':move(1,.16,Y+.43,.12,'camera');q.object={kind:'phone',anchor:1,ear:true};q.head=[.045,-.08,-.07];break;
+  case 'type-phone':move(-1,-.07,Y+.02,.29,'camera');move(1,.025+.018*swing,Y+.04,.33,'point');q.object={kind:'phone',anchor:-1};q.head=[.26,0,0];break;
+  case 'check-watch':move(-1,-.10,Y+.07,.27,'relaxed');q.head=[.29,-.10,0];break;
+  case 'stretch':for(const s of [-1,1])move(s,s*.34,Math.min(1.91,Y+.67),.12,'open');q.torso=[-.09,0,0];break;
+  case 'nod':q.head=[.10*Math.sin(t*3.4+phase),.025*beat,0];break;
+  case 'listen':q.head=[.025+.025*beat,.06,.065];q.torso=[.025,0,0];break;
+  case 'think':move(1,.07,Y+.29,.23,'relaxed');q.head=[.10,-.07,.06];break;
+  case 'hammer':move(1,.22,Y+.10+.20*(.5+.5*swing),.35,'grasp');q.object={kind:'hammer',anchor:1};q.torso=[.09+.04*swing,.04*beat,0];break;
+  case 'sweep':{const dx=.17*beat;move(-1,-.12+dx,Y+.08,.29,'grasp');move(1,.12+dx,Y-.16,.39,'grasp');q.object={kind:'broom',anchor:'both'};q.torso=[.13,.13*beat,0];break;}
+  }
+ }
  return q;
 }
-export const gripCurl={relaxed:.22,open:.03,book:.32,pinch:.58,pen:.64,type:.34,camera:.65,box:.28,flat:.06,grasp:.53};
+export const gripCurl={relaxed:.22,open:.03,book:.32,pinch:.58,pen:.64,type:.34,camera:.65,box:.28,flat:.06,grasp:.53,point:.72};
 export function stridePhase(distance,pose){return Math.max(0,distance)/(pose==='run'?.95:.68)}

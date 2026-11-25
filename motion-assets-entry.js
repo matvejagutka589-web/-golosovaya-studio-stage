@@ -151,7 +151,7 @@ function gripHand(c,side,kind,forward){
  for(let f=0;f<chains.length;f++){const chain=chains[f];for(let j=0;j<Math.min(3,chain.length-1);j++){
   const bone=chain[j],child=chain[j+1],p=bone.getWorldPosition(new T.Vector3()),direction=child.getWorldPosition(new T.Vector3()).sub(p),length=direction.length();
   if(length<1e-6)continue;
-  const bend=curl*(f===4?.65:j===0?.68:1.02);
+  const bend=(kind==='point'&&f===0?.025:curl)*(f===4?.65:j===0?.68:1.02);
   const target=p.clone().add(direction.normalize().multiplyScalar(Math.cos(bend)*length)).addScaledVector(palm,Math.sin(bend)*length);
   rotateToward(bone,child,target,.9);
  }}
@@ -310,7 +310,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
   this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -388,7 +388,7 @@ class World{
   const id=this.lens.realisticPilot?'pilot/'+pickRealistic(variant,this.location,pose):choose(this.location,variant,pose),wardrobe=this.lens.realisticPilot?realisticWardrobe(this.location):'original',key=id+'|'+variant+'|'+wardrobe+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
-  const profile=performance(pose,t,p,seated);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
+  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){
@@ -425,6 +425,10 @@ class World{
   if(kind==='pen'){const h=hands[1];this.rod([h[0],h[1]+.05,h[2]],[h[0]+.025,h[1]-.055,h[2]+.035],.012,'#314c60');}
   if(kind==='camera'){this.box([at[0],at[1]+.025,at[2]],[.20,.12,.10],'#283b46',yaw);this.rod([at[0],at[1]+.025,at[2]],[at[0]+Math.sin(yaw)*.105,at[1]+.025,at[2]+Math.cos(yaw)*.105],.095,'#465d66');}
   if(kind==='box')this.box([at[0],at[1]+.025,at[2]+.03],[.34,.22,.23],'#96774e',yaw);
+  if(kind==='phone'){const h=hands[profile.object.anchor],forward=[Math.sin(yaw),0,Math.cos(yaw)],o=[h[0]+forward[0]*.024,h[1]+.045,h[2]+forward[2]*.024];this.box(o,[.071,.145,.012],'#242c32',yaw);this.box([o[0]+forward[0]*.008,o[1],o[2]+forward[2]*.008],[.060,.125,.005],'#627f89',yaw);}
+  if(kind==='hammer'){const h=hands[1];this.rod([h[0],h[1]-.065,h[2]],[h[0],h[1]+.18,h[2]],.034,'#806447');this.box([h[0],h[1]+.18,h[2]],[.18,.06,.055],'#465d66',yaw);}
+  if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}
+  if(c.realistic){this.lastAction={pose,variant,targets:profile.hands,actual:hands,kind:kind||null};}
   return {hands};
  }
  finish(){
