@@ -54,22 +54,56 @@ async function boundedFlush(encoder,check,timeout=45000,clock=()=>Date.now(),pau
  while(!done){check();if(clock()-start>=timeout)throw Error('Видеокодек не завершил запись за отведённое время');await pause();}
  check();if(error)throw error;
 }
+function codecCandidates(spec,diagnostic=false){
+ const base={width:spec.width,height:spec.height,bitrate:spec.bitrate,framerate:spec.fps,latencyMode:'quality'};
+ const preferences=diagnostic?['no-preference','prefer-software']:['prefer-hardware','no-preference','prefer-software'];
+ return preferences.flatMap(hardwareAcceleration=>['vp8','vp09.00.40.08'].map(codec=>({...base,codec,hardwareAcceleration})));
+}
+// An advertised supported configuration is not sufficient on mobile:
+ // exercise the encoder with actual frames before spending minutes rendering.
+async function selectEncoder(spec,{diagnostic=false,support,probe,check=()=>{}}){
+ const attempts=[];
+ for(const config of codecCandidates(spec,diagnostic)){
+  check();let stage='support';
+  try{
+   if(!(await support(config))?.supported){attempts.push({codec:config.codec,preference:config.hardwareAcceleration,result:'unsupported'});continue;}
+   check();stage='probe';await probe(config);check();
+   attempts.push({codec:config.codec,preference:config.hardwareAcceleration,result:'passed'});
+   return {config,codec:config.codec==='vp8'?'vp8':'vp9',attempts};
+  }catch(error){check();attempts.push({codec:config.codec,preference:config.hardwareAcceleration,result:stage+'-failed'});}
+ }
+ throw Error('На устройстве нет видеокодека, прошедшего пробное кодирование');
+}
+async function probeEncoder(config,check){
+ const canvas=document.createElement('canvas');canvas.width=config.width;canvas.height=config.height;
+ const c=canvas.getContext('2d',{alpha:false});if(!c)throw Error('Пробный кадр недоступен');
+ const output=[];let failure=null;
+ const encoder=new VideoEncoder({output(chunk){output.push({timestamp:chunk.timestamp,key:chunk.type==='key',bytes:chunk.byteLength});},error(e){failure=e;}});
+ const guard=()=>{check();if(failure)throw failure;};
+ try{
+  encoder.configure(config);
+  for(let i=0;i<3;i++){
+   guard();c.fillStyle=i===1?'#67899e':'#35475b';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#e1b889';c.fillRect(30+i*35,30,150,150);
+   const timestamp=Math.round(i*1e6/config.framerate),end=Math.round((i+1)*1e6/config.framerate),frame=new VideoFrame(canvas,{timestamp,duration:end-timestamp});
+   try{encoder.encode(frame,{keyFrame:i===0});}finally{frame.close();}
+  }
+  await boundedFlush(encoder,guard,8000);
+  output.sort((a,b)=>a.timestamp-b.timestamp);
+  if(output.length!==3||!output[0].key||output.some((x,i)=>x.timestamp!==Math.round(i*1e6/config.framerate)||x.bytes<=0))throw Error('Пробное кодирование потеряло кадры');
+ }finally{if(encoder.state!=='closed')encoder.close();canvas.width=canvas.height=1;}
+}
 async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
  const {height,count,bitrate}=exportSpec(duration,width,fps,diagnostic);
- let config,codec;
- for(const candidate of ['vp8','vp09.00.40.08']){
-  const test={codec:candidate,width,height,bitrate,framerate:fps,latencyMode:'quality'};
-  try{const supported=await VideoEncoder.isConfigSupported(test);if(supported.supported){config=test;codec=candidate==='vp8'?'vp8':'vp9';break}}catch{}
- }
- if(!config)throw Error('На устройстве нет подходящего видеокодека');
+ const checkCancelled=()=>{if(cancelled())throw Error('Экспорт отменён');};
+ const probeStarted=performance.now(),selection=await selectEncoder({width,height,bitrate,fps},{diagnostic,support:c=>VideoEncoder.isConfigSupported(c),probe:c=>probeEncoder(c,checkCancelled),check:checkCancelled}),{config,codec}=selection,probeMs=performance.now()-probeStarted;
  const chunks=[],limit=queueLimit(width,window.navigator?.deviceMemory);let failure,totalBytes=0;
  const encoder=new VideoEncoder({output(chunk){
   const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);totalBytes+=data.length;
   if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
- const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
+ const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={probeMs,encoderPreference:config.hardwareAcceleration,codecAttempts:selection.attempts,drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
@@ -95,5 +129,5 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   chunks.length=0;return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.ready){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
-window.MotionOfflineExport={version:30,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush};
+window.MotionOfflineExport={version:31,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush,codecCandidates,selectEncoder};
 })();

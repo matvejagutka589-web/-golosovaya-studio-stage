@@ -177,6 +177,7 @@ try{
    if(!res.ok)throw Error('Full HD MP4 '+res.status+' '+(await res.text()).slice(0,160));
    const result=Buffer.from(await res.arrayBuffer());await writeFile(mp4,result);
    const mp4Info=probe(mp4);verify(mp4Info,'h264');const audio=mp4Info.streams.find(s=>s.codec_type==='audio'&&s.codec_name==='aac');if(!audio||Number(audio.nb_read_frames)<100)throw Error('Full HD AAC missing');
+   if(!hd.metrics.codecAttempts?.some(x=>x.result==='passed')||!Number.isFinite(hd.metrics.probeMs))throw Error('Native encoder probe missing');console.log('STUDIO_ENCODER_PROBE',JSON.stringify({attempts:hd.metrics.codecAttempts,preference:hd.metrics.encoderPreference,probeMs:hd.metrics.probeMs}));
    report.fullQualityVerified=true;report.fullHD={name:'realistic-fullhd.webm',width:1080,height:1920,frames:180,fps:'30/1',uniqueFrames:unique,quality:hd.quality,metrics:hd.metrics,wallMs:Date.now()-started};report.mp4={ok:true,file:'realistic-fullhd.mp4',width:1080,height:1920,frames:180,fps:'30/1',audio:'aac',speech:'local espeak-ng QA fixture',peak:hd.peak,notes:hd.notes,cues:hd.cues,bytes:result.length};console.log('STUDIO_FULLHD_AUDIO',JSON.stringify({video:report.fullHD,mp4:report.mp4}));
   }
   // Optional long-duration real renderer test; deliberately opt-in because
