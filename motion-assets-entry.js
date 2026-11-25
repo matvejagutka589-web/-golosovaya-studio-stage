@@ -13,7 +13,7 @@ import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe} from './studio-realistic-cast.mjs';
-import {setSurface,applySetMaterial} from './studio-set-materials.mjs';
+import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
 import {cinemaLighting} from './studio-cinema-light.mjs';
@@ -313,7 +313,7 @@ class World{
   this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   this.camera.aspect=w/h;this.camera.fov=fov*180/Math.PI;this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
-  this.lens=lens||{};const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
+  this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
   this.scene.background=new T.Color(sky);this.scene.fog=new T.Fog(sky,10,35);this.weather=light?.weather||'clear';this.key.position.copy(v(target).add(v(key).normalize().multiplyScalar(8)));this.key.target.position.copy(v(target));this.key.color.setRGB(...(light?.warm||[1,1,1]));this.hemi.color.setRGB(...(light?.fill||[1,1,1]));this.dynamicRoot.clear();this.dest=this.dynamicRoot;this.ordinal=0;
   for(const c of this.characters.values())c.used=false;
  }
