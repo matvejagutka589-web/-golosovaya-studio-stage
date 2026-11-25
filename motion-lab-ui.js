@@ -190,23 +190,23 @@ $('demo-v15').onclick=()=>{
 
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
 $('seek').oninput=()=>{if(recording)return;const was=playing;stop();time=Number($('seek').value);render();if(was)start(time)};
-$('voice').onchange=async e=>{
- const file=e.target.files?.[0];if(!file)return;
+async function loadVoice(file){
+ if(!file)return false;
  if(recording||converterBusy){setStatus('Дождись завершения экспорта.');return;}
  if(file.size>38e6){setStatus('Аудио должно быть меньше 38 МБ');return}
- const uploadId=++voiceUploadId;voiceFile=null;let envelopeProcessed=false;voiceMetrics=null;stop();engine.setOptions({voiceEnvelope:null});
+ const uploadId=++voiceUploadId;voiceFile=null;let envelopeProcessed=false,metadataResolve;const metadata=new Promise(resolve=>{metadataResolve=resolve});voiceMetrics=null;stop();engine.setOptions({voiceEnvelope:null});
  if(sourceUrl)URL.revokeObjectURL(sourceUrl);
  sourceUrl=URL.createObjectURL(file);voiceAudio=new Audio(sourceUrl);voiceAudio.preload='auto';
  voiceAudio.onloadedmetadata=()=>{
-  if(uploadId!==voiceUploadId)return;
+  if(uploadId!==voiceUploadId){metadataResolve(false);return;}
   if(!Number.isFinite(voiceAudio.duration)||voiceAudio.duration<6||voiceAudio.duration>60){
-   setStatus('Для этой версии длительность голоса должна быть 6–60 секунд.');voiceAudio=null;return;
+   setStatus('Для этой версии длительность голоса должна быть 6–60 секунд.');voiceAudio=null;metadataResolve(false);return;
   }
   voiceFile=file;setDuration(Math.min(60,Math.ceil(voiceAudio.duration*10)/10));
   engine.setOptions({captions:makeCaptions($('script').value,duration)});
-  setStatus(envelopeProcessed?'Голос загружен, движение рта по громкости готово (без фонемного липсинка).':'Голос загружен. Анализирую громкость для движения рта…');render();
+  setStatus(envelopeProcessed?'Голос загружен, движение рта по громкости готово (без фонемного липсинка).':'Голос загружен. Анализирую громкость для движения рта…');render();metadataResolve(true);
  };
- voiceAudio.onerror=()=>{if(uploadId===voiceUploadId){voiceFile=null;voiceAudio=null;setStatus('Аудиофайл не воспроизводится в этом браузере.')}};
+ voiceAudio.onerror=()=>{if(uploadId===voiceUploadId){voiceFile=null;voiceAudio=null;setStatus('Аудиофайл не воспроизводится в этом браузере.')}metadataResolve(false)};
  try{
   const ctx=new(window.AudioContext||window.webkitAudioContext)();
   let envelope,decoded;
@@ -224,7 +224,9 @@ $('voice').onchange=async e=>{
  }catch(error){
   if(uploadId===voiceUploadId)setStatus('Голос загружен. Анализ рта недоступен в этом браузере — видео можно экспортировать.');
  }
-};
+ return await Promise.race([metadata,new Promise(resolve=>setTimeout(()=>resolve(false),12000))]);
+}
+$('voice').onchange=e=>loadVoice(e.target.files?.[0]);
 $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>500000){setStatus('SRT слишком большой');return}const lines=readSrt(await f.text());if(!lines.length){setStatus('В SRT не найдены подходящие таймкоды');return}hasSrt=true;engine.setOptions({captions:lines});setStatus(`Загружено титров: ${lines.length}. Используются точные таймкоды.`);render()};
 function runPreflight(){
  const recovery=window.MotionQuality.repair(engine.options.plan,{
@@ -402,6 +404,50 @@ $('batchProof').onclick=()=>runBatch(3);
 if($('batchSix'))$('batchSix').onclick=()=>runBatch(6);
 if($('batchTen'))$('batchTen').onclick=()=>runBatch(10);
 $('batchAll').onclick=()=>runBatch(20);
+let voicePipelineController=null;
+const voicePipelineNote=s=>{$('voicePipelineStatus').textContent=s;};
+$('voicePipelineCancel').onclick=()=>voicePipelineController?.abort();
+$('voicePipeline').onclick=async()=>{
+ if(voicePipelineController||recording||offlineBusy||converterBusy)return;
+ const key=$('access').value.trim(),script=normalizeText($('script').value);
+ if(key.length<24||!script){voicePipelineNote('Введите код доступа и сценарий.');return;}
+ const tab=window.open('about:blank','_blank');if(!tab){voicePipelineNote('Разрешите открытие новой вкладки для передачи голоса.');return;}
+ tab.opener=null;
+ const ctrl=new AbortController(),signal=ctrl.signal;voicePipelineController=ctrl;
+ $('voicePipeline').disabled=true;$('voicePipelineCancel').disabled=false;
+ const pause=()=>new Promise(resolve=>setTimeout(resolve,1800));
+ try{
+  const projectId=crypto.randomUUID(),headers={'x-video-access':key},query='?projectId='+encodeURIComponent(projectId);
+  const issue=await fetch('/api/video/voice-handoff/create'+query,{method:'POST',headers,signal,cache:'no-store'});
+  if(!issue.ok)throw Error('Не удалось открыть канал передачи: HTTP '+issue.status);
+  const grant=await issue.json();if(!/^[a-f0-9]{64}$/.test(grant.ticket))throw Error('Некорректное разрешение');
+  const target=new URL('/voice-handoff.html',location.origin);target.hash=new URLSearchParams({ticket:grant.ticket,script,mode:'motion'}).toString();
+  tab.location.href=target.href;
+  voicePipelineNote('Создайте озвучку в Голосовой и передайте её через открывшуюся вкладку. Studio автоматически продолжит после получения файла.');
+  const end=Date.now()+Math.min(1800,Number(grant.expiresInSeconds)||1800)*1000;
+  let file=null;
+  while(Date.now()<end&&!signal.aborted){
+   const res=await fetch('/api/video/voice-handoff/motion-voice'+query,{headers,signal,cache:'no-store'});
+   if(res.status===202){await pause();continue;}
+   if(!res.ok)throw Error('Получение голоса: HTTP '+res.status);
+   const blob=await res.blob();if(blob.size<80||blob.size>38e6)throw Error('Неверный размер голоса');
+   file=new File([blob],'golosovaya-voice',{type:blob.type});break;
+  }
+  if(signal.aborted)throw Error('Ожидание отменено');
+  if(!file)throw Error('Срок действия передачи истёк');
+  if(normalizeText($('script').value)!==script||$('access').value.trim()!==key)throw Error('Сценарий или код изменились. Запустите передачу заново.');
+  if(recording||offlineBusy||converterBusy)throw Error('Другой экспорт уже выполняется');
+  voicePipelineNote('Голос получен. Проверяем длительность и строим сцены.');
+  if(!(await loadVoice(file))||voiceFile!==file)throw Error('Не удалось прочитать озвучку (нужно 6–60 секунд)');
+  if(signal.aborted)throw Error('Ожидание отменено');
+  if(normalizeText($('script').value)!==script)throw Error('Сценарий изменился');
+  $('voicePipelineCancel').disabled=true;
+  voicePipelineNote('Озвучка подключена. Начинается экспорт; прогресс отображается ниже.');
+  await exportOffline(true);
+  voicePipelineNote(mp4Url?'Готовый MP4 доступен в результатах.':'Проверьте состояние экспорта и отчёт.');
+ }catch(e){voicePipelineNote(signal.aborted?'Ожидание отменено.':String(e.message||e).slice(0,180));}
+ finally{voicePipelineController=null;$('voicePipeline').disabled=false;$('voicePipelineCancel').disabled=true;}
+};
 $('offlineExport').onclick=()=>exportOffline(false);
 $('autoMP4').onclick=()=>exportOffline(true);
 $('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||!(await ensureAssets()))return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}

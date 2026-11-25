@@ -867,6 +867,17 @@ const server=http.createServer(async (req,res)=>{
           expiresInSeconds:item.expiresInSeconds,uploadPage:'/voice-handoff.html#ticket='+item.token,
           projectId:id,externalAIRequests:0,requiresProviderApiKey:false});
       }
+      if(action==='motion-voice'&&req.method==='GET'){
+        if(!authed(req))return fail(res,401,'Неверный код доступа');
+        const id=url.searchParams.get('projectId');
+        if(!matchId(id))return fail(res,400,'Неверный идентификатор проекта');
+        const p=store(id),file=p.files.voice;
+        if(!file||p.voiceSource!=='uploaded')return json(res,202,{ready:false});
+        const info=await stat(file).catch(()=>null);
+        if(!info?.isFile()||info.size<80||info.size>38e6)return fail(res,422,'Файл озвучки недоступен или превышает 38 МБ');
+        const ext=path.extname(file).toLowerCase(),types={'.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.opus':'audio/ogg','.flac':'audio/flac','.aac':'audio/aac','.webm':'audio/webm'};
+        res.writeHead(200,{'Content-Type':types[ext]||'application/octet-stream','Content-Length':info.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});createReadStream(file).pipe(res);return;
+      }
       if(action==='complete'&&req.method==='POST'){
         // Cross-origin is restricted to the original published voice app.
         // Standalone browser transfer on this origin has no Origin header.
