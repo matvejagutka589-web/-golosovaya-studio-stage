@@ -18,3 +18,16 @@ export async function inspectMotionMedia(file,{timeoutMs=40000}={}){
  try{await new Promise((resolve,reject)=>{child.stdout.on('data',b=>{out+=b;if(out.length>32000)child.kill('SIGKILL');});child.stderr.on('data',b=>{err=(err+String(b)).slice(-2000);});child.on('error',reject);child.on('close',code=>code===0&&!err.trim()?resolve():reject(Error(timedOut?'Проверка видео превысила лимит времени':'Ошибка декодирования видео')));});return JSON.parse(out);}
  finally{clearTimeout(timer);}
 }
+
+export function conversionProfiles(nativeFrames){
+ return [{name:'standard',preset:'veryfast',nativeClock:false},{name:'recovery',preset:'veryfast',nativeClock:nativeFrames!==null}];
+}
+export async function verifiedConversion({nativeFrames,encode,verify,reset,canRetry=()=>true}){
+ const attempts=[];
+ for(const profile of conversionProfiles(nativeFrames)){
+  if(attempts.length&&!canRetry())break;
+  try{if(attempts.length)await reset();await encode(profile);const media=await verify();return {media,attempts:attempts.length+1,profile:profile.name};}
+  catch(error){attempts.push(String(error?.message||error).slice(0,160));}
+ }
+ throw Error('Проверенный MP4 не создан: '+attempts.join(' / ').slice(0,200));
+}
