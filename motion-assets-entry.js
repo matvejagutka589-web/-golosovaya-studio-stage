@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { resolveRig,rigCoverage } from './studio-rig-map.mjs';
 import {scenery} from './studio-scenery-catalog.mjs';
-import {performance,gripCurl,stridePhase} from './studio-performance.mjs';
+import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirection} from './studio-performance.mjs';
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
@@ -113,8 +113,8 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const mixer=new T.AnimationMixer(root),clips=new Map(g.animations.map(c=>[c.name,c]));
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
- holder.updateMatrixWorld(true);const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,appearance,clothingMaterials,materialDetail,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
+ return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -406,7 +406,7 @@ class World{
   }
   c.holder.updateMatrixWorld(true);
   if(c.realistic&&this.lens.gaitExperiment&&!seated&&['walk','march','sneak'].includes(pose)){this.lastGait=groundWalk(c,x,z,yaw,distance,pose);}
-  const worldPoint=local=>{const q=v(local).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};
+  const worldPoint=local=>{const q=v(profilePoint(local,c.armAxis)).applyAxisAngle(new T.Vector3(0,1,0),yaw);return [x+q.x,q.y,z+q.z];};const actionTargets={};
   for(const side of [-1,1]){
    const explicit=targets?.[side]||(side===contactSide?target:null);
    const dest=explicit||(profile.hands[side]?worldPoint(profile.hands[side]):null);
@@ -414,9 +414,11 @@ class World{
    if(dest){
     // Reach the wrist behind the desired palm contact, not the contact itself.
     if(c.realistic&&explicit&&contactDirection){const error=reachPalm(c,side,dest,grip,contactDirection);this.lastContacts.push({side,error,target:dest,actual:palmCenter(c,side),id:c.id});continue;}
-    const toward=explicit&&interaction?new T.Vector3(-side*Math.cos(yaw),.05,side*Math.sin(yaw)):new T.Vector3(Math.sin(yaw),grip==='book'?.13:0,Math.cos(yaw));
-    const wristGoal=v(dest).addScaledVector(toward,-.035);
-    reach(c.arms[side],wristGoal.toArray(),[side*Math.cos(yaw),-.8,-side*Math.sin(yaw)]);
+    const direction=c.realistic&&!explicit?handDirection(pose,side,c.armAxis):null;
+    const toward=direction?v(direction).applyAxisAngle(new T.Vector3(0,1,0),yaw).normalize():explicit&&interaction?new T.Vector3(-side*Math.cos(yaw),.05,side*Math.sin(yaw)):new T.Vector3(Math.sin(yaw),grip==='book'?.13:0,Math.cos(yaw));
+    const wristGoal=v(dest).addScaledVector(toward,-.035),lateral=side*(!explicit?c.armAxis:1);
+    if(!explicit)actionTargets[side]=dest;
+    reach(c.arms[side],wristGoal.toArray(),[lateral*Math.cos(yaw),-.8,-lateral*Math.sin(yaw)]);
     gripHand(c,side,grip,toward.toArray());
    }
   }
@@ -432,7 +434,7 @@ class World{
   if(kind==='phone'){const h=hands[profile.object.anchor],forward=[Math.sin(yaw),0,Math.cos(yaw)],o=[h[0]+forward[0]*.024,h[1]+.045,h[2]+forward[2]*.024];this.box(o,[.071,.145,.012],'#242c32',yaw);this.box([o[0]+forward[0]*.008,o[1],o[2]+forward[2]*.008],[.060,.125,.005],'#627f89',yaw);}
   if(kind==='hammer'){const h=hands[1];this.rod([h[0],h[1]-.065,h[2]],[h[0],h[1]+.18,h[2]],.034,'#806447');this.box([h[0],h[1]+.18,h[2]],[.18,.06,.055],'#465d66',yaw);}
   if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}
-  if(c.realistic){this.lastAction={pose,variant,targets:profile.hands,actual:hands,kind:kind||null};}
+  if(c.realistic){this.lastAction={pose,variant,armAxis:c.armAxis,targets:profile.hands,worldTargets:actionTargets,actual:hands,kind:kind||null};}
   return {hands};
  }
  ambient(id,t,weather,allowPeople,seed){

@@ -41,12 +41,27 @@ export function performance(pose,t,p,seated=false,variant=0,enhanced=false){
   case 'stretch':for(const s of [-1,1])move(s,s*.34,Math.min(1.91,Y+.67),.12,'open');q.torso=[-.09,0,0];break;
   case 'nod':q.head=[.10*Math.sin(t*3.4+phase),.025*beat,0];break;
   case 'listen':q.head=[.025+.025*beat,.06,.065];q.torso=[.025,0,0];break;
-  case 'think':move(1,.07,Y+.29,.23,'relaxed');q.head=[.10,-.07,.06];break;
+  case 'think':move(1,.10,Y+.31,.145,'chin');q.head=[.08,-.07,.06];break;
   case 'hammer':move(1,.22,Y+.10+.20*(.5+.5*swing),.35,'grasp');q.object={kind:'hammer',anchor:1};q.torso=[.09+.04*swing,.04*beat,0];break;
   case 'sweep':{const dx=.17*beat;move(-1,-.12+dx,Y+.08,.29,'grasp');move(1,.12+dx,Y-.16,.39,'grasp');q.object={kind:'broom',anchor:'both'};q.torso=[.13,.13*beat,0];break;}
   }
  }
  return q;
 }
-export const gripCurl={relaxed:.22,open:.03,book:.32,pinch:.58,pen:.64,type:.34,camera:.65,box:.28,flat:.06,grasp:.53,point:.72};
+export const gripCurl={relaxed:.22,open:.03,book:.32,pinch:.58,pen:.64,type:.34,camera:.65,box:.28,flat:.06,grasp:.53,point:.72,chin:.43};
 export function stridePhase(distance,pose){return Math.max(0,distance)/(pose==='run'?.95:.68)}
+
+// Model-local right/left differs among imported skeletons. Infer the
+// anatomical lateral axis from the neutral shoulders, never from a clip.
+export function anatomicalSign(leftX,rightX){return Number.isFinite(leftX)&&Number.isFinite(rightX)&&Math.abs(rightX-leftX)>.015?Math.sign(rightX-leftX):1;}
+export function profilePoint(local,axis=1){return [local[0]*axis,local[1],local[2]];}
+export function handDirection(pose,side,axis=1){
+ if(side===1&&pose==='think')return [-.24*axis,.94,.12];
+ if(side===1&&pose==='phone')return [-.16*axis,.98,.04];
+ if(side===1&&pose==='wave')return [.18*axis,.96,.12];
+ if(side===1&&pose==='stop')return [0,.98,.15];
+ if(side===1&&pose==='salute')return [-.85*axis,.42,.12];
+ if(pose==='clap'||pose==='applaud')return [-side*.84*axis,.12,.50];
+ if(pose==='stretch')return [side*.13*axis,.98,.10];
+ return null;
+}
