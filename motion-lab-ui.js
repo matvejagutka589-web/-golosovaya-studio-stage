@@ -249,8 +249,8 @@ $('qaCheck').onclick=async()=>{
 };
 let converterBusy=false,offlineBusy=false,mp4Url=null;
 async function exportOffline(autoMP4=false,expected=null){
- if(recording||offlineBusy||converterBusy||voiceLoadPending||!(await ensureAssets()))return false;
- if(recording||offlineBusy||converterBusy||voiceLoadPending)return false;
+ if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring||!(await ensureAssets()))return false;
+ if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
  if(expected&&(normalizeText($('script').value)!==expected.script||$('access').value.trim()!==expected.key||voiceFile!==expected.file)){setStatus('Данные проекта изменились, экспорт остановлен.');return false;}
  const accessSnapshot=$('access').value.trim(),voiceSnapshot=voiceFile,musicSnapshot=$('musicStyle')?.value||'auto',sfxSnapshot=$('sfx').value,mixPreset=$('voiceMix').value;
  if(voiceAudio&&!voiceSnapshot){setStatus('Дождись проверки длительности озвучки.');return;}
@@ -516,7 +516,7 @@ $('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||!(await 
  finally{for(const track of [...(stream?.getTracks()||[]),...(combined?.getTracks()||[])])track.stop();recording=false;$('export').disabled=false;$('cancel').disabled=true;exportVoice?.pause();if(exportVoice)exportVoice.src='';try{await ctx?.close()}catch{};engine.setResolution(432,768);render()}
 };
 $('cancel').onclick=()=>{cancelRequested=true;if(offlineBusy){setStatus('Отмена покадрового экспорта…');return}recording=false;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись остановлена. Неполный файл не будет опубликован.')};
-async function convertMP4(key){if(!recorded||converterBusy)return;if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;$('mp4').disabled=true;setStatus('Конвертация в MP4 через FFmpeg.');try{
+async function convertMP4(key){if(!recorded||recordFormat==='mp4'||converterBusy)return false;if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;$('mp4').disabled=true;setStatus('Конвертация в MP4 через FFmpeg.');try{
  const headers={'Content-Type':recorded.type.split(';')[0],'x-video-access':key};let body=recorded;
  if(recordedVoice){headers['Content-Type']='application/octet-stream';headers['x-studio-video-bytes']=String(recorded.size);body=new Blob([recorded,recordedVoice],{type:'application/octet-stream'});}
  const res=await fetch('/api/video/motion-lab/convert',{method:'POST',headers,body});
@@ -564,7 +564,7 @@ async function restoreDraft({automatic=false}={}){
  try{
   const [d,r]=await Promise.all([draftIO('readonly',s=>s.get('draft')),draftIO('readonly',s=>s.get('result'))]);
   if(!d.ok||!r.ok){draftNote('Локальное хранилище недоступно.');return false;}
-  if(automatic&&revision!==draftRevision)return false;
+  if(automatic&&revision!==draftRevision){draftNote('Новые изменения сохранены вместо старой копии.');return false;}
   const state=d.value,checkpoint=r.value;
   if(state?.version===1){
    stop();
@@ -587,7 +587,7 @@ async function restoreDraft({automatic=false}={}){
   }
   draftNote(state||checkpoint?'Локальная копия восстановлена. Последний экспорт может относиться к более ранней версии сценария.':'Сохранённого проекта пока нет.');
   return !!(state||checkpoint);
- }finally{draftRestoring=false;draftEnabled=true;}
+ }finally{draftRestoring=false;draftEnabled=true;if(automatic&&revision!==draftRevision)queueDraft();}
 }
 for(const id of draftFields){$(id)?.addEventListener('input',queueDraft);$(id)?.addEventListener('change',queueDraft);}
 for(const id of ['apply','reset','demo-v8','demo-v14','demo-v15'])$(id)?.addEventListener('click',queueDraft);

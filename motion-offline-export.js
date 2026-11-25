@@ -62,10 +62,10 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
  const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
- const monitor=window.MotionQuality?.frameMonitor?.();
+ let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
-  encoder.configure(config);engine.setResolution(width,height);
+  monitor=window.MotionQuality?.frameMonitor?.();encoder.configure(config);engine.setResolution(width,height);
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
@@ -83,7 +83,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   const blob=mux(chunks,{width,height,fps,codec});
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
   chunks.length=0;return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
- }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d')window.StudioAsset3D?.world()?.releaseExportBuffers?.(original.width,original.height);}
+ }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.ready){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
 window.MotionOfflineExport={version:28,render,mux,assertRenderer,drainQueue,queueLimit};
 })();
