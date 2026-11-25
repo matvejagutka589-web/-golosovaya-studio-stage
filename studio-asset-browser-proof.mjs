@@ -43,7 +43,7 @@ try{
    const plan=window.MotionDirector.create('В офисе инженер спросил механика. Механик ответил. Инженер улыбнулся.',6,{graphic:true});
    const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
    const v=await window.MotionOfflineExport.render(e,{duration:6,width:432,fps:6,diagnostic:true});
-   if(v.quality?.checkedFrames!==36||v.count!==36)throw Error('Incomplete per-frame gate');
+   if(v.quality?.checkedFrames!==36||v.count!==36||v.metrics.peakQueue>v.metrics.queueLimit)throw Error('Incomplete frame gate or queue overflow');
    const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));
    return {samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
   });

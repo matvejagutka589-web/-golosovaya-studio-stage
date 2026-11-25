@@ -38,26 +38,31 @@ function choose(id,variant,pose){
  if(id==='basement')return female?'Female/Adventurer':'Male/Casual_Hoodie';
  return female?'Female/Casual':variant%2?'Male/Casual_Hoodie':'Male/Casual_2';
 }
+async function boundedLoad(items,limit,load){
+ for(let i=0;i<items.length;i+=limit)await Promise.all(items.slice(i,i+limit).map(load));
+}
+const mobileBudget=()=>Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator?.deviceMemory)<=4;
+let realisticPending=null;
 async function prepare(){
  if(ready)return;
  if(!pending)pending=(async()=>{
-  await Promise.all(outfits.map(async id=>{
+  await boundedLoad(outfits,mobileBudget()?2:4,async id=>{if(cache.has(id))return;
    const g=await loader.loadAsync(base+id+'.glb');let skins=0;g.scene.traverse(o=>{if(o.isSkinnedMesh)skins++;});
    if(!skins||!g.animations.some(c=>c.name==='Idle')||!g.animations.some(c=>c.name==='Walk'))throw Error('Invalid rig or animations: '+id);
    cache.set(id,g);
-  }));
-  await Promise.all(scenery.map(async ({id})=>{const g=await loader.loadAsync(base+'props/'+id+'.glb');g.scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g.scene),size=b.getSize(new T.Vector3());if(!Number.isFinite(size.y)||size.y<.001||size.x<.001||size.z<.001)throw Error('Invalid scenery bounds '+id);propCache.set(id,{root:g.scene,box:b,size});}));
+  });
+  await boundedLoad(scenery,mobileBudget()?2:4,async ({id})=>{if(propCache.has(id))return;const g=await loader.loadAsync(base+'props/'+id+'.glb');g.scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g.scene),size=b.getSize(new T.Vector3());if(!Number.isFinite(size.y)||size.y<.001||size.x<.001||size.z<.001)throw Error('Invalid scenery bounds '+id);propCache.set(id,{root:g.scene,box:b,size});});
   ready=true;
- })().catch(e=>{pending=null;cache.clear();propCache.clear();throw e;});
+ })().catch(e=>{pending=null;throw e;});
  return pending;
 }
 async function prepareRealistic(){
  // Limit concurrent decode and texture uploads on mobile devices.
- for(let i=0;i<realisticCast.length;i+=2)await Promise.all(realisticCast.slice(i,i+2).map(async ([name])=>{
+ if(!realisticPending)realisticPending=boundedLoad(realisticCast,mobileBudget()?1:2,async ([name])=>{
   const id='pilot/'+name;if(cache.has(id))return;const g=await loader.loadAsync(base+id+'.glb');
   let morphs=0;g.scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary)morphs+=Object.keys(o.morphTargetDictionary).length;});
   if(!morphs||!g.animations.some(x=>x.name==='Idle'))throw Error('Pilot lacks face or animation');cache.set(id,g);
- }));
+ }).finally(()=>{realisticPending=null;});return realisticPending;
 }
 function mapBones(root){
  const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
@@ -324,7 +329,7 @@ class World{
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
-  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
+  this.sets=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.poolLastUsed=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
   const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
@@ -358,7 +363,7 @@ class World{
   const key=geometry.uuid+'|'+(Array.isArray(material)?material.map(x=>x.uuid).join(','):material.uuid),i=this.meshCursor.get(key)||0;
   let pool=this.meshPools.get(key);if(!pool){pool=[];this.meshPools.set(key,pool);}
   let o=pool[i];if(!o){o=new T.Mesh(geometry,material);pool.push(o);this.frameStats.meshAllocations++;}else this.frameStats.meshReuses++;
-  this.meshCursor.set(key,i+1);o.matrixAutoUpdate=true;o.position.set(0,0,0);o.quaternion.identity();o.scale.set(1,1,1);o.visible=true;o.castShadow=true;o.receiveShadow=true;return o;
+  this.meshCursor.set(key,i+1);this.poolLastUsed.set(key,this.frameStats.frames);o.matrixAutoUpdate=true;o.position.set(0,0,0);o.quaternion.identity();o.scale.set(1,1,1);o.visible=true;o.castShadow=true;o.receiveShadow=true;return o;
  }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
   const kind=this.lens?.realisticPilot&&this.dest!==this.dynamicRoot?setSurface(this.location,p,s,type):null;const o=this.mesh(this.geom(type),this.mat(col,type,unlit,kind));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
@@ -490,10 +495,16 @@ class World{
   this.lastAction=savedAction;this.lastGait=savedGait;this.lastPhysical=savedPhysical;this.lastContacts=savedContacts;
   this.lastAmbient={people:plan.people.map(a=>({x:a.x,z:a.z,variant:a.variant})),vehicles:plan.vehicles,grass:plan.grass.length};
  }
+ releaseExportBuffers(width=432,height=768){
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<16||height<16)return;
+  if(this.canvas.width!==width||this.canvas.height!==height){this.renderer.setSize(width,height,false);this.composer.setSize(width,height);}
+  this.dynamicRoot.clear();this.meshPools.clear();this.meshCursor.clear();this.poolLastUsed.clear();
+ }
  finish(){
   // Keep at most 16 live cloned rigs, reuse across frames; shared imported
   // geometry/textures belong to the asset library, never dispose them here.
   if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
+  if(this.frameStats.frames%120===0)for(const [key,pool] of this.meshPools){if(!this.meshCursor.has(key)&&this.frameStats.frames-(this.poolLastUsed.get(key)||0)>120){this.meshPools.delete(key);this.poolLastUsed.delete(key);}else if(pool.length>(this.meshCursor.get(key)||0)+16&&this.meshCursor.has(key))pool.length=this.meshCursor.get(key)+8;}
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }

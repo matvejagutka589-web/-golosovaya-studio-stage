@@ -268,7 +268,7 @@ async function exportOffline(autoMP4=false,expected=null){
    onProgress:(done,total)=>{setStatus('Покадровая отрисовка без звука: '+done+' / '+total);$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
   if(cancelRequested)return;
   recorded=result.blob;recordedVoice=voiceSnapshot;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
-  const a=document.createElement('a');a.href=activeUrl;a.download='golosovaya-offline-'+Date.now()+'.webm';a.textContent='Скачать видео без звука (WebM)';$('result').append(a);$('result').style.display='block';$('mp4').disabled=false;
+  const a=document.createElement('a');a.href=activeUrl;a.download='golosovaya-offline-'+Date.now()+'.webm';a.textContent='Скачать видео без звука (WebM)';$('result').append(a);$('result').style.display='block';$('mp4').disabled=true;
   setStatus('Созданы все '+result.count+' кадров, '+result.fps+' FPS, '+result.width+'×'+result.height+'. '+(recordedVoice?'Голос будет добавлен при конвертации MP4.':'Экспорт без звука. MP4 доступен через конвертацию.'));
   if(result.quality){$('qaReport').style.display='block';$('qaReport').textContent+='\nПроверено при экспорте: '+result.quality.checkedFrames+' / '+result.count+' кадров. '+(result.quality.warnings.length?'Замечания: '+result.quality.warnings.join('; '):'Критических дефектов нет.');}
   if(autoMP4||voiceSnapshot||musicSnapshot!=='off'||sfxSnapshot!=='off'){
@@ -278,7 +278,7 @@ async function exportOffline(autoMP4=false,expected=null){
    recordedVoice=audio?.blob||null;
    if(audio){$('qaReport').textContent+='\nЗвуковая дорожка: '+audio.seconds.toFixed(2)+' с · нот '+audio.notes+' · эффектов '+audio.cues+' · пик '+audio.peak.toFixed(3);}
   }
-  await saveCheckpoint({video:recorded,audio:recordedVoice,format:'webm'});
+  await saveCheckpoint({video:recorded,audio:recordedVoice,format:'webm'});$('mp4').disabled=false;
   if(cancelRequested)return false;
   if(autoMP4){$('cancel').disabled=true;return await convertMP4(accessSnapshot)}
   return true;
