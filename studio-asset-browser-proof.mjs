@@ -91,7 +91,19 @@ try{
   await draftPage.reload({waitUntil:'load'});
   await draftPage.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('восстановлена'),null,{timeout:30000});
   if(await draftPage.inputValue('#script')!=='Тест локального восстановления'||await draftPage.inputValue('#musicStyle')!=='off'||await draftPage.inputValue('#access')!=='')throw Error('Draft restore failed or credentials retained');
-  await draftPage.close();report.localDraft={ok:true,credentialsStored:false};
+  // Simulate a completed render and a failed mixer without spending another
+  // Full HD render. The separate native proof still uses the real encoder.
+  await draftPage.evaluate(async()=>{
+   const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('golosovaya-motion-project-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+   await new Promise((resolve,reject)=>{const tx=db.transaction('checkpoints','readwrite');tx.objectStore('checkpoints').put({version:1,video:new Blob([new Uint8Array(2048)],{type:'video/webm'}),audio:null,mix:{duration:6,plan:window.MotionDirector.create('Тест.',6,{graphic:true}),music:'warm',sfx:'off',preset:'auto'},format:'webm'},'result');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+  });
+  await draftPage.reload({waitUntil:'load'});await draftPage.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('звук ещё не сведён'),null,{timeout:30000});
+  await draftPage.fill('#access','local-test-secret-not-a-valid-key');
+  await draftPage.evaluate(()=>{window.MotionAudioMixer.renderMix=async()=>{throw Error('QA synthetic mixer failure');};});
+  await draftPage.click('#mp4');
+  await draftPage.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Видео сохранено. Ошибка сведения'),null,{timeout:10000});
+  if(await draftPage.locator('#mp4').isDisabled()||!await draftPage.locator('#result a').count())throw Error('Recoverable export was lost');
+  await draftPage.close();report.localDraft={ok:true,credentialsStored:false,mixFailureRecoverable:true};
   // Full-resolution, real 30 fps acceptance; local synthetic Russian speech,
   // not a claim about the separately hosted voice application's quality.
   if(process.env.STUDIO_FULLHD_QA!=='0'){
