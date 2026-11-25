@@ -13,3 +13,17 @@ export function cinemaLighting(id,weather='clear'){
  if(sunset){p.keyPos=[-5.7,2.9,2.2];p.shadow=[.93,.98,1.05];p.highlight=[1.06,1.02,.91];}
  return p;
 }
+
+// Resolution-independent lens footprint. Keep blur and texture detail
+// comparable between preview and export without increasing sample count.
+export function filmFinish(id,weather,height=768,hdr=true){
+ const dark=['basement','alley','garage','server-room','warehouse'].includes(id),warm=['archive','library','cafe'].includes(id),out=['station','bridge','mountain','beach','square','river','forest','park'].includes(id);
+ const h=Number.isFinite(height)?height:768;
+ return {blurScale:Math.max(.65,Math.min(2.5,h/768)),grain:dark?.012:warm?.009:.006,shoulder:hdr?(dark?.08:warm?.10:.075):0,shadowLift:dark?.009:.004,weather:weather==='fog'||weather==='snow'?.90:1,clothBump:out?.0018:.0014};
+}
+export function actorMaterialProfile(label,location,hasNormal=false,hasUV=true){
+ const n=String(label||'').replace(/\.\d+$/,'');
+ if(/^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers)$/i.test(n))return {kind:'cloth',roughness:.79,metalness:0,bump:!hasNormal&&hasUV?filmFinish(location,'clear').clothBump:0};
+ if(/^Skin_(original|formal|shirt|tee)$/i.test(n))return {kind:'skin',roughness:.62,metalness:0,bump:0};
+ return null;
+}

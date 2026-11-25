@@ -16,7 +16,7 @@ import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClot
 import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
-import {cinemaLighting} from './studio-cinema-light.mjs';
+import {cinemaLighting,filmFinish,actorMaterialProfile} from './studio-cinema-light.mjs';
 import {buildArchitecture} from './studio-architecture.mjs';
 import {buildOutdoor,ambientPlan,drawAmbient} from './studio-outdoor.mjs';
 
@@ -87,6 +87,7 @@ function reach(arm,target,pole){
  rotateToward(upper,fore,elbow,1);rotateToward(fore,hand,endGoal,1);
  return hand.getWorldPosition(new T.Vector3()).toArray();
 }
+let actorFabric=null;
 function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
  const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
@@ -100,12 +101,12 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const box=new T.Box3().setFromObject(root),height=box.max.y-box.min.y;
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
  root.position.y-=box.min.y;holder.scale.setScalar((appearance?.height??(1.73+(variant%5-2)*.035))/height);
- let skins=0,clothingMaterials=0;
+ let skins=0,clothingMaterials=0,materialDetail={cloth:0,skin:0,bump:0};
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(appearance&&o.visible&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));c.roughness=Math.max(c.roughness,.70);clothingMaterials++;}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
+  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv);if(p){materialDetail[p.kind]++;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):clamp(c.roughness,.48,.76);c.metalness=p.metalness;if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
@@ -113,7 +114,7 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,appearance,clothingMaterials,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,clothingMaterials,materialDetail,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -252,11 +253,11 @@ function surface(kind){
 // Read the actual scene depth before the composer's first swap. Background
 // blur is edge-aware so a far surface cannot smear over a nearer face.
 const GradeShader={
- uniforms:{tDiffuse:{value:null},depthMap:{value:null},hasDepth:{value:0},nearPlane:{value:.08},farPlane:{value:90},focusDistance:{value:4},aperture:{value:.65},pixel:{value:new T.Vector2(1/720,1/1280)},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.085},filmContrast:{value:1},backgroundGain:{value:1},shadowTint:{value:new T.Vector3(1,1,1)},highlightTint:{value:new T.Vector3(1,1,1)}},
+ uniforms:{tDiffuse:{value:null},depthMap:{value:null},hasDepth:{value:0},nearPlane:{value:.08},farPlane:{value:90},focusDistance:{value:4},aperture:{value:.65},pixel:{value:new T.Vector2(1/720,1/1280)},tint:{value:new T.Vector3(1,1,1)},saturation:{value:1},edge:{value:.085},filmContrast:{value:1},backgroundGain:{value:1},shadowTint:{value:new T.Vector3(1,1,1)},highlightTint:{value:new T.Vector3(1,1,1)},blurScale:{value:1},filmGrain:{value:0},filmShoulder:{value:0},shadowLift:{value:0}},
  vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:`precision highp float;
  uniform sampler2D tDiffuse,depthMap;
- uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge,filmContrast,backgroundGain;
+ uniform float hasDepth,nearPlane,farPlane,focusDistance,aperture,saturation,edge,filmContrast,backgroundGain,blurScale,filmGrain,filmShoulder,shadowLift;
  uniform vec2 pixel;uniform vec3 tint,shadowTint,highlightTint;varying vec2 uv0;
  float distanceAt(vec2 p){float d=texture2D(depthMap,p).r;return nearPlane*farPlane/max(farPlane-d*(farPlane-nearPlane),.0001);}
  void main(){
@@ -264,7 +265,7 @@ const GradeShader={
   if(hasDepth>.5&&aperture>.01){
    float z=distanceAt(uv0);
    float coc=clamp(abs(z-focusDistance)/max(z,.2),0.,1.);
-   float radius=smoothstep(.045,.65,coc)*aperture*5.5;
+   float radius=smoothstep(.045,.65,coc)*aperture*5.5*blurScale;
    if(radius>.35){
     vec3 sum=c*3.;float weights=3.;
     for(int i=0;i<8;i++){
@@ -281,6 +282,9 @@ const GradeShader={
   if(filmContrast>1.001){float lum=max(.0001,dot(c,vec3(.2126,.7152,.0722)));float gradeL=.18*pow(lum/.18,filmContrast);c*=clamp(gradeL/lum,.72,1.24);c*=mix(shadowTint,highlightTint,smoothstep(.05,.65,lum));}
   if(hasDepth>.5&&backgroundGain<.999){float farMix=smoothstep(1.4,6.0,distanceAt(uv0)-focusDistance);c*=mix(1.,backgroundGain,farMix);}
   vec2 d=(uv0-.5)*vec2(.82,1.);c*=1.-edge*smoothstep(.29,.70,length(d));
+  if(filmShoulder>0.){float hi=max(0.,dot(c,vec3(.2126,.7152,.0722))-.72);c*=1./(1.+filmShoulder*hi);}
+  if(shadowLift>0.){float lum=dot(c,vec3(.2126,.7152,.0722));c+=vec3(shadowLift*(1.-smoothstep(.01,.22,lum)));}
+  if(filmGrain>0.){vec2 gp=floor(uv0*vec2(720.,1280.));float noise=fract(sin(dot(gp,vec2(12.9898,78.233)))*43758.5453)-.5;float lum=dot(c,vec3(.2126,.7152,.0722));c+=vec3(noise*filmGrain*(.30+.70*(1.-smoothstep(.22,.85,lum))));}
   gl_FragColor=vec4(max(c,vec3(0.)),1.);
  }`
 };
@@ -372,8 +376,8 @@ class World{
  }
  staticSet(id,build){
   this.location=id;const setKey=id+(this.lens.realisticPilot?'|metric':'');const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
-  const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);
-  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather);this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);}
+  const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);g.blurScale.value=1;g.filmGrain.value=0;g.filmShoulder.value=0;g.shadowLift.value=0;
+  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);}
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
