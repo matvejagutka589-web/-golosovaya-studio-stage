@@ -39,7 +39,7 @@ function choose(id,variant,pose){
  return female?'Female/Casual':variant%2?'Male/Casual_Hoodie':'Male/Casual_2';
 }
 async function boundedLoad(items,limit,load){
- for(let i=0;i<items.length;i+=limit)await Promise.all(items.slice(i,i+limit).map(load));
+ for(let i=0;i<items.length;i+=limit){const batch=await Promise.allSettled(items.slice(i,i+limit).map(item=>Promise.resolve().then(()=>load(item))));const failure=batch.find(x=>x.status==='rejected');if(failure)throw failure.reason;}
 }
 const mobileBudget=()=>Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator?.deviceMemory)<=4;
 let realisticPending=null;
@@ -103,6 +103,17 @@ function reach(arm,target,pole){
  rotateToward(upper,fore,elbow,1);rotateToward(fore,hand,endGoal,1);
  return hand.getWorldPosition(new T.Vector3()).toArray();
 }
+// Used rigs cannot be evicted. Retain recently used inactive rigs first.
+function evictionKeys(entries,limit){
+ const list=[...entries],count=Math.max(0,list.length-limit);
+ return list.filter(([,c])=>!c.used).sort((a,b)=>(a[1].lastUsed??-1)-(b[1].lastUsed??-1)).slice(0,count).map(([key])=>key);
+}
+function disposeCharacter(c){
+ c.holder.removeFromParent();c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);
+ for(const m of c.ownedMaterials)m.dispose();
+ const skeletons=new Set();c.root.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton)skeletons.add(o.skeleton);});
+ for(const skeleton of skeletons)skeleton.dispose();
+}
 let actorFabric=null;
 function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
@@ -119,11 +130,12 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
  root.position.y-=box.min.y;holder.scale.setScalar((appearance?.height??(1.73+(variant%5-2)*.035))/height);
  let skins=0,clothingMaterials=0,hairMaterials=0,materialDetail={cloth:0,skin:0,bump:0};
+ const ownedMaterials=new Set(),materialVariants=new Map();let materialSlots=0;
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
   if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{const c=m.clone();if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv);if(p){materialDetail[p.kind]++;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):clamp(c.roughness,.48,.76);c.metalness=p.metalness;if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}if(appearance&&isHairMesh(label(o))){c.color.multiply(new T.Color().setRGB(...hairTint(variant)));hairMaterials++;}}return c;}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return c;};
+  const tweak=m=>{materialSlots++;const cacheKey=m.uuid+'|'+(realistic?label(o)+'|'+Number(o.visible)+'|'+Number(!!o.geometry?.attributes?.uv):'base');const existing=materialVariants.get(cacheKey);if(existing){clothingMaterials+=existing.clothing;hairMaterials+=existing.hair;for(const k of Object.keys(materialDetail))materialDetail[k]+=existing.detail[k];return existing.material;}const before={clothing:clothingMaterials,hair:hairMaterials,detail:{...materialDetail}};const c=m.clone();ownedMaterials.add(c);const remember=()=>{materialVariants.set(cacheKey,{material:c,clothing:clothingMaterials-before.clothing,hair:hairMaterials-before.hair,detail:Object.fromEntries(Object.keys(materialDetail).map(k=>[k,materialDetail[k]-before.detail[k]]))});return c;};if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv);if(p){materialDetail[p.kind]++;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):clamp(c.roughness,.48,.76);c.metalness=p.metalness;if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}if(appearance&&isHairMesh(label(o))){c.color.multiply(new T.Color().setRGB(...hairTint(variant)));hairMaterials++;}}return remember();}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return remember();};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
@@ -132,7 +144,7 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
  const headRest=head?{p:head.getWorldPosition(new T.Vector3()),q:head.getWorldQuaternion(new T.Quaternion())}:null,chestRest=chest?{p:chest.getWorldPosition(new T.Vector3()),q:chest.getWorldQuaternion(new T.Quaternion())}:null;
- return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,ownedMaterials,materialSlots,lastUsed:-1,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -348,7 +360,7 @@ class World{
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
-  this.sets=new Map();this.detailCounts=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.poolLastUsed=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
+  this.sets=new Map();this.detailCounts=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.poolLastUsed=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0,actorAllocations:0,actorReuses:0,actorEvictions:0,peakRigs:0,materialSlots:0,ownedMaterials:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
   const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
@@ -454,7 +466,7 @@ class World{
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
   const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default'):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
-  let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
+  let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
@@ -541,11 +553,13 @@ class World{
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<16||height<16)return;
   if(this.canvas.width!==width||this.canvas.height!==height){this.renderer.setSize(width,height,false);this.composer.setSize(width,height);}
   this.dynamicRoot.clear();this.meshPools.clear();this.meshCursor.clear();this.poolLastUsed.clear();
+  if(mobileBudget()){for(const c of this.characters.values())c.used=false;this.trimCharacters(4);}
  }
+ trimCharacters(limit){for(const key of evictionKeys(this.characters,limit)){disposeCharacter(this.characters.get(key));this.characters.delete(key);this.frameStats.actorEvictions++;}}
  finish(){
-  // Keep at most 16 live cloned rigs, reuse across frames; shared imported
-  // geometry/textures belong to the asset library, never dispose them here.
-  if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
+  this.frameStats.peakRigs=Math.max(this.frameStats.peakRigs,this.characters.size);
+  this.trimCharacters(mobileBudget()?10:16);
+  this.frameStats.materialSlots=0;this.frameStats.ownedMaterials=0;for(const c of this.characters.values()){this.frameStats.materialSlots+=c.materialSlots;this.frameStats.ownedMaterials+=c.ownedMaterials.size;}
   if(this.frameStats.frames%120===0)for(const [key,pool] of this.meshPools){if(!this.meshCursor.has(key)&&this.frameStats.frames-(this.poolLastUsed.get(key)||0)>120){this.meshPools.delete(key);this.poolLastUsed.delete(key);}else if(pool.length>(this.meshCursor.get(key)||0)+16&&this.meshCursor.has(key))pool.length=this.meshCursor.get(key)+8;}
   this.contactShadows();this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
