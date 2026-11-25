@@ -457,6 +457,27 @@ function cameraFor(scene,shot,p,aspect=9/16){
 }
 // Lens blocking for the imported 1.66–1.80m characters. The lower part
 // of a portrait is reserved for captions; no fake portrait cropping.
+// Independent ensemble blocking, bounded to eight rigs for mobile export.
+// Stable variants and phase offsets survive arbitrary timeline seeks.
+function ensembleFor(kind,seed=0,t=0,p=.5,hero=0,secondary=3){
+ const modes=['march','audience','queue','meeting','dance','workers','classroom','crowd'];kind=modes.includes(kind)?kind:'crowd';seed=(Number(seed)||0)>>>0;const q=clamp(p),members=[],used=new Set();
+ const total=kind==='meeting'||kind==='classroom'||kind==='workers'?6:8;
+ const pick=i=>{let v=i===0?hero:i===1?secondary:(seed+i*7)%32;v=((Number(v)||0)%32+32)%32;while(used.has(v))v=(v+1)%32;used.add(v);return v;};
+ for(let i=0;i<total;i++){
+  const col=i%4,row=Math.floor(i/4),phase=((seed%97)*.071+i*.619)%1,shift=.08*Math.sin(t*.8+i*1.7),variant=pick(i);
+  let x=(col-1.5)*.91,z=-row*1.32,yaw=.10,pose='idle',seated=false,gaze=null,speaking=false,distance=0,emotion='neutral',localP=.35+.30*Math.sin(t*.7+phase*6.28);
+  if(kind==='classroom'){x=(i%3-1)*1.10;z=-Math.floor(i/3)*1.60;seated=true;pose=i%3===0?'listen':'write';gaze=[0,1.5,2];emotion='focus';}
+  else if(kind==='meeting'){x=(i%3-1)*1.20;z=-Math.floor(i/3)*1.35;const turn=Math.floor(t/2.8)%total;speaking=i===turn;pose=speaking?'explain':i%3===0?'nod':'listen';gaze=[(turn%3-1)*1.20,1.48,-Math.floor(turn/3)*1.35];if(!speaking){yaw=clamp((gaze[0]-x)*.24,-.42,.42);emotion='focus';}}
+  else if(kind==='workers'){x=(i%3-1)*1.12;z=-Math.floor(i/3)*1.45;pose=['lift','hammer','carry','sweep','inspect','write'][i];localP=pose==='lift'?q:localP;emotion='focus';yaw=i%2?.22:-.16;}
+  else if(kind==='march'){z+=.58*smooth(q);distance=.58*smooth(q);pose='march';localP=q;}
+  else if(kind==='queue'){x=(i%2?1:-1)*.50;z=-Math.floor(i/2)*1.02;pose=['idle','check-watch','type-phone','idle'][i%4];yaw=.10;}
+  else if(kind==='audience'){pose=i%4===0?'listen':'applaud';emotion='happy';yaw=(1.5-col)*.07;}
+  else if(kind==='dance'){x+=shift*1.6;z+=.07*Math.cos(t*1.8+i);pose='dance';emotion='happy';yaw=.18*Math.sin(t*1.6+phase*6.28);}
+  else {x+=shift;z+=.10*Math.sin(t*.9+i);pose=['gesture','idle','think','listen','wave','idle','nod','idle'][i];yaw=.18*Math.sin(t*.6+i);gaze=[0,1.48,.4];}
+  members.push({x,z,yaw,variant,pose,seated,gaze,speaking,distance,emotion,p:localP,t:kind==='march'?t:t+phase*.8});
+ }
+ return members;
+}
 function travelFor(scene,p,realistic=false){
  const pose=scene.semantic?.mode==='chase'||scene.mode==='chase'?'run':scene.pose;
  const duration=Math.max(.1,(scene.composition?.eventEnd??scene.end??6)-(scene.composition?.eventStart??scene.start??0));
@@ -472,7 +493,7 @@ function assetCameraFor(scene,shot,p,aspect=9/16,cinematic=false){
  const mode=scene.semantic?.mode||scene.mode,pose=scene.pose||'idle',f=scene.composition||{},group=mode==='group',pair=mode==='pair'||mode==='dialogue',moving=['walk','run','march','sneak'].includes(pose)||mode==='chase';
  const travel=moving?travelFor(scene,p,cinematic).x:0,contact=scene.pair,detail=!!f.detailPair,coverage=f.coverage,step=smooth(shot),phase=step-.5;
  let kind='medium',dist=3.7,angle=.19,height=1.45,fov=.65,look=[0,1.10,0],focus=[0,1.30,.08],lo=[-.44,.20,-.30],hi=[.44,1.87,.44],aperture=.68;
- if(group){kind='establishing';dist=7.5;fov=.78;angle=.08;height=2.10;look=[0,.95,-.55];focus=[0,1.10,-.45];lo=[-1.44,0,-1.55];hi=[1.44,1.87,.55];aperture=.25;}
+ if(group){kind='establishing';dist=7.5;fov=.78;angle=.08;height=2.10;look=[0,.95,-.55];focus=[0,1.10,-.45];lo=[-1.44,0,-1.55];hi=[1.44,1.87,.55];aperture=.25;if(cinematic){const queue=scene.group==='queue';lo=[-2.05,0,queue?-3.55:-2.02];hi=[2.05,1.98,scene.group==='march'?1.05:.65];look=[0,.95,queue?-1.45:-.62];focus=[0,1.1,look[2]];height=2.55;aperture=.18;}}
  else if(pair){
   const reaction=!contact&&scene.shot==='reaction',reverse=!contact&&scene.shot==='reverse',insert=detail||contact==='high-five'||(contact==='gift'&&scene.index%2===1);
   if(reaction||reverse){const side=reaction?-1:1;kind=reaction?'reaction-close':'reverse-close';dist=2.25;fov=.55;angle=side*.23;height=1.50;look=[side*.43,1.40,.06];focus=[side*.43,1.48,.12];lo=[side*.43-.30,1.00,-.27];hi=[side*.43+.30,1.86,.36];aperture=.86;}
@@ -537,10 +558,11 @@ function render(engine,seconds){
  const weather=s.atmosphere||'clear',sky=weather==='rain'?'#637987':weather==='sunset'?'#d4ad82':['basement','archive'].includes(id)?'#73736d':'#a3b6ba';
  const group=m==='group',pair=m==='pair'||m==='dialogue',moving=['walk','run','march','sneak'].includes(pose)||m==='chase';
  const asset=engine.options.characterStyle==='asset3d',camera=(asset?assetCameraFor:cameraFor)(s,shot,p,engine.canvas.width/engine.canvas.height,asset&&engine.options.realisticPilot===true);
- const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
+ engine._ensembleProof=null;const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
  set(w,id,seconds);
  const mood=asset?window.StudioAsset3D.narrativeMood(s.text||s.title,pose,s.pair,m):s.emotion;const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:mood};
- if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.78,z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z+.43],[x+side*.30,.78,z+.43],.05,'#555b58');chair(w,x,z);}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
+ if(group&&asset&&engine.options.realisticPilot===true){const members=ensembleFor(s.group,plan.seed,seconds,p,s.variant,s.secondaryVariant);for(const a of members){if(a.seated){w.box([a.x,.78,a.z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([a.x+side*.30,0,a.z+.43],[a.x+side*.30,.78,a.z+.43],.05,'#555b58');chair(w,a.x,a.z);}actor(w,{...A,...a,prop:null});}engine._ensembleProof={kind:s.group||'crowd',members};}
+ else if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.78,z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z+.43],[x+side*.30,.78,z+.43],.05,'#555b58');chair(w,x,z);}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
  else if(pair){
   const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind),exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);
   const high=kind==='high-five',pump=kind==='handshake'?Math.sin(p*Math.PI*6)*.025*q:0,yy=(high?1.58:1.23)+pump;
@@ -556,6 +578,6 @@ function render(engine,seconds){
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=asset?w.lensMode:(w.usePost?'depth-aware':'direct');engine._shotKind=camera.kind;engine._cameraProof={kind:camera.kind,eye:camera.eye,target:camera.target,maxX:camera.maxX,maxY:camera.maxY,top:camera.top,bottom:camera.bottom};
  const c=engine.c;c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(w.canvas,0,0,engine.canvas.width,engine.canvas.height);c.setTransform(engine.canvas.width/432,0,0,engine.canvas.height/768,0,0);if(['rain','fog','storm','snow','wind','embers','dust','smoke'].includes(weather)){engine.weather(seconds,{accent:'#c6dce4'},weather,'front',.65);}engine.caption(seconds,{accent:'#e5c59c',secondary:'#a9d3d1'});c.restore();engine._rendererUsed=asset?'three-asset-v1':'webgl-3d-v1';return true;
 }
-window.Motion3D={render,version:6,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting,cameraFor,assetCameraFor,travelFor};
+window.Motion3D={render,version:6,geometry,model,view,perspective,ortho,solve,gaitSample,actingArc,lighting,cameraFor,assetCameraFor,travelFor,ensembleFor};
 const E=window.MotionEngine;if(E){const draw=E.prototype.draw;E.prototype.draw=function(t){if(['3d','asset3d'].includes(this.options.characterStyle)){if(!render(this,Number(t)||0))throw Error('Нет режиссёрского плана для 3D');return;}this._rendererUsed='canvas-2d';return draw.call(this,t);};}
 })();
