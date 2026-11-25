@@ -608,7 +608,7 @@ const server=http.createServer(async (req,res)=>{
     // Public synthetic QA samples only. No user files or arbitrary paths.
     if(req.method==='GET'&&/^\/studio-visual-proof\/(?:report\.json|realistic-audit\.json|realistic-pilot\.jpg|realistic-pilot\.webm|realistic-fullhd\.(?:webm|mp4)|realistic-cast\.jpg|realistic-environment\.jpg|realistic-walk\.jpg|realistic-contact\.jpg|realistic-expressions\.jpg|realistic-actions\.jpg|realistic-looks\.jpg|realistic-camera\.jpg|studio-batch-report\.json|(?:history|mystery|science|technology|travel|friendship)\.jpg|(?:studio|diagnostic)-(?:history|mystery|science|technology|travel|friendship)\.webm)$/.test(pathname)){
       const file=new URL('.'+pathname,import.meta.url);let info;try{info=await stat(file);}catch{return fail(res,404,'Proof not available');}
-      res.writeHead(200,{'Content-Type':pathname.endsWith('.json')?'application/json':pathname.endsWith('.jpg')?'image/jpeg':'video/webm','Content-Length':info.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});createReadStream(file).pipe(res);return;
+      res.writeHead(200,{'Content-Type':pathname.endsWith('.json')?'application/json':pathname.endsWith('.jpg')?'image/jpeg':pathname.endsWith('.mp4')?'video/mp4':'video/webm','Content-Length':info.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});createReadStream(file).pipe(res);return;
     }
     // Motion Lab is a standalone code-animation canvas. No external AI requests.
     if(req.method==='GET'&&['/motion-lab.html','/motion-engine.js','/motion-director.js','/motion-lab-ui.js','/motion-cinema.js','/motion-soundscape.js','/motion-audio-mixer.js','/motion-quality.js','/motion-offline-export.js','/motion-3d.js','/motion-assets.bundle.js'].includes(pathname)){
