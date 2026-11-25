@@ -1,3 +1,5 @@
+import {connectVideoWorkspace} from './video-workspace.js';
+import {installVoiceStudioBridge} from './voice-studio-bridge.mjs';
 import {fishDirection} from './fish-models.js';
 import {cloneDefaults,cleanClonePcm} from './clone-audio.js';
 import {singleVoiceScript} from './script-flow.js';
@@ -45,6 +47,10 @@ const workers = new SpeechWorkers();
 let powerTools;
 let activeTask;
 let renderedAudio;
+let videoWorkspace;
+let studioBridge;
+let studioTake;
+let studioTrack;
 let renderRevision = 0;
 let mastering = false;
 let encodingMp3 = false;
@@ -437,6 +443,11 @@ function updateTrack() {
     if (error) get('master-status').textContent = 'Мастеринг не запустился. Доступна исходная дорожка.';
     showTrack(audio,active);
     window.dispatchEvent(new CustomEvent('studio-track-updated'));
+    videoWorkspace?.narrationReady(active, audio);
+    if (active===studioTake&&studioBridge.state==='ready') {
+      studioTrack=audio;
+      transferStudioTrack();
+    }
   }
   if (preset === 'none' && (bed==='none' || !level)) apply(raw);
   else {
@@ -743,6 +754,14 @@ function signature(config) {
   return JSON.stringify({...settings,voices:voices.map(voice => voice?.id)});
 }
 
+async function transferStudioTrack() {
+  const retry=get('video-bridge-retry');
+  retry.hidden=true;
+  if (!studioTrack||take!==studioTake||studioBridge?.state!=='ready') return;
+  await studioBridge.transfer(studioTrack);
+  retry.hidden=studioBridge.state!=='ready'||take!==studioTake;
+}
+
 async function generateTrack(resume = false) {
   if (busy) return;
   const config = readConfiguration();
@@ -811,6 +830,16 @@ async function generateTrack(resume = false) {
     }
     const created = Date.now();
     take = {...config,music:selectedMusic,id:checkpointId,created,parts,master:config.studioMaster || 'studio'};
+    if (studioBridge?.state==='ready') {
+      const normalize=text=>text.trim().replace(/\s+/g,' ');
+      if (normalize(config.script)===normalize(studioBridge.script)) {
+        studioTake=take;
+        studioTrack=undefined;
+      } else {
+        get('video-transfer-status').hidden=false;
+        get('video-transfer-status').textContent='Сценарий изменился. Чтобы звук совпадал с видео, начни передачу заново из Studio.';
+      }
+    }
     montageStatus('');
     updateTrack();
     showFragments();
@@ -1190,15 +1219,18 @@ async function showHistory() {
 }
 
 function setView(next) {
-  if(!['editor','library','history','projects','pricing','account','admin'].includes(next))return;
+  if(!['editor','video','library','history','projects','pricing','account','admin'].includes(next))return;
   history.replaceState(null,'',location.pathname+location.search+(next==='editor'?'':'#'+next));
+  const changed = view !== next;
   view = next;
   document.body.dataset.view=next;
+  if (changed && next === 'video') window.scrollTo(0,0);
   for (const button of document.querySelectorAll('[data-view]')) {
     if (button.dataset.view === view) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
-  for (const name of ['editor','library','history','projects','pricing','account','admin']) get(name + '-view').hidden = name !== view;
+  for (const name of ['editor','video','library','history','projects','pricing','account','admin']) get(name + '-view').hidden = name !== view;
+  videoWorkspace?.show(view === 'video');
   if (view === 'history') showHistory();
   if (view === 'projects') projects.refresh();
   if(view==='admin')loadDashboard();
@@ -1625,9 +1657,39 @@ initializeGrowth();initializeMiniPlayer(player);
 initializeAccount();
 initializeAudition();
 for(const id of ['generation-quality','allow-reserve'])get(id).addEventListener('change',()=>{updateCount();saveDraft();});
-window.addEventListener('account-change',()=>{selectedMusic=undefined;paragraphVoices=[];get('paragraph-mode').checked=false;get('music-upload').value='';get('music-status').textContent='';stopTask();workers.stop();clearTrack();get('history-list').replaceChildren();interrupted=undefined;script.value='';dictionary.value='';get('import-old-draft').hidden=!(localStorage.getItem('golosovaya-draft-v2:guest')||localStorage.getItem('golosovaya-draft-v1'));if(!loadDraft())updateMode(defaultVoice);updateCount();checkPending();});
-const initialView=location.hash.slice(1);if(['editor','library','history','projects','pricing','account','admin'].includes(initialView))setView(initialView);
-window.addEventListener('hashchange',()=>{const next=location.hash.slice(1)||'editor';if(['editor','library','history','projects','pricing','account','admin'].includes(next))setView(next);});
+window.addEventListener('account-change',()=>{videoWorkspace?.reset();selectedMusic=undefined;paragraphVoices=[];get('paragraph-mode').checked=false;get('music-upload').value='';get('music-status').textContent='';stopTask();workers.stop();clearTrack();get('history-list').replaceChildren();interrupted=undefined;script.value='';dictionary.value='';get('import-old-draft').hidden=!(localStorage.getItem('golosovaya-draft-v2:guest')||localStorage.getItem('golosovaya-draft-v1'));if(!loadDraft())updateMode(defaultVoice);updateCount();checkPending();});
+videoWorkspace = connectVideoWorkspace({
+  setView,
+  read: () => ({
+    script: script.value.trim(),
+    duration: get('tiktok-mode').checked ? Number(get('tiktok-target').value) : undefined,
+    voices: readConfiguration().voices,
+    take,
+    audio: fileUrl && player.getAttribute('src') === fileUrl ? renderedAudio : null
+  }),
+  narrate(text, duration) {
+    if (busy) return false;
+    if (text && text !== script.value.trim()) {
+      clearTrack();
+      script.value = text;
+      updateCount();
+    }
+    if (duration) {
+      const goal = [15, 30, 60].find(target => target >= duration) || 60;
+      get('tiktok-mode').checked = true;
+      get('tiktok-target').value = String(goal);
+      updateCount();
+    }
+    saveDraft();
+    setView('editor');
+    script.focus();
+    indicate('Выбери голос и нажми «Озвучить». Готовая дорожка откроется в видео.');
+    return true;
+  },
+  toWav: makeWav
+});
+const initialView=location.hash.slice(1);if(['editor','video','library','history','projects','pricing','account','admin'].includes(initialView))setView(initialView);
+window.addEventListener('hashchange',()=>{const next=location.hash.slice(1)||'editor';if(['editor','video','library','history','projects','pricing','account','admin'].includes(next))setView(next);});
 showGap('gap');
 if (matchMedia('(max-width:760px)').matches) get('editor-tools').open = false;
 if (campaignEntry) document.body.classList.add('campaign-entry');
@@ -1639,6 +1701,23 @@ if (!loadDraft()) {
   }
   updateMode(defaultVoice);
 }
+studioBridge=installVoiceStudioBridge({
+  setScript(text) {
+    projects.setCurrent(undefined);
+    script.value=text;
+    editedSinceLoad=true;
+    refreshParagraphs();
+    updateCount();
+    setView('editor');
+    get('video-bridge-status').hidden=false;
+    get('video-bridge-status').textContent='Сценарий из Studio открыт. Выбери голос и запусти озвучку для передачи.';
+  },
+  note(text) {
+    get('video-transfer-status').hidden=false;
+    get('video-transfer-status').textContent=text;
+  }
+});
+get('video-bridge-retry').addEventListener('click',transferStudioTrack);
 if(tiktokEntry){get('hero-title').textContent='Озвучка для TikTok, которая держит до конца';get('hero-description').textContent='Цепляй с первой фразы. Управляй ритмом, добавляй субтитры и экспортируй готовую историю в CapCut.';get('tiktok-quick-test').hidden=false;get('tiktok-mode').checked=true;get('editor-master').value='tiktok';setGap('gap',150);updateMode();}
 countEvent('visit');
 

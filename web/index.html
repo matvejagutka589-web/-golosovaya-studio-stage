@@ -10,6 +10,7 @@
   <title>Голосовая — ИИ-озвучка для видео</title>
   <link rel="icon" href="./icon.png">
   <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./workspace.css">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0b0d0c">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -25,26 +26,35 @@
         <span class="logomark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         Голосовая<span class="brand-period">.</span>
       </a>
-      <span class="top-label">Студия озвучки <span id="release-badge" class="beta-badge">Ранний доступ</span></span>
+      <span class="top-label">Студия <span id="release-badge" class="beta-badge" hidden>Ранний доступ</span></span>
       <div class="top-account"><button id="balance-chip" type="button" class="token-chip" hidden></button><button id="account-open" type="button" class="outline-button">Войти</button></div>
     </div>
   </header>
   <main class="page">
     <section class="hero">
       <div class="hero-copy">
-        <h1 id="hero-title">Истории, которые<br><em>хочется слушать.</em></h1>
-        <p id="hero-description">Пять характеров. Твой сценарий. Студийный звук для историй, подкастов и коротких видео.</p>
-        <div class="hero-eyebrow"><span class="connection-dot"></span> ТВОЙ ГОЛОС. ТВОЙ СТИЛЬ. ТВОЯ ИСТОРИЯ.</div><div class="hero-actions"><a class="primary hero-start" href="#editor">Создать первую озвучку <span>↗</span></a><button class="primary" id="tiktok-quick-test" type="button" hidden>Тест за 3 секунды</button><button class="outline-button lavender" id="listen-demo" type="button">▶︎ Послушать пример</button></div>
+        <h1 id="hero-title">От сценария<br>до <em>готового ролика.</em></h1>
+        <p id="hero-description">Создай озвучку, подбери раскадровку и собери вертикальное видео в одной студии.</p>
+        <div class="hero-actions"><a class="primary hero-start" href="#editor">Создать озвучку <span>↗</span></a><button class="primary" id="tiktok-quick-test" type="button" hidden>Тест за 3 секунды</button><button class="outline-button lavender" id="listen-demo" type="button">▶︎ Послушать пример</button></div>
         <button id="onboarding-open" type="button" class="text-button lavender">Как сделать первую озвучку</button><p class="hero-trust">Без карты для пробы · 5 000 токенов в месяц после регистрации</p><p id="demo-status" class="section-status" role="status" hidden></p>
       </div>
       <div class="signal" aria-hidden="true"><canvas id="signal"></canvas></div>
     </section>
     <section class="showcase" aria-label="Примеры озвучки"><details><summary>Посмотреть три готовых примера</summary><div class="showcase-grid"><article><h3>История</h3><video controls preload="none" playsinline src="./demos/showcase-story.mp4"></video><p>Триллер, короткие субтитры и дикторская подача.</p><button type="button" data-example-script="story">Попробовать историю</button></article><article><h3>Диалог</h3><video controls preload="none" playsinline src="./demos/showcase-dialogue.mp4"></video><p>Два персонажа, одна дорожка.</p><button type="button" data-example-script="dialogue">Попробовать диалог</button></article><article><h3>TikTok-факт</h3><video controls preload="none" playsinline src="./demos/showcase-fact.mp4"></video><p>Быстрый ритм и экспорт для монтажа.</p><button type="button" data-example-script="fact">Попробовать факт</button></article></div></details></section><nav class="work-nav" aria-label="Студия">
-      <button type="button" data-view="editor" aria-current="page">Редактор</button>
+      <button type="button" data-view="editor" aria-current="page">Озвучка</button>
+      <button type="button" data-view="video">Видео</button>
       <button type="button" data-view="library">Библиотека голосов</button>
       <button type="button" data-view="projects">Проекты</button>
       <button type="button" data-view="history">История</button><button type="button" data-view="pricing">Тарифы</button><button type="button" data-view="account">Мой кабинет</button><button type="button" id="admin-nav" data-view="admin" hidden>Аналитика</button>
     </nav>
+    <section id="video-view" hidden aria-labelledby="video-title">
+      <div class="workspace-heading">
+        <div><h1 id="video-title">Создание видео</h1><p>Собери вертикальный ролик из сценария и озвучки.</p></div>
+        <button type="button" id="video-import" class="outline-button">Взять из редактора озвучки</button>
+      </div>
+      <p id="video-workspace-status" role="status" hidden></p>
+      <iframe id="video-workspace" title="Редактор видео" allow="screen-wake-lock"></iframe>
+    </section>
     <div id="editor-view">
 <div class="resume-banner" id="resume-job-banner" hidden><span id="resume-job-label"></span><button type="button" id="resume-job" class="outline-button">Восстановить</button><button type="button" id="dismiss-job" class="text-button">Скрыть</button></div>
     <section id="editor" class="studio" aria-label="Редактор озвучки">
@@ -58,7 +68,7 @@
           <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
         </div>
         <p id="editor-tool-status" class="duration-note" role="status"></p><div id="paragraph-casting" class="paragraph-casting" hidden></div><p id="onboarding-tip" class="onboarding-tip" hidden>Первый раз? Напиши две короткие фразы, выбери голос и нажми «Озвучить». Скачать результат можно под плеером.</p>        <div class="composer">
-          <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
+          <p class="section-status" id="video-bridge-status" role="status" hidden></p><textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
         </div>
         <button type="button" class="text-button lavender" id="edit-selected-clone" hidden>Настроить выбранный клон</button><div class="generation-cost"><span id="token-estimate">≈ 0 токенов</span><span>Неудачные запросы не расходуют баланс</span></div><div class="generate-row">
@@ -161,10 +171,13 @@
       <details class="subtitle-tools"><summary>Субтитры и вертикальный предпросмотр</summary><div class="subtitle-toolbar"><button id="edit-subtitles" type="button" class="outline-button">Править текст и таймкоды</button><button id="align-subtitles" type="button" class="outline-button">Выравнивание слов · Pro</button><button id="download-ass" type="button" class="text-button">ASS ↓</button><label class="select-label">Стиль<select id="subtitle-style"><option value="dynamic">Динамичный</option><option value="minimal">Минимальный</option><option value="cinema">Кино</option></select></label></div><div class="video-export-controls"><label class="select-label">Фон видео<select id="video-background"><option value="black">Чёрный</option><option value="green">Зелёный хромакей #00FF00</option></select></label><button id="download-video" type="button" class="outline-button lavender">Скачать MP4 с субтитрами</button><button id="cancel-video" type="button" class="text-button" hidden>Отменить экспорт</button></div><p id="video-status" class="duration-note" role="status">Вертикальное видео 720 × 1280. Не закрывай вкладку во время экспорта.</p><p id="subtitle-tools-status" class="duration-note" role="status">Речевые отрезки привязаны к аудио. Внутри них тайминг слов приблизительный; точное выравнивание требует подключённого сервиса. SRT сохраняет текст и время, ASS — также оформление.</p><div class="caption-options"><label class="select-label">Шрифт<select id="caption-font"><option value="sans">Современный</option><option value="serif">Классический</option></select></label><label class="select-label">Размер<input id="caption-size" type="range" min="28" max="80" value="54"></label><label class="select-label">Положение по высоте, %<input id="caption-position" type="range" min="20" max="80" value="74"></label><label class="switch"><input id="caption-highlight" type="checkbox">Подсветка текущего слова (приблизительно)</label><label class="switch"><input id="caption-safe" type="checkbox" checked>Показать безопасные зоны</label></div><div id="vertical-preview" data-style="dynamic"><span class="preview-brand">ГОЛОСОВАЯ / 9:16</span><span id="subtitle-live-text">Нажми воспроизведение</span><span class="preview-safe">Безопасная область для субтитров</span></div></details></details><div class="waveform"><canvas id="track-wave" aria-hidden="true"></canvas><input id="track-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Позиция в дорожке"></div>
       <div class="scene-nav" id="scene-nav" aria-label="Перейти к фрагменту"></div>
       <div class="montage-actions">
+        <button type="button" id="create-video" class="primary">Создать видео с этой дорожкой</button>
         <button type="button" class="outline-button lavender" id="save-project-result">Сохранить в проект</button>
         <a href="#editor" class="text-button" id="back-to-editor">К сценарию</a>
       </div>
       <p class="section-status" id="montage-status" role="status" hidden></p>
+      <p class="section-status" id="video-transfer-status" role="status" hidden></p>
+      <button class="outline-button" type="button" id="video-bridge-retry" hidden>Повторить передачу в Studio</button>
       <p id="last-generation-cost" class="duration-note" role="status"></p><div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="gap-slider">Пауза в готовой дорожке <output id="track-gap-value" for="track-gap">0,35 с</output><input id="track-gap" type="range" min="100" max="1500" step="10" value="350"></label></div>
       <details id="fragment-editor" class="result-tools"><summary>Править фрагменты</summary><p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
       <div class="entry-actions"><button type="button" id="split-phrases">Разделить на озвученные фразы</button><span class="duration-note">Границы — по отдельным запросам синтеза, без повторной оплаты.</span></div><div id="fragments"></div></details>
@@ -191,6 +204,10 @@
     <section class="card workspace-panel" id="projects-view" aria-labelledby="projects-heading" hidden>
       <div class="card-head panel-head"><h2 id="projects-heading">Проекты</h2><div class="entry-actions"><button type="button" class="outline-button" id="new-project">Новый сценарий</button><button type="button" class="outline-button lavender" id="save-project">Сохранить сценарий</button></div></div>
       <p class="section-status">Без входа проекты хранятся на устройстве. После входа новые проекты сохраняются в аккаунте и доступны на другом устройстве.</p>
+      <div class="project-video-card">
+        <div><strong>Видеопроект на этом устройстве</strong><p>Черновик, незавершённый экспорт и последний готовый ролик.</p></div>
+        <button type="button" class="outline-button" data-view="video">Открыть видео</button>
+      </div>
       <p id="projects-status" class="section-status" role="status" hidden></p>
       <div class="project-search-row"><label class="select-label">Поиск<input type="search" id="project-search" placeholder="Название или текст"></label><label class="select-label">Папка<input id="project-folder-filter" placeholder="Все папки"></label></div><details class="batch-panel"><summary>Пакетная озвучка · Pro</summary><p class="dialog-note">До 20 сценариев. TXT: разделяй истории строкой ---. CSV: колонки title,text (или название;текст). Подготовка и проверка пакета бесплатны.</p><input type="file" id="batch-file" accept=".txt,.csv,text/plain,text/csv"><textarea id="batch-source" rows="5" maxlength="110000" placeholder="Первая история…&#10;---&#10;Вторая история…"></textarea><div class="entry-actions"><button id="batch-preview" type="button" class="outline-button">Проверить пакет</button><button id="batch-run" type="button" class="primary">Озвучить пакет</button><button type="button" id="batch-cancel-export" hidden>Отменить экспорт пакета</button><button type="button" id="batch-download-all" hidden>Скачать весь пакет ZIP</button><label class="switch"><input id="batch-include-video" type="checkbox">Добавить MP4 (дольше, до 20 МБ на пакет)</label><button id="batch-stop" type="button" class="text-button" hidden>Остановить после текущего</button></div><p id="batch-status" class="section-status" role="status"></p><div id="batch-list"></div></details><div id="projects-list" class="history-list"></div>
     </section>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Создание видео · Голосовая</title>
+<link rel="stylesheet" href="../studio.css">
+<link rel="stylesheet" href="../workspace.css">
+</head>
+<body class="video-editor">
+<main class="video-layout">
+  <div class="video-settings">
+    <section class="video-card">
+      <h2>Сценарий</h2>
+      <label class="video-field" for="script"><span>Текст для сцен и субтитров</span><textarea id="script" maxlength="1600" rows="4" placeholder="Опиши сцену или вставь сценарий"></textarea></label>
+      <div class="video-row"><label class="video-field" for="dur"><span>Длительность, с</span><input id="dur" type="number" min="6" max="60" step="1" value="18"></label><button id="apply" class="ghost">Обновить сцены</button></div>
+      <div class="video-actions"><button id="narrate" type="button" class="outline-button">Озвучить сценарий</button><button id="demo-v8" class="ghost">Вставить пример</button></div>
+    </section>
+    <section class="video-card">
+      <h2>Стиль и раскадровка</h2>
+      <div class="video-row"><label class="video-field" for="characterStyle"><span>Визуальный стиль</span><select id="characterStyle"><option value="asset3d">3D с готовыми моделями</option><option value="realistic3d">3D · реалистичные люди (бета, ~72 МБ)</option><option value="3d" selected>3D · быстрая загрузка</option><option value="editorial">Кинематографическая иллюстрация</option><option value="graphic">Графический роман — тушь и угловатые формы</option><option value="archival">Историческая печать — монохром и бумага</option><option value="silhouette">Театр теней — контрастные силуэты</option><option value="legacy">Мультяшный (прежний)</option></select></label><label class="video-field" for="storyboard"><span>Раскадровка</span><select id="storyboard"><option value="balanced">Сбалансированная</option><option value="action">Акцент на действии</option><option value="setting">Акцент на месте действия</option></select></label></div>
+      <details><summary>Посмотреть план сцен</summary><pre id="director-plan" style="white-space:pre-wrap;font-size:11px;color:#bfd4c5;max-height:260px;overflow:auto"></pre></details>
+    </section>
+    <section class="video-card">
+      <h2>Звук и субтитры</h2>
+      <p id="video-voice-info" role="status">Добавь озвучку из редактора или загрузи файл на 6–60 секунд.</p>
+      <audio id="voice-preview" controls preload="none" hidden aria-label="Озвучка проекта"></audio>
+      <div class="video-row"><label class="video-field" for="voice"><span>Загрузить аудиофайл</span><input id="voice" type="file" accept="audio/*"></label><label class="video-field" for="srt"><span>Загрузить точные субтитры · SRT</span><input id="srt" type="file" accept=".srt,text/plain"></label></div>
+      <div class="video-row"><label class="video-field" for="musicStyle"><span>Музыка</span><select id="musicStyle"><option value="auto">Автоматически по теме</option><option value="tension">Напряжённая</option><option value="warm">Тёплая</option><option value="pulse">Динамичная</option><option value="calm">Спокойная</option><option value="off">Без музыки</option></select></label><label class="video-field" for="sfx"><span>Звуковые эффекты</span><select id="sfx"><option value="subtle">Мягкие — по умолчанию</option><option value="cinematic">Кинематографические</option><option value="off">Выключить</option></select></label></div>
+    </section>
+    <details class="video-card video-advanced">
+      <summary>Расширенные настройки</summary>
+      <div class="video-row"><label class="video-field" for="theme"><span>Палитра</span><select id="theme"><option value="amber">Кино / янтарный</option><option value="cyan">Ночной / бирюзовый</option><option value="violet">Неон / фиолетовый</option></select></label><label class="video-field" for="cinemaGrade"><span>Освещение</span><select id="cinemaGrade">
+<option value="cinema">Кино — контрастный свет и цвет (по умолчанию)</option>
+<option value="noir">Нуар — холодные глубокие тени</option>
+<option value="warm">Золотой час — мягкое тёплое освещение</option>
+<option value="off">Без цветокоррекции — сравнить исходник</option>
+</select></label><label class="video-field" for="quality"><span>Разрешение</span><select id="quality"><option value="720">720p</option><option value="1080">1080p</option></select></label><label class="video-field" for="cuts"><span>Переходы</span><select id="cuts"><option value="auto">Автоматически под сюжет</option><option value="dissolve">Мягкое смешивание кадров</option><option value="slide">Динамичный боковой сдвиг</option><option value="wipe">Открытие следующего кадра</option><option value="cut">Быстрая жёсткая склейка</option></select></label><label class="video-field" for="depth"><span>Глубина движения</span><select id="depth"><option value="on">Кинематографическая (по умолчанию)</option>
+<option value="off">Экономный режим для слабых телефонов</option></select></label><label class="video-field" for="hero"><span>Главный персонаж</span><select id="hero"><option value="auto">Выбрать автоматически по сценарию</option><option value="0">01 · Спокойный герой / худи</option><option value="1">02 · Очки и шарф</option><option value="2">03 · Спортивный герой</option><option value="3">04 · Пальто и щетина</option><option value="4">05 · Техник с наушниками</option><option value="5">06 · Берет и шарф</option><option value="6">07 · Узкое лицо / спорт</option><option value="7">08 · Строгий герой / очки</option></select></label><label class="video-field" for="voiceMix"><span>Громкость диктора</span><select id="voiceMix"><option value="auto">Автоматически выровнять (рекомендуется)</option><option value="natural">Сохранить естественную громкость</option><option value="strong">Усилить тихую запись</option></select></label></div>
+      <label class="video-check"><input type="checkbox" id="sceneLabels" style="width:auto;vertical-align:middle;margin-right:8px"> Показывать названия сцен</label>
+      <div class="video-actions"><button id="qaCheck" class="ghost">Проверить сцены</button><button type="button" class="ghost" id="draftRestore">Восстановить черновик</button><button type="button" class="ghost" id="draftClear">Очистить черновик</button><button class="ghost" id="export">Запись в реальном времени</button><button id="demo-v14" class="ghost">Пример мимики</button><button id="demo-v15" class="ghost">Пример монтажа</button><button id="reset" class="ghost">Очистить сценарий</button></div>
+      <pre id="qaReport" style="display:none;white-space:pre-wrap;font-size:12px;line-height:1.55;color:#c9dfd6;max-height:280px;overflow:auto" aria-live="polite"></pre>
+      <details><summary>Пакетная диагностика</summary><div class="video-actions"><button class="ghost" id="batchProof">3 ролика</button><button id="batchSix">6 роликов</button><button class="ghost" id="batchTen">10 роликов</button><button class="ghost" id="batchAll">20 роликов</button></div><div id="batchResult"></div></details>
+      <p class="video-footnote">3D-модели Quaternius и материалы <a href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">Poly Haven</a> · CC0.</p>
+    </details>
+  </div>
+  <section class="video-card video-preview" aria-label="Предпросмотр и экспорт">
+    <div class="video-heading"><h2>Предпросмотр</h2><span>9∶16</span></div>
+    <div id="stage-wrap"><canvas id="stage" width="432" height="768" aria-label="Предпросмотр программной анимации"></canvas></div>
+    <div class="video-player"><button id="play">▶ Смотреть</button><button class="ghost" id="pause">Пауза</button><input id="seek" type="range" min="0" max="18" step="0.01" value="0"><span id="timeLine">00:00 / 00:18</span></div>
+    <div class="video-export">
+      <details id="export-access"><summary>Доступ к экспорту MP4</summary><label class="video-field" for="access"><span>Код доступа к Studio</span><input type="password" id="access" autocomplete="off" placeholder="Введи код"></label><p>Для экспорта без кода можно скачать WebM.</p></details>
+      <div class="video-actions"><button id="autoMP4">Создать MP4</button><button class="ghost" id="offlineExport">Экспорт WebM</button><button id="mp4" disabled class="ghost">Повторить MP4</button><button class="ghost" id="cancel" disabled>Остановить</button></div>
+      <p id="status" role="status" aria-live="polite">Готово к предпросмотру.</p>
+      <p id="exportGuard" class="small" aria-live="polite"></p>
+      <div class="video-actions"><button id="resumeRender" hidden class="ghost">Продолжить экспорт</button><button id="discardRender" hidden class="ghost">Удалить незавершённый экспорт</button></div>
+      <div id="progress" aria-hidden="true"><div></div></div>
+      <div id="result"></div>
+      <p class="small" id="draftStatus" role="status" aria-live="polite">Черновик и последний экспорт сохраняются на этом устройстве. Код доступа не сохраняется.</p>
+    </div>
+  </section>
+</main>
+<script src="./motion-engine.js"></script><script src="./motion-cinema.js"></script><script src="./motion-director.js"></script><script src="./motion-soundscape.js"></script><script src="./motion-audio-mixer.js"></script><script src="./motion-quality.js"></script><script src="./motion-offline-export.js"></script><script src="./motion-3d.js"></script><script src="./motion-lab-ui.js"></script>
+</body>
+</html>

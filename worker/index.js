@@ -1,3 +1,4 @@
+import {videoStudio} from './video-studio.js';
 import {fishProfile} from './fish-profile.js';
 import {fishModel} from '../web/fish-models.js';
 import {publicVoices} from './public-voices.js';
@@ -343,7 +344,9 @@ const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
-    if(['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}
+    const videoResponse = await videoStudio(request, url);
+    if (videoResponse) return videoResponse;
+    if (['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}
     if(url.pathname==='/api/clone/hosted-fish'){
       try {
         if(!env.FISH_API_KEY)return productJson({error:'Студийный HD-движок ещё не подключён.'},503);
@@ -398,4 +401,4 @@ const application={
   }
 };
 
-export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
+export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net https://studio-ffmpeg-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
