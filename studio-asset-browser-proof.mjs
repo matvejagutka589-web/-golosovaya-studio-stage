@@ -4,7 +4,8 @@ import {spawn,execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 const dest='/proof';await mkdir(dest,{recursive:true});
 const cases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."]];
-const report={source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
+const qaMode=process.env.STUDIO_QA_MODE==='smoke'?'smoke':'full';
+const report={qaMode,source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
 const qaAccess=randomBytes(32).toString('hex');
 const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:qaAccess,STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',b=>process.stdout.write(b));server.stderr.on('data',b=>process.stderr.write(b));
@@ -19,6 +20,48 @@ try{
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,{timeout:60000});
  report.version=await page.evaluate(()=>window.StudioAsset3D.version);
+ if(qaMode==='smoke'){
+  if(report.version!==10)throw Error('Unexpected 3D renderer version');
+  const proof=await page.evaluate(async()=>{
+   await window.StudioAsset3D.prepareRealistic();
+   const tests=[['office','think','default'],['square','walk','default'],['factory','lift','soviet'],['palace','bow','historic'],['office','open-door','default'],['cafe','drink','modern'],['hospital','idle','default'],['bridge','run','default'],['school','write','soviet'],['office','jump','default'],['square','idle','default']];
+   const sheet=document.createElement('canvas');sheet.width=864;sheet.height=1152;const sc=sheet.getContext('2d'),samples=[];
+   for(const [i,[location,pose,era]] of tests.entries()){
+    const plan=window.MotionDirector.create('Человек выполнял действие.',6,{graphic:true});
+    for(const s of plan.scenes){s.location=location;s.pose=pose;s.era=era;s.variant=0;s.secondaryVariant=9;s.group=i===10?'crowd':null;s.mode=i===10?'group':'action';s.semantic={...s.semantic,mode:s.mode,prop:null};s.composition={...s.composition,coverage:'wide',eventStart:0,eventEnd:6};}
+    const engine=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});engine.setResolution(432,768);engine.draw(3);
+    window.MotionOfflineExport.assertRenderer(engine);
+    const w=window.StudioAsset3D.world(),monitor=window.MotionQuality.frameMonitor();monitor.check(engine,0);
+    if(i===10&&engine._ensembleProof?.members.length!==8)throw Error('Group blocking failure');
+    if(pose==='open-door'&&!engine._doorProof)throw Error('Door action missing');
+    if(['jump','lift','bow'].includes(pose)&&w.lastPhysical?.pose!==pose)throw Error('Physical action missing '+pose);
+    if(['walk','run'].includes(pose)&&!w.lastGait?.length)throw Error('Gait missing '+pose);
+    if(pose==='drink'&&w.lastAction?.kind!=='cup')throw Error('Cup action missing');
+    if(!w.lastSetKey?.endsWith('|'+era))throw Error('Set era missing');
+    samples.push({location,pose,era,quality:monitor.report(),renderer:engine._rendererUsed});sc.drawImage(engine.canvas,i%4*216,Math.floor(i/4)*384,216,384);
+   }
+   const plan=window.MotionDirector.create('В офисе инженер спросил механика. Механик ответил. Инженер улыбнулся.',6,{graphic:true});
+   const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
+   const v=await window.MotionOfflineExport.render(e,{duration:6,width:432,fps:6,diagnostic:true});
+   if(v.quality?.checkedFrames!==36||v.count!==36)throw Error('Incomplete per-frame gate');
+   const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));
+   return {samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
+  });
+  await writeFile(dest+'/realistic-pilot.jpg',Buffer.from(proof.jpeg,'base64'));
+  const input=Buffer.from(proof.base64,'base64');await writeFile(dest+'/realistic-pilot.webm',input);
+  const audit=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/realistic-pilot.webm'],{encoding:'utf8'})),v=audit.streams[0];
+  if(v.width!==432||v.height!==768||Number(v.nb_read_frames)!==36||v.avg_frame_rate!=='6/1')throw Error('Invalid smoke video');
+  const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'video/webm','x-video-access':qaAccess},body:input,signal:AbortSignal.timeout(130000)});
+  if(!res.ok)throw Error('Smoke MP4 HTTP '+res.status+' '+(await res.text()).slice(0,120));
+  await writeFile(dest+'/diagnostic-friendship.mp4',Buffer.from(await res.arrayBuffer()));
+  const out=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/diagnostic-friendship.mp4'],{encoding:'utf8'})),m=out.streams[0];
+  if(m.codec_name!=='h264'||m.width!==720||m.height!==1280||m.avg_frame_rate!=='30/1'||Math.abs(Number(out.format.duration)-6)>.15)throw Error('Smoke MP4 mismatch');
+  report.smoke={ok:true,samples:proof.samples,quality:proof.quality,webm:audit,mp4:out,diagnosticOnly:true};report.fullQualityVerified=false;report.pipelineVerified=false;
+  await page.selectOption('#characterStyle','realistic3d');await page.waitForFunction(()=>window.StudioAsset3D?.realisticReady===true&&document.querySelector('#status')?.textContent.includes('3D-модели загружены'),{timeout:30000});await page.waitForTimeout(400);
+  if((await page.locator('#status').textContent()).includes('Ошибка рендера'))throw Error('Realistic UI render failed');
+  report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0;
+  console.log('STUDIO_SMOKE',JSON.stringify({passed:report.smokePassed,samples:proof.samples.length,frames:proof.quality.checkedFrames,webm:audit,mp4:out}));
+ }else{
  // Pilot only: compare two clothed textured rigs on the actual Studio world.
  try{
   const pilot=await page.evaluate(async()=>{
@@ -111,7 +154,10 @@ try{
  }
  report.complete=report.videos.length===6&&report.errors.length===0&&report.realisticPilot?.userMode===true;
  report.pipelineVerified=!!(report.complete&&report.fullQualityVerified&&report.mp4?.ok);
+ }
 
 
 }catch(e){report.errors.push(String(e.stack||e).slice(0,1800));console.log('STUDIO_VISUAL_FAILURE',String(e.stack||e).slice(0,1500));}
-finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,fullQualityVerified:!!report.fullQualityVerified,fullHD:report.fullHD,fullHDError:report.fullHDError,mp4:report.mp4,pipelineVerified:!!report.pipelineVerified,errors:report.errors.slice(0,5)}));}
+finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({qaMode,smokePassed:!!report.smokePassed,version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,fullQualityVerified:!!report.fullQualityVerified,fullHD:report.fullHD,fullHDError:report.fullHDError,mp4:report.mp4,pipelineVerified:!!report.pipelineVerified,errors:report.errors.slice(0,5)}));}
+
+if(qaMode==='smoke'?!report.smokePassed:!report.pipelineVerified)process.exitCode=1;

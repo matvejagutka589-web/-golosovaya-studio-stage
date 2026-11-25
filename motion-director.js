@@ -412,7 +412,7 @@ function create(text,duration=18,options={}){
    else scene.mode='reveal'; // preserve public plan schema; render the actual final action.
   }
  }
- let era=eraFor(text);for(let i=0;i<scenes.length;i++){era=eraFor(parents[i]?.text||scenes[i].text,era);scenes[i].era=era;}
+ let era='default';for(let i=0;i<scenes.length;i++){era=eraFor(parents[i]?.text||scenes[i].text,era);scenes[i].era=era;}
  composeShots(scenes,seed);
  return {version:3,engine:options.graphic?'offline-semantic-v2':'offline-rules',theme:overall,duration,seed,scenes};
 }

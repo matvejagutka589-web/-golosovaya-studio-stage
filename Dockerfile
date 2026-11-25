@@ -38,8 +38,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium curl c
 WORKDIR /qa
 COPY studio-asset-browser-proof.mjs studio-realistic-audit.mjs studio-rig-map.mjs studio-realistic-cast.mjs ./
 RUN mkdir -p /proof && node studio-realistic-audit.mjs
+# Mandatory quick real-render acceptance on every release. Full QA remains
+# available via --build-arg STUDIO_QA_MODE=full, including Full HD export.
+ARG STUDIO_QA_MODE=smoke
 ARG STUDIO_FULLHD_QA=1
-RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (STUDIO_FULLHD_QA=$STUDIO_FULLHD_QA timeout 900s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
+RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && STUDIO_QA_MODE=$STUDIO_QA_MODE STUDIO_FULLHD_QA=$STUDIO_FULLHD_QA timeout 900s node studio-asset-browser-proof.mjs
 
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/
