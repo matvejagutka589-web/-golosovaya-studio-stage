@@ -1,8 +1,11 @@
 // Architectural staging in metres. Complete replacements of selected
 // pilot sets, not overlays on existing toy-like geometry. Keep actor lane clear.
 export const architecturalSets=['office','archive','library','basement','alley','cafe','laboratory','server-room','school','factory','garage','workshop','warehouse'];
-export function buildArchitecture(w,id){
+export const periodSets=['palace','castle','museum','court','hospital','home','bunker','train','theatre'];
+export function buildArchitecture(w,id,era='default'){
+ if(periodSets.includes(id))return buildPeriodSet(w,id,era);
  if(!architecturalSets.includes(id))return false;
+ if(era!=='default'&&['office','archive','library','cafe','school','factory'].includes(id))return buildPeriodSet(w,id,era);
  const b=(x,y,z,X,Y,Z,c)=>w.box([x,y,z],[X,Y,Z],c);
  const rod=(a,b,d,c)=>w.rod(a,b,d,c);
  const cylinder=(x,y,z,X,Y,Z,c)=>w.draw('cylinder',[x,y,z],[X,Y,Z],c);
@@ -112,6 +115,55 @@ export function buildArchitecture(w,id){
    else {desk(x,z,1.45);b(side*3.25,.45,-4.2,1.16,.90,.48,'#616461');for(let k=0;k<3;k++){b(side*3.25,.20+k*.28,-3.94,1.08,.24,.025,'#747975');b(side*3.25,.20+k*.28,-3.91,.19,.024,.03,iron);}}
    pendant(x,-2.6,2.75);
   }
+ }
+ return true;
+}
+
+// Stylized period-inspired interiors, not exact reconstructions of named buildings.
+// The central action corridor stays clear; furniture lives on the sides.
+export function buildPeriodSet(w,id,era='default'){
+ const old=era==='historic'||id==='castle'||id==='palace',soviet=era==='soviet',stone=old?'#9b8c73':soviet?'#a4a28a':'#aab0ad',wood=old?'#604332':soviet?'#876b4f':'#6c6256',metal=old?'#74614a':'#4d5c60',gold='#b39a68',paper='#ddd2b9';
+ const b=(x,y,z,X,Y,Z,c)=>w.box([x,y,z],[X,Y,Z],c);
+ const rod=(a,b,d,c)=>w.rod(a,b,d,c),cyl=(x,y,z,X,Y,Z,c)=>w.draw('cylinder',[x,y,z],[X,Y,Z],c),lamp=(x,y,z,X,Y,Z,c)=>w.draw('box',[x,y,z],[X,Y,Z],c,0,null,1);
+ const wall=id==='bunker'?'#626b64':id==='hospital'?'#c1cec8':id==='castle'?'#807b70':stone;
+ b(0,-.12,0,50,.2,50,old?'#84745b':soviet?'#8e806b':'#818b86');
+ b(0,1.85,-5.5,11.6,3.7,.18,wall);
+ for(const side of [-1,1]){b(side*5.6,1.85,-2,.18,3.7,7,wall);b(side*5.48,.12,-2,.12,.24,7,wood);}
+ b(0,.12,-5.34,11.1,.24,.12,wood);
+ const column=(x,z)=>{b(x,.13,z,.53,.26,.51,stone);cyl(x,1.77,z,.32,3.06,.32,stone);b(x,3.40,z,.51,.24,.51,stone);};
+ const arch=(x,z,y=1.42,rad=.68)=>{b(x-rad,y*.5,z,.12,y,.14,wood);b(x+rad,y*.5,z,.12,y,.14,wood);for(let i=0;i<12;i++){const a=i*Math.PI/12,d=(i+1)*Math.PI/12;rod([x+rad*Math.cos(a),y+rad*Math.sin(a),z],[x+rad*Math.cos(d),y+rad*Math.sin(d),z],.12,wood);}};
+ const window=(x,z=-5.27)=>{b(x,2.18,z,1.48,1.82,.09,wood);b(x,2.18,z+.06,1.28,1.62,.025,'#809da6');for(let i=-1;i<=1;i++)b(x+i*.42,2.18,z+.09,.04,1.64,.04,wood);b(x,2.18,z+.09,1.3,.045,.04,wood);if(old)arch(x,z+.10,2.55,.66);};
+ const table=(x,z,width=1.4)=>{b(x,.78,z,width,.085,.66,wood);for(const a of [-1,1])for(const d of [-1,1])b(x+a*(width/2-.10),.38,z+d*.24,.075,.76,.075,wood);};
+ const cabinet=(x,z)=>{b(x,1.26,z,1.26,2.52,.48,wood);for(let row=0;row<4;row++){b(x,.38+row*.53,z+.25,1.13,.45,.035,old?'#755b42':'#a29479');b(x,.38+row*.53,z+.28,.17,.04,.045,metal);}};
+ const bench=(x,z)=>{b(x,.46,z,1.35,.13,.48,wood);b(x,.80,z-.20,1.35,.56,.10,wood);for(const s of [-1,1])b(x+s*.48,.19,z,.10,.38,.35,metal);};
+ const frame=(x,y,z,c)=>{b(x,y,z,.78,.95,.075,wood);b(x,y,z+.045,.66,.82,.028,c);b(x,y,z+.065,.46,.60,.012,paper);};
+ for(const s of [-1,1]){
+  if(id==='palace'||id==='castle'||id==='court'||id==='museum'){column(s*2.75,-4.65);column(s*4.6,-4.65);arch(s*1.32,-5.24,1.9,.75);}
+  else if(id!=='bunker'&&id!=='train'&&id!=='theatre')window(s*3.2);
+  if(old||soviet){rod([s*1.85,3.64,-2.7],[s*1.85,2.91,-2.7],.04,metal);cyl(s*1.85,2.87,-2.7,.45,.14,.45,metal);lamp(s*1.85,2.78,-2.7,.29,.04,.29,'#ead5a1');}
+  else {lamp(s*1.9,3.42,-2.7,1.4,.055,.18,'#e4e8df');}
+ }
+ if(['palace','castle','court'].includes(id)){
+  b(0,.13,-4.35,3.1,.26,1.18,stone);b(0,.48,-4.35,2.5,.67,.74,wood);b(0,.84,-4.35,2.65,.09,.82,wood);b(0,1.20,-4.7,.7,.77,.14,wood);
+  for(const s of [-1,1]){bench(s*2.25,-3.1);b(s*4.1,1.7,-5.21,.65,2.36,.13,id==='castle'?'#6d5946':'#774a4b');}
+  if(id==='palace')b(0,.004,-2.2,1.8,.018,5.8,'#794e47');
+ }else if(id==='museum'){
+  for(const s of [-1,1]){b(s*2.18,.43,-3.25,.64,.86,.64,stone);cyl(s*2.18,.96,-3.25,.35,.20,.35,gold);w.ball([s*2.18,1.20,-3.25],[.30,.37,.30],stone);frame(s*3.4,2.1,-5.23,'#867b64');}
+ }else if(id==='hospital'){
+  for(const s of [-1,1]){const x=s*2.25,z=-3.45;b(x,.55,z,1.0,.18,1.85,'#c5d1cb');b(x,.70,z-.55,.80,.12,.40,'#e3e5dc');for(const a of [-1,1])b(x+a*.49,.39,z,.05,.64,1.8,metal);b(x,.98,z-.94,1.0,.73,.07,metal);b(x+.67,.94,z-.45,.33,.08,.38,stone);rod([x+.65,.1,z-.45],[x+.65,2.1,z-.45],.04,metal);b(x+.65,1.8,z-.45,.13,.23,.08,'#d5dfd7');}
+ }else if(id==='bunker'){
+  b(0,1.20,-5.26,1.45,2.40,.11,'#394541');for(const s of [-1,1]){rod([s*3.4,.12,-5.15],[s*3.4,3.18,-5.15],.13,metal);rod([s*3.4,3.18,-5.15],[0,3.18,-5.15],.13,metal);table(s*2.2,-3.6);b(s*2.2,.96,-3.6,.55,.32,.30,'#38454a');lamp(s*2.4,1.02,-3.42,.065,.045,.024,'#d6ab70');}
+ }else if(id==='train'){
+  for(const s of [-1,1]){for(let j=0;j<3;j++){const z=-1.8-j*1.22;b(s*2.2,1.65,z,.12,3.1,1.17,stone);b(s*2.12,1.94,z,.025,.83,.80,'#819fa8');b(s*1.7,.48,z,.78,.17,.82,'#6c776d');b(s*1.7,.87,z-.38,.78,.72,.12,'#6c776d');rod([s*1.22,.13,z],[s*1.22,2.8,z],.05,metal);}}
+ }else if(id==='theatre'){
+  b(0,.26,-4.3,5.6,.52,1.8,wood);for(const s of [-1,1]){for(let i=0;i<8;i++)b(s*(2.1+i*.18),1.93,-5.24,.21,3.62,.16,i%2?'#76464c':'#92585c');for(let j=0;j<3;j++)bench(s*2.1,-1.6-j*1.12);}
+ }else{
+  for(const s of [-1,1]){table(s*2.2,-3.35);cabinet(s*3.35,-4.94);if(id==='home'||id==='cafe')bench(s*2.4,-2.2);
+   if(id==='office'||id==='archive'||id==='library'||id==='school'){for(let i=0;i<4;i++)b(s*2.2,.83+i*.018,-3.35,.30,.014,.22,paper);if(soviet){b(s*2.2+.33,.96,-3.44,.34,.26,.24,metal);b(s*2.2+.33,1.09,-3.35,.29,.035,.12,paper);}else if(!old){b(s*2.2,1.11,-3.55,.47,.38,.065,metal);}}
+   if(id==='factory'){b(s*2.2,1.15,-3.3,.88,.73,.55,metal);cyl(s*2.2,1.65,-3.3,.35,.27,.35,metal);}
+  }
+  if(id==='school'){b(0,2.02,-5.26,3.2,1.42,.10,wood);b(0,2.02,-5.19,3.04,1.25,.025,'#415b50');}
+  if(id==='home')frame(0,2.0,-5.23,'#8b9179');
  }
  return true;
 }

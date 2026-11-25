@@ -16,7 +16,7 @@ const MOTIFS=[
  {id:'emotion',rx:/радос|счаст|смея|плач|испуг|страх|гнев|удив|невероят|восторг|улыб|эмоци|любов/i}
 ];
 const ACTION_RULES=[["stretch","размялся|разминался|разминалась|потянулся после сна"],["shrug","пожал плечами|пожала плечами"],["cross-arms","скрестил руки|скрестила руки"],["clap","хлопал|хлопнул"],["salute","отдал честь|салютовал"],["stop","остановил жестом|поднял ладонь"],["reach","потянулся|потянулась"],["push","толкнул|толкала"],["pull","потянул за|тянул верёвку"],["lift","поднял ящик|поднял груз|подняла коробку"],["carry","н[её]с |несла |несли |переносил"],["cup","держал чашку|держала чашку"],["write","писал |написал"],["draw","рисовал|нарисовал"],["camera","фотографировал|снимал на камеру"],["search","осматривал|высматривал"],["open-door","открыл дверь|открыла дверь"],["knock","постучал|стучал"],["cover-face","закрыл лицо|закрыла лицо"],["wipe-tears","вытер сл[её]зы|вытерла сл[её]зы"],["whisper","прошептал|шептал"],["explain","объяснял|объяснила"],["argue","спорил|спорила"],["plead","умолял|умоляла"],["offer","предложил предмет"],["receive","принял коробку|принял подарок"],["inspect","рассматривал|осмотрел предмет"],["point-down","указал вниз"],["point-up","указал вверх"],["dance","танцевал"],["balance","балансировал|держал равновесие"],["shovel","копал"],["hammer","забивал гвозд|работал молотком"],["sweep","подметал"],["play-music","играл на гитаре"],["book","читал книгу|читала книгу|показал[аи]? книгу|показывал[аи]? книгу"],["check-watch","посмотрел на часы|проверил время"],["type-phone","печатал в телефоне|набрал сообщение"],["take-note","делал заметки|записывал|записал[аи]? (?:результат|заметк)"],["eat","обедал|ел обед"],["drink","пил чай|пила воду|выпил"],["applaud","аплодировал"],["conduct","дирижировал"],["shield","закрылся руками|прикрылся руками"],["hands-hips","руки на пояс|уп[её]р руки в бока"],["bow","поклонился|поклонилась"],["stand-up","встал со стула|встала со стула|поднялся со стула|поднялась со стула|встал с места|встала с места"],["sit","сел на|села на|сидел|сидела|сидели"],["crouch","присел|пригнулся"],["jump","прыгнул|прыгал"],["march","маршировал"],["sneak","крался|прокрался"],["turn","развернулся|развернулась"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
-const PLACE_RULES=[["library","библиотек"],["school","(?:в|из|около)\\s+(?:школ[еуы]|класс[еа]|аудитори[июи])|на уроке|школьный класс"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
+const PLACE_RULES=[["palace","во дворце|в царских покоях|дворцовом зале"],["castle","в замке|в крепости"],["library","библиотек"],["school","(?:в|из|около)\\s+(?:школ[еуы]|класс[еа]|аудитори[июи])|на уроке|школьный класс"],["hospital","больниц|госпитал"],["kitchen","кухн"],["restaurant","ресторан"],["hotel","отел|гостиниц"],["court","в суде|зал суда"],["museum","музе"],["theatre","театр|на сцене"],["factory","завод|фабрик"],["warehouse","склад"],["laboratory","лаборатори"],["server-room","серверн"],["bunker","бункер"],["basement","подвал"],["newsroom","редакци"],["post-office","на почте|почтов"],["gym","спортзал|тренаж[её]р"],["garage","гараж"],["train","в вагоне|в поезде"],["airport","аэропорт|аэродром"],["metro","метро"],["bridge","мосту|на мосте"],["river","набережн|у реки"],["forest","в лесу|лесная"],["mountain","в горах|на горе"],["desert","пустын"],["beach","пляж"],["square","площадь|площади"],["market","рынке|базар"],["village","деревн"],["harbor","в порту|гаван"],["snow","снег|зимняя улица"],["rain","дожд|ливень"]].map(([id,rx])=>[id,new RegExp(rx,'i')]);
 const explicitAction=s=>ACTION_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const GROUP_RULES=[['march',/маршировал[аи]|маршируют|парад|строй солдат|колонна солдат/i],['audience',/зрител|аудитория|публик[аиу]|аплодировал[аи]|зал аплодировал/i],['queue',/очередь|в очереди|очереди стоял/i],['meeting',/совещани|собрани[еяию]|собрались сотрудники|группа коллег/i],['dance',/танцевали|группа танц|танцоры/i],['workers',/рабочие трудились|бригада рабочих|рабочие работали/i],['classroom',/ученики|школьники|студенты|группа студентов/i],['crowd',/толпа|толпе|множество людей|прохожие|люди собрались|сотни людей/i]];
 const ROLE_RULES=[[/историк|архивист/i,20],[/инженер/i,14],[/программист/i,8],[/механик/i,17],[/исследовательниц/i,27],[/врач|доктор/i,15],[/девушк|она\b/i,29],[/офицер/i,23],[/детектив/i,30],[/репорт[её]р/i,16],[/уч[её]ный/i,10],[/повар/i,25],[/музыкант/i,26],[/школьник/i,28]];
@@ -301,6 +301,13 @@ function composeShots(scenes,seed){
  }
  return scenes;
 }
+function eraFor(text,previous='default'){
+ const s=String(text||'');
+ if(/ссср|советск|середин[аеы] двадцатого века|(?:19[3-8][0-9])\s*(?:год|г\.)/i.test(s))return 'soviet';
+ if(/средневек|царск|императорск|дореволюцион|(?:18[0-9]{2})\s*(?:год|г\.)/i.test(s))return 'historic';
+ if(/современн|наши дни|двадцать перв(?:ый|ого) век/i.test(s))return 'modern';
+ return previous;
+}
 function create(text,duration=18,options={}){
  text=String(text||'').replace(/\s+/g,' ').trim().slice(0,1600);
  duration=clamp(Number(duration)||18,6,60);
@@ -370,6 +377,7 @@ function create(text,duration=18,options={}){
    else scene.mode='reveal'; // preserve public plan schema; render the actual final action.
   }
  }
+ let era=eraFor(text);for(let i=0;i<scenes.length;i++){era=eraFor(parents[i]?.text||scenes[i].text,era);scenes[i].era=era;}
  composeShots(scenes,seed);
  return {version:3,engine:options.graphic?'offline-semantic-v2':'offline-rules',theme:overall,duration,seed,scenes};
 }
@@ -912,5 +920,5 @@ function render(engine,seconds,transitionPass=false){
  scenePanelsVisible=previousPanelVisibility;
  return true;
 }
-window.MotionDirector={create,render,validate,semanticBeat,fitCoverage,groupActors,pairTargets,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
+window.MotionDirector={create,render,validate,semanticBeat,fitCoverage,groupActors,pairTargets,eraFor,atmosphereFrom,cameraFrame,eventPhase,composeShots,shotFor,MODE_LABELS,version:16,TRANSITIONS:['auto','cut','dissolve','slide','wipe'],SETS:Object.keys(window.MotionEngine?.environments||Object.fromEntries(['archive','cafe','workshop','office','home','alley','station','park',...PLACE_RULES.map(x=>x[0])].map(x=>[x,true])))};
 })();
