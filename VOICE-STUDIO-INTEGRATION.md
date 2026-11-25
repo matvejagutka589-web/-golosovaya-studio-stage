@@ -1,23 +1,17 @@
-# Original voice app integration
+# Передача озвучки из «Голосовой» в Studio
 
-Copy the module into the original voice site's own source tree. This repository does not control that published site. The November 18 source snapshot uses `renderedAudio || mergedTrack(take)` with `{rate, samples: Int16Array}`.
+Проверенный исходный проект «Голосовой» находится в Sites. Исходный коммит `f469809`, опубликованная версия на момент проверки — 69. Резервная копия истории подготовлена перед правками. Интеграционный патч подготовлен на отдельной локальной ветке исходного проекта.
 
-Import `installVoiceStudioBridge` from `./voice-studio-bridge.mjs`. After the editor's draft/default initialization:
+## Точки подключения
 
-```js
-const studioBridge=installVoiceStudioBridge({
- setScript:text=>{script.value=text;script.dispatchEvent(new Event('input',{bubbles:true}));},
- note:text=>montageStatus(text)
-});
-```
+- `web/studio.js` импортирует `installVoiceStudioBridge` из локального модуля. После восстановления черновика мост открывает сценарий из билета и очищает URL fragment. Загруженному сценарию не присваивается идентификатор открытого ранее проекта.
+- После пользовательского запуска генерации `generateTrack` отмечает результат только при совпадении текста со сценарием передачи. В `updateTrack` мост получает финальные `{rate, samples}` после мастеринга. При ошибке показана повторная отправка. Обычная генерация и открытие истории не отправляют файлы в Studio.
+- `web/index.html` содержит ссылку на видеоредактор, состояние передачи и ручной повтор. `worker/index.js` добавляет точный origin Studio в `connect-src`.
+- Видеоредактор вызывает существующий путь через `voice-handoff.html`. Сценарий и одноразовый билет передаются в URL fragment. Сервер Studio проверяет срок и формат билета, origin и декодируемость дорожки. Для передачи через файл доступен исходный интерфейс.
+- Выбранный голос передаётся как готовая звуковая дорожка. Идентификатор голосового профиля и параметры интонации пока не записываются в проекте Studio.
 
-In the successful generation/mastering completion path, after the final take is committed:
+Файл `voice-studio-bridge.mjs` в этом репозитории приезжает в `web/voice-studio-bridge.mjs` исходного проекта. В отдельном патче изменены только этот модуль, две точки редактора, навигация и CSP.
 
-```js
-if(studioBridge.state==='ready' && take)
- await studioBridge.transfer(renderedAudio || mergedTrack(take));
-```
+## Приёмка
 
-Only run after the user initiates generation in this handoff session, never upload a previous saved take during initialization. Keep WAV download and an explicit retry. If the current editor differs, adapt these hooks instead of replacing it. If CSP applies, allow the Studio origin in connect-src. The server validates one-time tickets and origin; do not expose the owner code.
-
-Test: node voice-studio-bridge.test.mjs. A fresh real voice generation on the published original site is still necessary for acceptance.
+`node --test voice-studio-bridge.test.mjs` проверяет контракт билетов и WAV. В локальном браузере оригинальный редактор сформировал итоговую дорожку на основе тестового WAV от источника TTS. Дорожку принял живой локальный сервер Studio через свой одноразовый билет. Публикация, реальная генерация исходным голосовым провайдером и проверка с клонированным голосом остаются отдельными проверками.
