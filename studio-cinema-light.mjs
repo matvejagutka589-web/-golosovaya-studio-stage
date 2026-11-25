@@ -27,3 +27,24 @@ export function actorMaterialProfile(label,location,hasNormal=false,hasUV=true){
  if(/^Skin_(original|formal|shirt|tee)$/i.test(n))return {kind:'skin',roughness:.62,metalness:0,bump:0};
  return null;
 }
+
+// Small environment probes represent the sky, not live scene reflections.
+// Weather affects reflections and ground roughness independently of exposure.
+const exterior=new Set(['station','bridge','mountain','beach','square','river','forest','park','alley','village','harbor','market','desert','snow','rain','airport']);
+export function reflectionProfile(id,weather='clear'){
+ const out=exterior.has(id),wet=out&&['rain','storm'].includes(weather);
+ const probe=!out?'room':weather==='sunset'?'sunset':['rain','storm','fog','snow','smoke'].includes(weather)?'overcast':'day';
+ return {probe,wetness:wet?(weather==='storm'?.86:.65):0,environment:out?(probe==='sunset'?.91:probe==='overcast'?.82:1):1,contact:out&&weather==='snow'?.12:.19,shadowBias:out?.024:.018,shadowExtent:out?6:4.8};
+}
+export function probeColors(kind){
+ if(kind==='sunset')return {sky:[.58,.43,.32],ground:[.23,.19,.15],source:[3.2,1.8,.8],position:[-8,3,2],size:4};
+ if(kind==='overcast')return {sky:[.54,.62,.70],ground:[.23,.25,.26],source:[1.35,1.45,1.6],position:[-3,8,2],size:12};
+ return {sky:[.40,.65,.95],ground:[.22,.24,.20],source:[3.4,3.25,2.85],position:[-5,8,3],size:4.5};
+}
+// Feet near ground have compact contact shadows; lift fades them smoothly.
+export function footContact(position,restY,strength=.19){
+ if(!Array.isArray(position)||position.length!==3||!position.every(Number.isFinite)||!Number.isFinite(restY))return null;
+ const height=Math.max(0,position[1]-restY),fade=Math.max(0,1-height/.24);
+ if(fade<.12||position[1]<-.08)return null;
+ return {x:position[0],z:position[2],width:.24+height*.6,length:.36+height*.8,opacity:Math.max(0,Math.min(.3,strength*fade*fade))};
+}

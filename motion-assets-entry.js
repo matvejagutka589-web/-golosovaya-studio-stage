@@ -13,10 +13,10 @@ import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
 import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts,selectGarments,garmentLabels,hairTint,isHairMesh} from './studio-realistic-cast.mjs';
-import {setSurface,applySetMaterial,setClock,photoMaterials,photoKinds} from './studio-set-materials.mjs';
+import {setSurface,applySetMaterial,setClock,setWetness,photoMaterials,photoKinds} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
-import {cinemaLighting,filmFinish,actorMaterialProfile} from './studio-cinema-light.mjs';
+import {cinemaLighting,filmFinish,actorMaterialProfile,reflectionProfile,probeColors,footContact} from './studio-cinema-light.mjs';
 import {buildArchitecture} from './studio-architecture.mjs';
 import {buildOutdoor,ambientPlan,drawAmbient} from './studio-outdoor.mjs';
 
@@ -335,7 +335,7 @@ class World{
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
   this.canvas=this.renderer.domElement;this.renderer.setPixelRatio(1);this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.08;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
   this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(40,9/16,.08,90);
-  const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.env=pmrem.fromScene(room,.045);this.scene.environment=this.env.texture;this.scene.environmentIntensity=.28;room.dispose();pmrem.dispose();
+  const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.env=pmrem.fromScene(room,.045);this.scene.environment=this.env.texture;this.scene.environmentIntensity=.28;room.dispose();pmrem.dispose();this.skyProbes=new Map();this.contactMaterials=new Map();
   this.hemi=new T.HemisphereLight(0xddeaff,0x8b7561,1.25);this.scene.add(this.hemi);
   this.key=new T.DirectionalLight(0xffe6c8,2.25);this.key.castShadow=true;this.key.shadow.mapSize.set(1024,1024);Object.assign(this.key.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:.1,far:22});this.key.shadow.normalBias=.035;this.key.shadow.bias=-.0002;this.key.shadow.radius=3;this.scene.add(this.key,this.key.target);
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
@@ -345,6 +345,28 @@ class World{
   const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
+ }
+ skyProbe(kind){
+  if(kind==='room')return this.env.texture;
+  if(this.skyProbes.has(kind))return this.skyProbes.get(kind).texture;
+  const cfg=probeColors(kind),scene=new T.Scene();scene.background=new T.Color().setRGB(...cfg.sky);
+  const ground=new T.Mesh(new T.PlaneGeometry(35,35),new T.MeshBasicMaterial({color:new T.Color().setRGB(...cfg.ground),side:T.DoubleSide,toneMapped:false}));ground.rotation.x=-Math.PI/2;ground.position.y=-2;scene.add(ground);
+  const panel=new T.Mesh(new T.PlaneGeometry(cfg.size,cfg.size),new T.MeshBasicMaterial({color:new T.Color().setRGB(...cfg.source),side:T.DoubleSide,toneMapped:false}));panel.position.copy(v(cfg.position));panel.lookAt(0,0,0);scene.add(panel);
+  const pmrem=new T.PMREMGenerator(this.renderer);let target;
+  try{target=pmrem.fromScene(scene,.09,.1,50);}finally{pmrem.dispose();for(const o of [ground,panel]){o.geometry.dispose();o.material.dispose();}}
+  this.skyProbes.set(kind,target);return target.texture;
+ }
+ contactShadows(){
+  if(!this.lens.realisticPilot||!this.lastLighting)return;
+  if(!this.contactTexture){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,2,32,32,31);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.38,'rgba(0,0,0,.65)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);this.contactTexture=new T.CanvasTexture(c);this.contactGeometry=new T.PlaneGeometry(1,1);}
+  this.lastLighting.contacts=0;
+  for(const c of this.characters.values()){if(!c.used||!c.realistic)continue;
+   for(const side of [-1,1]){const foot=c.legs[side]?.hand;if(!foot)continue;const p=footContact(foot.getWorldPosition(new T.Vector3()).toArray(),c.footRest[side].y,this.lastLighting.contact);if(!p)continue;
+    const alpha=Math.round(p.opacity*25)/25;if(alpha<=0)continue;
+    let m=this.contactMaterials.get(alpha);if(!m){m=new T.MeshBasicMaterial({map:this.contactTexture,transparent:true,opacity:alpha,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});this.contactMaterials.set(alpha,m);}
+    const o=this.mesh(this.contactGeometry,m);o.position.set(p.x,.013,p.z);o.rotation.set(-Math.PI/2,0,c.holder.rotation.y);o.scale.set(p.width,p.length,1);o.castShadow=false;o.receiveShadow=false;this.dynamicRoot.add(o);this.lastLighting.contacts++;
+   }
+  }
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
@@ -409,9 +431,9 @@ class World{
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
  staticSet(id,build){
-  this.location=id;const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
+  this.location=id;setWetness.value=0;this.lastLighting=null;this.scene.environment=this.env.texture;this.key.shadow.normalBias=.035;this.key.shadow.camera.left=-5;this.key.shadow.camera.right=5;this.key.shadow.camera.top=5;this.key.shadow.camera.bottom=-5;this.key.shadow.camera.updateProjectionMatrix();const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
   const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);g.blurScale.value=1;g.filmGrain.value=0;g.filmShoulder.value=0;g.shadowLift.value=0;
-  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);}
+  if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);const r=reflectionProfile(id,this.weather);this.lastLighting={...r,contacts:0};this.scene.environment=this.skyProbe(r.probe);this.scene.environmentIntensity*=r.environment;setWetness.value=r.wetness;this.key.shadow.normalBias=r.shadowBias;Object.assign(this.key.shadow.camera,{left:-r.shadowExtent,right:r.shadowExtent,top:r.shadowExtent,bottom:-r.shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id,era)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
@@ -517,7 +539,7 @@ class World{
   // geometry/textures belong to the asset library, never dispose them here.
   if(this.characters.size>16)for(const [k,c] of this.characters){if(c.used)continue;c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);c.root.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))m.dispose();if(o.isSkinnedMesh)o.skeleton.dispose();}});this.characters.delete(k);if(this.characters.size<=16)break;}
   if(this.frameStats.frames%120===0)for(const [key,pool] of this.meshPools){if(!this.meshCursor.has(key)&&this.frameStats.frames-(this.poolLastUsed.get(key)||0)>120){this.meshPools.delete(key);this.poolLastUsed.delete(key);}else if(pool.length>(this.meshCursor.get(key)||0)+16&&this.meshCursor.has(key))pool.length=this.meshCursor.get(key)+8;}
-  this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
+  this.contactShadows();this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
 window.StudioAsset3D={version:10,get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
