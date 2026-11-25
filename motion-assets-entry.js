@@ -49,7 +49,8 @@ async function prepare(){
  return pending;
 }
 async function prepareRealistic(){
- await Promise.all(realisticCast.map(async ([name])=>{
+ // Limit concurrent decode and texture uploads on mobile devices.
+ for(let i=0;i<realisticCast.length;i+=2)await Promise.all(realisticCast.slice(i,i+2).map(async ([name])=>{
   const id='pilot/'+name;if(cache.has(id))return;const g=await loader.loadAsync(base+id+'.glb');
   let morphs=0;g.scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary)morphs+=Object.keys(o.morphTargetDictionary).length;});
   if(!morphs||!g.animations.some(x=>x.name==='Idle'))throw Error('Pilot lacks face or animation');cache.set(id,g);
@@ -426,5 +427,5 @@ class World{
   this.composer.render(0);this.lensMode=this.grade.depthActive?'three-depth-aware':'three-grade-only';this.frameStats.frames++;this.frameStats.lastMs=globalThis.performance.now()-this.frameStart;let count=0;for(const pool of this.meshPools.values())count+=pool.length;this.frameStats.peakMeshes=Math.max(this.frameStats.peakMeshes,count);
  }
 }
-window.StudioAsset3D={version:10,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:10,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,get ready(){return ready;},get realisticReady(){return realisticCast.every(([name])=>cache.has('pilot/'+name));},world(){if(!ready)throw Error('3D models are still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

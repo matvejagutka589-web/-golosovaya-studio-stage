@@ -3,8 +3,11 @@ const $=id=>document.getElementById(id),canvas=$('stage'),engine=new window.Moti
 let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null,voiceMetrics=null,voiceUploadId=0,recording=false,recorder=null,recorded=null,recordFormat='',activeUrl=null,hasSrt=false,previewAudioCtx=null,cancelRequested=false;
 for(const actor of window.MotionEngine.characters||[]){if(actor.id<8)continue;const option=document.createElement('option');option.value=String(actor.id);option.textContent=String(actor.id+1).padStart(2,'0')+' · '+actor.name;$('hero').append(option)}
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
+const selectedStyle=()=>$('characterStyle')?.value||'editorial';
+const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
+const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes($('characterStyle')?.value)});
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D())});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
  const choice=$('hero')?.value||'auto';
  if(choice!=='auto'){
@@ -15,7 +18,7 @@ function updateDirector(){
    scene.secondaryVariant=(variant+3)%window.MotionEngine.characterCount;
   }
  }
- engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto',showSceneLabels:$('sceneLabels')?.checked===true,depthMotion:$('depth')?.value!=='off',cinemaGrade:$('cinemaGrade')?.value||'cinema',characterStyle:$('characterStyle')?.value||'editorial'});
+ engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto',showSceneLabels:$('sceneLabels')?.checked===true,depthMotion:$('depth')?.value!=='off',cinemaGrade:$('cinemaGrade')?.value||'cinema',characterStyle:selected3D(),...realOptions()});
  const out=$('director-plan');
  if(out){
   const actor=choice==='auto'?'автовыбор':String(Number(choice)+1).padStart(2,'0');
@@ -29,8 +32,20 @@ function updateDirector(){
 const fmt=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setStatus(s){$('status').textContent=s}
 let assetLoading=null;
-async function ensureAssets(){if($('characterStyle')?.value!=='asset3d')return true;if(window.StudioAsset3D?.ready)return true;if(!assetLoading){setStatus('Загрузка библиотеки 3D-моделей…');assetLoading=import('./motion-assets.bundle.js').then(m=>m.prepare()).then(()=>{setStatus('3D-модели загружены.');return true;}).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}return assetLoading;}
-function render(){if(engine.options.characterStyle==='asset3d'&&!window.StudioAsset3D?.ready)return;try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери другой стиль для 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
+let realisticLoading=null;
+async function ensureAssets(){
+ if(selected3D()!=='asset3d')return true;
+ if(!window.StudioAsset3D?.ready){
+  if(!assetLoading){setStatus('Загрузка библиотеки 3D-моделей…');assetLoading=import('./motion-assets.bundle.js').then(m=>m.prepare()).then(()=>true).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}
+  if(!(await assetLoading))return false;
+ }
+ if(selectedStyle()==='realistic3d'&&!window.StudioAsset3D?.realisticReady){
+  if(!realisticLoading){setStatus('Загрузка шести реалистичных персонажей (~72 МБ)…');realisticLoading=window.StudioAsset3D.prepareRealistic().then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+'. Выбери стабильный 3D.');return false;}).finally(()=>{realisticLoading=null;});}
+  if(!(await realisticLoading))return false;
+ }
+ setStatus('3D-модели загружены.');return true;
+}
+function render(){if(engine.options.characterStyle==='asset3d'&&(!window.StudioAsset3D?.ready||(engine.options.realisticPilot&&!window.StudioAsset3D?.realisticReady)))return;try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери стабильный 3D или 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;
@@ -213,7 +228,7 @@ $('srt').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>5
 function runPreflight(){
  const recovery=window.MotionQuality.repair(engine.options.plan,{
   captions:engine.options.captions||[],style:$('theme').value,
-  transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,characterStyle:engine.options.characterStyle,voiceDuration:voiceAudio?.duration||null,
+  transitionStyle:$('cuts').value,depthMotion:engine.options.depthMotion,cinemaGrade:engine.options.cinemaGrade,characterStyle:engine.options.characterStyle,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true,voiceDuration:voiceAudio?.duration||null,
   voiceEnvelope:engine.options.voiceEnvelope||null
  });
  const report=recovery.report;
@@ -329,7 +344,7 @@ async function runBatch(limit){
  const disabled=controls.map(id=>[id,$(id).disabled]);
  for(const [id] of disabled)$(id).disabled=true;$('cancel').disabled=false;
  const out=$('batchResult');out.replaceChildren();for(const url of batchLinks)URL.revokeObjectURL(url);batchLinks=[];
- const batchStyle=['3d','asset3d'].includes($('characterStyle')?.value)?$('characterStyle').value:'graphic';
+ const batchStyle=['3d','asset3d'].includes(selected3D())?selected3D():'graphic',batchReal=realOptions();
  const results=[],files=[],started=Date.now(),selected=limit===3?batchCases.filter(x=>['technology','nature','history'].includes(x[0])):batchCases.slice(0,limit);
  try{
   if(!window.VideoEncoder||!window.VideoFrame)throw Error('Для пакетного теста нужен Chrome с WebCodecs');
@@ -340,9 +355,9 @@ async function runBatch(limit){
    try{
     const plan=window.MotionDirector.create(script,12,{graphic:true});
     const captions=makeCaptions(script,12,plan);
-    const recovery=window.MotionQuality.repair(plan,{captions,style:'amber',characterStyle:batchStyle,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
+    const recovery=window.MotionQuality.repair(plan,{captions,style:'amber',characterStyle:batchStyle,...batchReal,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
     if(!recovery.report.ok)throw Error('QA: '+recovery.report.errors.join('; '));
-    const testEngine=new window.MotionEngine(document.createElement('canvas'),{duration:12,style:'amber',characterStyle:batchStyle,plan:recovery.plan,captions,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
+    const testEngine=new window.MotionEngine(document.createElement('canvas'),{duration:12,style:'amber',characterStyle:batchStyle,...batchReal,plan:recovery.plan,captions,transitionStyle:'auto',depthMotion:true,cinemaGrade:'cinema'});
     const proof=makeBatchFrameSheet(testEngine,recovery.plan,30);
     let result;
     try{result=await window.MotionOfflineExport.render(testEngine,{duration:12,width:720,fps:30,cancelled:()=>cancelRequested,
@@ -353,7 +368,7 @@ async function runBatch(limit){
     if(result.count!==360||result.width!==720||result.height!==1280||result.fps!==30||!result.blob.size)throw Error('Неверные параметры результата');
     files.push({name:'studio-'+id+'.webm',blob:result.blob});
     addDownload(out,result.blob,'studio-'+id+'.webm','Скачать '+id+' · '+(result.blob.size/1048576).toFixed(1)+' МБ');
-    results.push({id,script,ok:true,renderer:testEngine._rendererUsed,rendererVersion:batchStyle==='asset3d'?window.StudioAsset3D?.version:batchStyle==='3d'?window.Motion3D?.version:null,lensMode:testEngine._lensMode||null,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
+    results.push({id,script,ok:true,renderer:testEngine._rendererUsed,rendererVersion:batchStyle==='asset3d'?window.StudioAsset3D?.version:batchStyle==='3d'?window.Motion3D?.version:null,realistic:batchReal.realisticPilot,lensMode:testEngine._lensMode||null,frames:result.count,width:result.width,height:result.height,fps:result.fps,codec:result.codec,bytes:result.blob.size,ms:Math.round(performance.now()-clock),qa:recovery.report,plan:recovery.plan});
     row.textContent+=' — готово';
     try{
      const visual=await proof.finish();

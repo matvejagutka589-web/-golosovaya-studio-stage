@@ -37,11 +37,13 @@ FROM studio-app AS studio-visual-proof
 RUN apt-get update && apt-get install -y --no-install-recommends chromium curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /qa
 COPY studio-asset-browser-proof.mjs studio-realistic-audit.mjs studio-rig-map.mjs studio-realistic-cast.mjs ./
-RUN mkdir -p /proof && (node studio-realistic-audit.mjs || echo "Realistic pilot unavailable; retain V10")
+RUN mkdir -p /proof && node studio-realistic-audit.mjs
 RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (timeout 270s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
 
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/
+COPY --from=studio-visual-proof /app/studio-assets/pilot/ /app/studio-assets/pilot/
+ENV STUDIO_REALISTIC_PILOT=1
 # Synthetic proof thumbnails for visual comparison, no production or user data.
 RUN node -e 'const fs=require("fs"),cp=require("child_process");for(const id of ["history","mystery","science","technology","travel","friendship"]){const path="/app/studio-visual-proof/diagnostic-"+id+".webm";if(!fs.existsSync(path))continue;const jpeg=cp.execFileSync("ffmpeg",["-v","error","-i",path,"-vf","fps=1/2,scale=144:256,tile=3x2","-frames:v","1","-c:v","mjpeg","-q:v","8","-f","image2pipe","pipe:1"],{maxBuffer:2000000});const b=jpeg.toString("base64"),chunks=b.match(/.{1,1800}/g);for(let i=0;i<chunks.length;i++){console.log("QA_IMAGE "+id+" "+i+"/"+chunks.length+" "+chunks[i]);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,220);}}'
 
