@@ -24,7 +24,7 @@ small{color:#9cb29e;line-height:1.6}
 <body><main>
 <div class="tag">ГОЛОСОВАЯ STUDIO · FREE / NO API KEYS</div>
 <h1>Передача озвучки в Studio</h1>
-<p>Сначала создай качественную дорожку в основной «Голосовой». Затем выбери скачанный WAV или MP3 — файл сразу попадёт в твой проект Studio, без повторного ввода кода доступа.</p>
+<p>Создай дорожку в основной «Голосовой». При установленном модуле прямой передачи звук отправится в Studio после генерации. Пока модуль не установлен, выбери сохранённый WAV или MP3 вручную.</p>
 <a id="main-voice" class="action secondary" href="https://golosovaya-studio.radiantplover16.chatgpt.site/" target="_blank" rel="noreferrer noopener">↗ Открыть основную «Голосовую» и скопировать сценарий</a>
 <small id="script-help">При открытии «Голосовой» сценарий скопируется в буфер обмена. Вставь его в редактор.</small>
 <label for="audio">Готовая озвучка (WAV, MP3, M4A, OGG, FLAC и др.; до 40 МБ)</label>
@@ -45,7 +45,7 @@ history.replaceState(null,'',location.pathname);
 const voiceLink=document.getElementById('main-voice');
 if(valid){
  const source=new URL('https://golosovaya-studio.radiantplover16.chatgpt.site/');
- source.hash=new URLSearchParams({studioTicket:ticket,studioScript:script}).toString();
+ source.hash=new URLSearchParams({studioTicket:ticket,studioScript:script,studioMode:motion?'motion':'project'}).toString();
  voiceLink.href=source.href;
 }
 voiceLink.addEventListener('click',()=>{

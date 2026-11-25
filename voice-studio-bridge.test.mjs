@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {parseRequest,encodePCM,createBridge,installVoiceStudioBridge} from './voice-studio-bridge.mjs';
+const origin='https://golosovaya-studio.radiantplover16.chatgpt.site',ticket='a'.repeat(64);
+const request=parseRequest('#studioTicket='+ticket+'&studioScript=hello&studioMode=motion',origin);
+assert.equal(request.script,'hello');assert.equal(request.mode,'motion');
+assert.equal(parseRequest('#studioTicket='+ticket,'https://example.org'),null);
+assert.equal(parseRequest('#studioTicket='+ticket+'&studioTicket='+ticket,origin),null);
+assert.equal(parseRequest('#studioTicket=abc',origin),null);
+const track={rate:24000,samples:new Int16Array(144000)};track.samples[0]=-1234;
+const wav=encodePCM(track),bytes=new DataView(await wav.arrayBuffer());assert.equal(wav.size,288044);assert.equal(bytes.getInt16(44,true),-1234);assert.equal(bytes.getUint32(24,true),24000);
+let calls=0;const bridge=createBridge({request,send:async(url,options)=>{calls++;assert.equal(url,'https://studio-ffmpeg-production.up.railway.app/api/video/voice-handoff/complete');assert.equal(options.credentials,'omit');assert.equal(options.headers['X-Voice-Handoff'],ticket);return {ok:true,json:async()=>({ok:true,duration:6})};}});
+assert.equal((await bridge.transfer({rate:24000,samples:new Int16Array(100)})).ok,false);assert.equal(calls,0);
+assert.equal((await bridge.transfer(track)).ok,true);assert.equal(bridge.state,'sent');assert.equal((await bridge.transfer(track)).ok,false);assert.equal(calls,1);
+let attempts=0;const retry=createBridge({request,send:async()=>++attempts===1?{ok:false,status:409,json:async()=>({error:'busy'})}:{ok:true,json:async()=>({ok:true})}});
+assert.equal((await retry.transfer(track)).state,'ready');assert.equal((await retry.transfer(track)).state,'sent');
+let address,script;installVoiceStudioBridge({setScript:s=>script=s,location:{hash:'#studioTicket='+ticket+'&studioScript=hello&studioMode=motion&other=keep',origin,pathname:'/',search:'?x=1'},history:{replaceState:(_a,_b,c)=>address=c}});
+assert.equal(script,'hello');assert.equal(address,'/?x=1#other=keep');console.log('VOICE_STUDIO_BRIDGE_TEST passed');
