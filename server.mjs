@@ -862,10 +862,14 @@ const server=http.createServer(async (req,res)=>{
         const id=url.searchParams.get('projectId');
         if(!matchId(id))return fail(res,400,'Неверный идентификатор проекта');
         let item;
-        try{item=voiceHandoffs.issue(id);}catch(error){return fail(res,429,error.message);}
+        try{item=voiceHandoffs.issue(id,url.searchParams.get('mode')==='motion'?'motion':'project');}catch(error){return fail(res,429,error.message);}
         return json(res,200,{ticket:item.token,expiresAt:new Date(item.expiresAt).toISOString(),
           expiresInSeconds:item.expiresInSeconds,uploadPage:'/voice-handoff.html#ticket='+item.token,
           projectId:id,externalAIRequests:0,requiresProviderApiKey:false});
+      }
+      if(action==='cancel'&&req.method==='POST'){
+        if(!authed(req))return fail(res,401,'Неверный код доступа');
+        return json(res,200,{cancelled:voiceHandoffs.cancel(String(req.headers['x-voice-handoff']||''))});
       }
       if(action==='motion-voice'&&req.method==='GET'){
         if(!authed(req))return fail(res,401,'Неверный код доступа');
@@ -889,7 +893,7 @@ const server=http.createServer(async (req,res)=>{
           return fail(res,409,'Сервер занят. Передача голоса пока невозможна');
         const pending=voiceHandoffs.reserve(ticket);
         if(!pending)return fail(res,401,'Ссылка истекла, использована или недействительна');
-        const max=40*1024*1024;
+        const max=pending.mode==='motion'?38e6:40*1024*1024;
         const size=Number(req.headers['content-length']||0);
         if(size>max){voiceHandoffs.release(ticket);return fail(res,413,'Аудиофайл больше 40 МБ');}
         voiceTransferBusy=true;
@@ -906,6 +910,7 @@ const server=http.createServer(async (req,res)=>{
           await writeFile(target,bytes);
           const duration=await secondsOf(target);
           if(!Number.isFinite(duration)||duration<0.5||duration>300)throw Error('Неверная длительность аудио (0,5–300 сек.)');
+          if(pending.mode==='motion'&&(duration<6||duration>60))throw Error('Для 3D Studio нужна озвучка 6–60 секунд');
           const previous=project.files.voice,priorSource=project.voiceSource,previousTime=project.voiceUpdatedAt;
           project.files.voice=target;project.voiceSource='uploaded';project.voiceUpdatedAt=new Date().toISOString();
           delete project.files.subtitle;project.subtitleOrigin=null;

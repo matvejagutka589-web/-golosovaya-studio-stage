@@ -54,7 +54,18 @@ try{
   // Synthetic audio fixture, not customer data and not a TTS substitute.
   execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','sine=frequency=440:duration=6','-ar','24000','-ac','1',dest+'/qa-tone.wav']);
   const {readFile,rm}=await import('node:fs/promises'),voice=await readFile(dest+'/qa-tone.wav');await rm(dest+'/qa-tone.wav');
-  const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-video-access':qaAccess,'x-studio-video-bytes':String(input.length)},body:Buffer.concat([input,voice]),signal:AbortSignal.timeout(130000)});
+  const base='http://127.0.0.1:18080/api/video/voice-handoff/',id='qa-motion-'+randomBytes(8).toString('hex'),query='?projectId='+id,headers={'x-video-access':qaAccess};
+  const request=(name,options={})=>fetch(base+name,{...options,signal:AbortSignal.timeout(20000)});
+  const before=await request('motion-voice'+query,{headers});if(before.status!==202)throw Error('Voice must not exist before transfer');
+  const issued=await request('create'+query+'&mode=motion',{method:'POST',headers});if(!issued.ok)throw Error('Ticket issue HTTP '+issued.status);
+  const grant=await issued.json(),upload=()=>request('complete',{method:'POST',headers:{'x-voice-handoff':grant.ticket,'Content-Type':'audio/wav'},body:voice});
+  const sent=await upload();if(!sent.ok)throw Error('Handoff upload HTTP '+sent.status+' '+(await sent.text()).slice(0,120));
+  const received=await request('motion-voice'+query,{headers});if(!received.ok||received.status!==200)throw Error('Handoff fetch HTTP '+received.status);
+  const transferred=Buffer.from(await received.arrayBuffer());if(!transferred.equals(voice))throw Error('Transferred voice changed');
+  const replay=await upload();if(replay.status!==401)throw Error('Ticket replay accepted');
+  const unauthorized=await request('motion-voice'+query);if(unauthorized.status!==401)throw Error('Unauthenticated voice access');
+  report.voiceHandoff={ok:true,bytes:transferred.length,replayRejected:true,authRequired:true};console.log('STUDIO_VOICE_HANDOFF',JSON.stringify(report.voiceHandoff));
+  const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-video-access':qaAccess,'x-studio-video-bytes':String(input.length)},body:Buffer.concat([input,transferred]),signal:AbortSignal.timeout(130000)});
   if(!res.ok)throw Error('Smoke MP4 HTTP '+res.status+' '+(await res.text()).slice(0,120));
   await writeFile(dest+'/diagnostic-friendship.mp4',Buffer.from(await res.arrayBuffer()));
   const out=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/diagnostic-friendship.mp4'],{encoding:'utf8'})),m=out.streams[0];

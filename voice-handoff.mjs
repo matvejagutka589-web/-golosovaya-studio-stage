@@ -11,15 +11,16 @@ export function createVoiceHandoffRegistry({clock=Date.now,random=()=>randomByte
   const now=clock();
   for(const [key,value] of tickets)if(value.expiresAt<=now||value.state==='used')tickets.delete(key);
  };
- function issue(projectId){
+ function issue(projectId,mode='project'){
   cleanup();
   if(!safeProject(projectId))throw Error('Недопустимый проект для передачи озвучки');
-  if(tickets.size>=maxTickets)throw Error('Слишком много открытых передач озвучки');
-  for(const [key,item] of tickets)if(item.projectId===projectId)tickets.delete(key);
+  if(!['project','motion'].includes(mode))throw Error('Неизвестный режим передачи');
+  for(const [key,item] of tickets)if(item.projectId===projectId&&item.state==='issued')tickets.delete(key);
+  if([...tickets.values()].some(x=>x.projectId===projectId)||tickets.size>=maxTickets)throw Error('Слишком много открытых передач озвучки или проект занят');
   const token=random();
   if(!tokenValid(token)||tickets.has(token))throw Error('Не удалось создать одноразовое разрешение');
   const expiresAt=clock()+VOICE_HANDOFF_TTL_MS;
-  tickets.set(token,{projectId,expiresAt,state:'issued'});
+  tickets.set(token,{projectId,mode,expiresAt,state:'issued'});
   return {token,projectId,expiresAt,expiresInSeconds:VOICE_HANDOFF_TTL_MS/1000};
  }
  function reserve(token){
@@ -28,7 +29,7 @@ export function createVoiceHandoffRegistry({clock=Date.now,random=()=>randomByte
   const value=tickets.get(token);
   if(!value||value.state!=='issued')return null;
   value.state='reserved';
-  return {projectId:value.projectId,expiresAt:value.expiresAt};
+  return {projectId:value.projectId,mode:value.mode,expiresAt:value.expiresAt};
  }
  function finish(token){if(!tokenValid(token))return false;return tickets.delete(token);}
  function release(token){
@@ -36,7 +37,8 @@ export function createVoiceHandoffRegistry({clock=Date.now,random=()=>randomByte
   if(!value||value.state!=='reserved'||value.expiresAt<=clock())return false;
   value.state='issued';return true;
  }
- return {issue,reserve,finish,release,count:()=>{cleanup();return tickets.size;}};
+ function cancel(token){cleanup();const item=tickets.get(token);return item?.state==='issued'?tickets.delete(token):false;}
+ return {issue,reserve,finish,release,cancel,count:()=>{cleanup();return tickets.size;}};
 }
 export function studioVoiceOriginAllowed(origin,studioOrigin){
  const accepted=['https://golosovaya-studio.radiantplover16.chatgpt.site'];
