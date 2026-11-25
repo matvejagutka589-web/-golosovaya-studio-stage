@@ -33,6 +33,12 @@ function assertRenderer(engine){
  if(style==='asset3d'&&engine.options.realisticPilot){const world=window.StudioAsset3D?.world();if(!world||!world.lens?.realisticPilot||![...world.characters.values()].some(c=>c.used&&c.realistic))throw Error('Реалистичный рендерер не отрисовал персонажа');}
  return expected;
 }
+// Backpressure instead of forcing encoder synchronization every six frames.
+async function drainQueue(encoder,check,clock=()=>Date.now(),pause=()=>new Promise(r=>setTimeout(r,8))){
+ const began=clock();let waits=0;
+ while(encoder.encodeQueueSize>=6){check();if(clock()-began>30000)throw Error('Видеокодек не освобождает очередь');await pause();waits++;}
+ check();return waits;
+}
 async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
  if(!(diagnostic?width===432&&fps===6:[720,1080].includes(width)&&[24,30].includes(fps))||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
@@ -52,26 +58,28 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
- const original={width:engine.canvas.width,height:engine.canvas.height};
+ const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0};
+ const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
   encoder.configure(config);engine.setResolution(width,height);
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
-   engine.draw(i/fps);assertRenderer(engine);
+   const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);metrics.drawMs+=performance.now()-drawStart;
    const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
-   const frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
+   const encodeStart=performance.now(),frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
    try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
-   if(encoder.encodeQueueSize>=6)await encoder.flush();
+   metrics.encodeMs+=performance.now()-encodeStart;metrics.peakQueue=Math.max(metrics.peakQueue,encoder.encodeQueueSize);
+   if(encoder.encodeQueueSize>=6){const waitStart=performance.now();metrics.waits+=await drainQueue(encoder,check);metrics.backpressureMs+=performance.now()-waitStart;}
    if(i%4===0||i===count-1){onProgress(i+1,count);await new Promise(r=>setTimeout(r,0))}
   }
-  await encoder.flush();if(failure)throw failure;if(cancelled())throw Error('Экспорт отменён');
+  const flushStart=performance.now();await encoder.flush();metrics.flushMs=performance.now()-flushStart;check();
   chunks.sort((a,b)=>a.timestamp-b.timestamp);
   if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
   const blob=mux(chunks,{width,height,fps,codec});
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
-  return {blob,count,width,height,fps,codec};
+  return {blob,count,width,height,fps,codec,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height)}
 }
-window.MotionOfflineExport={version:26,render,mux,assertRenderer};
+window.MotionOfflineExport={version:27,render,mux,assertRenderer,drainQueue};
 })();

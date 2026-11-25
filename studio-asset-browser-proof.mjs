@@ -64,6 +64,19 @@ try{
   console.log('STUDIO_VISUAL_SAMPLE',id,JSON.stringify(result.frames));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
  await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
+ report.fullQualityVerified=false;
+ // One non-diagnostic export through the same engine and encoder used by the customer.
+ if(process.env.STUDIO_FULLHD_QA!=='0'&&report.realisticPilot?.userMode){try{
+  const clock=Date.now();const hd=await page.evaluate(async()=>{
+   await window.StudioAsset3D.prepareRealistic();const plan=window.MotionDirector.create('В офисе коллеги обсуждали проект. Друзья пожали руки.',6,{graphic:true});for(const scene of plan.scenes){scene.variant=0;scene.secondaryVariant=9;}
+   const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true});
+   const v=await window.MotionOfflineExport.render(e,{duration:6,width:1080,fps:30,onProgress:(n,total)=>{if(n%30===1||n===total)console.log('FULLHD_PROGRESS '+n+'/'+total);}});
+   const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));return {base64:btoa(binary),count:v.count,renderer:e._rendererUsed,codec:v.codec,metrics:v.metrics};
+  });const name='realistic-fullhd.webm';await writeFile(dest+'/'+name,Buffer.from(hd.base64,'base64'));
+  const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'})),v=p.streams[0];
+  if(hd.count!==180||Number(v.nb_read_frames)!==180||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Math.abs(Number(p.format.duration)-6)>.05||hd.renderer!=='three-asset-v1')throw Error('Invalid Full HD output '+JSON.stringify(p));
+  report.fullQualityVerified=true;report.fullHD={name,frames:180,width:v.width,height:v.height,fps:v.avg_frame_rate,duration:p.format.duration,wallMs:Date.now()-clock,codec:hd.codec,metrics:hd.metrics};console.log('ROCKETBOX_FULLHD',JSON.stringify(report.fullHD));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
+ }catch(e){report.fullHDError=String(e);console.log('ROCKETBOX_FULLHD_FAILURE',String(e));}}
  // Bounded CPU-only motion proofs. These are deliberately NOT production
  // exports: 432x768 at six fps, same scene plans, actual Studio encoder.
  report.proofFormat={width:432,height:768,fps:6,duration:12,diagnostic:true};
@@ -83,18 +96,7 @@ try{
   report.videos.push(proof);console.log('STUDIO_VIDEO_PROOF',JSON.stringify(proof));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
  report.complete=report.videos.length===6&&report.errors.length===0;
- report.fullQualityVerified=false;
- // One non-diagnostic export through the same engine and encoder used by the customer.
- if(process.env.STUDIO_FULLHD_QA!=='0'&&report.realisticPilot?.userMode){try{
-  const clock=Date.now();const hd=await page.evaluate(async()=>{
-   await window.StudioAsset3D.prepareRealistic();const plan=window.MotionDirector.create('В офисе коллеги обсуждали проект. Друзья пожали руки.',6,{graphic:true});for(const scene of plan.scenes){scene.variant=0;scene.secondaryVariant=9;}
-   const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true});
-   const v=await window.MotionOfflineExport.render(e,{duration:6,width:1080,fps:30,onProgress:(n,total)=>{if(n%30===1||n===total)console.log('FULLHD_PROGRESS '+n+'/'+total);}});
-   const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));return {base64:btoa(binary),count:v.count,renderer:e._rendererUsed,codec:v.codec};
-  });const name='realistic-fullhd.webm';await writeFile(dest+'/'+name,Buffer.from(hd.base64,'base64'));
-  const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'})),v=p.streams[0];
-  if(hd.count!==180||Number(v.nb_read_frames)!==180||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Math.abs(Number(p.format.duration)-6)>.05||hd.renderer!=='three-asset-v1')throw Error('Invalid Full HD output '+JSON.stringify(p));
-  report.fullQualityVerified=true;report.fullHD={name,frames:180,width:v.width,height:v.height,fps:v.avg_frame_rate,duration:p.format.duration,wallMs:Date.now()-clock,codec:hd.codec};console.log('ROCKETBOX_FULLHD',JSON.stringify(report.fullHD));
- }catch(e){report.fullHDError=String(e);console.log('ROCKETBOX_FULLHD_FAILURE',String(e));}}
+
+
 }catch(e){report.errors.push(String(e.stack||e).slice(0,1800));console.log('STUDIO_VISUAL_FAILURE',String(e.stack||e).slice(0,1500));}
 finally{if(browser)await browser.close().catch(()=>{});server.kill();await writeFile(dest+'/report.json',JSON.stringify(report,null,2));console.log('STUDIO_VISUAL_REPORT',JSON.stringify({version:report.version,samples:report.samples.length,videos:report.videos,complete:!!report.complete,fullQualityVerified:!!report.fullQualityVerified,fullHD:report.fullHD,fullHDError:report.fullHDError,errors:report.errors.slice(0,5)}));}
