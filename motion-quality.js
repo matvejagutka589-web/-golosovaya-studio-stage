@@ -70,6 +70,35 @@ function sampleFrame(data,width,height){
  return {mean,variance,dark:dark/n,bright:bright/n,signature:signature.toString(16),pixels,
   blank:variance<1.2&&(mean<8||mean>247),flat:variance<12};
 }
+// Technical pixel gate. Dark scenes are allowed; opaque, almost uniform
+// black/white or fully transparent output is an actual rendering failure.
+function pixelGate(data,width,height){
+ const a=sampleFrame(data,width,height);let alpha=0,n=0,edge=0;
+ for(let y=0;y<height;y+=4)for(let x=0;x<width;x+=4){const i=(y*width+x)*4;alpha+=data[i+3];n++;if(x+4<width)edge+=Math.abs(data[i]-data[i+16])+Math.abs(data[i+1]-data[i+17])+Math.abs(data[i+2]-data[i+18]);}
+ const opacity=alpha/(255*n),errors=[],warnings=[];
+ if(opacity<.05)errors.push('Прозрачный кадр');
+ if(a.blank)errors.push('Пустой или пересвеченный кадр');
+ if(a.dark>.97||a.bright>.97)warnings.push('Экстремальная экспозиция');
+ if(a.flat&&!a.blank)warnings.push('Низкий локальный контраст');
+ return {ok:!errors.length,errors,warnings,opacity,edge:edge/(3*n),mean:a.mean,variance:a.variance,signature:a.signature};
+}
+function frameMonitor(){
+ const c=document.createElement('canvas');c.width=64;c.height=112;const ctx=c.getContext('2d',{willReadFrequently:true});
+ if(!ctx)throw Error('Контроль кадров недоступен');
+ let checked=0,warningFrames=0,minMean=255,maxMean=0;const warnings=new Set();
+ return {check(engine,index){
+  ctx.clearRect(0,0,64,112);ctx.drawImage(engine.canvas,0,0,64,112);
+  const a=pixelGate(ctx.getImageData(0,0,64,112).data,64,112);
+  checked++;minMean=Math.min(minMean,a.mean);maxMean=Math.max(maxMean,a.mean);
+  if(a.warnings.length){warningFrames++;for(const s of a.warnings)warnings.add(s);}
+  if(!a.ok)throw Error('Кадр '+(index+1)+': '+a.errors.join('; '));
+  const cam=engine._cameraProof;if(engine.options?.realisticPilot&&cam){
+   if(![cam.maxX,cam.top,cam.bottom].every(Number.isFinite))throw Error('Кадр '+(index+1)+': неверные координаты камеры');
+   if(cam.maxX>.91||cam.top>.93||cam.bottom<-.84)warnings.add('Выход расчётной рамки за безопасную область');
+  }
+  return a;
+ },report(){return {checkedFrames:checked,warningFrames,minMean,maxMean,warnings:[...warnings]};}};
+}
 function frameDelta(a,b){
  if(!a?.pixels?.length||a.pixels.length!==b?.pixels?.length)return null;
  let sum=0;for(let i=0;i<a.pixels.length;i++)sum+=Math.abs(a.pixels[i]-b.pixels[i]);
@@ -98,7 +127,10 @@ function frameCheck(plan,options={}){
    try{
     engine.draw(t);
     const {data,width,height}=engine.c.getImageData(0,0,144,256);
-    const sample=sampleFrame(data,width,height);
+    const sample=sampleFrame(data,width,height),gate=pixelGate(data,width,height);
+    if(gate.opacity<.05)report.errors.push('Прозрачный кадр в сцене '+item.number);
+    if(window.MotionOfflineExport)window.MotionOfflineExport.assertRenderer(engine);
+    const cam=engine._cameraProof;if(options.realisticPilot&&cam&&(![cam.maxX,cam.top,cam.bottom].every(Number.isFinite)||cam.maxX>.95||cam.top>.95||cam.bottom<-.89))report.errors.push('Неверное кадрирование в сцене '+item.number);
     if(sample.blank)report.errors.push('Пустой или пересвеченный кадр в сцене '+item.number);
     else if(sample.flat)report.warnings.push('Недостаточно деталей в сцене '+item.number);
     if(sample.dark>.97||sample.bright>.97)report.warnings.push('Почти весь кадр слишком тёмный или светлый в сцене '+item.number);
@@ -146,5 +178,5 @@ function summary(report){
   (report.errors.length?' · ошибки: '+report.errors.join('; '):'')+
   (report.warnings.length?' · замечания: '+report.warnings.join('; '):'');
 }
-window.MotionQuality={version:23,audit,frameCheck,summary,sampleFrame,frameDelta,sampleTimes,repair};
+window.MotionQuality={version:24,audit,frameCheck,summary,sampleFrame,pixelGate,frameMonitor,frameDelta,sampleTimes,repair};
 })();

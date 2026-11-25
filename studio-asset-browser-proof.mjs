@@ -73,11 +73,11 @@ try{
    await window.StudioAsset3D.prepareRealistic();const plan=window.MotionDirector.create('В офисе коллеги обсуждали проект. Друзья пожали руки.',6,{graphic:true});for(const scene of plan.scenes){scene.variant=0;scene.secondaryVariant=9;}
    const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true});
    const v=await window.MotionOfflineExport.render(e,{duration:6,width:1080,fps:30,onProgress:(n,total)=>{if(n%30===1||n===total)console.log('FULLHD_PROGRESS '+n+'/'+total);}});
-   const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));return {base64:btoa(binary),count:v.count,renderer:e._rendererUsed,codec:v.codec,metrics:v.metrics};
+   const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));return {base64:btoa(binary),count:v.count,renderer:e._rendererUsed,codec:v.codec,quality:v.quality,metrics:v.metrics};
   });const name='realistic-fullhd.webm';await writeFile(dest+'/'+name,Buffer.from(hd.base64,'base64'));
   const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'})),v=p.streams[0];
-  if(hd.count!==180||Number(v.nb_read_frames)!==180||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Math.abs(Number(p.format.duration)-6)>.05||hd.renderer!=='three-asset-v1')throw Error('Invalid Full HD output '+JSON.stringify(p));
-  report.fullQualityVerified=true;report.fullHD={name,frames:180,width:v.width,height:v.height,fps:v.avg_frame_rate,duration:p.format.duration,wallMs:Date.now()-clock,codec:hd.codec,metrics:hd.metrics};console.log('ROCKETBOX_FULLHD',JSON.stringify(report.fullHD));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
+  if(hd.quality?.checkedFrames!==180||hd.count!==180||Number(v.nb_read_frames)!==180||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Math.abs(Number(p.format.duration)-6)>.05||hd.renderer!=='three-asset-v1')throw Error('Invalid Full HD output '+JSON.stringify(p));
+  report.fullQualityVerified=true;report.fullHD={name,frames:180,width:v.width,height:v.height,fps:v.avg_frame_rate,duration:p.format.duration,wallMs:Date.now()-clock,codec:hd.codec,quality:hd.quality,metrics:hd.metrics};console.log('ROCKETBOX_FULLHD',JSON.stringify(report.fullHD));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
   // Exercise the same authenticated MP4 endpoint the ordinary Studio button uses.
   try{
    const started=Date.now(),input=Buffer.from(hd.base64,'base64');
@@ -101,12 +101,12 @@ try{
    const v=await window.MotionOfflineExport.render(engine,{duration:12,width:432,fps:6,diagnostic:true});
    if(engine._rendererUsed!=='three-asset-v1')throw Error('Wrong renderer');
    const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed,metrics:v.metrics,stats:{...window.StudioAsset3D.world().frameStats}};
+   return {base64:btoa(binary),frames:v.count,renderer:engine._rendererUsed,quality:v.quality,metrics:v.metrics,stats:{...window.StudioAsset3D.world().frameStats}};
   },{id,script});
   const name='diagnostic-'+id+'.webm';await writeFile(dest+'/'+name,Buffer.from(result.base64,'base64'));
   const p=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/'+name],{encoding:'utf8'}));
-  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer,realistic:true,metrics:result.metrics,wallMs:Date.now()-started,stats:result.stats};
-  if(proof.frames!==72||proof.width!==432||proof.height!==768||proof.fps!=='6/1')throw Error('Invalid diagnostic proof '+id);
+  const stream=p.streams[0];const proof={name,frames:Number(stream.nb_read_frames),width:stream.width,height:stream.height,fps:stream.avg_frame_rate,duration:p.format.duration,renderer:result.renderer,realistic:true,quality:result.quality,metrics:result.metrics,wallMs:Date.now()-started,stats:result.stats};
+  if(proof.quality?.checkedFrames!==72||proof.frames!==72||proof.width!==432||proof.height!==768||proof.fps!=='6/1')throw Error('Invalid diagnostic proof '+id);
   report.videos.push(proof);console.log('STUDIO_VIDEO_PROOF',JSON.stringify(proof));await writeFile(dest+'/report.json',JSON.stringify(report,null,2));
  }
  report.complete=report.videos.length===6&&report.errors.length===0&&report.realisticPilot?.userMode===true;

@@ -59,13 +59,14 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
  const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={drawMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0};
+ const monitor=window.MotionQuality?.frameMonitor?.();
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
   encoder.configure(config);engine.setResolution(width,height);
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
-   const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);metrics.drawMs+=performance.now()-drawStart;
+   const drawStart=performance.now();engine.draw(i/fps);assertRenderer(engine);if(monitor)monitor.check(engine,i);metrics.drawMs+=performance.now()-drawStart;
    const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
    const encodeStart=performance.now(),frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
    try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
@@ -78,7 +79,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   if(chunks.length!==count||chunks.some((c,i)=>c.timestamp!==Math.round(i*1e6/fps)))throw Error('Кодек пропустил кадры');
   const blob=mux(chunks,{width,height,fps,codec});
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
-  return {blob,count,width,height,fps,codec,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
+  return {blob,count,width,height,fps,codec,quality:monitor?.report()||null,metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size}};
  }finally{if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height)}
 }
 window.MotionOfflineExport={version:27,render,mux,assertRenderer,drainQueue};
