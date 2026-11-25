@@ -29,22 +29,54 @@ function subjectRoles(str){
  for(const [rx,id] of SUBJECTS){const m=new RegExp('(?:^|[^а-яё])('+rx.source+')(?![а-яё])','ig').exec(str);if(m)matches.push({id,index:m.index});}
  return matches.sort((a,b)=>a.index-b.index).map(x=>x.id);
 }
+// Narrative state follows the complete source beat, not subtitle fragments.
+const femaleRoles=new Set([9,13,19,24,27,29]);
+function storyEmotion(s){
+ if(/испуг|страх|ужас|вздрог|отшат|погон|преслед/i.test(s))return 'fear';
+ if(/груст|печал|плач|расстро|горев/i.test(s))return 'sad';
+ if(/гнев|разозл|сердит|возмут|крич/i.test(s))return 'angry';
+ if(/удив|неожидан|внезап|потряс/i.test(s))return 'surprise';
+ if(/улыб|радост|обрад|счаст|сме[яё]/i.test(s))return 'happy';
+ return null;
+}
+function dialogueCue(s){
+ if(/ответил|ответила|возразил|возразила|переспросил/i.test(s))return 'reply';
+ if(/спросил|спросила|поинтересовал/i.test(s))return 'question';
+ if(/слушал|слушала|выслушал|молчал|молчала|кивнул|кивнула/i.test(s))return 'listen';
+ if(/сказал|сказала|прошептал|говорил|говорила|объяснил|объяснила/i.test(s))return 'speak';
+ return null;
+}
+function storyActor(str,roles,prior,fallback){
+ if(roles.length)return roles[0];
+ const pronoun=/(?:^|[.!?]\s*|^затем\s+|^потом\s+)(он|она)\s/i.exec(str.trim());
+ const pair=[prior?.actor,prior?.partner].filter(Number.isInteger);
+ if(pronoun){const female=pronoun[1].toLowerCase()==='она',matching=pair.filter(v=>femaleRoles.has(v)===female);if(matching.length===1)return matching[0];}
+ if(prior?.dialogue==='question'&&dialogueCue(str)==='reply'&&Number.isInteger(prior.partner))return prior.partner;
+ return fallback;
+}
+function addressedRole(s){
+ if(!dialogueCue(s))return null;
+ const m=/(?:спросил[аи]?|ответил[аи]?|сказал[аи]?|объяснил[аи]?|слушал[аи]?)\s+(?:у\s+)?(девушк[уеии]|женщин[уеы]|механик[ау]|инженер[ау]|врач[ау]|историк[ау]|студентк[уеии]|студент[ау]|программист[ау]|детектив[ау])/i.exec(s);
+ if(!m)return null;
+ const roles=[[/девушк|женщин/,29],[/механик/,17],[/инженер/,14],[/врач/,15],[/историк/,20],[/студентк/,9],[/студент/,8],[/программист/,12],[/детектив/,30]];
+ return roles.find(([rx])=>rx.test(m[1].toLowerCase()))?.[1]??null;
+}
 function semanticBeat(str,prior,seed){
  const group=groupFrom(str)||(/рабочие.{0,35}(переносил|несли|поднимали)/i.test(str)?'workers':/люди ждали поезд/i.test(str)?'queue':/ученики|школьники/i.test(str)?'classroom':null);
  const pair=pairFrom(str);
  const roles=subjectRoles(str),encounter=/увидел[аи]? (?:незнакомца|незнакомку)|заметил[аи]? незнакомца/i.test(str);
  const groupLead=group==='workers'?22:group==='classroom'?(/студент/i.test(str)?8:28):null;
  const friendLead=/два друга|двое друзей|друзья встретились/i.test(str)?12:null;
- const actor=roles[0]??groupLead??prior?.actor??friendLead??seed%32;
+ const actor=storyActor(str,roles,prior,groupLead??prior?.actor??friendLead??seed%32);
  const recipient=/передал[аи]?|вручил[аи]?|отдал[аи]?/i.test(str);
  const objectRole=recipient?(/механику/i.test(str)?17:/инженеру/i.test(str)?14:/историку|архивисту/i.test(str)?20:/врачу/i.test(str)?15:/программисту/i.test(str)?12:null):null;
- const partner=(encounter?30:null)??objectRole??roles[1]??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
+ const partner=(encounter?30:null)??objectRole??addressedRole(str)??roles[1]??(prior&&actor===prior.partner&&actor!==prior.actor?prior.actor:null)??(actor===30&&prior?.actor!==30?prior?.actor:null)??prior?.partner??((actor+3)%32);
  const explicit=explicitAction(str);
  const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|(?:^|[^а-яё])(?:ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал)(?![а-яё])/i.test(str)?'walk':null;
  const document=/письм|конверт|записк|документ/i.test(str);
  const computer=/компьютер|ноутбук|клавиатур|программировал|за экраном/i.test(str);
  const phone=/телефон|позвонил|позвонила|звонок|смартфон/i.test(str);
- const talk=/сказал|сказала|разговор|спросил|ответил|поговорил|обсуждал|встретил|пожали руки|пожал руку/i.test(str);
+ const cue=dialogueCue(str),talk=!!cue||/разговор|поговорил|обсуждал|встретил|пожали руки|пожал руку/i.test(str);
  const discovery=document&&/наш[её]л|нашла|обнаружил|отыскал/i.test(str);
  let mode=group?'group':pair?'pair':encounter?'dialogue':/погон|преслед/i.test(str)?'chase':discovery?'evidence':explicit?'action':movement?'action':document?'letter':phone?'phone':computer?'device':talk?'dialogue':'action';
  let pose=explicit||movement||(document?'read':phone?'phone':computer?'type':talk?'gesture':/задумал|размышлял/i.test(str)?'think':/испуг|вздрог/i.test(str)?'recoil':'idle');
@@ -54,10 +86,13 @@ function semanticBeat(str,prior,seed){
  if(/показал[аи]? книгу|показывал[аи]? книгу/i.test(str))pose='book';
  if(!explicit&&!movement&&/осмотрел|осмотрела|изучал|изучала|рассматривал/i.test(str)){mode='action';pose='inspect';}
  if(/наступил закат|поднялся туман|начался дождь|пош[её]л снег/i.test(str)&&!roles.length){mode='action';pose='idle';}
+ if(!group&&!pair&&!movement&&!discovery&&!explicit&&cue){mode='dialogue';pose=cue==='listen'?'listen':'gesture';}
  const social=/друг|друз|подарок|пожали руки|дали пять|в кафе/i.test(str);
  const costume=social?'casual':actor===12?'business':actor===20?'period':actor===2||actor===19?'sport':prior?.costume==='casual'?'casual':null;
  const prop=/образец|пробирк/i.test(str)?'sample':null;
- return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,prop,explicitActor:roles.length>0};
+ const directMood=storyEmotion(str),priorMood=prior?.mood,continuation=!roles.length&&!group&&!movement&&!/спустя|на следующий|через год|позже/i.test(str);
+ const mood=directMood||(continuation&&priorMood&&prior.moodAge===0?priorMood:null),moodAge=directMood?0:mood?1:2;
+ return {actor,partner:partner===actor?(actor+3)%32:partner,mode,pose,group,pair,computer,phone,document,costume,prop,explicitActor:roles.length>0,dialogue:cue,mood,moodAge,beatText:str};
 }
 const groupFrom=s=>GROUP_RULES.find(([,rx])=>rx.test(s))?.[0]||null;
 const PAIR_RULES=[['handshake',/пожали руки|пожал[аи]? руку|рукопожат/i],['high-five',/дали пять|дал пять|хлопнули ладонями/i],['fist-bump',/стукнулись кулаками|ударились кулаками/i],['gift',/подарил.{0,35}подарок|вручил.{0,35}подарок|передал[аи]?.{0,35}подарок|обменялись подарками/i],['key',/передал[аи]?.{0,35}ключ/i],['book-exchange',/передал[аи]?.{0,35}книгу/i],['tool-exchange',/передал[аи]?.{0,35}(?:молоток|инструмент)/i],['carry-together',/вдво[её]м.{0,35}(?:несли|подняли)|вместе несли|совместно подняли/i],['toast',/чокнулись|подняли бокалы/i],['tug',/тянули канат|перетягивали канат/i],['inspect-together',/вместе рассматривали|вдво[её]м изучали/i]];
@@ -265,7 +300,7 @@ function composeShots(scenes,seed){
   const detailPair=samePair&&['key','gift','book-exchange','tool-exchange'].includes(scene.pair);
   const sameLocation=previous?.location===scene.location;
   const action=scene.pose,travel=['walk','run','march','sneak'].includes(action)||scene.mode==='chase'||scene.mode==='street';
-  const reaction=['surprise','sad','angry'].includes(scene.emotion)||['recoil','listen','think'].includes(action);
+  const reaction=['surprise','sad','angry','fear'].includes(scene.emotion)||['recoil','listen','think'].includes(action);
   const collective=Boolean(scene.group)||scene.mode==='group',interaction=Boolean(scene.pair)||['handoff','handshake'].includes(action);
   const quiet=['read','hold','write','inspect','take-note','book','idle','sit'].includes(action);
   // Graphic-specific shot intent. Existing modes and action timing remain unchanged.
@@ -371,7 +406,7 @@ function create(text,duration=18,options={}){
    const mode=state.mode;
    scene.variant=state.actor;scene.secondaryVariant=state.partner;
    scene.pose=state.pose;scene.group=state.group;scene.pair=state.pair;
-   scene.semantic={...state};scene.label=MODE_LABELS[mode];
+   scene.semantic={...state};if(state.mood)scene.emotion=state.mood;scene.label=MODE_LABELS[mode];
    scene.shot=shotFor(mode,beat,i,scenes[i-1]?.semantic?.mode);
    if(i<scenes.length-1)scene.mode=mode;
    else scene.mode='reveal'; // preserve public plan schema; render the actual final action.
