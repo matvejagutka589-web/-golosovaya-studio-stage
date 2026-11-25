@@ -1476,19 +1476,25 @@ const server=http.createServer(async (req,res)=>{
       if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
       if(motionLabConvertBusy||running||autoBusy||motionBusy||asrBusy)
         return fail(res,409,'Видеоконвейер занят; повтори конвертацию позже');
-      if(!/^video\/webm(?:;|$)/i.test(String(req.headers['content-type']||'')))
-        return fail(res,415,'Конвертация принимает только WebM из браузера');
-      if(Number(req.headers['content-length']||0)>32*1024*1024)
-        return fail(res,413,'WebM слишком большой (максимум 32 МБ)');
+      const withVoice=/^application\/octet-stream(?:;|$)/i.test(String(req.headers['content-type']||'')),videoBytes=Number(req.headers['x-studio-video-bytes']);
+      const maxVideo=32*1024*1024,maxVoice=38e6,maxBody=withVoice?maxVideo+maxVoice:maxVideo;
+      if(!withVoice&&!/^video\/webm(?:;|$)/i.test(String(req.headers['content-type']||'')))
+        return fail(res,415,'Конвертация принимает WebM или WebM с отдельной озвучкой');
+      if(withVoice&&(!Number.isSafeInteger(videoBytes)||videoBytes<5000||videoBytes>maxVideo))
+        return fail(res,400,'Неверный размер видеочасти');
+      if(Number(req.headers['content-length']||0)>maxBody)
+        return fail(res,413,'Превышен лимит размера видео и озвучки');
       motionLabConvertBusy=true;
       const job=randomBytes(10).toString('hex');
       const input=path.join(qaTemp,'motion-lab-'+job+'.webm');
-      const output=path.join(qaTemp,'motion-lab-'+job+'.mp4');
+      const output=path.join(qaTemp,'motion-lab-'+job+'.mp4'),voiceInput=path.join(qaTemp,'motion-lab-'+job+'.audio');
       try{
-        const bytes=await limitBody(req,32*1024*1024);
-        if(bytes.length<5000||bytes.length>32*1024*1024)
-          return fail(res,422,'Пустой или слишком большой WebM');
-        await writeFile(input,bytes,{flag:'wx',mode:0o600});
+        const bytes=await limitBody(req,maxBody),video=withVoice?bytes.subarray(0,videoBytes):bytes,voice=withVoice?bytes.subarray(videoBytes):null;
+        if(video.length<5000||video.length>maxVideo||!video.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))
+          return fail(res,422,'Пустой или неверный WebM');
+        if(withVoice&&(voice.length<80||voice.length>maxVoice))return fail(res,422,'Пустая или слишком большая озвучка');
+        await writeFile(input,video,{flag:'wx',mode:0o600});
+        if(withVoice)await writeFile(voiceInput,voice,{flag:'wx',mode:0o600});
         // Chrome MediaRecorder WebM commonly has no duration in container metadata.
         // Inspect packet timestamps as a bounded fallback instead of rejecting valid uploads.
         let duration=await secondsOf(input);
@@ -1516,14 +1522,27 @@ const server=http.createServer(async (req,res)=>{
           let buff='';proc.stdout.on('data',b=>buff=(buff+String(b)).slice(0,100));
           proc.on('error',reject);proc.on('close',code=>code===0?resolve(buff.trim()):reject(Error('Нет видеопотока')));
         });
+        if(withVoice){
+          const info=await new Promise((resolve,reject)=>{
+           const proc=spawn('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','stream=codec_type:format=duration','-of','json',voiceInput]);let out='',done=false;
+           const finish=(e,v)=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve(v);};
+           const timer=setTimeout(()=>{proc.kill('SIGKILL');finish(Error('Проверка озвучки превысила лимит времени'));},12000);
+           proc.stdout.on('data',b=>{out+=String(b);if(out.length>12000){proc.kill('SIGKILL');finish(Error('Слишком много потоков'));}});
+           proc.on('error',finish);proc.on('close',code=>{if(code!==0)return finish(Error('Некорректный аудиофайл'));try{finish(null,JSON.parse(out));}catch(e){finish(e);}});
+          });
+          const seconds=Number(info.format?.duration);
+          if(!info.streams?.some(x=>x.codec_type==='audio')||!Number.isFinite(seconds)||seconds<5.9||seconds>60.1||Math.abs(seconds-duration)>.45)
+           return fail(res,422,'Озвучка должна соответствовать длительности видео');
+        }
         const [w,h]=geometry.split('x').map(Number);
         if(!Number.isInteger(w)||!Number.isInteger(h)||w<180||h<320||w>2160||h>3840)
           return fail(res,422,'Неверное разрешение WebM');
         // Preserve the chosen 1080p export quality; 720p inputs remain 720p.
         const targetWidth=w>=1000?1080:720,targetHeight=targetWidth===1080?1920:1280;
         await new Promise((resolve,reject)=>{
-          const args=['-hide_banner','-y','-nostdin','-loglevel','error','-i',input,
-            '-map','0:v:0','-map','0:a:0?','-t','61','-vf',
+          const args=['-hide_banner','-y','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',input,
+            ...(withVoice?['-protocol_whitelist','file,pipe','-i',voiceInput]:[]),
+            '-map','0:v:0','-map',withVoice?'1:a:0':'0:a:0?',...(withVoice?['-af','apad','-t',String(duration)]:['-t','61']),'-vf',
             'fps=30,scale='+targetWidth+':'+targetHeight+':force_original_aspect_ratio=decrease,pad='+targetWidth+':'+targetHeight+':(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
             '-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p',
             '-c:a','aac','-b:a','128k','-movflags','+faststart',output];
@@ -1543,7 +1562,7 @@ const server=http.createServer(async (req,res)=>{
           'X-Content-Type-Options':'nosniff'});
         res.end(result);return;
       }catch(error){return fail(res,422,'Конвертация: '+String(error?.message||error).slice(0,160));}
-      finally{motionLabConvertBusy=false;await Promise.all([rm(input,{force:true}),rm(output,{force:true})]);}
+      finally{motionLabConvertBusy=false;await Promise.all([rm(input,{force:true}),rm(output,{force:true}),rm(voiceInput,{force:true})]);}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available.');
     if(!authed(req))return fail(res,401,'Неверный код доступа к тестовой Studio');

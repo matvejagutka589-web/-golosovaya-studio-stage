@@ -51,11 +51,14 @@ try{
   const input=Buffer.from(proof.base64,'base64');await writeFile(dest+'/realistic-pilot.webm',input);
   const audit=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/realistic-pilot.webm'],{encoding:'utf8'})),v=audit.streams[0];
   if(v.width!==432||v.height!==768||Number(v.nb_read_frames)!==36||v.avg_frame_rate!=='6/1')throw Error('Invalid smoke video');
-  const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'video/webm','x-video-access':qaAccess},body:input,signal:AbortSignal.timeout(130000)});
+  // Synthetic audio fixture, not customer data and not a TTS substitute.
+  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','sine=frequency=440:duration=6','-ar','24000','-ac','1',dest+'/qa-tone.wav']);
+  const {readFile,rm}=await import('node:fs/promises'),voice=await readFile(dest+'/qa-tone.wav');await rm(dest+'/qa-tone.wav');
+  const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-video-access':qaAccess,'x-studio-video-bytes':String(input.length)},body:Buffer.concat([input,voice]),signal:AbortSignal.timeout(130000)});
   if(!res.ok)throw Error('Smoke MP4 HTTP '+res.status+' '+(await res.text()).slice(0,120));
   await writeFile(dest+'/diagnostic-friendship.mp4',Buffer.from(await res.arrayBuffer()));
-  const out=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/diagnostic-friendship.mp4'],{encoding:'utf8'})),m=out.streams[0];
-  if(m.codec_name!=='h264'||m.width!==720||m.height!==1280||m.avg_frame_rate!=='30/1'||Math.abs(Number(out.format.duration)-6)>.15)throw Error('Smoke MP4 mismatch');
+  const out=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/diagnostic-friendship.mp4'],{encoding:'utf8'})),m=out.streams[0];
+  if(!out.streams.some(x=>x.codec_type==='audio'&&x.codec_name==='aac')||m.codec_name!=='h264'||m.width!==720||m.height!==1280||m.avg_frame_rate!=='30/1'||Math.abs(Number(out.format.duration)-6)>.15)throw Error('Smoke MP4 mismatch');
   report.smoke={ok:true,samples:proof.samples,quality:proof.quality,webm:audit,mp4:out,diagnosticOnly:true};report.fullQualityVerified=false;report.pipelineVerified=false;
   await page.selectOption('#characterStyle','realistic3d');await page.waitForFunction(()=>window.StudioAsset3D?.realisticReady===true&&document.querySelector('#status')?.textContent.includes('3D-модели загружены'),{timeout:30000});await page.waitForTimeout(400);
   if((await page.locator('#status').textContent()).includes('Ошибка рендера'))throw Error('Realistic UI render failed');

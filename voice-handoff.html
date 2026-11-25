@@ -39,6 +39,7 @@ small{color:#9cb29e;line-height:1.6}
 const input=document.getElementById('audio'),submit=document.getElementById('submit'),message=document.getElementById('message');
 const params=new URLSearchParams(location.hash.slice(1));
 const ticket=params.get('ticket')||'';
+const valid=/^[a-f0-9]{64}$/.test(ticket);
 const script=String(params.get('script')||'').slice(0,5000);
 history.replaceState(null,'',location.pathname);
 const voiceLink=document.getElementById('main-voice');
@@ -53,7 +54,6 @@ voiceLink.addEventListener('click',()=>{
  });
 });
 if(!script)document.getElementById('script-help').textContent='Сценарий не передан. Вставь текст из Studio вручную.';
-const valid=/^[a-f0-9]{64}$/.test(ticket);
 function note(value){message.textContent=String(value).slice(0,260);}
 note(valid?'Канал готов. Выбери сохранённую озвучку.':'Ссылка повреждена или отсутствует одноразовый код. Открой новую передачу из Studio.');
 submit.disabled=!valid;
