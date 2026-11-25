@@ -268,7 +268,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recordi
 window.addEventListener('beforeunload',event=>{if(recording||converterBusy){event.preventDefault();event.returnValue='';}});
 
 async function exportOffline(autoMP4=false,expected=null,recovery=null){
- if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring||!(await ensureAssets()))return false;
+ if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
+ const completeRecovery=!!recovery?.state&&recovery.state.chunks.length===recovery.state.count;
+ if(!completeRecovery&&!recovery&&!(await ensureAssets()))return false;
  if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
  if(expected&&(normalizeText($('script').value)!==expected.script||$('access').value.trim()!==expected.key||voiceFile!==expected.file)){setStatus('Данные проекта изменились, экспорт остановлен.');return false;}
  const accessSnapshot=$('access').value.trim(),voiceSnapshot=recovery?recovery.voice:voiceFile,musicSnapshot=recovery?recovery.music:$('musicStyle')?.value||'auto',sfxSnapshot=recovery?recovery.sfx:$('sfx').value,mixPreset=recovery?recovery.preset:$('voiceMix').value;
@@ -286,7 +288,7 @@ async function exportOffline(autoMP4=false,expected=null,recovery=null){
   const width=recovery?recovery.width:Number($('quality').value)===1080?1080:720,exportDuration=recovery?recovery.duration:duration;
   const options=recovery?recovery.options:JSON.parse(JSON.stringify(engine.options));
   const job={version:1,engineVersion:window.MotionOfflineExport.version,width,duration:exportDuration,options,voice:voiceSnapshot,music:musicSnapshot,sfx:sfxSnapshot,preset:mixPreset,autoMP4};
-  const exportEngine=new window.MotionEngine(document.createElement('canvas'),options);
+  const exportEngine=completeRecovery?{options}:new window.MotionEngine(document.createElement('canvas'),options);
   const exportStarted=performance.now();
   const result=await window.MotionOfflineExport.render(exportEngine,{duration:exportDuration,width,fps:30,cancelled:()=>cancelRequested,beforeFrame:waitVisible,resume:recovery?.state||null,
    onCheckpoint:async state=>{const saved=await draftIO('readwrite',s=>s.put({...job,state},'inProgress'));draftNote(saved.ok?'Точка восстановления: '+state.chunks.length+' / '+state.count+' кадров.':'Локальная точка не сохранена: недостаточно места или хранилище недоступно.');if(saved.ok)$('resumeRender').hidden=$('discardRender').hidden=false;},
@@ -549,7 +551,7 @@ async function finishPendingMix(){
   if(!audio?.blob?.size||Math.abs(audio.seconds-request.duration)>.15||request.voice&&!audio.voice)throw Error('Не получена полная звуковая дорожка');
   recordedVoice=audio.blob;pendingMix=null;
   $('qaReport').textContent+='\nЗвуковая дорожка: '+audio.seconds.toFixed(2)+' с · нот '+audio.notes+' · эффектов '+audio.cues+' · пик '+audio.peak.toFixed(3);
-  await saveCheckpoint({video:recorded,audio:recordedVoice,mix:null,format:'webm'});return true;
+  await saveCheckpoint({video:recorded,audio:recordedVoice,mix:null,format:'webm'});setStatus('Видео и звук готовы. Можно создать итоговый MP4 без повторной отрисовки.');return true;
  }catch(e){$('mp4').disabled=false;setStatus('Видео сохранено. Ошибка сведения: '+String(e.message||e).slice(0,140)+'. Повтори создание MP4 — кадры не будут отрисованы заново.');return false;}
 }
 async function convertMP4(key,fromExport=false){if(!recorded||recordFormat==='mp4'||converterBusy||draftRestoring||(recording&&!fromExport))return false;if(key.length<24){setStatus('Для серверной конвертации нужен действующий код доступа к Studio.');return}converterBusy=true;if(!fromExport)screenGuard.start();$('mp4').disabled=true;try{
@@ -633,7 +635,7 @@ async function refreshResume(){const r=await draftIO('readonly',s=>s.get('inProg
 $('resumeRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;const r=await draftIO('readonly',s=>s.get('inProgress')),job=r.value;if(!job?.state)return;try{
  if(job.version!==1||job.engineVersion!==window.MotionOfflineExport.version||!job.options?.plan||!window.MotionDirector.validate(job.options.plan))throw Error('Версия движка изменилась. Удали старую контрольную точку.');
  window.MotionOfflineExport.validateResume(job.state,{...window.MotionOfflineExport.exportSpec(job.duration,job.width,30),fps:30});
- if(job.options.characterStyle==='asset3d'){const m=await import('./motion-assets.bundle.js');await m.prepare();if(job.options.realisticPilot)await window.StudioAsset3D.prepareRealistic();}
+ if(job.state.chunks.length<job.state.count&&job.options.characterStyle==='asset3d'){const m=await import('./motion-assets.bundle.js');await m.prepare();if(job.options.realisticPilot)await window.StudioAsset3D.prepareRealistic();}
  await exportOffline(job.autoMP4&&$('access').value.trim().length>=24,null,job);
  }catch(e){setStatus('Восстановление: '+String(e.message||e).slice(0,180));}};
 $('discardRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring)return;if(!confirm('Удалить только незавершённый экспорт?'))return;await draftIO('readwrite',s=>s.delete('inProgress'));await refreshResume();};
