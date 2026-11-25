@@ -92,7 +92,42 @@ try{
   await draftPage.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('восстановлена'),null,{timeout:30000});
   if(await draftPage.inputValue('#script')!=='Тест локального восстановления'||await draftPage.inputValue('#musicStyle')!=='off'||await draftPage.inputValue('#access')!=='')throw Error('Draft restore failed or credentials retained');
   await draftPage.close();report.localDraft={ok:true,credentialsStored:false};
-  report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0;
+  // Full-resolution, real 30 fps acceptance; local synthetic Russian speech,
+  // not a claim about the separately hosted voice application's quality.
+  if(process.env.STUDIO_FULLHD_QA!=='0'){
+   const script='Инженер открыл дверь. Он улыбнулся и задумался.',started=Date.now();
+   const speechRaw=dest+'/qa-speech-raw.wav',speechPath=dest+'/qa-speech.wav';
+   execFileSync('espeak-ng',['-v','ru','-s','165','-w',speechRaw,script],{timeout:15000});
+   const speechSeconds=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',speechRaw],{encoding:'utf8',timeout:10000}));
+   if(!Number.isFinite(speechSeconds)||speechSeconds<=0||speechSeconds>6)throw Error('Synthetic speech fixture duration '+speechSeconds);
+   execFileSync('ffmpeg',['-v','error','-y','-i',speechRaw,'-af','apad','-t','6','-ar','24000','-ac','1',speechPath],{timeout:15000});
+   const speech=await readFile(speechPath);await rm(speechRaw);await rm(speechPath);
+   const hd=await page.evaluate(async({script,speech})=>{
+    const plan=window.MotionDirector.create(script,6,{graphic:true});
+    const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true});
+    const v=await window.MotionOfflineExport.render(e,{duration:6,width:1080,fps:30,onProgress:(n,total)=>{if(n===1||n===total||(n-1)%60===0)console.log('FULLHD_PROGRESS '+n+'/'+total);}});
+    const voice=new Blob([Uint8Array.from(atob(speech),x=>x.charCodeAt(0))],{type:'audio/wav'});
+    const mix=await window.MotionAudioMixer.renderMix({voice,plan,duration:6,music:'tension',sfx:'cinematic'});
+    if(!mix?.voice||mix.peak<=.005||mix.peak>1||mix.notes<3||mix.cues<1||mix.seconds!==6)throw Error('Full HD audio mix failed');
+    const pack=async blob=>{const bytes=new Uint8Array(await blob.arrayBuffer());let b='';for(let i=0;i<bytes.length;i+=8192)b+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(b);};
+    return {video:await pack(v.blob),sound:await pack(mix.blob),renderer:e._rendererUsed,frames:v.count,quality:v.quality,metrics:v.metrics,peak:mix.peak,notes:mix.notes,cues:mix.cues};
+   },{script,speech:speech.toString('base64')});
+   const video=Buffer.from(hd.video,'base64'),sound=Buffer.from(hd.sound,'base64'),webm=dest+'/realistic-fullhd.webm',mp4=dest+'/realistic-fullhd.mp4';
+   await writeFile(webm,video);
+   const probe=file=>JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',file],{encoding:'utf8',timeout:60000}));
+   const verify=(p,codec)=>{const v=p.streams.find(s=>s.codec_type==='video');if(!v||v.width!==1080||v.height!==1920||v.avg_frame_rate!=='30/1'||Number(v.nb_read_frames)!==180||Math.abs(Number(p.format.duration)-6)>.10||(codec&&v.codec_name!==codec))throw Error('Full HD frame contract '+JSON.stringify(p));return v;};
+   const webmInfo=probe(webm);verify(webmInfo);
+   if(hd.frames!==180||hd.quality?.checkedFrames!==180||hd.renderer!=='three-asset-v1')throw Error('Full HD native frame gate');
+   // Verify independently decoded frames, not just nominal FPS metadata.
+   const hashes=execFileSync('ffmpeg',['-v','error','-i',webm,'-map','0:v:0','-vf','scale=144:256','-f','framemd5','-'],{encoding:'utf8',timeout:60000}).split('\n').filter(x=>x&&!x.startsWith('#')).map(x=>x.split(',').at(-1).trim());
+   const unique=new Set(hashes).size;if(hashes.length!==180||unique<150)throw Error('Full HD repeated frames '+unique+'/'+hashes.length);
+   const res=await fetch('http://127.0.0.1:18080/api/video/motion-lab/convert',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-video-access':qaAccess,'x-studio-video-bytes':String(video.length)},body:Buffer.concat([video,sound]),signal:AbortSignal.timeout(130000)});
+   if(!res.ok)throw Error('Full HD MP4 '+res.status+' '+(await res.text()).slice(0,160));
+   const result=Buffer.from(await res.arrayBuffer());await writeFile(mp4,result);
+   const mp4Info=probe(mp4);verify(mp4Info,'h264');const audio=mp4Info.streams.find(s=>s.codec_type==='audio'&&s.codec_name==='aac');if(!audio||Number(audio.nb_read_frames)<100)throw Error('Full HD AAC missing');
+   report.fullQualityVerified=true;report.fullHD={name:'realistic-fullhd.webm',width:1080,height:1920,frames:180,fps:'30/1',uniqueFrames:unique,quality:hd.quality,metrics:hd.metrics,wallMs:Date.now()-started};report.mp4={ok:true,file:'realistic-fullhd.mp4',width:1080,height:1920,frames:180,fps:'30/1',audio:'aac',speech:'local espeak-ng QA fixture',peak:hd.peak,notes:hd.notes,cues:hd.cues,bytes:result.length};console.log('STUDIO_FULLHD_AUDIO',JSON.stringify({video:report.fullHD,mp4:report.mp4}));
+  }
+  report.realisticPilot={ok:true,userMode:true};report.smokePassed=report.errors.length===0&&(process.env.STUDIO_FULLHD_QA==='0'||(report.fullQualityVerified&&report.mp4?.ok));
   console.log('STUDIO_SMOKE',JSON.stringify({passed:report.smokePassed,samples:proof.samples.length,expressions:proof.faceProof.length,frames:proof.quality.checkedFrames,webm:audit,mp4:out}));
  }else{
  // Pilot only: compare two clothed textured rigs on the actual Studio world.
