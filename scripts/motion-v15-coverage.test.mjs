@@ -92,12 +92,17 @@ console.log('SET CONTINUITY QA PASS: office/cafe, spoken references, real travel
  // V17: evaluate the actual rig's foot cycle and prop translation on a lightweight canvas.
  vm.runInContext(readFileSync(new URL('../motion-engine.js',import.meta.url),'utf8'),scope,{filename:'motion-engine.js'});
  const E=scope.window.MotionEngine;
- for(const running of [false,true])for(let i=0;i<1000;i++){
-  const phase=i/1000,a=E.stepCycle(phase,running),b=E.stepCycle(phase+.5,running),next=E.stepCycle(phase+.001,running);
-  assert.ok(Number.isFinite(a.x)&&a.lift>=0);
-  assert.ok(a.stance||b.stance,'At least one foot supports the rig');
-  if(a.stance)assert.equal(a.lift,0,'Support foot must stay on the ground plane');
-  assert.ok(Math.abs(a.x-next.x)<.6&&Math.abs(a.lift-next.lift)<.3,'Gait must not jump at the loop boundary');
+ for(const running of [false,true]){
+  let flightSamples=0;
+  for(let i=0;i<1000;i++){
+   const phase=i/1000,a=E.stepCycle(phase,running),b=E.stepCycle(phase+.5,running),next=E.stepCycle(phase+.001,running);
+   assert.ok(Number.isFinite(a.x)&&a.lift>=0);
+   if(!a.stance&&!b.stance)flightSamples++;
+   if(a.stance)assert.equal(a.lift,0,'Support foot must stay on the ground plane');
+   assert.ok(Math.abs(a.x-next.x)<.6&&Math.abs(a.lift-next.lift)<.3,'Gait must not jump at the loop boundary');
+  }
+  if(running)assert.ok(flightSamples>=120&&flightSamples<=200,'Running needs a brief flight phase');
+  else assert.equal(flightSamples,0,'Walking needs ground contact throughout the cycle');
  }
  const translations=[];
  const gradient=()=>({addColorStop(){}});
