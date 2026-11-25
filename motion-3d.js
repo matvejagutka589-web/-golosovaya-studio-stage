@@ -577,7 +577,13 @@ function render(engine,seconds){
  engine._ensembleProof=null;engine._doorProof=null;engine._dialogueProof=null;const w=asset?window.StudioAsset3D.world():shared||(shared=new World()),light={...lighting(id,weather),weather};w.start(engine.canvas.width,engine.canvas.height,camera.eye,camera.target,sky,light.key,camera.fov,light,{...camera,timelineSeconds:seconds,era:s.era||'default',diagnostic:engine.options.diagnosticProof===true,realisticPilot:engine.options.realisticPilot===true,gaitExperiment:engine.options.gaitExperiment===true});
  set(w,id,seconds);
  const mood=asset?(s.semantic?.mood||window.StudioAsset3D.narrativeMood(s.semantic?.beatText||s.text||s.title,pose,s.pair,m)):s.emotion;const A={variant:s.variant,t:seconds,p,pose,prop:s.semantic?.prop,emotion:mood};
- if(group&&asset&&engine.options.realisticPilot===true){const members=ensembleFor(s.group,plan.seed,seconds,p,s.variant,s.secondaryVariant);for(const a of members){if(a.seated){w.box([a.x,.78,a.z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([a.x+side*.30,0,a.z+.43],[a.x+side*.30,.78,a.z+.43],.05,'#555b58');chair(w,a.x,a.z);}actor(w,{...A,...a,prop:null});}engine._ensembleProof={kind:s.group||'crowd',members};}
+ if(group&&asset&&engine.options.realisticPilot===true){
+  const members=ensembleFor(s.group,plan.seed,seconds,p,s.variant,s.secondaryVariant),seats=members.filter(a=>a.seated);
+  const furniture=a=>{w.box([a.x,.78,a.z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([a.x+side*.30,0,a.z+.43],[a.x+side*.30,.78,a.z+.43],.05,'#555b58');chair(w,a.x,a.z);};
+  if(seats.length){if(w.fixedGroup&&!engine.options.referenceFurniture)w.fixedGroup('seats|'+seats.map(a=>a.x+','+a.z).join(';'),()=>{for(const a of seats)furniture(a);});else for(const a of seats)furniture(a);}
+  for(const a of members)actor(w,{...A,...a,prop:null});
+  engine._ensembleProof={kind:s.group||'crowd',members};
+ }
  else if(group){for(let row=0;row<2;row++)for(let j=0;j<3;j++){let x=(j-1)*1.02,z=-row*1.15;const sitting=s.group==='classroom';if(sitting){w.box([x,.78,z+.43],[.78,.08,.52],'#a88b69');for(const side of [-1,1])w.rod([x+side*.30,0,z+.43],[x+side*.30,.78,z+.43],.05,'#555b58');chair(w,x,z);}actor(w,{...A,x,z,variant:(s.variant+j+row*3)%32,pose:sitting?'write':s.group==='workers'?'carry':'idle',seated:sitting,yaw:.1});}}
  else if(pair){
   const kind=s.pair||pose,q=smooth(p/.28)*smooth((1-p)/.18),contact=['high-five','handshake','gift','key','book-exchange','tool-exchange','handoff','fist-bump'].includes(kind),exchange=['gift','key','book-exchange','tool-exchange'].includes(kind);

@@ -364,7 +364,7 @@ class World{
   this.fill=new T.DirectionalLight(0xc2dafa,.7);this.fill.position.set(3,3,5);this.scene.add(this.fill);
   this.rim=new T.DirectionalLight(0xd8e6ff,1.15);this.rim.position.set(2,4,-5);this.scene.add(this.rim);
   this.staticRoot=new T.Group();this.dynamicRoot=new T.Group();this.scene.add(this.staticRoot,this.dynamicRoot);
-  this.sets=new Map();this.detailCounts=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.poolLastUsed=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0,actorAllocations:0,actorReuses:0,actorEvictions:0,peakRigs:0,materialSlots:0,ownedMaterials:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
+  this.sets=new Map();this.fixedGroups=new Map();this.fixedGroupBuild=false;this.detailCounts=new Map();this.characters=new Map();this.materials=new Map();this.geometry=new Map();this.meshPools=new Map();this.meshCursor=new Map();this.poolLastUsed=new Map();this.frameStats={frames:0,meshAllocations:0,meshReuses:0,lastMs:0,peakMeshes:0,actorAllocations:0,actorReuses:0,actorEvictions:0,peakRigs:0,materialSlots:0,ownedMaterials:0,fixedGroupBuilds:0,fixedGroupHits:0,fixedGroupInstances:0};this.textures=Object.fromEntries(['wood','stone','fabric','metal','paper','sand'].map(k=>[k,surface(k)]));this.shadows=true;this.usePost=true;
   const hdr=this.renderer.extensions.has('EXT_color_buffer_float')||this.renderer.extensions.has('EXT_color_buffer_half_float');this.hdr=hdr;const target=new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;this.composer=new EffectComposer(this.renderer,target);this.composer.setPixelRatio(1);this.composer.addPass(new RenderPass(this.scene,this.camera));this.grade=new LensGradePass();this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.practical=new T.PointLight(0xffc797,0,4,2);this.practical.position.set(1.6,1.9,-1.5);this.scene.add(this.practical);
   for(const [k,g] of [['box',new T.BoxGeometry(1,1,1)],['sphere',new T.SphereGeometry(.5,20,14)],['cylinder',new T.CylinderGeometry(.5,.5,1,20)],['cone',new T.ConeGeometry(.5,1,20)]])this.geometry.set(k,g);
@@ -393,7 +393,7 @@ class World{
  }
  start(w,h,eye,target,sky,key,fov,light,lens){
   if(this.renderer.getContext().isContextLost())throw Error('WebGL context lost');
-  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;this.lastPhysical=null;
+  this.frameStart=globalThis.performance.now();this.meshCursor.clear();this.lastGait=null;this.lastContacts=[];this.lastAction=null;this.lastAmbient=null;this.lastPhysical=null;this.frameStats.fixedGroupInstances=0;
   if(this.canvas.width!==w||this.canvas.height!==h){this.renderer.setSize(w,h,false);this.composer.setSize(w,h);}
   const aspect=w/h,angle=fov*180/Math.PI;if(this.camera.aspect!==aspect||this.camera.fov!==angle){this.camera.aspect=aspect;this.camera.fov=angle;this.camera.updateProjectionMatrix();}this.camera.position.copy(v(eye));this.camera.lookAt(v(target));this.camera.updateMatrixWorld(true);
   this.lens=lens||{};setClock.value=Number.isFinite(this.lens.timelineSeconds)?this.lens.timelineSeconds:0;const shadowSize=this.lens.diagnostic?512:1024;if(this.key.shadow.mapSize.x!==shadowSize){this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(shadowSize,shadowSize);}this.grade.uniforms.pixel.value.set(1/w,1/h);this.grade.uniforms.nearPlane.value=this.camera.near;this.grade.uniforms.farPlane.value=this.camera.far;this.grade.uniforms.aperture.value=this.lens.aperture??.55;this.focusAt(this.lens.focus||target);
@@ -423,7 +423,7 @@ class World{
   this.meshCursor.set(key,i+1);this.poolLastUsed.set(key,this.frameStats.frames);o.matrixAutoUpdate=true;o.position.set(0,0,0);o.quaternion.identity();o.scale.set(1,1,1);o.visible=true;o.castShadow=true;o.receiveShadow=true;return o;
  }
  draw(type,p,s,col,yaw=0,basis=null,unlit=0){
-  const kind=this.lens?.realisticPilot&&this.dest!==this.dynamicRoot?setSurface(this.location,p,s,type):null;const o=this.mesh(this.geom(type),this.mat(col,type,unlit,kind));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
+  const kind=this.lens?.realisticPilot&&this.dest!==this.dynamicRoot&&!this.fixedGroupBuild?setSurface(this.location,p,s,type):null;const o=this.mesh(this.geom(type),this.mat(col,type,unlit,kind));o.position.copy(v(p));o.scale.copy(v(s));if(basis){const b=new T.Matrix4().makeBasis(...basis.map(v));o.quaternion.setFromRotationMatrix(b);}else o.rotation.y=yaw;
   o.castShadow=type!=='sphere'||s[1]>.025;o.receiveShadow=true;this.dest.add(o);
  }
  box(p,s,c,y=0){this.draw('box',p,s,c,y);}
@@ -453,6 +453,25 @@ class World{
   else if(id==='beach'){for(const side of [-1,1])put('tree-palmdetailedtall',[side*2.5,0,-2.7],3.6,side*.4);put('rock-largec',[-1.8,0,-.5],.45,.4);}
   else if(id==='bridge'||id==='alley'){for(const side of [-1,1])put('plant-bushdetailed',[side*2.4,0,-3.0],.55,side*.3);}
  }
+ instanceGroup(g){
+const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
+   const batch=new T.Group();for(const list of groups.values()){const first=list[0],inst=new T.InstancedMesh(first.geometry,first.material,list.length);for(let i=0;i<list.length;i++)inst.setMatrixAt(i,list[i].matrix);inst.instanceMatrix.needsUpdate=true;inst.castShadow=first.castShadow;inst.receiveShadow=true;batch.add(inst);}
+
+  return batch;
+ }
+ fixedGroup(key,build){
+  // Furniture is static within this scene, but must disappear on other shots.
+  // Keep original dynamic-object material choices and exact transforms.
+  let batch=this.fixedGroups.get(key);
+  if(batch){this.fixedGroups.delete(key);this.fixedGroups.set(key,batch);this.frameStats.fixedGroupHits++;}
+  else{
+   const original=this.dest,g=new T.Group();this.dest=g;this.fixedGroupBuild=true;
+   try{build();batch=this.instanceGroup(g);}finally{this.dest=original;this.fixedGroupBuild=false;}
+   if(this.fixedGroups.size>=3){const oldest=this.fixedGroups.keys().next().value;this.fixedGroups.get(oldest).traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.fixedGroups.delete(oldest);}
+   this.fixedGroups.set(key,batch);this.frameStats.fixedGroupBuilds++;
+  }
+  this.frameStats.fixedGroupInstances=batch.children.reduce((n,o)=>n+o.count,0);this.dynamicRoot.add(batch);
+ }
  shadowExtent(n){const camera=this.key.shadow.camera;if(camera.left!==-n||camera.right!==n||camera.top!==n||camera.bottom!==-n){Object.assign(camera,{left:-n,right:n,top:n,bottom:-n});camera.updateProjectionMatrix();}}
  staticSet(id,build){
   this.location=id;setWetness.value=0;this.lastLighting=null;this.scene.environment=this.env.texture;this.key.shadow.normalBias=.035;const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const look=lookFor(id,this.weather),drama=dramaticLighting(id,this.weather);this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
@@ -460,8 +479,7 @@ class World{
   if(this.lens.realisticPilot){const p=cinemaLighting(id,this.weather),f=filmFinish(id,this.weather,this.canvas.height,this.hdr);g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);const r=reflectionProfile(id,this.weather);this.lastLighting={...r,contacts:0};this.scene.environment=this.skyProbe(r.probe);this.scene.environmentIntensity*=r.environment;setWetness.value=r.wetness;this.key.shadow.normalBias=r.shadowBias;this.shadowExtent(r.shadowExtent);}else this.shadowExtent(5);
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id,era)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.detailCounts.set(setKey,architectural?drawArchitecturalDetails(this,id,era):0);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
-   const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.updateMatrix();const k=o.geometry.uuid+'|'+(Array.isArray(o.material)?o.material.map(m=>m.uuid).join(','):o.material.uuid)+'|'+o.castShadow;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}
-   const batch=new T.Group();for(const list of groups.values()){const first=list[0],inst=new T.InstancedMesh(first.geometry,first.material,list.length);for(let i=0;i<list.length;i++)inst.setMatrixAt(i,list[i].matrix);inst.instanceMatrix.needsUpdate=true;inst.castShadow=first.castShadow;inst.receiveShadow=true;batch.add(inst);}
+   const batch=this.instanceGroup(g);
    if(this.sets.size>=4){const k=this.sets.keys().next().value;this.sets.get(k).traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.sets.delete(k);this.detailCounts.delete(k);}
    this.sets.set(setKey,batch);
   }else{const g=this.sets.get(setKey);this.sets.delete(setKey);this.sets.set(setKey,g);}
@@ -557,7 +575,7 @@ class World{
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<16||height<16)return;
   if(this.canvas.width!==width||this.canvas.height!==height){this.renderer.setSize(width,height,false);this.composer.setSize(width,height);}
   this.dynamicRoot.clear();this.meshPools.clear();this.meshCursor.clear();this.poolLastUsed.clear();
-  if(mobileBudget()){for(const c of this.characters.values())c.used=false;this.trimCharacters(4);}
+  if(mobileBudget()){for(const c of this.characters.values())c.used=false;this.trimCharacters(4);for(const g of this.fixedGroups.values())g.traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.fixedGroups.clear();}
  }
  trimCharacters(limit){for(const key of evictionKeys(this.characters,limit)){disposeCharacter(this.characters.get(key));this.characters.delete(key);this.frameStats.actorEvictions++;}}
  finish(){
