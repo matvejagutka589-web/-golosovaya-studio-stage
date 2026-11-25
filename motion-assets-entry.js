@@ -12,7 +12,7 @@ import {performance,gripCurl,stridePhase,anatomicalSign,profilePoint,handDirecti
 import {sceneDressing} from './studio-scene-density.mjs';
 import {narrativeMood,emotionalBeat,dramaticLighting} from './studio-drama.mjs';
 import {faceWeights} from './studio-face.mjs';
-import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh} from './studio-realistic-cast.mjs';
+import {realisticCast,pickRealistic,realisticWardrobe,realisticAppearance,isClothingMesh,periodWardrobe,accessoryParts} from './studio-realistic-cast.mjs';
 import {setSurface,applySetMaterial,setClock} from './studio-set-materials.mjs';
 import {plantedFoot,strideLength,locomotionBody} from './studio-gait.mjs';
 import {contactBeat} from './studio-contact.mjs';
@@ -114,7 +114,8 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const {arms,legs,head,hip,chest,fingers,coverage}=mapBones(root);if(coverage.arms!==2||coverage.legs!==2)throw Error('Unmapped imported rig '+id+' '+JSON.stringify(coverage));
  const rest=[],morphs=[],shoulders={};root.traverse(o=>{if(o.isBone){if(realistic)o.userData.studioRealistic=true;rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);if(o.name==='Shoulder.L'||/leftshoulder$/i.test(o.name))shoulders[-1]=o;if(o.name==='Shoulder.R'||/rightshoulder$/i.test(o.name))shoulders[1]=o;}if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences)morphs.push(o);});
  holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
- return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,legAxis,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
+ const headRest=head?{p:head.getWorldPosition(new T.Vector3()),q:head.getWorldQuaternion(new T.Quaternion())}:null,chestRest=chest?{p:chest.getWorldPosition(new T.Vector3()),q:chest.getWorldQuaternion(new T.Quaternion())}:null;
+ return {id,realistic,appearance,clothingMaterials,materialDetail,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -405,7 +406,7 @@ class World{
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
-  const appearance=this.lens.realisticPilot?realisticAppearance(variant,this.location):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+this.ordinal++;
+  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default'):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);}c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
@@ -464,8 +465,22 @@ class World{
   if(kind==='phone'){const h=hands[profile.object.anchor],forward=[Math.sin(yaw),0,Math.cos(yaw)],o=[h[0]+forward[0]*.024,h[1]+.045,h[2]+forward[2]*.024];this.box(o,[.071,.145,.012],'#242c32',yaw);this.box([o[0]+forward[0]*.008,o[1],o[2]+forward[2]*.008],[.060,.125,.005],'#627f89',yaw);}
   if(kind==='hammer'){const h=hands[1];this.rod([h[0],h[1]-.065,h[2]],[h[0],h[1]+.18,h[2]],.034,'#806447');this.box([h[0],h[1]+.18,h[2]],[.18,.06,.055],'#465d66',yaw);}
   if(kind==='broom'){const h=hands[-1],l=hands[1],d=v(l).sub(v(h));if(d.lengthSq()>1e-6){d.normalize();const end=v(l).addScaledVector(d,.66);end.y=Math.max(.10,end.y);const top=v(h).addScaledVector(d,-.19);this.rod(top.toArray(),end.toArray(),.031,'#846646');this.box([end.x,Math.max(.055,end.y-.05),end.z],[.31,.09,.13],'#a18b55',yaw);}}
-  if(c.realistic){this.lastAction={pose,variant,armAxis:c.armAxis,targets:profile.hands,worldTargets:actionTargets,actual:hands,kind:kind||null};}
+  if(c.realistic){const accessories=this.actorAccessories(c);this.lastAction={pose,variant,armAxis:c.armAxis,targets:profile.hands,worldTargets:actionTargets,actual:hands,kind:kind||null,accessories};}
   return {hands};
+ }
+ actorAccessories(c){
+  const a=c.appearance;if(!a)return [];
+  const result=[];
+  const draw=(style,bone,rest,anchor)=>{
+   if(!style||!bone||!rest)return;
+   bone.updateWorldMatrix(true,false);const p=bone.getWorldPosition(new T.Vector3()),q=bone.getWorldQuaternion(new T.Quaternion()).multiply(rest.q.clone().invert()),basis=[[1,0,0],[0,1,0],[0,0,1]].map(x=>v(x).applyQuaternion(q).toArray());
+   const scale=a.height/1.73;
+   for(const part of accessoryParts(style,a.variant)){const pos=v(anchor).add(v(part.offset).multiplyScalar(scale)).sub(rest.p).applyQuaternion(q).add(p);this.draw(part.shape,pos.toArray(),part.size.map(x=>x*scale),part.color,0,basis);}
+   result.push(style);
+  };
+  if(c.headRest)draw(a.hat,c.head,c.headRest,[c.headRest.p.x,a.height,c.headRest.p.z]);
+  if(c.chestRest)draw(a.neck,c.chest,c.chestRest,[c.chestRest.p.x,c.chestRest.p.y+.13,c.chestRest.p.z+.105]);
+  return result;
  }
  ambient(id,t,weather,allowPeople,seed){
   const plan=ambientPlan(id,t,weather,allowPeople,seed);

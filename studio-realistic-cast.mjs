@@ -38,3 +38,30 @@ export function realisticAppearance(variant,location){
 export function isClothingMesh(name){
  return /^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers)$/i.test(String(name||'').replace(/\.\d+$/,''));
 }
+
+// Period-inspired civilian/work wardrobe overlays, not exact uniforms.
+// Stable identity and height are inherited from the original skinned model.
+export function periodWardrobe(variant,location,era='default'){
+ const a=realisticAppearance(variant,location),n=a.variant;
+ const worker=['factory','garage','warehouse','workshop','bunker'].includes(location),outdoor=['station','forest','mountain','bridge','park','alley','square','river','village','harbor'].includes(location),formal=['palace','castle','court','archive','office','library','theatre','museum'].includes(location);
+ let hat=null,neck=null,tint=[1,1,1],role='civilian';
+ if(location==='hospital'||location==='laboratory'){role='medical';neck='badge';if(n%3===0)hat='medical';tint=[.96,.98,1];}
+ else if(worker){role='worker';hat=era==='historic'?'flat-cap':era==='soviet'?'work-cap':'helmet';tint=[.84,.88,.82];}
+ else if(era==='soviet'){role=formal?'formal':'civilian';hat=outdoor?(n%2?'flat-cap':'work-cap'):null;neck=formal&&n%3===0?'tie':null;tint=[.83,.88,.79];}
+ else if(era==='historic'||['palace','castle'].includes(location)){role=formal?'formal':'civilian';hat=outdoor?'flat-cap':null;neck=formal?'cravat':null;tint=[.86,.80,.72];}
+ else if(outdoor&&n%4===0){hat='beanie';}
+ return {...a,era,role,hat,neck,clothingTint:a.clothingTint.map((x,i)=>x*tint[i])};
+}
+export function accessoryParts(style,variant=0){
+ const c=['#4f5549','#665b4c','#53616a','#786a56'][((variant%4)+4)%4];
+ const p=(shape,offset,size,color)=>({shape,offset,size,color});
+ if(style==='flat-cap')return [p('sphere',[0,-.021,0],[.177,.089,.205],c),p('box',[0,-.048,.090],[.145,.021,.095],c)];
+ if(style==='work-cap')return [p('cylinder',[0,-.020,0],[.174,.070,.190],c),p('box',[0,-.045,.090],[.147,.020,.10],c)];
+ if(style==='helmet')return [p('sphere',[0,.005,0],[.205,.12,.22],'#b79b56'),p('cylinder',[0,-.038,.007],[.221,.026,.235],'#b79b56')];
+ if(style==='medical')return [p('cylinder',[0,-.018,0],[.174,.077,.188],'#e0e3da')];
+ if(style==='beanie')return [p('sphere',[0,-.014,0],[.179,.108,.197],c),p('cylinder',[0,-.051,0],[.180,.026,.193],c)];
+ if(style==='tie')return [p('box',[0,-.065,.023],[.043,.044,.015],'#54433e'),p('box',[0,-.163,.026],[.035,.16,.013],'#54433e')];
+ if(style==='cravat')return [p('box',[0,-.060,.026],[.126,.075,.024],'#d5c9ad'),p('box',[0,-.112,.029],[.067,.060,.019],'#d5c9ad')];
+ if(style==='badge')return [p('box',[.085,-.10,.031],[.060,.037,.009],'#d8ded5'),p('box',[.085,-.10,.037],[.033,.008,.004],'#677c84')];
+ return [];
+}
