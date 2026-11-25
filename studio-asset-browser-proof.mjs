@@ -52,7 +52,7 @@ try{
    const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));
    return {photoMaterials:window.StudioAsset3D.photoMaterials,faceProof,samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
   });
-  report.expressions=proof.faceProof;console.log('STUDIO_EXPRESSIONS',JSON.stringify(proof.faceProof));report.photoMaterials.loaded=proof.photoMaterials;console.log('STUDIO_PHOTO_MATERIALS_BROWSER',JSON.stringify(report.photoMaterials));
+  report.expressions=proof.faceProof;console.log('STUDIO_EXPRESSIONS',JSON.stringify(proof.faceProof));report.photoMaterials.loaded=proof.photoMaterials;report.photoMaterials.complete=photoManifest.materials.length===4&&proof.photoMaterials.length===4;if(photoManifest.materials.some(m=>!proof.photoMaterials.includes(m.kind)))throw Error('Installed photo materials failed browser load');console.log('STUDIO_PHOTO_MATERIALS_BROWSER',JSON.stringify(report.photoMaterials));
   await writeFile(dest+'/realistic-pilot.jpg',Buffer.from(proof.jpeg,'base64'));
   const input=Buffer.from(proof.base64,'base64');await writeFile(dest+'/realistic-pilot.webm',input);
   const audit=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',dest+'/realistic-pilot.webm'],{encoding:'utf8'})),v=audit.streams[0];
