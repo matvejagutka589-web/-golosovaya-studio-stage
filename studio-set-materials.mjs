@@ -2,7 +2,7 @@
 // Coordinates are anchored to the set, including instanced geometry.
 export function setSurface(id,p,s,type){
  if(type!=='box')return null;
- if(s[0]>=30&&s[2]>=30&&s[1]<.4)return ['archive','office','library','cafe'].includes(id)?'wood-floor':id==='beach'?'sand':id==='mountain'?'stone':'concrete-floor';
+ if(s[0]>=30&&s[2]>=30&&s[1]<.4)return ['archive','office','library','cafe'].includes(id)?'wood-floor':id==='beach'?'sand':id==='mountain'?'stone':['forest','park'].includes(id)?'soil':'concrete-floor';
  if(s[1]>2.5&&Math.min(s[0],s[2])<.35)return ['basement','alley'].includes(id)?'masonry':'plaster';
  if(['archive','office','library','cafe'].includes(id)&&s[1]<.12&&s[0]>.3&&s[2]>.3)return 'wood';
  return null;
@@ -14,6 +14,7 @@ const fields={
  masonry:'vec2 uv=vec2(studioPos.x+studioPos.z,studioPos.y);float row=floor(uv.y/.23);vec2 tile=fract(vec2((uv.x+row*.18)/.36,uv.y/.23));float grout=1.-smoothstep(.015,.052,min(min(tile.x,1.-tile.x),min(tile.y,1.-tile.y)));float shade=.79+.30*sn(uv*3.)+.16*sn(uv*34.)-.22*grout;',
  plaster:'vec2 uv=vec2(studioPos.x+studioPos.z,studioPos.y);float shade=.87+.18*sn(uv*2.)+.07*sn(uv*35.);',
  sand:'vec2 uv=studioPos.xz;float shade=.87+.16*sn(uv*3.)+.07*sn(uv*75.)+.08*sin(uv.y*23.+sn(uv*2.)*4.);',
+ soil:'vec2 uv=studioPos.xz;float shade=.77+.26*sn(uv*2.)+.16*sn(uv*17.)+.10*sn(uv*69.);',
  stone:'vec2 uv=studioPos.xz;float shade=.77+.27*sn(uv*3.)+.16*sn(uv*20.)+.08*sn(uv*65.);'
 };
 export function applySetMaterial(material,kind){
