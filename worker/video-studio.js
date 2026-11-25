@@ -26,13 +26,14 @@ export async function videoStudio(request, url) {
       method: request.method,
       headers,
       body: converting ? request.body : undefined,
-      redirect: 'error',
-      signal: request.signal,
+      redirect: 'manual',
       ...(converting ? {duplex: 'half'} : {})
     });
-  } catch {
+  } catch (error) {
+    console.warn('Studio Railway fetch:', String(error?.message || error).slice(0, 220));
     return Response.json({error: 'Сервер видео временно недоступен. Повтори экспорт из сохранённого результата.'}, {status: 502});
   }
+  if ([301, 302, 303, 307, 308].includes(upstream.status)) return new Response(null, {status: 502});
   const output = new Headers({'cache-control': converting ? 'no-store' : 'public, max-age=3600'});
   for (const [name, value] of upstream.headers) {
     if (name.startsWith('x-studio-') || ['content-type','content-range','accept-ranges','etag','last-modified'].includes(name)) {

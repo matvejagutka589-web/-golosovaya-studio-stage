@@ -74,7 +74,7 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   return {
     show(isVisible) {
       visible = isVisible;
-      if (visible && !frame.hasAttribute('src')) frame.src = '/video-editor/index.html';
+      if (visible && !frame.hasAttribute('src')) frame.src = '/video-editor/';
       if (ready) post({type: 'video-visibility', visible});
     },
     narrationReady(take, audio) {

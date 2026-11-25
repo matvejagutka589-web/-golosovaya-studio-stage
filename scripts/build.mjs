@@ -5,6 +5,7 @@ await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 await cp('web', 'dist/client', { recursive: true });
 await rename('dist/client/index.html','dist/client/studio-shell.asset');
+await rename('dist/client/video-editor/index.html','dist/client/video-editor/motion-shell.asset');
 await rename('dist/client/expressive-worker.js','dist/client/expressive-thread.asset');
 await rename('dist/client/synth.js','dist/client/fast-thread.asset');
 await rename('dist/client/export-mp3.js','dist/client/encoder-thread.asset');

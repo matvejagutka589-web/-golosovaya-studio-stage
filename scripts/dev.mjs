@@ -19,6 +19,7 @@ const assets = {
     const { pathname } = new URL(request.url);
     const aliases = {
       '/studio-shell.asset':'/index.html',
+      '/video-editor/motion-shell.asset':'/video-editor/index.html',
       '/expressive-thread.asset':'/expressive-worker.js',
       '/fast-thread.asset':'/synth.js',
       '/encoder-thread.asset':'/export-mp3.js',

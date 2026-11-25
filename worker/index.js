@@ -25,6 +25,7 @@ const isolatedAssets = {
   '/': ['/studio-shell.asset','text/html; charset=utf-8'],
   '/tiktok': ['/studio-shell.asset','text/html; charset=utf-8'],
   '/index.html': ['/studio-shell.asset','text/html; charset=utf-8'],
+  '/video-editor/': ['/video-editor/motion-shell.asset','text/html; charset=utf-8'],
   '/expressive-worker.js': ['/expressive-thread.asset','text/javascript; charset=utf-8'],
   '/synth.js': ['/fast-thread.asset','text/javascript; charset=utf-8'],
   '/sw.js': ['/pwa-thread.asset','text/javascript; charset=utf-8'],
