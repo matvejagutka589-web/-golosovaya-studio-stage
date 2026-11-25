@@ -5,6 +5,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {resolve} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 
 const port=process.env.STUDIO_QA_PORT||'18082';
 const base='http://127.0.0.1:'+port;
@@ -48,13 +49,28 @@ try{
  page.on('console',msg=>{if(msg.text().startsWith('NATIVE_FRAME'))console.log(msg.text());});
  await page.goto(base+'/motion-lab.html');
  await page.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('Сохранённого проекта пока нет'));
+ await page.selectOption('#characterStyle','editorial');
  const edits=[];
  for(const value of ['balanced','action','setting']){
   await page.selectOption('#storyboard',value);
   edits.push(await page.locator('#director-plan').textContent());
  }
  if(new Set(edits).size!==3)throw Error('Storyboard selection did not change the cut');
- await page.waitForFunction(()=>document.querySelector('#draftStatus')?.textContent.includes('Черновик сохранён'));
+ let saved=false;
+ for(let attempt=0;attempt<40&&!saved;attempt++){
+  saved=await page.evaluate(()=>new Promise(resolve=>{
+   const open=indexedDB.open('golosovaya-motion-project-v1',1);
+   open.onerror=()=>resolve(false);
+   open.onsuccess=()=>{
+    const db=open.result,tx=db.transaction('checkpoints','readonly');
+    const request=tx.objectStore('checkpoints').get('draft');
+    tx.oncomplete=()=>{db.close();resolve(request.result?.fields?.storyboard==='setting');};
+    tx.onerror=()=>{db.close();resolve(false);};
+   };
+  }));
+  if(!saved)await delay(250);
+ }
+ if(!saved)throw Error('Selected storyboard was not saved');
  await page.reload();
  if(await page.locator('#storyboard').inputValue()!=='setting')await page.waitForFunction(()=>document.querySelector('#storyboard').value==='setting');
  console.log('STORYBOARD_UI three distinct plans, selection restored after reload');
