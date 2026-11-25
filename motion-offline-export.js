@@ -27,6 +27,12 @@ function mux(chunks,{width,height,fps=30,codec='vp8'}){
  // Unknown-size Segment is valid WebM. Blob avoids copying the entire movie again.
  return new Blob([header,uint(0x18538067),bytes(0x01,255,255,255,255,255,255,255),info,tracks,...clusters],{type:'video/webm'});
 }
+function assertRenderer(engine){
+ const style=engine.options?.characterStyle,expected=style==='asset3d'?'three-asset-v1':style==='3d'?'webgl-3d-v1':null;
+ if(expected&&engine._rendererUsed!==expected)throw Error('3D-рендерер переключился или недоступен: '+String(engine._rendererUsed||'unknown'));
+ if(style==='asset3d'&&engine.options.realisticPilot){const world=window.StudioAsset3D?.world();if(!world||!world.lens?.realisticPilot||![...world.characters.values()].some(c=>c.used&&c.realistic))throw Error('Реалистичный рендерер не отрисовал персонажа');}
+ return expected;
+}
 async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgress=()=>{},cancelled=()=>false}={}){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('Покадровый экспорт требует Chrome с WebCodecs');
  if(!(diagnostic?width===432&&fps===6:[720,1080].includes(width)&&[24,30].includes(fps))||!Number.isFinite(duration)||duration<6||duration>60)throw Error('Недопустимые параметры экспорта');
@@ -52,7 +58,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   for(let i=0;i<count;i++){
    if(cancelled())throw Error('Экспорт отменён');
    if(failure)throw failure;
-   engine.draw(i/fps);
+   engine.draw(i/fps);assertRenderer(engine);
    const timestamp=Math.round(i*1e6/fps),end=Math.round((i+1)*1e6/fps);
    const frame=new VideoFrame(engine.canvas,{timestamp,duration:end-timestamp});
    try{encoder.encode(frame,{keyFrame:i%fps===0})}finally{frame.close()}
@@ -67,5 +73,5 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   return {blob,count,width,height,fps,codec};
  }finally{if(encoder.state!=='closed')encoder.close();engine.setResolution(original.width,original.height)}
 }
-window.MotionOfflineExport={version:25,render,mux};
+window.MotionOfflineExport={version:26,render,mux,assertRenderer};
 })();

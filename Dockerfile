@@ -38,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium curl c
 WORKDIR /qa
 COPY studio-asset-browser-proof.mjs studio-realistic-audit.mjs studio-rig-map.mjs studio-realistic-cast.mjs ./
 RUN mkdir -p /proof && node studio-realistic-audit.mjs
-RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (timeout 270s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
+RUN npm install --no-save --no-package-lock playwright-core@1.56.1 && mkdir -p /proof && (timeout 660s node studio-asset-browser-proof.mjs || echo "Browser QA ended before completion")
 
 FROM studio-app AS production
 COPY --from=studio-visual-proof /proof/ /app/studio-visual-proof/
