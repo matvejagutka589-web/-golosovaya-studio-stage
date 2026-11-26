@@ -3,3 +3,5 @@ dist/
 .golosovaya-dev/
 
 node_modules/
+.wrangler/
+.dev.vars
