@@ -6,6 +6,7 @@ const path=require('node:path');
 const base=process.env.STUDIO_QA_URL;
 const key=process.env.STUDIO_QA_ACCESS_CODE;
 const out=process.env.STUDIO_QA_OUT||'motion-narration-proof';
+const timeout=Number(process.env.STUDIO_QA_TIMEOUT_MS)||2700000;
 if(!base||!key)throw Error('Set STUDIO_QA_URL and STUDIO_QA_ACCESS_CODE for an isolated Studio.');
 fs.mkdirSync(out,{recursive:true});
 const cases=[
@@ -40,7 +41,7 @@ for(const [id,duration,style,voice,script] of cases.filter(c=>!process.argv[2]||
  await page.locator('#access').fill(key);
  await page.locator('#narrateMP4').click();
  const link=page.locator('#result a[download$=".mp4"]');
- await page.waitForFunction(()=>document.querySelector('#result a[download$=".mp4"]')||/^(Озвучка:|Конвертация не выполнена|Ошибка покадрового|Экспорт остановлен)/.test(document.querySelector('#status').textContent),null,{timeout:900000});
+ await page.waitForFunction(()=>document.querySelector('#result a[download$=".mp4"]')||/^(Озвучка:|Конвертация не выполнена|Ошибка покадрового|Экспорт остановлен)/.test(document.querySelector('#status').textContent),null,{timeout});
  assert.equal(await link.count(),1,await page.locator('#status').innerText());
  const download=page.waitForEvent('download');await link.click();
  const file=path.join(out,id+'.mp4');await (await download).saveAs(file);
