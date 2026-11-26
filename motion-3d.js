@@ -373,8 +373,8 @@ function actingArc(p,pose){
  const load=pose==='jump'?r(.02,.15)*(1-r(.15,.26)):0,land=pose==='jump'?r(.68,.79)*(1-r(.79,.99)):0;
  return {hold,jump,load,land,lean:pose==='recoil'?-.13*hold:pose==='inspect'||pose==='read'?.09*hold:pose==='reach'?.12*hold:0};
 }
-function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1,interaction=null,gaze=null,speaking=false,contactGrip=null,contactDirection=null}){
- if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide,interaction,gaze,speaking,contactGrip,contactDirection});
+function actor(w,{x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,distance=0,emotion='focus',contactSide=1,interaction=null,gaze=null,speaking=false,speechEnergy=null,contactGrip=null,contactDirection=null}){
+ if(typeof w.actor==='function')return w.actor({x,z,yaw,variant,pose,t,p,target,targets,prop,seated,distance,emotion,contactSide,interaction,gaze,speaking,speechEnergy,contactGrip,contactDirection});
  const i=((Number(variant)||0)%32+32)%32,skin=skins[i%6],coat=i===10||i===15?'#d3dad3':palette[(i*5)%6],trouser='#303c43',h=1+(i%5-2)*.035,slim=.88+(i%4)*.06;
  const to=a=>[x+a[0]*Math.cos(yaw)+a[2]*Math.sin(yaw),a[1]*h,z-a[0]*Math.sin(yaw)+a[2]*Math.cos(yaw)];
  const local=a=>{const v=sub(a,[x,0,z]);return [v[0]*Math.cos(yaw)-v[2]*Math.sin(yaw),v[1]/h,v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];};
@@ -447,6 +447,10 @@ function cameraFor(scene,shot,p,aspect=9/16){
  else if(reaction){dist=2.7;fov=.58;height=1.78;angle=.13;focus=[0,1.68,.07];bounds=[[-.27,1.29,-.20],[.27,2.12,.30]];aperture=.88;}
  else if(prop){dist=3.6;fov=.61;height=1.62;angle=.18;focus=[0,1.40,.12];bounds=[[-.37,.76,-.23],[.37,2.12,.52]];aperture=.75;}
  else if(['jump','stretch','carry','lift','camera'].includes(pose)){bounds=[[-.53,.01,-.32],[.53,pose==='jump'?2.48:2.14,.53]];}
+ if(pose==='jump'&&scene.obstacle==='crate'){
+  const x=mix(-.98,.98,p);kind='obstacle-wide';focus=[x*.45,1.14,0];
+  bounds=[[Math.min(-.24,x-.47),0,-.40],[Math.max(.24,x+.47),2.48,.54]];
+ }
  // Direction is stable across cuts. Alternate modestly within the same side.
  const direction=scene.camera==='pull'?1:-1,drift=(smooth(shot)-.5)*.14;
  dist*=1+direction*(smooth(shot)-.5)*.075;angle+=scene.camera==='track'?drift*.50:drift;
@@ -544,6 +548,11 @@ function assetCameraFor(scene,shot,p,aspect=9/16,cinematic=false){
   if(kind==='tracking'){look[0]+=.13;focus[0]=travel;angle=.25;}
   if(kind==='environment'||kind==='establishing')height+=.10;
  }
+ if(pose==='jump'&&scene.obstacle==='crate'){
+  const x=mix(-.98,.98,p);kind='obstacle-wide';
+  lo=[Math.min(-.24,x-.47),0,-.40];hi=[Math.max(.24,x+.47),2.35,.62];
+  look=[x*.45,1.10,0];focus=[x,1.05,.12];aperture=.30;
+ }
  // Motion paths keep their viewing side through successive cuts.
  if(scene.camera==='pull')dist*=1+.12*phase;
  else if(scene.camera==='push')dist*=1-.14*phase;
@@ -591,13 +600,19 @@ function render(engine,seconds){
   const real=asset&&engine.options.realisticPilot===true&&contact,xa=real?-.33:-.43,xb=real?.33:.43,receive=exchange?smooth((p-.51)/.27):0;
   const beat=real?window.StudioAsset3D.contactBeat(kind,p):null,sideA=real?(kind==='handshake'?1:-1):1,sideB=real?1:-1;
   const dialogue=s.semantic?.dialogue,turn=dialogue==='listen'?'partner':dialogue?'actor':p<.53?'actor':'partner',speech=asset&&!contact&&m==='dialogue';
-  const aa=actor(w,{...A,x:xa,yaw:real?1.05:.65,pose:real&&contact?'handoff':high?'wave':contact?'handoff':pose,contactSide:sideA,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[1,0,.15]):null,gaze:asset?[xb,1.47,.04]:null,speaking:speech&&turn==='actor',target:real?beat.a:contact?[mix(-.24,-.022,q),yy,.23]:null});
-  const bb=actor(w,{...A,x:xb,yaw:real?-1.05:-.65,variant:s.secondaryVariant,pose:contact?'handoff':speech?(turn==='partner'?'gesture':'listen'):'idle',contactSide:sideB,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[-1,0,.15]):null,gaze:asset?[xa,1.47,.04]:null,speaking:speech&&turn==='partner',emotion:speech&&turn==='actor'?'focus':asset&&mood==='fear'?'neutral':mood,target:real?beat.b:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
+  const speechEnergy=speech?engine.speechOpenAt(seconds):null;
+  const aa=actor(w,{...A,x:xa,yaw:real?1.05:.65,pose:real&&contact?'handoff':high?'wave':contact?'handoff':pose,contactSide:sideA,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[1,0,.15]):null,gaze:asset?[xb,1.47,.04]:null,speaking:speech&&turn==='actor',speechEnergy,target:real?beat.a:contact?[mix(-.24,-.022,q),yy,.23]:null});
+  const bb=actor(w,{...A,x:xb,yaw:real?-1.05:-.65,variant:s.secondaryVariant,pose:contact?'handoff':speech?(turn==='partner'?'gesture':'listen'):'idle',contactSide:sideB,interaction:kind,contactGrip:beat?.grip,contactDirection:real?(high?[0,1,0]:[-1,0,.15]):null,gaze:asset?[xa,1.47,.04]:null,speaking:speech&&turn==='partner',speechEnergy,emotion:speech&&turn==='actor'?'focus':asset&&mood==='fear'?'neutral':mood,target:real?beat.b:contact?[mix(.24,.022,q)+receive*.13,yy-receive*.10,.23]:null});
   if(speech)engine._dialogueProof={actor:s.variant,partner:s.secondaryVariant,turn,dialogue:dialogue||null,mood};
   if(exchange){const q2=real?beat.pass:smooth((p-.43)/.12),at=add(mul(aa.hands[sideA],1-q2),mul(bb.hands[sideB],q2));if(asset&&camera.kind==='interaction-insert')w.focusAt(at);if(asset&&kind==='tool-exchange'){w.rod(add(at,[0,-.055,0]),add(at,[0,.18,0]),.035,'#806447');w.box(add(at,[0,.18,0]),[.19,.065,.065],'#465d66');}else if(asset&&kind==='key'){w.rod(add(at,[-.055,.045,.025]),add(at,[.07,.045,.025]),.018,'#c3a56b');w.ball(add(at,[-.07,.045,.025]),[.065,.045,.021],'#c3a56b');w.box(add(at,[.058,.020,.025]),[.022,.045,.023],'#c3a56b');}else w.box(add(at,[0,.055,.018]),kind==='gift'?[.22,.20,.18]:kind==='key'?[.13,.035,.035]:[.20,.14,.06],kind==='gift'?'#ab5960':'#bfaa82');if(kind==='gift'){w.box(add(at,[0,.055,.113]),[.031,.20,.012],'#e8cf9b');w.box(add(at,[0,.055,.114]),[.22,.028,.012],'#e8cf9b');}}
  } else if(m==='device'){chair(w,-.36,.03);w.box([.2,.82,.35],[1.5,.10,.7],'#788b8e');for(const side of [-1,1])w.rod([.2+side*.62,0,.35],[.2+side*.62,.82,.35],.06,'#374c55');w.box([.48,1.27,.13],[.66,.49,.07],'#243b49');w.box([.48,1.27,.176],[.59,.41,.015],'#4a7585');for(let j=0;j<5;j++)w.box([.43,1.41-j*.06,.189],[.32-(j%3)*.05,.014,.012],'#83cdb9');w.box([.20,.89,.55],[.52,.035,.23],'#263943');actor(w,{...A,x:-.36,z:.03,yaw:.48,pose:'type',seated:true,targets:{'-1':[.04+.012*Math.sin(seconds*16),.92,.55],'1':[.27+.014*Math.sin(seconds*19),.92,.55]}});}
  else if(m==='evidence'){w.box([-.72,.68,.0],[.62,1.36,.54],'#887052');for(let i=0;i<3;i++)w.box([-.72,.25+i*.38,.29],[.55,.33,.06],'#a68c69');actor(w,{...A,x:.18,yaw:-.48,pose:'reach',prop:'envelope',target:[mix(-.4,.04,smooth(p)),1.0,.25]});}
  else if(asset&&engine.options.realisticPilot===true&&['open-door','knock'].includes(pose)){const b=doorBeat(p,pose==='knock');drawDoor(w,b);const a=actor(w,{...A,x:-.34,z:.19,yaw:2.48,pose:'reach',target:b.target,contactSide:1,contactGrip:pose==='knock'?'grasp':'grasp',contactDirection:[.38,0,-.92]});engine._doorProof={angle:b.angle,handle:b.handle,target:b.target,actual:a.hands[1],grip:b.grip};}
+ else if(pose==='jump'&&s.obstacle==='crate'){
+  if(asset)w.prop('cardboardboxclosed',[0,0,0],[.36,.17,.31],.06);
+  else{w.box([0,.085,0],[.36,.17,.31],'#936442');w.box([0,.171,0],[.052,.006,.31],'#b1926c');}
+  actor(w,{...A,x:mix(-.98,.98,p),yaw:Math.PI/2});
+ }
  else{const path=travelFor(s,p,asset&&engine.options.realisticPilot===true),d=moving?path.distance:0;if(asset&&engine.options.realisticPilot===true&&['sit','stand-up'].includes(pose))chair(w,0,-.12);actor(w,{...A,x:moving?path.x:0,distance:d,yaw:moving?Math.PI/2:.15,pose:m==='letter'?'read':m==='chase'?'run':pose});if(m==='chase')actor(w,{...A,x:path.x-.75,z:-.6,distance:d,yaw:Math.PI/2,variant:s.secondaryVariant,pose:'run'});}
  if(asset&&engine.options.realisticPilot===true){const allowPeople=!group&&!pair&&['environment','establishing','tracking'].includes(camera.kind);w.ambient(id,seconds,weather,allowPeople,s.variant||0);}
  w.finish();engine._shadowMode=w.shadows?'packed-depth-pcf':'contact-fallback';engine._lensMode=asset?w.lensMode:(w.usePost?'depth-aware':'direct');engine._shotKind=camera.kind;engine._cameraProof={kind:camera.kind,eye:camera.eye,target:camera.target,maxX:camera.maxX,maxY:camera.maxY,top:camera.top,bottom:camera.bottom};

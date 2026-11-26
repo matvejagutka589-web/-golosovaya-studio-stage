@@ -494,11 +494,14 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   this.lastDetailCount=this.detailCounts.get(setKey)||0;const stage=this.sets.get(setKey);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,contactGrip=null,contactDirection=null}=args;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechEnergy=null,contactGrip=null,contactDirection=null}=args;
   const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default'):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
-  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}express(c,emotionalBeat(emotion,t,p,variant,speaking),gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
+  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}
+  const face=emotionalBeat(emotion,t,p,variant,speaking);
+  if(speaking&&Number.isFinite(speechEnergy))face.mouth=clamp(speechEnergy)*.86;
+  express(c,face,gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
   // a real chair seat. Both legs remain fixed-length imported bones.
   if(seated){

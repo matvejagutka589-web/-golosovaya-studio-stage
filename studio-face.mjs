@@ -1,4 +1,4 @@
-// ARKit channels: deterministic emotional acting, no claim of audio lip sync.
+// ARKit channels for expressions, gaze and amplitude-driven jaw movement.
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function faceWeights(beat,mood,t,variant=0){
  const phase=(Number(variant)||0)*.71,glance=beat.gaze?.[0]??.06*Math.sin(t*1.8+phase),vertical=beat.gaze?.[1]??(mood==='focus'?.11:0),asym=beat.asymmetry??0,smile=clamp(beat.smile),fear=clamp(beat.surprise),sad=clamp(beat.sad),angry=clamp(beat.anger),blink=clamp(beat.blink),talk=clamp(beat.mouth);
