@@ -65,7 +65,7 @@ async function ensureAssets(){
   if(!realisticLoading){setStatus('Загрузка шести реалистичных персонажей (~72 МБ)…');realisticLoading=window.StudioAsset3D.prepareRealistic().then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+'. Выбери стабильный 3D.');return false;}).finally(()=>{realisticLoading=null;});}
   if(!(await realisticLoading))return false;
  }
- setStatus('3D-модели загружены.');return true;
+ if(selected3D()==='asset3d')setStatus('3D-модели загружены.');return true;
 }
 function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'&&(!window.StudioAsset3D?.ready||(engine.options.realisticPilot&&!window.StudioAsset3D?.realisticReady)))return;try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери стабильный 3D или 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
@@ -521,6 +521,16 @@ $('voicePipeline').onclick=async()=>{
  }catch(e){voicePipelineNote(signal.aborted?'Ожидание отменено.':String(e.message||e).slice(0,180));}
  finally{if(issuedTicket&&!received)fetch('/api/video/voice-handoff/cancel',{method:'POST',headers:{'x-video-access':key,'x-voice-handoff':issuedTicket},cache:'no-store'}).catch(()=>{});voicePipelineController=null;$('voicePipeline').disabled=false;$('voicePipelineCancel').disabled=true;}
 };
+async function fetchWhenAvailable(url,options){
+ for(const delay of [1000,2000,4000,8000,0]){
+  options.signal?.throwIfAborted();
+  const response=await fetch(url,options);
+  if(response.status!==409||delay===0)return response;
+  await response.body?.cancel();
+  setStatus('Сервер завершает предыдущую задачу. Повторяем автоматически…');
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+}
 function validNarrationClock(timeline,count,seconds){
  return Array.isArray(timeline)&&count>=3&&count<=18&&timeline.length===count&&timeline.every((cue,i)=>
   cue&&
@@ -545,7 +555,7 @@ $('narrateMP4').onclick=async()=>{
  let file;
  try{
   setStatus('Создаём озвучку и измеряем длительность реплик…');
-  const response=await fetch('/api/video/motion-lab/narrate',{method:'POST',headers:{'Content-Type':'application/json','x-video-access':key},
+  const response=await fetchWhenAvailable('/api/video/motion-lab/narrate',{method:'POST',headers:{'Content-Type':'application/json','x-video-access':key},
    body:JSON.stringify({seconds,segments}),signal:AbortSignal.timeout(60000)});
   if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'HTTP '+response.status);
   const timeline=JSON.parse(response.headers.get('x-studio-narration-timeline'));
@@ -643,7 +653,7 @@ async function convertMP4(key,fromExport=false){if(!recorded||recordFormat==='mp
  setStatus('Конвертация в MP4 через FFmpeg.');
  const headers={'Content-Type':recorded.type.split(';')[0],'x-video-access':key};if(Number.isSafeInteger(nativeFrames))headers['x-studio-native-frames']=String(nativeFrames);let body=recorded;
  if(recordedVoice){headers['Content-Type']='application/octet-stream';headers['x-studio-video-bytes']=String(recorded.size);body=new Blob([recorded,recordedVoice],{type:'application/octet-stream'});}
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),315000);let res,blob;try{res=await fetch('/api/video/motion-lab/convert',{method:'POST',headers,body,signal:controller.signal});
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),315000);let res,blob;try{res=await fetchWhenAvailable('/api/video/motion-lab/convert',{method:'POST',headers,body,signal:controller.signal});
  if(!res.ok){let e=await res.json().catch(()=>({error:'HTTP '+res.status}));throw Error(e.error||e.message||('HTTP '+res.status))}blob=await res.blob();}finally{clearTimeout(timeout);}
  if(blob.size<1000)throw Error('Пустой MP4');if(!res.headers.get('x-studio-verified-frames'))throw Error('Сервер не подтвердил итоговый видеофайл');if(nativeFrames!==null&&Number(res.headers.get('x-studio-verified-frames'))!==nativeFrames)throw Error('Количество кадров не совпадает');if(recordedVoice&&res.headers.get('x-studio-verified-audio')!=='true')throw Error('Не подтверждена звуковая дорожка');if(mp4Url)URL.revokeObjectURL(mp4Url);mp4Url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=mp4Url;a.download='golosovaya-motion-'+Date.now()+'.mp4';a.textContent=recordedVoice?'Скачать готовый MP4 со звуком':'Скачать готовый MP4';$('result').append(document.createElement('div'),a);showMp4Preview(mp4Url);setStatus('MP4 проверен сервером: '+res.headers.get('x-studio-verified-size')+' · '+res.headers.get('x-studio-verified-frames')+' кадров.'+(res.headers.get('x-studio-conversion-attempts')==='2'?' Восстановлен резервным способом.':''));await saveCheckpoint({video:blob,audio:null,mix:null,format:'mp4'});recorded=blob;recordedVoice=null;pendingMix=null;recordFormat='mp4';return true;
  }catch(e){setStatus('Конвертация не выполнена: '+String(e.message||e).slice(0,200));$('mp4').disabled=false;return false;}finally{converterBusy=false;if(!fromExport)screenGuard.stop();}}

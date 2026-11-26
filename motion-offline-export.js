@@ -55,9 +55,12 @@ async function boundedFlush(encoder,check,timeout=45000,clock=()=>Date.now(),pau
  check();if(error)throw error;
 }
 function codecCandidates(spec,diagnostic=false){
- const base={width:spec.width,height:spec.height,bitrate:spec.bitrate,framerate:spec.fps,latencyMode:'quality'};
- const preferences=diagnostic?['no-preference','prefer-software']:['prefer-hardware','no-preference','prefer-software'];
- return preferences.flatMap(hardwareAcceleration=>['vp8','vp09.00.40.08'].map(codec=>({...base,codec,hardwareAcceleration})));
+ const base={width:spec.width,height:spec.height,bitrate:spec.bitrate,framerate:spec.fps};
+ const profiles=diagnostic?[['no-preference','quality'],['prefer-software','quality']]:[
+  ['prefer-hardware','quality'],['prefer-software','realtime'],['no-preference','quality'],['prefer-software','quality']
+ ];
+ return profiles.flatMap(([hardwareAcceleration,latencyMode])=>['vp8','vp09.00.40.08'].map(codec=>
+  ({...base,codec,hardwareAcceleration,latencyMode})));
 }
 // An advertised supported configuration is not sufficient on mobile:
  // exercise the encoder with actual frames before spending minutes rendering.
@@ -125,7 +128,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   if(totalBytes>29*1024*1024){failure=Error('Видео превышает лимит 29 МБ');return}
   chunks.push({timestamp:chunk.timestamp,key:chunk.type==='key',data});
  },error(e){failure=e}});
- const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={resumedFrames:startFrame,checkpoints:0,probeMs,encoderPreference:config.hardwareAcceleration,codecAttempts:selection.attempts,drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
+ const original={width:engine.canvas.width,height:engine.canvas.height},started=performance.now(),metrics={resumedFrames:startFrame,checkpoints:0,probeMs,encoderPreference:config.hardwareAcceleration,encoderLatency:config.latencyMode,codecAttempts:selection.attempts,drawMs:0,qualityMs:0,encodeMs:0,backpressureMs:0,flushMs:0,waits:0,peakQueue:0,queueLimit:limit};
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
