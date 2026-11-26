@@ -20,7 +20,8 @@ export async function inspectMotionMedia(file,{timeoutMs=40000}={}){
 }
 
 export function conversionProfiles(nativeFrames){
- return [{name:'standard',preset:'veryfast',nativeClock:false},{name:'recovery',preset:'veryfast',nativeClock:nativeFrames!==null}];
+ const nativeClock=nativeFrames!==null;
+ return [{name:'standard',preset:'veryfast',nativeClock},{name:'recovery',preset:'veryfast',nativeClock}];
 }
 export async function verifiedConversion({nativeFrames,encode,verify,reset,canRetry=()=>true}){
  const attempts=[];

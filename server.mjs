@@ -1586,11 +1586,12 @@ const server=http.createServer(async (req,res)=>{
         if(nativeFrames!==null){if(w!==targetWidth||h!==targetHeight||Math.abs(duration-nativeFrames/30)>.1)return fail(res,422,'Исходный покадровый экспорт не соответствует заявленным параметрам');validateMotionMedia(await inspectMotionMedia(input),{width:w,height:h,duration:nativeFrames/30,frames:nativeFrames,output:false});}
         const conversionStarted=Date.now(),expectedDuration=nativeFrames===null?duration:nativeFrames/30;
         const encode=profile=>new Promise((resolve,reject)=>{
-          const filter=(profile.nativeClock?'setpts=N/(30*TB)':'fps=30')+',scale='+targetWidth+':'+targetHeight+':force_original_aspect_ratio=decrease,pad='+targetWidth+':'+targetHeight+':(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p';
+          const filter=profile.nativeClock?'settb=1/30,setpts=N,format=yuv420p':
+            'fps=30,scale='+targetWidth+':'+targetHeight+':force_original_aspect_ratio=decrease,pad='+targetWidth+':'+targetHeight+':(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p';
           const args=['-hide_banner','-y','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',input,
             ...(withVoice?['-protocol_whitelist','file,pipe','-i',voiceInput]:[]),
             '-map','0:v:0','-map',withVoice?'1:a:0':'0:a:0?',...(withVoice?['-af','apad','-t',String(expectedDuration)]:['-t',nativeFrames!==null?String(expectedDuration):'61']),'-vf',filter,
-            ...(profile.nativeClock?['-r','30','-fps_mode','cfr']:[]),'-c:v','libx264','-preset',profile.preset,'-crf','24','-pix_fmt','yuv420p',...(profile.name==='recovery'?['-threads','2','-filter_threads','1']:[]),
+            ...(profile.nativeClock?['-enc_time_base','1:30','-fps_mode','passthrough']:[]),'-c:v','libx264','-preset',profile.preset,'-crf','24','-pix_fmt','yuv420p',...(profile.name==='recovery'?['-threads','2','-filter_threads','1']:[]),
             '-c:a','aac','-b:a','128k','-movflags','+faststart',output];
           const proc=spawn('ffmpeg',args,{stdio:['ignore','ignore','pipe']});
           let error='',done=false;
@@ -1602,14 +1603,14 @@ const server=http.createServer(async (req,res)=>{
         });
         const recovery=await verifiedConversion({nativeFrames,encode,reset:()=>rm(output,{force:true}),canRetry:()=>!res.destroyed&&Date.now()-conversionStarted<160000,verify:async()=>validateMotionMedia(await inspectMotionMedia(output,{timeoutMs:Math.max(1000,Math.min(40000,260000-(Date.now()-conversionStarted)))}),{width:targetWidth,height:targetHeight,duration:expectedDuration,frames:nativeFrames,audio:withVoice})});
         const checked=recovery.media;
-        const result=await readFile(output);
-        if(result.length<1000||result.length>45*1024*1024)
+        const {size}=await stat(output);
+        if(size<1000||size>45*1024*1024)
           return fail(res,422,'Не удалось сформировать MP4');
-        res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':result.length,
+        res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':size,
           'Content-Disposition':'attachment; filename="motion-lab.mp4"','Cache-Control':'no-store','x-studio-verified-frames':String(checked.frames),'x-studio-verified-size':checked.width+'x'+checked.height,'x-studio-verified-audio':String(checked.audio),'x-studio-conversion-attempts':String(recovery.attempts),
           'X-Content-Type-Options':'nosniff'});
-        res.end(result);return;
-      }catch(error){return fail(res,422,'Конвертация: '+String(error?.message||error).slice(0,160));}
+        await pipeline(createReadStream(output),res);return;
+      }catch(error){if(res.headersSent||res.destroyed)return;return fail(res,422,'Конвертация: '+String(error?.message||error).slice(0,160));}
       finally{motionLabConvertBusy=false;await Promise.all([rm(input,{force:true}),rm(output,{force:true}),rm(voiceInput,{force:true})]);}
     }
     if(!pathname.startsWith('/api/video/render/'))return fail(res,404,'Route not available.');
