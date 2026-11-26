@@ -148,6 +148,7 @@ function pieces(text,targetCount,parents=[]){
  return out;
 }
 function theme(text){let best='general',score=0;for(const m of MOTIFS){const n=([...String(text).matchAll(new RegExp(m.rx.source,'ig'))]).length;if(n>score){score=n;best=m.id}}return best}
+const YEAR=/(?:1[0-9]{3}|20[0-9]{2})\s*(?:год(?:у|а|ом)?|г\.)(?![а-яё])/i;
 function chooseMode(fragment,base,index,total,seed,prev){
  let chosen=base;
  const route=ROUTES[base]||ROUTES.general;
@@ -161,7 +162,8 @@ function chooseMode(fragment,base,index,total,seed,prev){
  else if(/(?:письмо|конверт|записк|телеграмм|бумаг|послани|запечат)/i.test(fragment))chosen='letter';
  else if(/(?:звон|телефон|смартфон|сообщени|переписк)/i.test(fragment))chosen='phone';
  else if(/(?:погон|преслед|догон|убежал|побеж|бежал|бежать)/i.test(fragment))chosen='chase';
- else if(/(?:\d|цена|сумм|млн|миллион|тысяч|доллар|рубл|процент|доход)/i.test(fragment))chosen='data';
+ else if(metricFrom(fragment)||/(?:цена|сумм|млн|миллион|тысяч|доллар|рубл|процент|доход)/i.test(fragment))chosen='data';
+ else if(YEAR.test(fragment))chosen='history';
  else if(/(?:архив|войн|СССР|Сталин|истори|документ|революц)/i.test(fragment))chosen='history';
  else if(/(?:тайн|скрыл|исчез|загад|тёмн|секрет|неизвест|ужас)/i.test(fragment))chosen='evidence';
  else if(/(?:разговор|сказал|встрет|друг|люди|семья|человек|спросил)/i.test(fragment))chosen='dialogue';
@@ -172,7 +174,7 @@ function chooseMode(fragment,base,index,total,seed,prev){
  if(index<total-1&&chosen==='reveal')chosen='portrait';
  // Never replace an explicit plot action with an unrelated shot just to avoid consecutive similar scenes.
  const semanticCue=/(?:рукопожат|пожал руку|пожали руки|взялись за руки|протянул руку|приветств|помахал|письмо|конверт|записк|звон|телефон|смартфон|сообщени|погон|преслед|догон|убежал|побеж|бежал|архив|войн|СССР|Сталин|тайн|секрет|исчез|сказал|спросил|ответил|ответила|рассказал|говорил|встрет|компьютер|программ|видео|улиц|город)/i.test(fragment);
- if(index<total-1&&chosen===prev&&!groupFrom(fragment)&&!explicitAction(fragment)&&!semanticCue&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
+ if(index<total-1&&chosen===prev&&!groupFrom(fragment)&&!explicitAction(fragment)&&!semanticCue&&!YEAR.test(fragment)&&!/(?:кивнул|кивнула|согласил|отшатнул|вздрог|прислушал|услышал)/i.test(fragment)){const alternatives=route.filter(x=>x!==prev&&x!=='reveal');chosen=alternatives[(seed+index)%alternatives.length]||'portrait'}
  return chosen;
 }
 function shotFor(mode,fragment,index,previous){
@@ -257,7 +259,7 @@ function actionFrom(text,mode){
  if(/(?:радост|побед|праздн|счастл|обрад)/i.test(s))return 'celebrate';
  return MODE_POSE[mode]||'gesture';
 }
-function metricFrom(text){const m=String(text).match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
+function metricFrom(text){const m=String(text).replace(new RegExp(YEAR.source,'ig'),'').match(/(?:\d[\d\s.,]*)(?:\s?(?:%|процент(?:а|ов)?|₽|рубл\w*|доллар\w*|\$|€))?/i);return m?m[0].trim().replace(/\s+/g,' ').slice(0,18):null}
 // V12: deterministic scene composition. Keep actors in frame while varying visual
 // framing of repeated shots; avoid semantic changes to actions, location and story.
 const handsAction=action=>['book','write','take-note','camera','inspect','draw','hammer','read','phone','type-phone','check-watch','cup','drink','eat','shovel','open-door','knock'].includes(action);
