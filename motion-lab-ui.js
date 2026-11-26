@@ -8,7 +8,7 @@ const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
 let narration=null,variation=0;
 const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D()),variation});
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:Boolean(narration)||['graphic','3d','asset3d'].includes(selected3D()),variation});
  if(narration?.script===normalizeText($('script').value)&&narration.duration===duration&&narration.timeline.length===plan.scenes.length){
   const clock=new Map();
   for(const [index,scene] of plan.scenes.entries()){
@@ -301,7 +301,7 @@ function createScreenGuard({request,visible,note=()=>{}}){
 }
 let converterBusy=false,offlineBusy=false,mp4Url=null,pendingMix=null,nativeFrames=null;
 const screenGuard=createScreenGuard({request:navigator.wakeLock?.request?()=>navigator.wakeLock.request('screen'):null,visible:()=>!document.hidden,note:s=>{$('exportGuard').textContent=s;}});
-const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','narrateMP4','narrationVoice','variation','export','autoMP4','offlineExport'];
+const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','narrateMP4','narrationVoice','topic','topicGenre','topicDraft','topicMP4','variation','export','autoMP4','offlineExport'];
 function lockExportControls(){const states=lockedIds.map(id=>$(id)).filter(Boolean).map(el=>[el,el.disabled]);for(const [el] of states)el.disabled=true;return ()=>{for(const [el,was] of states)el.disabled=was;};}
 async function waitVisible(){if(!document.hidden)return;setStatus('Экспорт приостановлен: вернись во вкладку Studio.');while(document.hidden&&!cancelRequested)await new Promise(r=>setTimeout(r,250));}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recording&&!offlineBusy){cancelRequested=true;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись отменена при сворачивании: используй покадровый экспорт.');}else if(offlineBusy)setStatus('Вкладка скрыта; покадровый экспорт продолжится после возврата.');}else if(recording||converterBusy)void screenGuard.refresh();});
@@ -543,7 +543,7 @@ function validNarrationClock(timeline,count,seconds){
   Math.abs(cue.start-(timeline[i-1]?.cut??0))<.001&&cue.end>cue.start&&cue.cut>=cue.end&&
   cue.cut<=seconds+.001)&&Math.abs(timeline.at(-1).cut-seconds)<.001;
 }
-$('narrateMP4').onclick=async()=>{
+async function narrateAndExport(){
  if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending||voicePipelineController)return;
  const key=$('access').value.trim(),script=normalizeText($('script').value);
  if(key.length<24){setStatus('Для озвучки и MP4 введи код доступа к Studio.');$('access').focus();return;}
@@ -573,8 +573,37 @@ $('narrateMP4').onclick=async()=>{
   await saveDraft();
  }catch(error){setStatus('Озвучка: '+String(error.message||error).slice(0,180));return;}
  finally{unlock();}
- await exportOffline(true,{key,script,file});
-};
+ return await exportOffline(true,{key,script,file});
+}
+$('narrateMP4').onclick=narrateAndExport;
+async function writeFromTopic(exportVideo){
+ if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending||voicePipelineController)return;
+ const key=$('access').value.trim(),topic=$('topic').value.trim(),seconds=Number($('dur').value);
+ if(key.length<24){setStatus('Введи код доступа к Studio.');$('access').focus();return;}
+ if(topic.length<6){setStatus('Введи тему от 6 до 300 символов.');$('topic').focus();return;}
+ stop();const unlock=lockExportControls();
+ try{
+  setStatus('Локальная модель пишет сценарий…');
+  const response=await fetchWhenAvailable('/api/video/motion-lab/script',{
+   method:'POST',headers:{'Content-Type':'application/json','x-video-access':key},
+   body:JSON.stringify({topic,genre:$('topicGenre').value,seconds}),signal:AbortSignal.timeout(140000)
+  });
+  const result=await response.json();
+  if(!response.ok||typeof result.script!=='string')throw Error(result.error||'Недоступен локальный сценарист');
+  if(key!==$('access').value.trim())throw Error('Код доступа изменился. Повтори генерацию.');
+  $('script').value=result.script;hasSrt=false;$('srt').value='';
+  updateDirector();engine.setOptions({captions:makeCaptions(result.script,duration)});
+  time=0;render();await saveDraft();
+  setStatus('Сценарий создан. Проверь факты и формулировки перед публикацией.');
+ }catch(error){setStatus('Сценарий: '+String(error.message||error).slice(0,180));return;}
+ finally{unlock();}
+ if(exportVideo)await narrateAndExport();
+}
+$('topicDraft').onclick=()=>writeFromTopic(false);
+$('topicMP4').onclick=()=>writeFromTopic(true);
+fetch('/health').then(response=>response.ok&&response.json()).then(capabilities=>{
+ if(capabilities?.motionTopic)$('topicPanel').hidden=false;
+}).catch(()=>{});
 $('offlineExport').onclick=()=>exportOffline(false);
 $('autoMP4').onclick=()=>exportOffline(true);
 $('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending||!(await ensureAssets()))return;if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;if(!generatedVoiceMatches()){setStatus('Обнови озвучку после изменения сценария или длительности.');return;}if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
@@ -664,7 +693,7 @@ async function convertMP4(key,fromExport=false){if(!recorded||recordFormat==='mp
  }catch(e){setStatus('Конвертация не выполнена: '+String(e.message||e).slice(0,200));$('mp4').disabled=false;return false;}finally{converterBusy=false;if(!fromExport)screenGuard.stop();}}
 $('mp4').onclick=()=>convertMP4($('access').value.trim());
 // One local working draft and one independent completed render checkpoint.
-const draftFields=['theme','cinemaGrade','characterStyle','dur','quality','cuts','sceneLabels','depth','hero','script','voiceMix','musicStyle','sfx','narrationVoice'];
+const draftFields=['theme','cinemaGrade','characterStyle','dur','quality','cuts','sceneLabels','depth','hero','script','voiceMix','musicStyle','sfx','narrationVoice','topic','topicGenre'];
 let draftDb=null,draftTimer=null,draftRestoring=false,draftEnabled=false,draftRevision=0;
 const draftNote=s=>{$('draftStatus').textContent=s;};
 function draftOpen(){
@@ -710,7 +739,7 @@ async function restoreDraft({automatic=false}={}){
    for(const id of draftFields){const el=$(id),value=state.fields?.[id];if(!el||value===undefined)continue;
     if(el.type==='checkbox')el.checked=!!value;
     else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}
-    else el.value=String(value).slice(0,id==='script'?1600:40);
+    else el.value=String(value).slice(0,id==='script'?1600:id==='topic'?300:40);
    }
    if(state.voice?.size>=80&&state.voice.size<=38e6){
     const saved=state.narration,targetDuration=$('dur').value;

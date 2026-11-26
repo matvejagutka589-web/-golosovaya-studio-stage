@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { timingSafeEqual, randomBytes, createHash } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
 import {narrationRequest,renderNarration} from './motion-narration.mjs';
+import {motionWriterConfig,topicRequest,writeMotionTopic} from './motion-topic.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
 import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
@@ -78,7 +79,8 @@ let motionBusy = false;
 const motionQueue=[];
 let motionDay={date:'',used:0};
 const maxMotionDaily=Math.max(1,Math.min(8,Number(process.env.STUDIO_VIDEO_DAILY_LIMIT)||8));
-let freeVoiceBusy=false;
+let freeVoiceBusy=false,motionWriterBusy=false;
+const localWriter=motionWriterConfig();
 let freeMusicBusy=false;
 let freeMusicDay={day:'',count:0};
 let illustrationBusy=false;
@@ -932,7 +934,7 @@ const server=http.createServer(async (req,res)=>{
       }
       return fail(res,404,'Неизвестная операция передачи голоса');
     }
-    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable(),freeMusic:true});
+    if(req.method==='GET' && pathname==='/health')return json(res,200,{ok:true,service:'golosovaya-studio-stage',ai:paidAIAllowed()&&writerConfigured(),render:true,asr:asrAvailable(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),storage:volumeState,freeOnly:!paidAIAllowed(),offlineVoice:offlineVoiceAvailable(),motionTopic:Boolean(localWriter),freeMusic:true});
     if(req.method==='GET' && pathname==='/api/video/capabilities')return json(res,200,{ai:paidAIAllowed()&&writerConfigured(),images:paidAIAllowed()&&imagesConfigured(),imageAuthStatus:imageApiStatus,video:paidAIAllowed()&&videoConfigured(),videoModel:paidAIAllowed()?VIDEO_MODEL:null,videoEstimatedCostUsd:paidAIAllowed()?VIDEO_ESTIMATED_COST_USD:0,videoBillingStatus:!paidAIAllowed()?'disabled_free_only':process.env.STUDIO_VIDEO_BILLING_STATUS==='insufficient_credits'?'insufficient_credits':videoConfigured()?'not_verified':'off',music:false,freeMusic:true,render:true,renderAssets:true,remoteStaging:true,localRender:false,asr:asrAvailable(),storage:volumeState,freeOnly:!paidAIAllowed(),freeVoice:offlineVoiceAvailable()});
     if(req.method==='GET' && pathname==='/api/video/free/engines')return json(res,200,{...freeStackCapabilities({render:true,whisper:asrAvailable()}),browserWriter:{engine:'Qwen3-0.6B-q4f16_1-MLC',status:'on-device-when-WebGPU-supported',requiresApiKey:false,execution:'client-device',network:'public-model-download-only'},browserImage:{engine:'onnx-community/Janus-Pro-1B-ONNX',status:'experimental-unverified-on-device',requiresApiKey:false,execution:'client-WebGPU',downloadGBApprox:2.4,sourceResolution:'384x384'},personMotion:{engine:'MediaPipe-SelfieSegmenter+FFmpeg',status:'CPU-2.5d-implemented-on-device-segmentation-unverified',requiresApiKey:false,execution:'browser-CPU-plus-server-FFmpeg',modelDownloadApproxKB:250,articulatedAnimation:false},proceduralMusic:{engine:'original-cpu-instrumental',status:'ready',moods:MUSIC_MOODS,requiresApiKey:false,externalAIRequests:0,aiGenerated:false}});
     // Offline original ART, never represented as factual archive material or AI.
@@ -1488,6 +1490,19 @@ const server=http.createServer(async (req,res)=>{
         await rm(target,{force:true}).catch(()=>{});
         return fail(res,422,String(error.message||error).slice(0,180));
       }finally{freeVoiceBusy=false;}
+    }
+    if(pathname==='/api/video/motion-lab/script'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
+      if(!localWriter)return fail(res,503,'Локальный сценарист не настроен');
+      let request;
+      try{request=topicRequest(JSON.parse((await limitBody(req,4000)).toString('utf8')));}
+      catch(error){return fail(res,400,String(error.message||error).slice(0,180));}
+      if(motionWriterBusy||motionLabConvertBusy||freeVoiceBusy||running||autoBusy||motionBusy||asrBusy)
+        return fail(res,409,'Сервер занят другой обработкой');
+      motionWriterBusy=true;
+      try{return json(res,200,{script:await writeMotionTopic(localWriter,request),source:'local-model'});}
+      catch(error){return fail(res,422,String(error.message||error).slice(0,180));}
+      finally{motionWriterBusy=false;}
     }
     if(pathname==='/api/video/motion-lab/narrate'&&req.method==='POST'){
       if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
