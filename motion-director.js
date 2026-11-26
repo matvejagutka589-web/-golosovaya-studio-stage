@@ -389,6 +389,8 @@ function create(text,duration=18,options={}){
    pose:explicit||actionFrom(mode==='letter'||mode==='phone'||mode==='device'?beatText:parts[i],mode),emotion:/плач|расстро|груст|печал|потеря/i.test(parts[i])?'sad':/испуг|ужас|удив|внезап|неожидан|вздрог|отшатнул|отпрянул/i.test(parts[i])?'surprise':/зл|крич|руга|сердит/i.test(parts[i])?'angry':/сме|радост|улыб|счастл/i.test(parts[i])?'happy':MODE_EMOTION[mode],variant:hero,secondaryVariant:partner===hero?(hero+3)%castSize:partner,metric:metricFrom(parts[i]),
    location,atmosphere:atmosphereFrom(parent?.text||parts[i],location),group:mode==='group'||mode==='reveal'?group:null,pair:mode==='pair'||mode==='reveal'?pair:null,beat:parent?.id??i,
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
+  if(/преломлен|(?:луч|свет).{0,70}(?:границ|направлен|угол)|(?:границ|направлен|угол).{0,70}(?:луч|свет)/i.test(beatText)&&
+     /свет|луч|вод[ауеы]|воздух/i.test(beatText))item.diagram='refraction';
   scenes.push(item);prev=mode;position=end;
  }
  if(options.graphic){
@@ -620,6 +622,32 @@ function cameraFrame(scene,localTime,art='editorial'){
  const pivotY=lens==='portrait'?367:lens==='detail'?340:315;
  return {scale,dx,dy,roll,pivotY,lens};
 }
+function drawRefraction(c,t){
+ // The normal is vertical. In water the transmitted ray bends towards it.
+ const x=216,y=364,index=1.333;
+ const angle=.58+.16*Math.sin(t*1.2),transmitted=Math.asin(Math.sin(angle)/index);
+ const start={x:x-Math.tan(angle)*132,y:y-132},end={x:x+Math.tan(transmitted)*132,y:y+132};
+ const line=(a,b,color,width)=>{
+  c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();
+ };
+ rect(c,39,161,354,414,'#101f33',18);
+ c.save();c.beginPath();c.roundRect(39,161,354,414,18);c.clip();
+ rect(c,39,y,354,211,'#154457');
+ line({x:39,y},{x:393,y},'#74d9ed',2);
+ c.setLineDash([7,6]);line({x,y:212},{x,y:532},'#b0c5d0',1.5);c.setLineDash([]);
+ line(start,{x,y},'#ffdc80',4);line({x,y},end,'#ffdc80',4);
+ const tip=(a,b)=>{
+  const direction=Math.atan2(b.y-a.y,b.x-a.x);
+  c.fillStyle='#ffdc80';c.beginPath();c.moveTo(b.x,b.y);
+  for(const side of [-1,1])c.lineTo(b.x-13*Math.cos(direction+side*.48),b.y-13*Math.sin(direction+side*.48));
+  c.closePath();c.fill();
+ };
+ tip(start,{x,y});tip({x,y},end);
+ text(c,'ВОЗДУХ',313,199,13,'#d8e3e9');
+ text(c,'ВОДА',319,551,13,'#b5edfa');
+ c.restore();
+ text(c,'ПРЕЛОМЛЕНИЕ СВЕТА',216,127,20,'#f6f1d9');
+}
 function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
  if(!validate(plan))return false;
@@ -663,7 +691,8 @@ function render(engine,seconds,transitionPass=false){
  engine._sceneLight={key,color:interior?'#f2cf9c':'#e9d9bd',fill:interior?'#728aab':'#8caab9',power:1,softness:interior?.45:.72,beam:interior,...lightPresets[atmosphere]};
  if(!scene.qaFallback)engine.comicLighting?.(t,P,'back');
  engine.weather?.(t,P,atmosphere,'back',1);
- switch(scene.mode){
+ if(scene.diagram==='refraction'&&['editorial','graphic'].includes(engine.options.characterStyle))drawRefraction(c,t);
+ else switch(scene.mode){
 
  case 'letter':{
   if(engine.options.characterStyle==='graphic'){
