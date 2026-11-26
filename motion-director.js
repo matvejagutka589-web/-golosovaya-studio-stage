@@ -352,7 +352,8 @@ function create(text,duration=18,options={}){
  const limit=Math.min(18,Math.floor(duration/1.4));
  const planned=clamp(Math.max(Math.round(duration/2.3),Math.min(sentences.length,limit)),3,limit);
  const parents=[],parts=pieces(text,planned,parents),count=parts.length;
- const overall=theme(text),seed=hash(text||'Golosovaya');
+ const overall=theme(text),variation=Number.isInteger(options.variation)?options.variation:0;
+ const seed=hash((text||'Golosovaya')+(variation?'|'+variation:''));
  const castSize=window.MotionEngine?.characterCount||32;
  const mainRole=roleFrom(text),hero=mainRole===null?seed%castSize:mainRole%castSize;
  const partner=(/незнакомец|детектив/i.test(text)?30:mainRole===20?21:mainRole===14?17:(hero+3)%castSize)%castSize;
@@ -662,7 +663,8 @@ function drawDrinkware(c,t,phase,shot,P){
   const tea=c.createLinearGradient(235,435,315,489);
   tea.addColorStop(0,'#c17a3e');tea.addColorStop(1,'#4a2722');
   rect(c,244,430,69,95,'#b6c0b9',12);
-  rect(c,252,436+26*(1-phase),53,75,tea,8);
+  const surface=436+26*(1-phase);
+  rect(c,252,surface,53,517-surface,tea,8);
  }
  c.save();
  c.translate(pour?183:216,pour?365:372);

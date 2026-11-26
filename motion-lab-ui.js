@@ -5,10 +5,10 @@ for(const actor of window.MotionEngine.characters||[]){if(actor.id<8)continue;co
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 const selectedStyle=()=>$('characterStyle')?.value||'editorial';
 const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
-let narration=null;
+let narration=null,variation=0;
 const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
 function updateDirector(){
- const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D())});
+ const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D()),variation});
  if(narration?.script===normalizeText($('script').value)&&narration.duration===duration&&narration.timeline.length===plan.scenes.length){
   const clock=new Map();
   for(const [index,scene] of plan.scenes.entries()){
@@ -187,7 +187,7 @@ $('sceneLabels').addEventListener('change',()=>{if(recording)return;stop();engin
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
 $('dur').addEventListener('change',()=>{if(voiceAudio&&!narration){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});if(!generatedVoiceMatches())setStatus('Длительность изменилась. Озвучь сценарий заново перед экспортом.');render()});
 $('apply').onclick=()=>{if(recording)return;hasSrt=false;updateDirector();engine.setOptions({captions:makeCaptions($('script').value,duration)});setStatus('Текст применён. Синхронизация без SRT — приблизительная.');render()};
-$('reset').onclick=()=>{if(recording)return;hasSrt=false;$('script').value='';setDuration(18);engine.setOptions({captions:DEMO});updateDirector();render()};
+$('reset').onclick=()=>{if(recording)return;hasSrt=false;variation=0;$('script').value='';setDuration(18);engine.setOptions({captions:DEMO});updateDirector();render()};
 $('demo-v8').onclick=()=>{
  if(recording)return;stop();hasSrt=false;
  $('script').value='В кафе встретились два старых друга. Первый осторожно передал второму секретный конверт. Второй принял письмо и внимательно прочитал его. Внезапно зазвонил телефон. Они посмотрели друг на друга и поняли, что нашли разгадку.';
@@ -219,6 +219,11 @@ $('demo-v15').onclick=()=>{
 };
 
 $('play').onclick=()=>{if(recording)return;if(time>=duration-.02)time=0;start()};$('pause').onclick=stop;
+$('variation').onclick=()=>{
+ if(recording||draftRestoring)return;
+ variation=crypto.getRandomValues(new Uint32Array(1))[0];
+ stop();updateDirector();render();queueDraft();
+};
 $('director-plan').onclick=event=>{
  const button=event.target.closest('[data-scene-time]');
  if(!button||recording||draftRestoring)return;
@@ -296,7 +301,7 @@ function createScreenGuard({request,visible,note=()=>{}}){
 }
 let converterBusy=false,offlineBusy=false,mp4Url=null,pendingMix=null,nativeFrames=null;
 const screenGuard=createScreenGuard({request:navigator.wakeLock?.request?()=>navigator.wakeLock.request('screen'):null,visible:()=>!document.hidden,note:s=>{$('exportGuard').textContent=s;}});
-const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','narrateMP4','narrationVoice','export','autoMP4','offlineExport'];
+const lockedIds=['script','theme','hero','cuts','depth','characterStyle','cinemaGrade','sceneLabels','dur','quality','voiceMix','musicStyle','sfx','voice','srt','resumeRender','discardRender','apply','reset','demo-v8','demo-v14','demo-v15','play','pause','seek','qaCheck','draftRestore','draftClear','batchProof','batchSix','batchTen','batchAll','voicePipeline','narrateMP4','narrationVoice','variation','export','autoMP4','offlineExport'];
 function lockExportControls(){const states=lockedIds.map(id=>$(id)).filter(Boolean).map(el=>[el,el.disabled]);for(const [el] of states)el.disabled=true;return ()=>{for(const [el,was] of states)el.disabled=was;};}
 async function waitVisible(){if(!document.hidden)return;setStatus('Экспорт приостановлен: вернись во вкладку Studio.');while(document.hidden&&!cancelRequested)await new Promise(r=>setTimeout(r,250));}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recording&&!offlineBusy){cancelRequested=true;stop();if(recorder?.state==='recording')recorder.stop();setStatus('Запись отменена при сворачивании: используй покадровый экспорт.');}else if(offlineBusy)setStatus('Вкладка скрыта; покадровый экспорт продолжится после возврата.');}else if(recording||converterBusy)void screenGuard.refresh();});
@@ -545,7 +550,7 @@ $('narrateMP4').onclick=async()=>{
  if(script.length<40||script.length>1400){setStatus('Введи сценарий от 40 до 1400 символов.');$('script').focus();return;}
  const seconds=Math.round((Math.min(60,Math.max(6,Number($('dur').value)||18)))*30)/30;
  const voices=new Map(),choice=$('narrationVoice').value;
- const plan=window.MotionDirector.create(script,seconds,{graphic:true});
+ const plan=window.MotionDirector.create(script,seconds,{graphic:true,variation});
  const segments=plan.scenes.map(scene=>{
   const cue=scene.semantic, speaking=['question','reply','speak'].includes(cue?.dialogue);
   if(choice==='dialogue'&&speaking&&!voices.has(cue.actor))voices.set(cue.actor,voices.size%2?'ru+f3':'ru+m3');
@@ -679,7 +684,7 @@ async function draftIO(mode,work){
 function captureDraft(){
  const fields={};for(const id of draftFields){const el=$(id);if(el)fields[id]=el.type==='checkbox'?el.checked:el.value;}
  const captions=hasSrt?(engine.options.captions||[]).slice(0,1000).map(c=>({start:c.start,end:c.end,text:String(c.text||'').slice(0,500)})):null;
- return {version:1,updatedAt:Date.now(),fields,voice:voiceFile||null,captions,narration};
+ return {version:1,updatedAt:Date.now(),fields,voice:voiceFile||null,captions,narration,variation};
 }
 async function saveDraft(){
  if(draftRestoring||!draftEnabled||voiceLoadPending)return false;
@@ -701,7 +706,7 @@ async function restoreDraft({automatic=false}={}){
   if(automatic&&revision!==draftRevision){draftNote('Сохраняем новые изменения вместо старой копии.');return false;}
   const state=d.value,checkpoint=r.value;
   if(state?.version===1){
-   stop();
+   stop();variation=Number.isInteger(state.variation)?state.variation:0;
    for(const id of draftFields){const el=$(id),value=state.fields?.[id];if(!el||value===undefined)continue;
     if(el.type==='checkbox')el.checked=!!value;
     else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}
