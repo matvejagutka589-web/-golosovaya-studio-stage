@@ -394,6 +394,7 @@ function create(text,duration=18,options={}){
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   if(/преломлен|(?:луч|свет).{0,70}(?:границ|направлен|угол)|(?:границ|направлен|угол).{0,70}(?:луч|свет)/i.test(beatText)&&
      /свет|луч|вод[ауеы]|воздух/i.test(beatText))item.diagram='refraction';
+  if(item.pose==='jump'&&/через (?:деревянн[а-яё]+ )?(?:ящик|коробк)/i.test(beatText))item.obstacle='crate';
   if(/термос/i.test(text)&&/термос|(?:нал[еи]|нали[вл]).{0,28}(?:чай|кофе|напит)|(?:закр|откр).{0,20}крышк/i.test(beatText))
    item.productShot=/нал[еи]|нали[вл]/i.test(beatText)?'pour':/крышк/i.test(beatText)?'close':'hero';
   scenes.push(item);prev=mode;position=end;
@@ -843,6 +844,16 @@ function render(engine,seconds,transitionPass=false){
   const graphic=engine.options.characterStyle==='graphic';
   const travel=moves&&graphic?208:220;
   const actorX=moves?(graphic?112:100)+travel*progress:216;
+  if(pose==='jump'&&scene.obstacle==='crate'){
+   const airborne=4*clamp((phase-.16)/.68,0,1)*(1-clamp((phase-.16)/.68,0,1));
+   rect(c,188,592,56,37,'#8f6043',3);
+   rect(c,194,597,44,26,'#b17a4d',2);
+   c.strokeStyle='#6e4839';c.lineWidth=3;c.beginPath();
+   c.moveTo(195,621);c.lineTo(237,599);c.stroke();
+   engine.human(t,{x:109+214*phase,y:438-airborne*57,scale:1.10,pose,emotion,variant:v,
+    actionStrength:strength,actionPhase:phase,mouthOpen:mouth,P});
+   break;
+  }
   if(graphic&&scene.semantic?.prop==='sample'){
    const h=484-32*smooth(phase),a=engine.human(t,{x:220,y:420,scale:1.35,pose:'inspect',emotion:'focus',variant:v,gazeY:.65,actionStrength:.9,actionPhase:phase,handTargets:{'-1':{x:196,y:h,strength:1},'1':{x:238,y:h-8,strength:1}},prop:'sample',P});
    break;
@@ -875,7 +886,8 @@ function render(engine,seconds,transitionPass=false){
  case 'dialogue':{
   const handshake=pose==='handshake',handoff=pose==='handoff';
   const interaction=handshake||handoff;
-  const firstTalking=localTime<.52;
+  const speaking=scene.semantic?.dialogue;
+  const firstTalking=speaking?['question','reply','speak'].includes(speaking):localTime<.52;
   const contactTarget=interaction?{x:216,y:518+(handshake?Math.sin(t*7)*3*acting:0)}:null;
   const mainPose=interaction?pose:['wave','think','read','phone','celebrate','nod','recoil','listen','book'].includes(pose)?pose:'gesture';
   const partnerPose=interaction?pose:pose==='recoil'?'idle':firstTalking?'listen':'gesture';
