@@ -129,7 +129,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
-  monitor=window.MotionQuality?.frameMonitor?.({batchSize:4});encoder.configure(config);engine.setResolution(width,height);
+  monitor=window.MotionQuality?.frameMonitor?.({batchSize:4,fps});encoder.configure(config);engine.setResolution(width,height);
   const qualityReport=()=>mergeQuality(resume?.quality,monitor?.report()||null);
   if((resume||onCheckpoint)&&!monitor)throw Error('Для восстановления необходим контроль кадров');
   for(let i=startFrame;i<count;i++){

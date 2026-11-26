@@ -85,19 +85,28 @@ function pixelGate(data,width,height){
 // Each thumbnail is captured while its source frame is current. Read back
 // one small atlas rather than synchronizing the graphics pipeline for each
 // individual thumbnail. Every frame still runs the same pixel gate.
-function frameMonitor({batchSize=1}={}){
+function frameMonitor({batchSize=1,fps=30}={}){
  const width=64,height=112,stride=width*height*4;
  if(!Number.isInteger(batchSize)||batchSize<1||batchSize>8)throw Error('Invalid QA batch');
  const c=document.createElement('canvas');c.width=width;c.height=height*batchSize;
  const ctx=c.getContext('2d',{willReadFrequently:batchSize===1});
  if(!ctx)throw Error('Контроль кадров недоступен');
  let checked=0,submitted=0,warningFrames=0,minMean=255,maxMean=0,readbacks=0;const warnings=new Set(),pending=[];
+ const previousPixels=new Uint32Array(width*height);
+ let stillFrames=0,previousIndex=null;
  function flush(){
   if(!pending.length)return [];
   const entries=pending.splice(0),data=ctx.getImageData(0,0,width,height*entries.length).data;readbacks++;
   const results=[];
   for(let slot=0;slot<entries.length;slot++){
-   const {index,cameraWarning}=entries[slot],a=pixelGate(data.subarray(slot*stride,(slot+1)*stride),width,height);
+   const {index,cameraWarning}=entries[slot],pixels=data.subarray(slot*stride,(slot+1)*stride);
+   const packed=new Uint32Array(pixels.buffer,pixels.byteOffset,previousPixels.length);
+   const identical=previousIndex===index-1&&packed.every((pixel,i)=>pixel===previousPixels[i]);
+   stillFrames=identical?stillFrames+1:0;
+   if(!identical)previousPixels.set(packed);
+   previousIndex=index;
+   if(stillFrames===fps)warnings.add('Неподвижное изображение дольше секунды · кадр '+(index-fps+1));
+   const a=pixelGate(pixels,width,height);
    checked++;minMean=Math.min(minMean,a.mean);maxMean=Math.max(maxMean,a.mean);
    if(a.warnings.length){warningFrames++;for(const s of a.warnings)warnings.add(s);}
    if(cameraWarning)warnings.add('Выход расчётной рамки за безопасную область');
