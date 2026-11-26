@@ -12,14 +12,15 @@ export function paidAIAllowed(env=process.env){
   // if an old paid-AI feature flag or credential remains in the environment.
   return env.STUDIO_FREE_ONLY==='0'&&env.STUDIO_ALLOW_METERED_AI==='1';
 }
+const voiceBinary=()=>[process.env.STUDIO_ESPEAK_BIN,'/usr/local/bin/espeak-ng','/usr/bin/espeak-ng'].find(file=>file&&path.isAbsolute(file)&&existsSync(file));
 export function offlineVoiceAvailable(){
-  return existsSync('/usr/bin/espeak-ng')||existsSync('/usr/local/bin/espeak-ng');
+  return Boolean(voiceBinary());
 }
-export function normalizeNarration(value){
+export function normalizeNarration(value, minimum=40, allowForeign=false){
   if(typeof value!=='string')throw Error('Сценарий должен быть текстом');
   const text=value.replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
-  if(text.length<40||text.length>1400)throw Error('Для бесплатной озвучки нужен текст от 40 до 1400 символов');
-  if(!/[А-Яа-яЁё]/.test(text))throw Error('Тестовая бесплатная озвучка сейчас поддерживает русский текст');
+  if(text.length<minimum||text.length>1400)throw Error('Для бесплатной озвучки нужен текст от '+minimum+' до 1400 символов');
+  if(!allowForeign&&!/[А-Яа-яЁё]/.test(text))throw Error('Тестовая бесплатная озвучка сейчас поддерживает русский текст');
   return text;
 }
 export function freeStackCapabilities({render=true,whisper=false,env=process.env}={}){
@@ -39,15 +40,17 @@ export function freeStackCapabilities({render=true,whisper=false,env=process.env
     }
   };
 }
-export async function synthesizeOfflineVoice({text,output,rate=148}){
-  const script=normalizeNarration(text);
-  if(!offlineVoiceAvailable())throw Error('espeak-ng отсутствует на сервере');
+export async function synthesizeOfflineVoice({text,output,rate=148,voice='ru',minimum=40,allowForeign=false}){
+  const script=normalizeNarration(text,minimum,allowForeign);
+  const binary=voiceBinary();
+  if(!binary)throw Error('espeak-ng отсутствует на сервере');
   if(typeof output!=='string'||!path.isAbsolute(output)||!output.endsWith('.wav'))throw Error('Недопустимый путь для WAV');
   if(!Number.isInteger(rate)||rate<115||rate>185)throw Error('Некорректная скорость речи');
-  const args=['-v','ru','-s',String(rate),'-a','150','-w',output,'--stdin'];
+  if(!['ru','ru+f3','ru+m3'].includes(voice))throw Error('Некорректный голос');
+  const args=['-v',voice,'-s',String(rate),'-a','150','-w',output,'--stdin'];
   try{
     await new Promise((resolve,reject)=>{
-      const proc=spawn('espeak-ng',args,{stdio:['pipe','ignore','pipe']});
+      const proc=spawn(binary,args,{stdio:['pipe','ignore','pipe']});
       let done=false,error='';
       const finish=(failure)=>{
         if(done)return;done=true;clearTimeout(timer);
@@ -61,7 +64,7 @@ export async function synthesizeOfflineVoice({text,output,rate=148}){
       proc.stdin.end(script,'utf8');
     });
     const data=await stat(output);
-    if(data.size<2000||data.size>25*1024*1024)throw Error('Генератор вернул повреждённый WAV');
+    if(data.size<(minimum===1?46:2000)||data.size>25*1024*1024)throw Error('Генератор вернул повреждённый WAV');
     return {file:output,bytes:data.size,engine:offlineVoiceEngine,quality:'basic-demo',externalCalls:0};
   }catch(error){
     await rm(output,{force:true}).catch(()=>{});

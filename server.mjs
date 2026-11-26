@@ -1,11 +1,13 @@
 import http from 'node:http';
-import { readFile, writeFile, mkdir, stat, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, stat, rm } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { timingSafeEqual, randomBytes, createHash } from 'node:crypto';
 import { asrAvailable, transcribeVoice } from './asr.mjs';
+import {narrationRequest,renderNarration} from './motion-narration.mjs';
 import { srtToAss } from './captions.mjs';
 import { runStudioBootQA } from './qa.mjs';
 import { imagesConfigured, makeVisualPrompt, callImageProvider, IMAGE_WIDTH, IMAGE_HEIGHT } from './images.mjs';
@@ -1487,11 +1489,34 @@ const server=http.createServer(async (req,res)=>{
         return fail(res,422,String(error.message||error).slice(0,180));
       }finally{freeVoiceBusy=false;}
     }
+    if(pathname==='/api/video/motion-lab/narrate'&&req.method==='POST'){
+      if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
+      if(!offlineVoiceAvailable())return fail(res,503,'Локальная озвучка недоступна');
+      let request;
+      try{request=narrationRequest(JSON.parse((await limitBody(req,16000)).toString('utf8')));}
+      catch(error){return fail(res,400,String(error.message||error).slice(0,180));}
+      if(freeVoiceBusy||running||autoBusy||asrBusy||motionBusy||motionLabConvertBusy)
+        return fail(res,409,'Сервер занят другой обработкой');
+      freeVoiceBusy=true;
+      let directory;
+      try{
+        directory=await mkdtemp(path.join(qaTemp,'narration-'));
+        const {wav,timeline}=await renderNarration(request,directory);
+        res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store',
+          'X-Content-Type-Options':'nosniff','X-Studio-Narration-Timeline':JSON.stringify(timeline)});
+        res.end(wav);
+      }catch(error){return fail(res,422,String(error.message||error).slice(0,180));}
+      finally{
+        try{if(directory)await rm(directory,{recursive:true,force:true});}
+        finally{freeVoiceBusy=false;}
+      }
+      return;
+    }
     // Free code-motion conversion: authenticated CPU-only FFmpeg, no paid AI services.
     if(pathname==='/api/video/motion-lab/convert'){
       if(req.method!=='POST')return fail(res,405,'Метод не поддерживается');
       if(!authed(req))return fail(res,401,'Неверный код доступа к Studio');
-      if(motionLabConvertBusy||running||autoBusy||motionBusy||asrBusy)
+      if(motionLabConvertBusy||running||autoBusy||motionBusy||asrBusy||freeVoiceBusy)
         return fail(res,409,'Видеоконвейер занят; повтори конвертацию позже');
       const withVoice=/^application\/octet-stream(?:;|$)/i.test(String(req.headers['content-type']||'')),videoBytes=Number(req.headers['x-studio-video-bytes']);
       const maxVideo=32*1024*1024,maxVoice=38e6,maxBody=withVoice?maxVideo+maxVoice:maxVideo;
