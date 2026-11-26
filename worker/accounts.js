@@ -59,12 +59,13 @@ async function deleteAccountData(env,user){
 }
 
 async function googleCallback(request,env,url){
- const state=url.searchParams.get('state')||'';if(!/^[a-f0-9]{64}$/.test(state))return authResult(url,'failed');
- const browserState=/\bgolos_oauth=([a-f0-9]{64})\b/.exec(request.headers.get('cookie')||'')?.[1];if(!browserState||!equalHash(browserState,state))return authResult(url,'failed');
- const stateHash=await hash(state),oauth=await env.DB.prepare('DELETE FROM oauth_requests WHERE state=? AND expires>? RETURNING *').bind(stateHash,Date.now()).first();if(!oauth)return authResult(url,'expired');
- if(url.searchParams.get('error'))return authResult(url,'cancelled');const code=url.searchParams.get('code')||'';if(!code||code.length>4096)return authResult(url,'failed');
+ const state=url.searchParams.get('state')||'';if(!/^[a-f0-9]{64}$/.test(state))return authResult(url,'oauth-state');
+ const browserState=/\bgolos_oauth=([a-f0-9]{64})\b/.exec(request.headers.get('cookie')||'')?.[1];if(!browserState||!equalHash(browserState,state))return authResult(url,'oauth-browser');
+ let oauth;try{const stateHash=await hash(state);oauth=await env.DB.prepare('DELETE FROM oauth_requests WHERE state=? AND expires>? RETURNING *').bind(stateHash,Date.now()).first();}catch{console.error('Google OAuth state database failed');return authResult(url,'oauth-database');}if(!oauth)return authResult(url,'expired');
+ if(url.searchParams.get('error'))return authResult(url,'cancelled');const code=url.searchParams.get('code')||'';if(!code||code.length>4096)return authResult(url,'oauth-code');
+ let stage='rate';
  try{
-  await throttle(env,'google-callback:'+await ipKey(request),20,900);const profile=await exchangeGoogleCode(request,env,oauth,code);const identity=await env.DB.prepare("SELECT user_id FROM account_identities WHERE provider='google' AND subject=?").bind(profile.subject).first();
+  await throttle(env,'google-callback:'+await ipKey(request),20,900);stage='provider';const profile=await exchangeGoogleCode(request,env,oauth,code);stage='database';const identity=await env.DB.prepare("SELECT user_id FROM account_identities WHERE provider='google' AND subject=?").bind(profile.subject).first();
   if(oauth.intent==='delete'){
    if(!oauth.user_id||identity?.user_id!==oauth.user_id)return authResult(url,'identity-mismatch');const user=await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(oauth.user_id).first();if(!user)return authResult(url,'failed');await deleteAccountData(env,user);return authResult(url,'deleted',{'Set-Cookie':sessionCookie('',request,0)});
   }
@@ -77,8 +78,8 @@ async function googleCallback(request,env,url){
    // OAuth-only accounts have no password. A random 256-bit placeholder is not a user credential.
    const id=crypto.randomUUID(),salt=random(),placeholder=random();await env.DB.batch([env.DB.prepare('INSERT INTO accounts (id,email,name,password,salt,recovery,created,password_iterations,verified,campaign) VALUES (?,?,?,?,?,?,?,?,1,?)').bind(id,profile.email,profile.name,placeholder,salt,await hash(random()),Date.now(),passwordIterations,cleanCampaign(oauth.campaign)),env.DB.prepare("INSERT INTO account_identities (provider,subject,user_id,email,created) VALUES ('google',?,?,?,?)").bind(profile.subject,id,profile.email,Date.now())]);await signupReferral(env,id,oauth.referral);userId=id;
   }
-  const user=await env.DB.prepare('SELECT id FROM accounts WHERE id=?').bind(userId).first();if(!user)return authResult(url,'failed');await env.DB.prepare("UPDATE account_identities SET email=? WHERE provider='google' AND subject=?").bind(profile.email,profile.subject).run();const token=await createSession(request,env,user);return authResult(url,oauth.intent==='link'?'linked':'success',{'Set-Cookie':sessionCookie(token,request)});
- }catch(error){console.error('Google OAuth callback failed',error?.message||error);return authResult(url,error?.status===409?'delete-blocked':'failed');}
+  const user=await env.DB.prepare('SELECT id FROM accounts WHERE id=?').bind(userId).first();if(!user)return authResult(url,'failed');await env.DB.prepare("UPDATE account_identities SET email=? WHERE provider='google' AND subject=?").bind(profile.email,profile.subject).run();stage='session';const token=await createSession(request,env,user);return authResult(url,oauth.intent==='link'?'linked':'success',{'Set-Cookie':sessionCookie(token,request)});
+ }catch(error){console.error('Google OAuth callback failed',stage,Number(error?.status)||0);return authResult(url,error?.status===409?'delete-blocked':stage==='rate'?'oauth-rate':stage==='provider'?'oauth-provider':stage==='session'?'oauth-session':'oauth-database');}
 }
 
 async function startGoogle(request,env,url){

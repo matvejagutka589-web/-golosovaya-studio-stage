@@ -26,7 +26,7 @@ async function callback(state,cookie=oauthBrowserCookie){return worker.fetch(req
 try{
  profile={subject:'100000000001',email:'google-'+suffix+'@example.test',name:'Google Test'};
  let state=await begin('mode=register&consent=1&campaign=oauth-test');
- let response=await callback(state,'');assert.equal(new URL(response.headers.get('location')).searchParams.get('auth'),'failed');
+ let response=await callback(state,'');assert.equal(new URL(response.headers.get('location')).searchParams.get('auth'),'oauth-browser');
  response=await callback(state);assert.equal(response.status,303);assert.equal(new URL(response.headers.get('location')).searchParams.get('auth'),'success');let cookie=response.headers.get('set-cookie').split(';')[0];
  const replay=await callback(state);assert.equal(new URL(replay.headers.get('location')).searchParams.get('auth'),'expired');
  let summary=await (await worker.fetch(request('/api/account/me',{headers:{cookie}}),env)).json();const googleUserId=summary.user.id;assert.equal(summary.user.email,profile.email);assert.equal(summary.user.verified,true);assert.equal(summary.balance.remaining,5000);
