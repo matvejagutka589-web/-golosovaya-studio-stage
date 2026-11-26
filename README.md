@@ -25,6 +25,8 @@ npm run cloudflare:deploy
 
 Сначала применяются все миграции из `drizzle/`, затем публикуется Worker. Секреты провайдеров задаются только через Cloudflare Secrets и не хранятся в Git. Без необязательных облачных ключей остаются доступны встроенные браузерные движки и весь локальный интерфейс; код интеграций сохранён полностью.
 
+Для Google OAuth создать бесплатный OAuth 2.0 Client типа **Web application** и добавить точный redirect URI `https://golosovaya.matvejagutka589.workers.dev/api/account/google/callback`. В Worker задать `GOOGLE_OAUTH_CLIENT_ID` и `GOOGLE_OAUTH_CLIENT_SECRET` через Secrets; при необходимости можно явно задать `GOOGLE_OAUTH_REDIRECT_URI`. Используются Authorization Code + PKCE и проверка подписи Google ID token. Совпадение email не связывает старый аккаунт автоматически: владелец один раз подтверждает прежний пароль, затем выбирает Google-аккаунт с тем же подтверждённым email.
+
 Подробный безопасный порядок переноса существующих данных описан в `docs/cloudflare-migration.md`.
 
 ## Автоматическое развёртывание
