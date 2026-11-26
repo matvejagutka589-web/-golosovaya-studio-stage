@@ -1598,7 +1598,7 @@ const server=http.createServer(async (req,res)=>{
           return fail(res,422,'Неверное разрешение WebM');
         // Preserve the chosen 1080p export quality; 720p inputs remain 720p.
         const targetWidth=w>=1000?1080:720,targetHeight=targetWidth===1080?1920:1280;
-        if(nativeFrames!==null){if(w!==targetWidth||h!==targetHeight||Math.abs(duration-nativeFrames/30)>.1)return fail(res,422,'Исходный покадровый экспорт не соответствует заявленным параметрам');validateMotionMedia(await inspectMotionMedia(input),{width:w,height:h,duration:nativeFrames/30,frames:nativeFrames,output:false});}
+        if(nativeFrames!==null){if(w!==targetWidth||h!==targetHeight||Math.abs(duration-nativeFrames/30)>.1)return fail(res,422,'Исходный покадровый экспорт не соответствует заявленным параметрам');validateMotionMedia(await inspectMotionMedia(input,{timeoutMs:Math.max(40000,nativeFrames*42)}),{width:w,height:h,duration:nativeFrames/30,frames:nativeFrames,output:false});}
         const conversionStarted=Date.now(),expectedDuration=nativeFrames===null?duration:nativeFrames/30;
         const encode=profile=>new Promise((resolve,reject)=>{
           const filter=profile.nativeClock?'settb=1/30,setpts=N,format=yuv420p':
@@ -1625,7 +1625,7 @@ const server=http.createServer(async (req,res)=>{
             finish();
           });
         });
-        const recovery=await verifiedConversion({nativeFrames,encode,reset:()=>rm(output,{force:true}),canRetry:()=>!res.destroyed&&Date.now()-conversionStarted<160000,verify:async()=>validateMotionMedia(await inspectMotionMedia(output,{timeoutMs:Math.max(1000,Math.min(40000,260000-(Date.now()-conversionStarted)))}),{width:targetWidth,height:targetHeight,duration:expectedDuration,frames:nativeFrames,audio:withVoice})});
+        const recovery=await verifiedConversion({nativeFrames,encode,reset:()=>rm(output,{force:true}),canRetry:()=>!res.destroyed&&Date.now()-conversionStarted<160000,verify:async()=>validateMotionMedia(await inspectMotionMedia(output,{timeoutMs:Math.max(1000,Math.min(Math.max(40000,(nativeFrames||0)*34),260000-(Date.now()-conversionStarted)))}),{width:targetWidth,height:targetHeight,duration:expectedDuration,frames:nativeFrames,audio:withVoice})});
         const checked=recovery.media;
         const {size}=await stat(output);
         if(size<1000||size>45*1024*1024)
