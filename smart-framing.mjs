@@ -74,8 +74,8 @@ export function buildVideoSceneFilter({index,seconds,framing='classic',slowdown=
  if(!['none','wan-soft'].includes(grade))throw Error('Unknown video grade');
  // Subtle shared grade on synthetic reconstructions only. Not a measured shot match.
  const finish=grade==='wan-soft'?'eq=contrast=1.025:saturation=0.97,':'';
- const tail=finish+'tpad=stop_mode=clone:stop_duration=65,trim=duration='+seconds.toFixed(5)+
-  ',setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB[v'+index+'];';
+ const tail=finish+'fps=30,tpad=stop_mode=clone:stop='+Math.ceil(seconds*30)+',trim=duration='+seconds.toFixed(5)+
+  ',setpts=PTS-STARTPTS,format=yuv420p,settb=AVTB[v'+index+'];';
  if(framing==='classic')
   return '['+index+':v]'+input+'scale=720:1280:force_original_aspect_ratio=increase,'+
    'crop=720:1280,setsar=1,'+tail;
