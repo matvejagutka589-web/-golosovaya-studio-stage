@@ -391,6 +391,8 @@ function create(text,duration=18,options={}){
    title:parts[i].split(' ').slice(0,7).join(' ').slice(0,55),label:MODE_LABELS[mode],text:parts[i]};
   if(/преломлен|(?:луч|свет).{0,70}(?:границ|направлен|угол)|(?:границ|направлен|угол).{0,70}(?:луч|свет)/i.test(beatText)&&
      /свет|луч|вод[ауеы]|воздух/i.test(beatText))item.diagram='refraction';
+  if(/термос/i.test(text)&&/термос|(?:нал[еи]|нали[вл]).{0,28}(?:чай|кофе|напит)|(?:закр|откр).{0,20}крышк/i.test(beatText))
+   item.productShot=/нал[еи]|нали[вл]/i.test(beatText)?'pour':/крышк/i.test(beatText)?'close':'hero';
   scenes.push(item);prev=mode;position=end;
  }
  if(options.graphic){
@@ -648,6 +650,43 @@ function drawRefraction(c,t){
  c.restore();
  text(c,'ПРЕЛОМЛЕНИЕ СВЕТА',216,127,20,'#f6f1d9');
 }
+function drawDrinkware(c,t,phase,shot,P){
+ // Keep the same vessel silhouette and finish across inserts.
+ const rail=c.createLinearGradient(0,460,0,690);
+ rail.addColorStop(0,'#2c3844');rail.addColorStop(1,'#0e1926');
+ rect(c,0,477,432,230,rail);
+ c.save();c.globalAlpha=.55;c.beginPath();c.ellipse(217,522,132,24,0,0,Math.PI*2);
+ c.fillStyle='#060b13';c.fill();c.restore();
+ const pour=shot==='pour',close=shot==='close';
+ if(pour){
+  const tea=c.createLinearGradient(235,435,315,489);
+  tea.addColorStop(0,'#c17a3e');tea.addColorStop(1,'#4a2722');
+  rect(c,244,430,69,95,'#b6c0b9',12);
+  rect(c,252,436+26*(1-phase),53,75,tea,8);
+ }
+ c.save();
+ c.translate(pour?183:216,pour?365:372);
+ c.rotate(pour?1.15*Math.sin(Math.PI*phase):.025*Math.sin(t*1.7));
+ const metal=c.createLinearGradient(-50,0,50,0);
+ metal.addColorStop(0,'#152e3d');metal.addColorStop(.26,'#426975');
+ metal.addColorStop(.47,'#94b9bb');metal.addColorStop(.64,'#50727c');metal.addColorStop(1,'#203943');
+ rect(c,-50,-120,100,262,metal,28);
+ rect(c,-44,-129,88,30,'#557987',8);
+ rect(c,-48,93,96,25,'#243641',6);
+ rect(c,-43,14,86,44,'#2e4856',7);
+ rect(c,-31,32,62,3,P.accent,1);
+ if(!pour){
+  const lift=close?48*(1-phase):0;
+  rect(c,-49,-152-lift,98,46,'#263c4c',13);
+  for(let k=-34;k<=34;k+=8)rect(c,k,-138-lift,2,22,'#65818a',1);
+ }
+ c.restore();
+ if(pour&&phase>.20&&phase<.80){
+  const angle=1.15*Math.sin(Math.PI*phase),x=183+129*Math.sin(angle),y=365-129*Math.cos(angle);
+  c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+20,y+52,279,451);
+  c.strokeStyle='#d99450';c.lineWidth=3+Math.sin(t*11);c.stroke();
+ }
+}
 function render(engine,seconds,transitionPass=false){
  const plan=engine.options.plan;
  if(!validate(plan))return false;
@@ -692,6 +731,7 @@ function render(engine,seconds,transitionPass=false){
  if(!scene.qaFallback)engine.comicLighting?.(t,P,'back');
  engine.weather?.(t,P,atmosphere,'back',1);
  if(scene.diagram==='refraction'&&['editorial','graphic'].includes(engine.options.characterStyle))drawRefraction(c,t);
+ else if(scene.productShot&&['editorial','graphic'].includes(engine.options.characterStyle))drawDrinkware(c,t,p,scene.productShot,P);
  else switch(scene.mode){
 
  case 'letter':{

@@ -520,7 +520,8 @@ $('voicePipeline').onclick=async()=>{
  finally{if(issuedTicket&&!received)fetch('/api/video/voice-handoff/cancel',{method:'POST',headers:{'x-video-access':key,'x-voice-handoff':issuedTicket},cache:'no-store'}).catch(()=>{});voicePipelineController=null;$('voicePipeline').disabled=false;$('voicePipelineCancel').disabled=true;}
 };
 function validNarrationClock(timeline,count,seconds){
- return Array.isArray(timeline)&&timeline.length===count&&timeline.every((cue,i)=>
+ return Array.isArray(timeline)&&count>=3&&count<=18&&timeline.length===count&&timeline.every((cue,i)=>
+  cue&&
   Number.isFinite(cue.start)&&Number.isFinite(cue.end)&&Number.isFinite(cue.cut)&&
   Math.abs(cue.start-(timeline[i-1]?.cut??0))<.001&&cue.end>cue.start&&cue.cut>=cue.end&&
   cue.cut<=seconds+.001)&&Math.abs(timeline.at(-1).cut-seconds)<.001;
