@@ -1591,15 +1591,24 @@ const server=http.createServer(async (req,res)=>{
           const args=['-hide_banner','-y','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe','-i',input,
             ...(withVoice?['-protocol_whitelist','file,pipe','-i',voiceInput]:[]),
             '-map','0:v:0','-map',withVoice?'1:a:0':'0:a:0?',...(withVoice?['-af','apad','-t',String(expectedDuration)]:['-t',nativeFrames!==null?String(expectedDuration):'61']),'-vf',filter,
-            ...(profile.nativeClock?['-enc_time_base','1:30','-fps_mode','passthrough']:[]),'-c:v','libx264','-preset',profile.preset,'-crf','24','-pix_fmt','yuv420p',...(profile.name==='recovery'?['-threads','2','-filter_threads','1']:[]),
+            ...(profile.nativeClock?['-r','30','-fps_mode','cfr','-nostats','-progress','pipe:1']:[]),'-c:v','libx264','-preset',profile.preset,'-crf','24','-pix_fmt','yuv420p',...(profile.name==='recovery'?['-threads','2','-filter_threads','1']:[]),
             '-c:a','aac','-b:a','128k','-movflags','+faststart',output];
-          const proc=spawn('ffmpeg',args,{stdio:['ignore','ignore','pipe']});
-          let error='',done=false;
+          const proc=spawn('ffmpeg',args,{stdio:['ignore',profile.nativeClock?'pipe':'ignore','pipe']});
+          let error='',progress='',done=false;
           const finish=e=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve();};
           const timer=setTimeout(()=>{proc.kill('SIGKILL');finish(Error('Конвертация превысила лимит времени'));},Math.max(1000,Math.min(120000,220000-(Date.now()-conversionStarted))));
+          proc.stdout?.on('data',b=>{progress=(progress+String(b)).slice(-1500);});
           proc.stderr.on('data',b=>error=(error+String(b)).slice(-400));
           proc.on('error',finish);
-          proc.on('close',code=>finish(code===0?null:Error('FFmpeg: '+(error||code))));
+          proc.on('close',code=>{
+            if(code!==0)return finish(Error('FFmpeg: '+(error||code)));
+            if(profile.nativeClock){
+              const last=progress.trimEnd().split('progress=continue').at(-1);
+              if(!/(?:^|\n)dup_frames=0\r?\n/.test(last)||!/(?:^|\n)drop_frames=0\r?\n/.test(last)||!last.endsWith('progress=end'))
+                return finish(Error('FFmpeg изменил исходную последовательность кадров'));
+            }
+            finish();
+          });
         });
         const recovery=await verifiedConversion({nativeFrames,encode,reset:()=>rm(output,{force:true}),canRetry:()=>!res.destroyed&&Date.now()-conversionStarted<160000,verify:async()=>validateMotionMedia(await inspectMotionMedia(output,{timeoutMs:Math.max(1000,Math.min(40000,260000-(Date.now()-conversionStarted)))}),{width:targetWidth,height:targetHeight,duration:expectedDuration,frames:nativeFrames,audio:withVoice})});
         const checked=recovery.media;

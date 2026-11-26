@@ -81,7 +81,7 @@ function tick(now){
 }
 function start(at=time,playVoice=true){
  stop();time=Math.min(at,duration);lastFrame=-1;playing=true;mark=performance.now()-1000*time;
- if(playVoice&&voiceAudio){
+ if(playVoice&&voiceAudio&&generatedVoiceMatches()){
   voiceAudio.currentTime=time;
   voiceAudio.play().catch(()=>setStatus('Браузер заблокировал воспроизведение аудио'));
  }
@@ -107,6 +107,7 @@ function stop(){
  }
 }
 function normalizeText(s){return s.replace(/\s+/g,' ').trim().slice(0,1600)}
+function generatedVoiceMatches(){return !narration||(narration.script===normalizeText($('script').value)&&narration.duration===duration);}
 function makeCaptions(text,seconds,plan=engine.options.plan){
  if(narration?.script===normalizeText(text)&&narration.duration===seconds&&narration.timeline.length===plan?.scenes.length){
   return plan.scenes.flatMap((scene,index)=>{
@@ -184,7 +185,7 @@ $('characterStyle')?.addEventListener('change',async()=>{if(recording)return;sto
 $('cinemaGrade').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({cinemaGrade:$('cinemaGrade').value});render()});
 $('sceneLabels').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({showSceneLabels:$('sceneLabels').checked});render()});
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
-$('dur').addEventListener('change',()=>{if(voiceAudio){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});render()});
+$('dur').addEventListener('change',()=>{if(voiceAudio&&!narration){setStatus('Длительность определяется аудиофайлом.');$('dur').value=duration;return}setDuration($('dur').value);engine.setOptions({captions:makeCaptions($('script').value,duration)});if(!generatedVoiceMatches())setStatus('Длительность изменилась. Озвучь сценарий заново перед экспортом.');render()});
 $('apply').onclick=()=>{if(recording)return;hasSrt=false;updateDirector();engine.setOptions({captions:makeCaptions($('script').value,duration)});setStatus('Текст применён. Синхронизация без SRT — приблизительная.');render()};
 $('reset').onclick=()=>{if(recording)return;hasSrt=false;$('script').value='';setDuration(18);engine.setOptions({captions:DEMO});updateDirector();render()};
 $('demo-v8').onclick=()=>{
@@ -308,6 +309,7 @@ async function exportOffline(autoMP4=false,expected=null,recovery=null){
  if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
  if(expected&&(normalizeText($('script').value)!==expected.script||$('access').value.trim()!==expected.key||voiceFile!==expected.file)){setStatus('Данные проекта изменились, экспорт остановлен.');return false;}
  const accessSnapshot=$('access').value.trim(),voiceSnapshot=recovery?recovery.voice:voiceFile,musicSnapshot=recovery?recovery.music:$('musicStyle')?.value||'auto',sfxSnapshot=recovery?recovery.sfx:$('sfx').value,mixPreset=recovery?recovery.preset:$('voiceMix').value;
+ if(!recovery&&!generatedVoiceMatches()){setStatus('Сценарий или длительность изменились. Озвучь сценарий заново или загрузи новую дорожку.');return false;}
  if(!recovery&&voiceAudio&&!voiceSnapshot){setStatus('Дождись проверки длительности озвучки.');return;}
  if(autoMP4&&accessSnapshot.length<24){setStatus('Для готового MP4 введи код доступа к Studio.');$('access').focus();return}
  const prior=await draftIO('readonly',s=>s.get('inProgress'));if(recording||offlineBusy||converterBusy||voiceLoadPending||draftRestoring)return false;
@@ -560,7 +562,7 @@ $('narrateMP4').onclick=async()=>{
 };
 $('offlineExport').onclick=()=>exportOffline(false);
 $('autoMP4').onclick=()=>exportOffline(true);
-$('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending||!(await ensureAssets()))return;if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
+$('export').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending||!(await ensureAssets()))return;if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;if(!generatedVoiceMatches()){setStatus('Обнови озвучку после изменения сценария или длительности.');return;}if(!('MediaRecorder'in window)||!canvas.captureStream){setStatus('Браузер не поддерживает запись Canvas. Попробуй Chrome на Android или компьютере.');return}
  stop();updateDirector();
  if(!hasSrt)engine.setOptions({captions:makeCaptions($('script').value,duration)});
  const report=runPreflight();
@@ -696,10 +698,11 @@ async function restoreDraft({automatic=false}={}){
     else el.value=String(value).slice(0,id==='script'?1600:40);
    }
    if(state.voice?.size>=80&&state.voice.size<=38e6){
-    const saved=state.narration;
-    const generated=saved?.script===normalizeText($('script').value)&&Number.isFinite(saved.duration)&&
+    const saved=state.narration,targetDuration=$('dur').value;
+    const generated=typeof saved?.script==='string'&&saved.script.length<=1400&&Number.isFinite(saved.duration)&&
      validNarrationClock(saved.timeline,saved.timeline?.length,saved.duration)?saved:null;
     await loadVoice(state.voice,generated);
+    if(generated&&Number(targetDuration)!==duration)setDuration(targetDuration);
    }
    else{voiceFile=null;narration=null;voiceAudio?.pause();voiceAudio=null;if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=null;engine.setOptions({voiceEnvelope:null});setDuration($('dur').value);}
    hasSrt=Array.isArray(state.captions)&&state.captions.length>0;
