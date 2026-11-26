@@ -1,0 +1,195 @@
+From 8109a02f4c67bce9654870d973ae65b9ca7155f2 Mon Sep 17 00:00:00 2001
+From: Ngoc Hoang <cockle-icicles0t+sunny127@icloud.com>
+Date: Wed, 25 Nov 2026 18:09:01 +0000
+Subject: [PATCH] Connect fresh voice renders to ticketed Studio handoffs
+
+---
+ web/index.html              |  5 +++-
+ web/studio.js               | 43 +++++++++++++++++++++++++++++++++
+ web/voice-studio-bridge.mjs | 47 +++++++++++++++++++++++++++++++++++++
+ worker/index.js             |  2 +-
+ 4 files changed, 95 insertions(+), 2 deletions(-)
+ create mode 100644 web/voice-studio-bridge.mjs
+
+diff --git a/web/index.html b/web/index.html
+index ec772ff..55d70fe 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -41,6 +41,7 @@
+     </section>
+     <section class="showcase" aria-label="Примеры озвучки"><details><summary>Посмотреть три готовых примера</summary><div class="showcase-grid"><article><h3>История</h3><video controls preload="none" playsinline src="./demos/showcase-story.mp4"></video><p>Триллер, короткие субтитры и дикторская подача.</p><button type="button" data-example-script="story">Попробовать историю</button></article><article><h3>Диалог</h3><video controls preload="none" playsinline src="./demos/showcase-dialogue.mp4"></video><p>Два персонажа, одна дорожка.</p><button type="button" data-example-script="dialogue">Попробовать диалог</button></article><article><h3>TikTok-факт</h3><video controls preload="none" playsinline src="./demos/showcase-fact.mp4"></video><p>Быстрый ритм и экспорт для монтажа.</p><button type="button" data-example-script="fact">Попробовать факт</button></article></div></details></section><nav class="work-nav" aria-label="Студия">
+       <button type="button" data-view="editor" aria-current="page">Редактор</button>
++      <a class="outline-button" href="https://studio-ffmpeg-production.up.railway.app/motion-lab.html">Видео Studio</a>
+       <button type="button" data-view="library">Библиотека голосов</button>
+       <button type="button" data-view="projects">Проекты</button>
+       <button type="button" data-view="history">История</button><button type="button" data-view="pricing">Тарифы</button><button type="button" data-view="account">Мой кабинет</button><button type="button" id="admin-nav" data-view="admin" hidden>Аналитика</button>
+@@ -58,7 +59,7 @@
+           <label><span>B</span><select id="voice-b" aria-label="Голос B"></select></label>
+         </div>
+         <p id="editor-tool-status" class="duration-note" role="status"></p><div id="paragraph-casting" class="paragraph-casting" hidden></div><p id="onboarding-tip" class="onboarding-tip" hidden>Первый раз? Напиши две короткие фразы, выбери голос и нажми «Озвучить». Скачать результат можно под плеером.</p>        <div class="composer">
+-          <textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
++          <p class="section-status" id="video-bridge-status" role="status" hidden></p><textarea id="script" rows="7" maxlength="5000" spellcheck="true" aria-describedby="editor-hint" placeholder="Вставь или напиши текст для озвучки…"></textarea>
+           <div class="composer-foot"><span id="editor-hint">Новый абзац — отдельный фрагмент</span><span class="composer-count"><span id="count">0 / 5 000</span><span id="duration-estimate" hidden></span></span></div>
+         </div>
+         <button type="button" class="text-button lavender" id="edit-selected-clone" hidden>Настроить выбранный клон</button><div class="generation-cost"><span id="token-estimate">≈ 0 токенов</span><span>Неудачные запросы не расходуют баланс</span></div><div class="generate-row">
+@@ -165,6 +166,8 @@
+         <a href="#editor" class="text-button" id="back-to-editor">К сценарию</a>
+       </div>
+       <p class="section-status" id="montage-status" role="status" hidden></p>
++      <p class="section-status" id="video-transfer-status" role="status" hidden></p>
++      <button class="outline-button" type="button" id="video-bridge-retry" hidden>Повторить передачу в Studio</button>
+       <p id="last-generation-cost" class="duration-note" role="status"></p><div class="track-settings"><span id="actual-duration" class="duration-note"></span><label class="gap-slider">Пауза в готовой дорожке <output id="track-gap-value" for="track-gap">0,35 с</output><input id="track-gap" type="range" min="100" max="1500" step="10" value="350"></label></div>
+       <details id="fragment-editor" class="result-tools"><summary>Править фрагменты</summary><p class="result-hint">Поправь текст фрагмента и нажми «Переозвучить». Дорожка соберётся заново.</p>
+       <div class="entry-actions"><button type="button" id="split-phrases">Разделить на озвученные фразы</button><span class="duration-note">Границы — по отдельным запросам синтеза, без повторной оплаты.</span></div><div id="fragments"></div></details>
+diff --git a/web/studio.js b/web/studio.js
+index a3e5cf2..853b676 100644
+--- a/web/studio.js
++++ b/web/studio.js
+@@ -1,3 +1,4 @@
++import {installVoiceStudioBridge} from './voice-studio-bridge.mjs';
+ import {fishDirection} from './fish-models.js';
+ import {cloneDefaults,cleanClonePcm} from './clone-audio.js';
+ import {singleVoiceScript} from './script-flow.js';
+@@ -45,6 +46,9 @@ const workers = new SpeechWorkers();
+ let powerTools;
+ let activeTask;
+ let renderedAudio;
++let studioBridge;
++let studioTake;
++let studioTrack;
+ let renderRevision = 0;
+ let mastering = false;
+ let encodingMp3 = false;
+@@ -437,6 +441,10 @@ function updateTrack() {
+     if (error) get('master-status').textContent = 'Мастеринг не запустился. Доступна исходная дорожка.';
+     showTrack(audio,active);
+     window.dispatchEvent(new CustomEvent('studio-track-updated'));
++    if (active===studioTake&&studioBridge.state==='ready') {
++      studioTrack=audio;
++      transferStudioTrack();
++    }
+   }
+   if (preset === 'none' && (bed==='none' || !level)) apply(raw);
+   else {
+@@ -743,6 +751,14 @@ function signature(config) {
+   return JSON.stringify({...settings,voices:voices.map(voice => voice?.id)});
+ }
+ 
++async function transferStudioTrack() {
++  const retry=get('video-bridge-retry');
++  retry.hidden=true;
++  if (!studioTrack||take!==studioTake||studioBridge?.state!=='ready') return;
++  await studioBridge.transfer(studioTrack);
++  retry.hidden=studioBridge.state!=='ready'||take!==studioTake;
++}
++
+ async function generateTrack(resume = false) {
+   if (busy) return;
+   const config = readConfiguration();
+@@ -811,6 +827,16 @@ async function generateTrack(resume = false) {
+     }
+     const created = Date.now();
+     take = {...config,music:selectedMusic,id:checkpointId,created,parts,master:config.studioMaster || 'studio'};
++    if (studioBridge?.state==='ready') {
++      const normalize=text=>text.trim().replace(/\s+/g,' ');
++      if (normalize(config.script)===normalize(studioBridge.script)) {
++        studioTake=take;
++        studioTrack=undefined;
++      } else {
++        get('video-transfer-status').hidden=false;
++        get('video-transfer-status').textContent='Сценарий изменился. Чтобы звук совпадал с видео, начни передачу заново из Studio.';
++      }
++    }
+     montageStatus('');
+     updateTrack();
+     showFragments();
+@@ -1639,6 +1665,23 @@ if (!loadDraft()) {
+   }
+   updateMode(defaultVoice);
+ }
++studioBridge=installVoiceStudioBridge({
++  setScript(text) {
++    projects.setCurrent(undefined);
++    script.value=text;
++    editedSinceLoad=true;
++    refreshParagraphs();
++    updateCount();
++    setView('editor');
++    get('video-bridge-status').hidden=false;
++    get('video-bridge-status').textContent='Сценарий из Studio открыт. Выбери голос и запусти озвучку для передачи.';
++  },
++  note(text) {
++    get('video-transfer-status').hidden=false;
++    get('video-transfer-status').textContent=text;
++  }
++});
++get('video-bridge-retry').addEventListener('click',transferStudioTrack);
+ if(tiktokEntry){get('hero-title').textContent='Озвучка для TikTok, которая держит до конца';get('hero-description').textContent='Цепляй с первой фразы. Управляй ритмом, добавляй субтитры и экспортируй готовую историю в CapCut.';get('tiktok-quick-test').hidden=false;get('tiktok-mode').checked=true;get('editor-master').value='tiktok';setGap('gap',150);updateMode();}
+ countEvent('visit');
+ 
+diff --git a/web/voice-studio-bridge.mjs b/web/voice-studio-bridge.mjs
+new file mode 100644
+index 0000000..958b39f
+--- /dev/null
++++ b/web/voice-studio-bridge.mjs
+@@ -0,0 +1,47 @@
++// Install on the original voice app's own origin, not as a remote script.
++const VOICE_ORIGIN='https://golosovaya-studio.radiantplover16.chatgpt.site';
++const STUDIO_ORIGIN='https://studio-ffmpeg-production.up.railway.app';
++const TOKEN=/^[a-f0-9]{64}$/;
++export function parseRequest(hash,origin){
++ if(origin!==VOICE_ORIGIN)return null;
++ const p=new URLSearchParams(String(hash||'').replace(/^#/,''));
++ const ticket=p.get('studioTicket')||'';
++ if(!TOKEN.test(ticket)||p.getAll('studioTicket').length!==1)return null;
++ return {ticket,script:(p.get('studioScript')||'').slice(0,5000),mode:p.get('studioMode')==='motion'?'motion':'project'};
++}
++export function encodePCM(track){
++ const rate=Number(track?.rate),samples=track?.samples;
++ if(!Number.isInteger(rate)||rate<8000||rate>96000||!(samples instanceof Int16Array)||samples.length<1||samples.length/rate>300)throw Error('Некорректная PCM-дорожка');
++ const size=samples.length*2,header=new Uint8Array(44),v=new DataView(header.buffer);
++ const word=(at,value)=>{for(let i=0;i<value.length;i++)header[at+i]=value.charCodeAt(i);};
++ word(0,'RIFF');v.setUint32(4,size+36,true);word(8,'WAVE');word(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);word(36,'data');v.setUint32(40,size,true);
++ const pcm=new Uint8Array(size),pv=new DataView(pcm.buffer);for(let i=0;i<samples.length;i++)pv.setInt16(i*2,samples[i],true);
++ return new Blob([header,pcm],{type:'audio/wav'});
++}
++export function createBridge({request,send=globalThis.fetch,note=()=>{}}={}){
++ let state=request&&TOKEN.test(request.ticket)?'ready':'disabled';
++ const mode=request?.mode==='motion'?'motion':'project',max=mode==='motion'?38e6:40*1024*1024;
++ async function transfer(track){
++  if(state!=='ready')return {ok:false,state};
++  let blob;
++  try{
++   if(track instanceof Blob)blob=track;
++   else {const seconds=track?.samples?.length/track?.rate;if(!Number.isFinite(seconds)||seconds<(mode==='motion'?6:.5)||seconds>(mode==='motion'?60:300))throw Error('Длительность озвучки не подходит для Studio');blob=encodePCM(track);}
++   if(blob.size<80||blob.size>max)throw Error('Размер файла вне допустимого диапазона');
++  }catch(e){note(String(e.message));return {ok:false,state};}
++  state='sending';note('Передаём готовую озвучку в Studio…');
++  try{
++   const response=await send(STUDIO_ORIGIN+'/api/video/voice-handoff/complete',{method:'POST',headers:{'X-Voice-Handoff':request.ticket,'Content-Type':blob.type||'application/octet-stream'},body:blob,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
++   const data=await response.json().catch(()=>({}));
++   if(!response.ok){state=response.status===401?'expired':'ready';note(data.error||'Передача не удалась: '+response.status);return {ok:false,state};}
++   if(data.ok!==true){state='ready';note('Studio не подтвердила сохранение');return {ok:false,state};}
++   state='sent';note('Озвучка передана. Вернись в Studio.');return {ok:true,state,duration:data.duration};
++  }catch(e){state='ready';note('Не удалось передать звук. Можно повторить.');return {ok:false,state};}
++ }
++ return {transfer,get state(){return state;},get script(){return request?.script||'';}};
++}
++export function installVoiceStudioBridge({setScript,note=()=>{},location=globalThis.location,history=globalThis.history,send=globalThis.fetch}={}){
++ const request=parseRequest(location?.hash,location?.origin);
++ if(request){const params=new URLSearchParams(location.hash.slice(1));for(const k of ['studioTicket','studioScript','studioMode'])params.delete(k);history.replaceState(null,'',location.pathname+location.search+(params.toString()?'#'+params.toString():''));if(request.script)setScript?.(request.script);}
++ return createBridge({request,send,note});
++}
+diff --git a/worker/index.js b/worker/index.js
+index d426b6b..f0d33ba 100644
+--- a/worker/index.js
++++ b/worker/index.js
+@@ -398,4 +398,4 @@ const application={
+   }
+ };
+ 
+-export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
++export default {async fetch(request,env,ctx){let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net https://studio-ffmpeg-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
+-- 
+2.56.1
+

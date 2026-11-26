@@ -1,6 +1,56 @@
 // Procedural, metric-scale outdoor sets, deterministic and instanced by World.
 // Actor corridor stays level. No external image generation or network calls.
 export const outdoorSets=['mountain','forest','park','beach','river','bridge','station','square'];
+// Keep the actor and contact shadows at y=0. The banks rise outside the
+// performance lane, with a winding colour boundary rather than a raised strip.
+export function forestFloor(THREE) {
+ const width=16, depth=26, columns=64, rows=104;
+ const terrain=new THREE.PlaneGeometry(width,depth,columns,rows);
+ terrain.rotateX(-Math.PI/2);
+ terrain.translate(0,0,-7);
+ const points=terrain.getAttribute('position'), colours=[];
+ const soil=new THREE.Color('#88765e'), litter=new THREE.Color('#514b31'), moss=new THREE.Color('#596744');
+ for(let i=0;i<points.count;i++){
+  const x=points.getX(i),z=points.getZ(i);
+  const lane=Math.abs(x-.28*Math.sin(.45*z));
+  const edge=THREE.MathUtils.smoothstep(lane,1.14,1.87);
+  const bank=THREE.MathUtils.smoothstep(Math.abs(x),1.85,3.5);
+  const variation=.5+.25*Math.sin(x*2.7+z*1.4)+.25*Math.cos(z*3.6-x*.8);
+  points.setY(i,-.006+bank*(.05+.25*variation));
+  const colour=litter.clone().lerp(moss,variation).lerp(soil,1-edge);
+  colour.multiplyScalar(.85+.20*variation+.10*Math.sin(i*135.1));
+  colours.push(colour.r,colour.g,colour.b);
+ }
+ terrain.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
+ terrain.computeVertexNormals();
+ return terrain;
+}
+
+// Each branch tier is a ring of staggered fronds, with a raised central
+// rib and independent tips. The same mesh can be instanced at varying scales.
+export function coniferTier(THREE) {
+ const verts=[], colours=[];
+ const ridge=new THREE.Color('#bdc5ab'), lower=new THREE.Color('#747e60');
+ const triangle=(a,b,c)=>{for(const [p,colour] of [a,b,c]){verts.push(...p);colours.push(colour.r,colour.g,colour.b);}};
+ for(let i=0;i<11;i++){
+  const angle=i*2.399963, reach=.35+.15*Math.sin(i*2.71)**2;
+  const dy=(i/10-.5)*.55;
+  const point=(distance,side,y,shade)=>[[Math.cos(angle)*distance-Math.sin(angle)*side,y+dy,Math.sin(angle)*distance+Math.cos(angle)*side],shade];
+  const root=point(.025,0,.31,ridge),tip=point(reach,0,-.18,lower),rib=point(reach*.51,0,.05,ridge);
+  const left=point(reach*.45,-.12,-.12,lower),right=point(reach*.45,.12,-.12,lower);
+  triangle(root,rib,left);triangle(root,right,rib);triangle(rib,tip,left);triangle(rib,right,tip);
+  for(const side of [-1,1]){
+   const a=point(reach*.25,0,.15,ridge), b=point(reach*.66,0,-.04,ridge);
+   triangle(a,b,point(reach*.76,side*.14,-.21,lower));
+  }
+ }
+ const tier=new THREE.BufferGeometry();
+ tier.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+ tier.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
+ tier.computeVertexNormals();
+ return tier;
+}
+
 export function buildOutdoor(w,id){
  if(!outdoorSets.includes(id))return false;
  const b=(x,y,z,X,Y,Z,c)=>w.box([x,y,z],[X,Y,Z],c);
@@ -10,6 +60,16 @@ export function buildOutdoor(w,id){
  const bark=['#594a36','#64523d','#4c4439'],leaf=['#405b38','#4d6941','#596f46','#65794a','#384f36'],rock=['#777a70','#8b887a','#686f69','#9c988b'];
  const tree=(x,z,h,i,pine=false)=>{
   let dx=(rnd(i,9)-.5)*.24,dz=(rnd(i,8)-.5)*.20;
+  if(pine&&id==='forest'){
+   const knee=[x+dx*.45,h*.38,z+dz*.45];
+   rod([x,-.02,z],knee,h*.068,bark[i%3]);
+   rod(knee,[x+dx,h*.90,z+dz],h*.041,bark[(i+1)%3]);
+   for(let k=0;k<9;k++){
+    const t=k/8, spread=h*(.44-.37*t);
+    draw('conifer-tier',[x+dx*t,h*(.27+.70*t),z+dz*t],[spread,h*.22,spread],leaf[(i+k)%5],i*.91+k*1.14);
+   }
+   return;
+  }
   rod([x,0,z],[x+dx,h*.83,z+dz],h*.055,bark[i%3]);
   for(let j=0;j<5;j++){
    const angle=j*2.399+i*.71,yy=h*(.39+j*.105),r=h*(pine?.12:.17)*(1-j*.075),xx=x+Math.cos(angle)*r,zz=z+Math.sin(angle)*r;
@@ -25,12 +85,29 @@ export function buildOutdoor(w,id){
  const base=id==='beach'?'#b7a17c':id==='mountain'?'#858578':id==='forest'||id==='park'?'#777b5b':'#858781';
  b(0,-.12,0,50,.2,50,base);
  if(['mountain','forest','park'].includes(id)){
-  hills(id==='mountain');
+  if(id!=='forest')hills(id==='mountain');
   // The central walkable path is level, surrounded by uneven shoulders.
-  if(id!=='mountain'){b(0,-.013,-6,2.85,.025,24,'#a09379');}
+  if(id==='forest'){
+   draw('forest-floor',[0,0,0],[1,1,1],'#ffffff');
+   // A clearing ends in layered stands. The camera sees trunks and
+   // distant crowns even when tracking laterally across the actor lane.
+   for(let row=0;row<3;row++)for(let i=0;i<9;i++){
+    const index=100+row*9+i,x=(i-4)*1.8+(rnd(index,2)-.5)*1.1;
+    const z=-7.3-row*3.7-rnd(index,3)*2.1;
+    tree(x,z,3.8+rnd(index,4)*2.8,index,true);
+   }
+   tree(-2.50,-1.75,4.8,70,true);
+   tree(2.65,-2.25,5.4,71,true);
+
+   for(let i=0;i<48;i++){
+    const side=i%2?1:-1,x=side*(1.48+rnd(i,5)*1.65),z=1.2-rnd(i,8)*15;
+    const scale=.07+rnd(i,4)*.32;
+    draw('rock',[x,.01,z],[scale,scale*.51,scale*.86],rock[i%4],rnd(i,6)*6.28);
+   }
+  }else if(id==='park')b(0,-.013,-6,2.85,.025,24,'#a09379');
   for(let i=0;i<34;i++){let s=i%2?1:-1,x=s*(2.0+rnd(i,1)*7),z=-.4-rnd(i,2)*18;
    if(id==='mountain'&&i%3===0)tree(x,z,1.7+rnd(i,4)*2.1,i,true);
-   else if(id==='forest'||(id==='park'&&i%3===0))tree(x,z,2.8+rnd(i,4)*2.4,i,id==='forest'&&i%3===0);
+   else if(id==='forest'||(id==='park'&&i%3===0))tree(x,z,2.8+rnd(i,4)*2.4,i,id==='forest'&&i%4!==0);
    else draw('rock',[x,.02,z],[.35+rnd(i)*1.6,.24+rnd(i,4)*1.0,.45+rnd(i,6)],rock[i%4],rnd(i,7)*6.28);
   }
   for(let i=0;i<72;i++){let s=i%2?1:-1,x=s*(1.65+rnd(i,2)*5),z=-.4-rnd(i,3)*10;grass(x,z,i);}

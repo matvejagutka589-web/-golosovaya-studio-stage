@@ -147,7 +147,7 @@ assert.equal(people[0].facing,1);assert.equal(people[1].facing,-1);
 assert.equal(people[0].variant,6);assert.equal(people[1].variant,2);
 const scripted=director.create('Два старых друга встретились. Они пожали руки и улыбнулись. После этого они разговаривали за столом. Оба вспомнили свою дружбу.',18);
 assert.ok(director.validate(scripted));
-assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='dialogue'),'Script understands handshake');
+assert.ok(scripted.scenes.some(x=>x.pose==='handshake'&&x.mode==='pair'&&x.pair==='handshake'),'Script understands handshake');
 assert.ok(scripted.scenes.every(x=>allSets.includes(x.location)),'Every scene has a recognized V6 set');
 assert.ok(scripted.scenes.every(x=>x.variant===scripted.scenes[0].variant&&x.secondaryVariant===scripted.scenes[0].secondaryVariant),'Character identity stays stable across script scenes');
 assert.notEqual(scripted.scenes[0].variant,scripted.scenes[0].secondaryVariant);
@@ -234,9 +234,9 @@ const story='В старом архиве исследователь нашёл 
 const beats=director.create(story,12);
 assert.equal(director.validate(beats),true);
 assert.ok(beats.scenes.length>=6,'Short stories need enough cuts for distinct events');
-for(const mode of ['letter','phone','dialogue','chase','reveal'])
+for(const mode of ['letter','phone','pair','chase','reveal'])
  assert.ok(beats.scenes.some(s=>s.mode===mode),'Required action was lost: '+mode);
-assert.ok(beats.scenes.some(s=>s.mode==='dialogue'&&s.pose==='handshake'));
+assert.ok(beats.scenes.some(s=>s.mode==='pair'&&s.pair==='handshake'&&s.pose==='handshake'));
 assert.equal(beats.scenes[0].mode,'evidence','Discovery must not look like reading');
 assert.equal(beats.scenes[0].shot,'discovery');
 assert.equal(beats.scenes[1].mode,'letter','Reading must follow the discovery');
@@ -319,7 +319,7 @@ for(const [story,kind] of [['На площади толпа людей собр�
 }
 console.log('PASS: eight group choreographies, stable depth sorting and cast identities');
 
-// Paired wrist targets must coincide at contact and move continuously away from it.
+// Contact takes place between the hands. Wrist centers leave room for palms or the object.
 for(const [kind,phrase] of [['high-five','Друзья дали пять'],['fist-bump','Они стукнулись кулаками'],['gift','Друг вручил ему подарок'],['key','Друг передал ключ'],['book-exchange','Друг передал книгу'],['tool-exchange','Мастер передал молоток'],['carry-together','Они вместе несли ящик'],['toast','Друзья чокнулись'],['tug','Они тянули канат'],['inspect-together','Они вместе рассматривали карту']]){
  const p=director.create(phrase+'. Потом ушли.',6);
  const selected=p.scenes.find(x=>x.pair===kind);assert.ok(selected,kind+' script routing');
@@ -328,7 +328,8 @@ for(const [kind,phrase] of [['high-five','Друзья дали пять'],['fis
  const a=director.pairTargets(kind,0),b=director.pairTargets(kind,.5),c=director.pairTargets(kind,1);
  assert.equal(a.strength,0);assert.equal(c.strength,0);assert.equal(b.strength,1);
  assert.ok(b.a.x<=b.b.x);assert.equal(b.a.y,b.b.y);
- if(['high-five','fist-bump','gift','key','book-exchange','tool-exchange'].includes(kind))assert.deepEqual(b.a,b.b);
+ const expectedGap={'high-five':6,'fist-bump':10,gift:18,key:18,'book-exchange':18,'tool-exchange':18}[kind];
+ if(expectedGap!==undefined)assert.equal(b.b.x-b.a.x,expectedGap);
 }
 console.log('PASS: 10 new paired choreographies, contact phase and script routing');
 

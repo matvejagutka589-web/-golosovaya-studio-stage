@@ -13,6 +13,30 @@ export function pickRealistic(variant,location,pose){
  const options=realisticCast.filter(x=>x[2]===gender);
  return options[n%options.length][0];
 }
+// Prefer the normal casting. When two roles share a rig, assign the
+// second an unused face of the same gender for the entire storyboard.
+export function castDialogue(scenes){
+ const partners=new Map();
+ for(const scene of scenes){
+  const mode=scene.semantic?.mode||scene.mode;
+  if(mode!=='pair'&&mode!=='dialogue'&&mode!=='chase')continue;
+  const a=scene.variant,b=scene.secondaryVariant;
+  if(a===b||!Number.isInteger(a)||!Number.isInteger(b))continue;
+  if(!partners.has(a))partners.set(a,new Set());
+  if(!partners.has(b))partners.set(b,new Set());
+  partners.get(a).add(b);
+  partners.get(b).add(a);
+ }
+ const assigned=new Map();
+ for(const [variant,neighbors] of partners){
+  const original=pickRealistic(variant);
+  const gender=realisticCast.find(([id])=>id===original)[2];
+  const used=new Set([...neighbors].map(n=>assigned.get(n)).filter(Boolean));
+  const alternative=realisticCast.find(([id,,g])=>g===gender&&!used.has(id))?.[0];
+  assigned.set(variant,used.has(original)&&alternative?alternative:original);
+ }
+ return assigned;
+}
 export function realisticWardrobe(location){
  if(['archive','office','school','laboratory','server-room'].includes(location))return 'formal';
  return 'original';
@@ -41,7 +65,7 @@ export function isClothingMesh(name){
 
 // Period-inspired civilian/work wardrobe overlays, not exact uniforms.
 // Stable identity and height are inherited from the original skinned model.
-export function periodWardrobe(variant,location,era='default'){
+export function periodWardrobe(variant,location,era='default',castId=null){
  const a=realisticAppearance(variant,location),n=a.variant;
  const worker=['factory','garage','warehouse','workshop','bunker'].includes(location),outdoor=['station','forest','mountain','bridge','park','alley','square','river','village','harbor'].includes(location),formal=['palace','castle','court','archive','office','library','theatre','museum'].includes(location);
  let hat=null,neck=null,tint=[1,1,1],role='civilian';
@@ -50,7 +74,7 @@ export function periodWardrobe(variant,location,era='default'){
  else if(era==='soviet'){role=formal?'formal':'civilian';hat=outdoor?(n%2?'flat-cap':'work-cap'):null;neck=formal&&n%3===0?'tie':null;tint=[.83,.88,.79];}
  else if(era==='historic'||['palace','castle'].includes(location)){role=formal?'formal':'civilian';hat=outdoor?'flat-cap':null;neck=formal?'cravat':null;tint=[.86,.80,.72];}
  else if(outdoor&&n%4===0){hat='beanie';}
- return {...a,era,role,hat,neck,clothingTint:a.clothingTint.map((x,i)=>x*tint[i])};
+ return {...a,id:castId||a.id,wardrobe:location==='forest'?'outdoor':a.wardrobe,era,role,hat,neck,clothingTint:a.clothingTint.map((x,i)=>x*tint[i])};
 }
 export function accessoryParts(style,variant=0){
  const c=['#4f5549','#665b4c','#53616a','#786a56'][((variant%4)+4)%4];
@@ -76,7 +100,7 @@ export function selectGarments(labels,wardrobe='original',variant=0){
  const present=new Set(labels),available=Object.keys(garmentSets).filter(k=>garmentSets[k].every(n=>present.has(n)));
  if(!available.length)return {style:'authored',visible:null,available};
  const n=((Math.floor(Number(variant)||0)%32)+32)%32;
- const order=wardrobe==='formal'?['formal','shirt','original','tee']:n%3===1?['shirt','original','tee','formal']:n%3===2?['tee','original','shirt','formal']:['original','shirt','tee','formal'];
+ const order=wardrobe==='formal'?['formal','shirt','original','tee']:wardrobe==='outdoor'?['shirt','tee','original','formal']:n%3===1?['shirt','original','tee','formal']:n%3===2?['tee','original','shirt','formal']:['original','shirt','tee','formal'];
  const style=order.find(k=>available.includes(k)),visible=garmentSets[style].slice();
  return {style,visible,available};
 }

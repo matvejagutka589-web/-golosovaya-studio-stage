@@ -21,7 +21,11 @@ function measure(buffer){
   total+=sum;allCount+=count;
  }
  const rms=Math.sqrt(total/Math.max(1,allCount)),sorted=energies.slice().sort((a,b)=>a-b);
- const percentile=.25,threshold=Math.max(.00025,sorted[Math.floor(sorted.length*percentile)]*3);
+ const noiseFloor=sorted[Math.floor(sorted.length*.25)];
+ const typicalSpeech=sorted[Math.floor(sorted.length*.90)];
+ // A continuous narration can occupy both percentiles. Cap the relative
+ // threshold so the lower percentile cannot classify all speech as noise.
+ const threshold=Math.max(.00025,Math.min(noiseFloor*3,typicalSpeech*.35));
  let activeEnergy=0,activeWindows=0;
  for(const v of energies)if(v>threshold){activeEnergy+=v;activeWindows++}
  const activeRms=Math.sqrt(activeEnergy/Math.max(1,activeWindows));

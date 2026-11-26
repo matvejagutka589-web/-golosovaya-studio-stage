@@ -1,13 +1,14 @@
+import {resolve} from 'node:path';
 import {chromium} from 'playwright-core';
 import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {spawn,execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-const dest='/proof';await mkdir(dest,{recursive:true});
+const dest=resolve(process.env.STUDIO_QA_OUTPUT_DIR||'/proof');await mkdir(dest,{recursive:true});
 const cases=[["history","В архиве историк нашёл секретное письмо. Он прочитал письмо и задумался. В переулке незнакомец передал ему ключ. На заводе рабочие трудились."],["mystery","В старом подвале детектив осмотрел комнату. На улице начался дождь. Он увидел незнакомца и испугался. В переулке началась погоня."],["science","В лаборатории учёный изучал образец. Он записал результаты. В аудитории студенты слушали объяснение. Учёный показал книгу."],["technology","В серверной программист работал за компьютером. В офисе коллеги обсуждали проект. Инженер передал молоток механику в гараже."],["travel","На вокзале люди ждали поезд. Путешественник шёл по мосту. В горах фотограф фотографировал. На пляже он встретил друга."],["friendship","В кафе два друга встретились. Они пожали руки. Друг вручил ему подарок. На площади друзья дали пять."]];
 const qaMode=process.env.STUDIO_QA_MODE==='smoke'?'smoke':'full';
-const report={qaMode,source:'production Studio source, Chromium in isolated Railway image build',expected:6,version:null,samples:[],videos:[],errors:[]};
+const report={qaMode,source:'production Studio source, Chromium against an isolated server',expected:6,version:null,samples:[],videos:[],errors:[]};
 const qaAccess=randomBytes(32).toString('hex');
-const server=spawn('node',['server.mjs'],{cwd:'/app',env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:qaAccess,STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
+const server=spawn('node',['server.mjs'],{cwd:resolve(process.env.STUDIO_QA_APP_DIR||'/app'),env:{...process.env,PORT:'18080',NODE_ENV:'production',STUDIO_STAGING_ACCESS_CODE:qaAccess,STUDIO_RUN_BOOT_QA:'0',STUDIO_RUN_VIDEO_LIVE_QA:'0',STUDIO_RUN_LIVE_PROVIDER_QA:'0',STUDIO_RUN_COMMONS_QA:'0',STUDIO_REALISTIC_PILOT:'1'},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',b=>process.stdout.write(b));server.stderr.on('data',b=>process.stderr.write(b));
 let browser;
 try{
@@ -15,7 +16,7 @@ try{
  browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:430,height:900},acceptDownloads:true});
  page.on('pageerror',e=>{report.errors.push(e.message);console.log('STUDIO_BROWSER_ERROR',e.message);});
- page.on('console',m=>{if(m.text().startsWith('FULLHD_PROGRESS'))console.log(m.text());if(m.type()==='error'){console.log('STUDIO_CONSOLE_ERROR',m.text().slice(0,500));if(/shader error|VALIDATE_STATUS|gl_invalid|THREE\.WebGLProgram/i.test(m.text()))report.errors.push(m.text().slice(0,800));}});page.on('response',r=>{if(r.status()>=400){const url=new URL(r.url());if(url.pathname!=='/favicon.ico'){report.errors.push('HTTP '+r.status()+' '+url.pathname);console.log('STUDIO_HTTP_ERROR',r.status(),url.pathname);}}});
+ page.on('console',m=>{if(/^(FULLHD|LONG_QA)_PROGRESS/.test(m.text()))console.log(m.text());if(m.type()==='error'){console.log('STUDIO_CONSOLE_ERROR',m.text().slice(0,500));if(/shader error|VALIDATE_STATUS|gl_invalid|THREE\.WebGLProgram/i.test(m.text()))report.errors.push(m.text().slice(0,800));}});page.on('response',r=>{if(r.status()>=400){const url=new URL(r.url());if(url.pathname!=='/favicon.ico'){report.errors.push('HTTP '+r.status()+' '+url.pathname);console.log('STUDIO_HTTP_ERROR',r.status(),url.pathname);}}});
  const response=await page.goto('http://127.0.0.1:18080/motion-lab.html',{waitUntil:'load',timeout:30000});
  if(!response.ok())throw Error('Studio HTTP '+response.status());
  await page.waitForFunction(()=>window.StudioAsset3D?.ready===true,null,{timeout:60000});
@@ -97,11 +98,26 @@ try{
    const faceProof=[];for(const [phrase,mood,channel,min] of [['Человек улыбнулся.','happy','mouthSmileLeft',.2],['Человек удивился.','surprise','browInnerUp',.15],['Человек испугался.','fear','browInnerUp',.15],['Человек грустил.','sad','mouthFrownLeft',.1],['Человек разозлился.','angry','browDownLeft',.15]]){const fp=window.MotionDirector.create(phrase,6,{graphic:true});for(const scene of fp.scenes){scene.location='office';scene.variant=0;scene.pose='idle';scene.mode='portrait';scene.semantic={...scene.semantic,mode:'portrait'};scene.composition={...scene.composition,coverage:'face'};}const fe=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan:fp,captions:[],realisticPilot:true,diagnosticProof:true});fe.setResolution(432,768);fe.draw(2);window.MotionOfflineExport.assertRenderer(fe);const c=[...window.StudioAsset3D.world().characters.values()].find(x=>x.used&&x.realistic);let value=0;for(const mesh of c?.morphs||[]){const index=mesh.morphTargetDictionary[channel];if(Number.isInteger(index))value=Math.max(value,mesh.morphTargetInfluences[index]||0);}if(value<min)throw Error('Facial emotion '+mood+' '+channel+' '+value);faceProof.push({mood,channel,value});}
    const plan=window.MotionDirector.create('В офисе инженер спросил механика. Механик ответил. Инженер улыбнулся.',6,{graphic:true});
    const e=new window.MotionEngine(document.createElement('canvas'),{duration:6,characterStyle:'asset3d',style:'amber',plan,captions:[],realisticPilot:true,gaitExperiment:true,diagnosticProof:true});
+   const assigned=window.StudioAsset3D.castDialogue([
+    {mode:'dialogue',variant:0,secondaryVariant:3},
+    {mode:'dialogue',variant:3,secondaryVariant:0}
+   ]);
+   if(assigned.size!==2||assigned.get(0)===assigned.get(3))throw Error('Two roles share a face');
+   const talk=plan.scenes.find(s=>s.semantic?.mode==='dialogue'&&!s.pair);
+   if(!talk)throw Error('Dialogue fixture unavailable');
+   const envelope=Array(121).fill(0),at=(talk.start+talk.end)/2;
+   const jaw=()=>[...window.StudioAsset3D.world().characters.values()].filter(c=>c.used)
+    .map(c=>Math.max(0,...c.morphs.map(mesh=>mesh.morphTargetInfluences[mesh.morphTargetDictionary.jawOpen]||0)));
+   e.setOptions({voiceEnvelope:envelope});e.draw(at);const silence=jaw();
+   e.setOptions({voiceEnvelope:envelope.map(()=>.9)});e.draw(at);const speech=jaw();
+   if(speech.length!==2||speech.filter((value,i)=>value-silence[i]>.30).length!==1)throw Error('3D mouth did not follow the active speaker envelope');
+   e.setOptions({voiceEnvelope:null});
    const v=await window.MotionOfflineExport.render(e,{duration:6,width:432,fps:6,diagnostic:true});
    if(v.quality?.checkedFrames!==36||v.count!==36||v.metrics.peakQueue>v.metrics.queueLimit)throw Error('Incomplete frame gate or queue overflow');
    const raw=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<raw.length;i+=8192)binary+=String.fromCharCode(...raw.subarray(i,i+8192));
-   return {photoMaterials:window.StudioAsset3D.photoMaterials,gradeComparison,reuseProof,ikComparison,crowdProof,lightingComparison,qaAtlas,resumeProof,faceProof,samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
+   return {photoMaterials:window.StudioAsset3D.photoMaterials,gradeComparison,reuseProof,ikComparison,crowdProof,lightingComparison,qaAtlas,resumeProof,faceProof,dialogueMotion:{silence,speech,cast:[...assigned]},samples,jpeg:sheet.toDataURL('image/jpeg',.82).split(',')[1],base64:btoa(binary),quality:v.quality,metrics:v.metrics};
   });
+  report.dialogueMotion=proof.dialogueMotion;
   const resumedFile=dest+'/qa-resumed.webm';await writeFile(resumedFile,Buffer.from(proof.resumeProof.base64,'base64'));const resumedMeta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries','stream=width,height,nb_read_frames,avg_frame_rate:format=duration','-of','json',resumedFile],{encoding:'utf8',timeout:30000}));await rm(resumedFile,{force:true});if(resumedMeta.streams[0]?.width!==432||resumedMeta.streams[0]?.height!==768||resumedMeta.streams[0]?.avg_frame_rate!=='6/1'||Number(resumedMeta.streams[0]?.nb_read_frames)!==36||Math.abs(Number(resumedMeta.format.duration)-6)>.1)throw Error('Resumed WebM invalid');report.resumeProof={resumedFrames:30,totalFrames:36,remuxIdentical:proof.resumeProof.remuxIdentical,decoded:resumedMeta};console.log('STUDIO_RESUME_PROOF',JSON.stringify(report.resumeProof));report.qaAtlas=proof.qaAtlas;console.log('STUDIO_QA_ATLAS',JSON.stringify(proof.qaAtlas));report.lightingComparison=proof.lightingComparison;console.log('STUDIO_LIGHTING_CACHE',JSON.stringify(proof.lightingComparison));report.crowdFurniture=proof.crowdProof;console.log('STUDIO_CROWD_FURNITURE',JSON.stringify(proof.crowdProof));report.ikComparison=proof.ikComparison;console.log('STUDIO_IK_EQUIVALENCE',JSON.stringify(proof.ikComparison));report.characterReuse=proof.reuseProof;console.log('STUDIO_CHARACTER_REUSE',JSON.stringify(proof.reuseProof));report.gradeComparison=proof.gradeComparison;console.log('STUDIO_GRADE_EQUIVALENCE',JSON.stringify(proof.gradeComparison));report.expressions=proof.faceProof;console.log('STUDIO_EXPRESSIONS',JSON.stringify(proof.faceProof));report.photoMaterials.loaded=proof.photoMaterials;report.photoMaterials.complete=photoManifest.materials.length===4&&proof.photoMaterials.length===4;if(photoManifest.materials.some(m=>!proof.photoMaterials.includes(m.kind)))throw Error('Installed photo materials failed browser load');console.log('STUDIO_PHOTO_MATERIALS_BROWSER',JSON.stringify(report.photoMaterials));
   await writeFile(dest+'/realistic-pilot.jpg',Buffer.from(proof.jpeg,'base64'));
   const input=Buffer.from(proof.base64,'base64');await writeFile(dest+'/realistic-pilot.webm',input);
