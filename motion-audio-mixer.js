@@ -6,13 +6,14 @@ const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,Number.isFinite(Number(x))?Number
 function measure(buffer){
  const channels=buffer?.numberOfChannels||0,rate=buffer?.sampleRate||0,length=buffer?.length||0;
  if(!channels||!rate||!length)return {peak:0,rms:0,activeRms:0,activeFraction:0,autoGain:1,seconds:0};
- const hop=Math.max(1,Math.round(rate*.05)),limit=channels>2?2:channels,energies=[];
+ const hop=Math.max(1,Math.round(rate*.05)),limit=Math.min(2,channels),energies=[];
+ const samples=Array.from({length:limit},(_,index)=>buffer.getChannelData(index));
  let peak=0,total=0,allCount=0;
  for(let from=0;from<length;from+=hop){
   let sum=0,count=0;const end=Math.min(length,from+hop),stride=Math.max(1,Math.floor((end-from)/128));
   for(let i=from;i<end;i+=stride){
    let mono=0;
-   for(let c=0;c<limit;c++)mono+=buffer.getChannelData(c)[i]/limit;
+   for(let c=0;c<limit;c++)mono+=samples[c][i]/limit;
    const sample=clamp(mono,-1,1);sum+=sample*sample;
    peak=Math.max(peak,Math.abs(sample));count++;
   }
@@ -21,7 +22,10 @@ function measure(buffer){
   total+=sum;allCount+=count;
  }
  const rms=Math.sqrt(total/Math.max(1,allCount)),sorted=energies.slice().sort((a,b)=>a-b);
- const percentile=.25,threshold=Math.max(.00025,sorted[Math.floor(sorted.length*percentile)]*3);
+ // A continuous speaker can occupy the lower quartile. Cap the noise
+ // estimate relative to an upper speech window so it cannot gate them out.
+ const noise=sorted[Math.floor(sorted.length*.25)],upper=sorted[Math.floor(sorted.length*.90)];
+ const threshold=Math.max(.00010,Math.min(noise*3,upper*.35));
  let activeEnergy=0,activeWindows=0;
  for(const v of energies)if(v>threshold){activeEnergy+=v;activeWindows++}
  const activeRms=Math.sqrt(activeEnergy/Math.max(1,activeWindows));
