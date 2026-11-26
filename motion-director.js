@@ -851,7 +851,7 @@ function render(engine,seconds,transitionPass=false){
    c.strokeStyle='#6e4839';c.lineWidth=3;c.beginPath();
    c.moveTo(195,621);c.lineTo(237,599);c.stroke();
    engine.human(t,{x:109+214*phase,y:438-airborne*57,scale:1.10,pose,emotion,variant:v,
-    actionStrength:strength,actionPhase:phase,mouthOpen:mouth,P});
+    actionStrength:strength,actionPhase:phase,mouthOpen:mouth,costume:scene.semantic?.costume,P});
    break;
   }
   if(graphic&&scene.semantic?.prop==='sample'){
@@ -969,7 +969,7 @@ function render(engine,seconds,transitionPass=false){
   }break;
  }
  case 'data':engine.stageCard(5.4+p*4,P,{title:'ЦИФРЫ И ФАКТЫ',subtitle:scene.title,value:scene.metric||'↗'});engine.human(t,{x:335,y:530,scale:.58,pose:'point',emotion:'speak',variant:v,P});break;
- case 'reveal':{if(scene.pair){drawPair(engine,scene,t,eventPhase(scene,t,localTime,engine.options.characterStyle),P);break;}if(scene.group){drawGroup(engine,scene,t,P);break;}const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
+ case 'reveal':{if(scene.pair){drawPair(engine,scene,t,eventPhase(scene,t,localTime,engine.options.characterStyle),P);break;}if(scene.group){drawGroup(engine,scene,t,P);break;}const shade=c.createLinearGradient(0,400,0,768);shade.addColorStop(0,'#10172800');shade.addColorStop(1,'#101728a0');rect(c,0,400,432,368,shade);engine.human(t,{x:216,y:459,scale:1.22,pose:explicitAction(scene.text||'')|| (pose==='celebrate'?'celebrate':pose==='think'?'think':'gesture'),emotion:emotion==='focus'?'speak':emotion,P,variant:v,costume:scene.semantic?.costume});panel(c,100,'ГЛАВНОЕ',scene.title,P);break;}
  }
  const nearMotion=(scene.camera==='track'?(p-.5)*42:
   scene.camera==='drift'?Math.sin(t*.8)*15:(p-.5)*13)+
