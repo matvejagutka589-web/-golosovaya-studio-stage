@@ -38,7 +38,7 @@ async function verifyGoogleIdToken(token,expectedNonce,config){
  const parts=String(token||'').split('.');if(parts.length!==3)googleFailure('oauth-token-format');
  let header,payload;try{header=JSON.parse(new TextDecoder().decode(decode64url(parts[0])));payload=JSON.parse(new TextDecoder().decode(decode64url(parts[1])));}catch{googleFailure('oauth-token-format');}
  if(header.alg!=='RS256'||typeof header.kid!=='string'||header.kid.length>200)googleFailure('oauth-token-format');
- let keys;try{const keysResponse=await fetch('https://www.googleapis.com/oauth2/v3/certs',{headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(10000)});if(!keysResponse.ok)googleFailure('oauth-keys');keys=await keysResponse.json();}catch{googleFailure('oauth-keys');}
+ let keys;try{const keysResponse=await fetch('https://www.googleapis.com/oauth2/v3/certs',{headers:{Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(10000)});if(!keysResponse.ok)googleFailure('oauth-keys');keys=await keysResponse.json();}catch{googleFailure('oauth-keys');}
  const jwk=Array.isArray(keys.keys)&&keys.keys.length<=10?keys.keys.find(key=>key.kid===header.kid&&key.kty==='RSA'&&key.use==='sig'):null;if(!jwk)googleFailure('oauth-key-id');
  let verified=false;try{const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);const signed=new TextEncoder().encode(parts[0]+'.'+parts[1]);verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode64url(parts[2]),signed);}catch{googleFailure('oauth-signature-runtime');}if(!verified)googleFailure('oauth-signature');
  const now=Math.floor(Date.now()/1000),audiences=Array.isArray(payload.aud)?payload.aud:[payload.aud];
@@ -48,7 +48,8 @@ async function verifyGoogleIdToken(token,expectedNonce,config){
 }
 
 async function exchangeGoogleCode(request,env,oauth,code){
- const config=googleConfig(request,env);let response;try{response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({code,client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code_verifier:oauth.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(10000)});}catch{googleFailure('oauth-network');}
+ const config=googleConfig(request,env);let response;try{response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({code,client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code_verifier:oauth.verifier}).toString(),redirect:'manual',signal:AbortSignal.timeout(10000)});}catch{googleFailure('oauth-network');}
+ if(response.status>=300&&response.status<400)googleFailure('oauth-response');
  let tokens;try{tokens=await response.json();}catch{googleFailure('oauth-response');}if(!response.ok){const reasons={invalid_client:'oauth-client',unauthorized_client:'oauth-client',invalid_grant:'oauth-grant',redirect_uri_mismatch:'oauth-redirect',invalid_request:'oauth-request',access_denied:'oauth-denied'};googleFailure(Object.hasOwn(reasons,tokens?.error)?reasons[tokens.error]:'oauth-response');}return verifyGoogleIdToken(tokens?.id_token,oauth.nonce,config);
 }
 
