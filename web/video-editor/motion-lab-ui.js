@@ -4,6 +4,14 @@ let duration=18,time=0,playing=false,mark=0,raf=0,sourceUrl=null,voiceAudio=null
 for(const actor of window.MotionEngine.characters||[]){if(actor.id<8)continue;const option=document.createElement('option');option.value=String(actor.id);option.textContent=String(actor.id+1).padStart(2,'0')+' · '+actor.name;$('hero').append(option)}
 const DEMO=JSON.parse(JSON.stringify(engine.options.captions));
 const selectedStyle=()=>$('characterStyle')?.value||'editorial';
+const is3DStyle=style=>['3d','asset3d','realistic3d'].includes(style);
+const webGLAvailable=(()=>{try{return !!document.createElement('canvas').getContext('webgl');}catch{return false;}})();
+function keepSupportedStyle(){
+ if(webGLAvailable||!is3DStyle(selectedStyle()))return true;
+ $('characterStyle').value='editorial';
+ setStatus('На этом устройстве WebGL недоступен. Включена кинематографическая 2D-иллюстрация.');
+ return false;
+}
 const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
 const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
 function updateDirector(){
@@ -45,7 +53,7 @@ async function ensureAssets(){
  }
  setStatus('3D-модели загружены.');return true;
 }
-function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'&&(!window.StudioAsset3D?.ready||(engine.options.realisticPilot&&!window.StudioAsset3D?.realisticReady)))return;try{engine.draw(time);}catch(e){stop();setStatus('Ошибка рендера: '+String(e.message||e)+' Выбери стабильный 3D или 2D.');return;}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
+function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'&&(!window.StudioAsset3D?.ready||(engine.options.realisticPilot&&!window.StudioAsset3D?.realisticReady)))return;try{engine.draw(time);}catch(e){stop();if(is3DStyle(selectedStyle())){console.warn('3D preview unavailable:',e);$('characterStyle').value='editorial';try{updateDirector();engine.draw(time);setStatus('3D-рендер недоступен. Продолжаем в кинематографическом 2D; сценарий и озвучка сохранены.');}catch(fallbackError){setStatus('Ошибка предпросмотра: '+String(fallbackError.message||fallbackError));return;}}else{setStatus('Ошибка предпросмотра: '+String(e.message||e));return;}}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;
@@ -152,7 +160,7 @@ $('storyboard').addEventListener('change',()=>{if(recording)return;stop();update
 $('hero').addEventListener('change',()=>{if(recording)return;stop();updateDirector();render()});
 $('cuts').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({transitionStyle:$('cuts').value});render()});
 $('depth').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({depthMotion:$('depth').value!=='off'});render()});
-$('characterStyle')?.addEventListener('change',async()=>{if(recording)return;stop();updateDirector();if(await ensureAssets())render();});
+$('characterStyle')?.addEventListener('change',async()=>{if(recording)return;stop();const supported=keepSupportedStyle();updateDirector();if(await ensureAssets())render();if(!supported)setStatus('На этом устройстве WebGL недоступен. Включена кинематографическая 2D-иллюстрация.');});
 $('cinemaGrade').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({cinemaGrade:$('cinemaGrade').value});render()});
 $('sceneLabels').addEventListener('change',()=>{if(recording)return;stop();engine.setOptions({showSceneLabels:$('sceneLabels').checked});render()});
 function setDuration(v){duration=Math.min(60,Math.max(6,Number(v)||18));$('dur').value=duration;$('seek').max=String(duration);engine.setOptions({duration});updateDirector();time=Math.min(duration,time);render()}
@@ -607,7 +615,7 @@ async function restoreDraft({automatic=false}={}){
    else{voiceFile=null;voiceAudio?.pause();voiceAudio=null;if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=null;engine.setOptions({voiceEnvelope:null});setDuration($('dur').value);}
    refreshVoicePreview();
    hasSrt=Array.isArray(state.captions)&&state.captions.length>0;
-   engine.setOptions({style:$('theme').value,captions:hasSrt?state.captions:makeCaptions($('script').value,duration)});updateDirector();
+   engine.setOptions({style:$('theme').value,captions:hasSrt?state.captions:makeCaptions($('script').value,duration)});keepSupportedStyle();updateDirector();
    if(await ensureAssets())render();
   }
   if(checkpoint?.version===1&&checkpoint.video?.size>=1000&&checkpoint.video.size<=45*1024*1024){
@@ -675,7 +683,7 @@ $('script').addEventListener('input',()=>{
  clearTimeout(scriptTimer);
  scriptTimer=setTimeout(()=>$('apply').click(),450);
 });
-updateDirector();
+keepSupportedStyle();updateDirector();
 render();
 new ResizeObserver(()=>parentMessage({type:'video-size',height:document.querySelector('main').getBoundingClientRect().height+2})).observe(document.querySelector('main'));
 restoreDraft({automatic:true}).finally(async()=>{
