@@ -56,7 +56,14 @@ for(const [id,duration,style,voice,script] of cases.filter(c=>!process.argv[2]||
  assert.deepEqual(errors,[]);
  await page.locator('#result video').waitFor();
  await page.waitForFunction(()=>document.querySelector('#result video').readyState>=1);
- const qa=await page.locator('#qaReport').innerText();console.log(id,'PASS',Date.now()-started,duplicates,qa);
+ const qa=await page.locator('#qaReport').innerText();
+ if(id==='dialogue'){
+  await page.reload();
+  await page.locator('#result video').waitFor({timeout:30000});
+  assert.equal(await page.locator('#script').inputValue(),script);
+  assert.equal(await page.locator('#narrationVoice').inputValue(),voice);
+ }
+ console.log(id,'PASS',Date.now()-started,duplicates,qa);
  reports.push({id,duration,style,voice,width,frames:hashes.length,duplicates,wallSeconds:(Date.now()-started)/1000,qa});
  }catch(e){console.error(id,'FAIL',e.message,await page.locator('#status').innerText().catch(()=>''),errors);process.exitCode=1;}
  finally{clearInterval(statusTimer);await page.close();}
