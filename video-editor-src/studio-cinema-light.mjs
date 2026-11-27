@@ -21,10 +21,17 @@ export function filmFinish(id,weather,height=768,hdr=true){
  const h=Number.isFinite(height)?height:768;
  return {blurScale:Math.max(.65,Math.min(2.5,h/768)),grain:dark?.012:warm?.009:.006,shoulder:hdr?(dark?.08:warm?.10:.075):0,shadowLift:dark?.009:.004,weather:weather==='fog'||weather==='snow'?.90:1,clothBump:out?.0018:.0014};
 }
-export function actorMaterialProfile(label,location,hasNormal=false,hasUV=true){
- const n=String(label||'').replace(/\.\d+$/,'');
- if(/^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers)$/i.test(n))return {kind:'cloth',roughness:.79,metalness:0,bump:!hasNormal&&hasUV?filmFinish(location,'clear').clothBump:0};
- if(/^Skin_(original|formal|shirt|tee)$/i.test(n))return {kind:'skin',roughness:.62,metalness:0,bump:0};
+export function actorMaterialProfile(label,location,hasNormal=false,hasUV=true,materialName=''){
+ const n=String(label||'').replace(/\.\d+$/,''),m=String(materialName||'').replace(/\.\d+$/,'');
+ if(/^(Outfit_(original|formal)|Top_(shirt|tee)|Trousers)$/i.test(n)||/shirt|tee|trouser|suit|outfit|cloth|fabric/i.test(m))return {kind:'cloth',roughness:.79,metalness:0,bump:!hasNormal&&hasUV?filmFinish(location,'clear').clothBump:0,env:.18};
+ // Rocketbox packs the textured head and body into Body-labelled skinned
+ // meshes. Classify the authored material as well as the node label so the
+ // actual face receives the skin response rather than only wardrobe proxies.
+ if(/head|face/i.test(m))return {kind:'skin-head',roughness:.52,metalness:0,bump:0,env:.30,micro:.00055};
+ if(/body|skin/i.test(m)||/^Skin_(original|formal|shirt|tee)$/i.test(n))return {kind:'skin-body',roughness:.59,metalness:0,bump:0,env:.23,micro:.00038};
+ if(/hair|opacity|eyebrow|beard|moustache|mustache/i.test(n+' '+m))return {kind:'hair',roughness:.46,metalness:0,bump:0,env:.42,alphaHash:true};
+ if(/eye|cornea|iris/i.test(n+' '+m))return {kind:'eye',roughness:.20,metalness:0,bump:0,env:.85};
+ if(/teeth|tongue|mouth/i.test(n+' '+m))return {kind:'mouth',roughness:.36,metalness:0,bump:0,env:.22};
  return null;
 }
 

@@ -34,3 +34,11 @@
 ## Предыдущая опубликованная точка
 
 - `64cb88e` — исправлен Cloudflare-несовместимый redirect mode в Google OAuth token/signature fetch.
+# 2026-11-27 — realistic human materials and facial motion
+
+- Fixed material classification for Rocketbox `Body` meshes by using authored material names (`head`, `body`, opacity hair) as well as node labels.
+- Added direct skin micro-normal/roughness variation in the actor shader, crisper alpha-hashed hair and calibrated skin/hair environment response.
+- Replaced single-channel rubber-jaw speech motion with deterministic multi-channel jaw, lip, cheek, brow, eyelid and gaze motion.
+- Added a commercial-license review: MakeHuman bundled assets are the preferred CC0 replacement candidate; MB-Lab is rejected for the closed GLB library because its generated models are AGPL by default.
+- Added `tests/realistic-human-quality.mjs`; 21 suites and Cloudflare dry-run pass.
+

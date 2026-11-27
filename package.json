@@ -9,7 +9,7 @@
     "cloudflare:check": "npm run build && wrangler deploy --dry-run",
     "cloudflare:migrate": "wrangler d1 migrations apply DB --remote",
     "cloudflare:deploy": "npm run build && wrangler deploy",
-    "test": "node tests/product.mjs && node tests/google-oauth.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/script-flow.mjs && node tests/qwen-clone.mjs && node tests/transcribe.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs && node tests/waitlist-inbox.mjs && node tests/cloudflare-import.mjs && node tests/kv-storage.mjs && node tests/video-editor-reliability.mjs && node tests/realistic-loader.mjs && node tests/realistic-quality-profile.mjs",
+    "test": "node tests/product.mjs && node tests/google-oauth.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/script-flow.mjs && node tests/qwen-clone.mjs && node tests/transcribe.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs && node tests/waitlist-inbox.mjs && node tests/cloudflare-import.mjs && node tests/kv-storage.mjs && node tests/video-editor-reliability.mjs && node tests/realistic-loader.mjs && node tests/realistic-quality-profile.mjs && node tests/realistic-human-quality.mjs",
     "test:browser": "node scripts/browser-smoke.mjs"
   },
   "dependencies": {

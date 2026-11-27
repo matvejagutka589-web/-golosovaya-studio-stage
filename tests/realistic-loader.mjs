@@ -15,7 +15,7 @@ assert.match(source,/async function prepareRealistic\(names=null\)/);
 assert.match(source,/realisticReadyFor,realisticLoadState/);
 assert.match(source,/async function prepare\(\{includeOutfits=true\}=\{\}\)/);
 assert.match(source,/realisticBaseReady/);
-assert.match(source,/version:12/);
+assert.match(source,/version:13/);
 assert.match(ui,/function requiredRealisticNames\(plan=engine\.options\.plan\)/);
 assert.match(ui,/prepareRealistic\(names\)/);
 assert.match(ui,/prepare\(\{includeOutfits:!realistic\}\)/);
