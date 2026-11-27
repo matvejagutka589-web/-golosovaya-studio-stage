@@ -14,6 +14,18 @@ function keepSupportedStyle(){
 }
 const selected3D=()=>selectedStyle()==='realistic3d'?'asset3d':selectedStyle();
 const realOptions=()=>({realisticPilot:selectedStyle()==='realistic3d',gaitExperiment:selectedStyle()==='realistic3d'});
+function requiredRealisticNames(plan=engine.options.plan){
+ const api=window.StudioAsset3D,scenes=plan?.scenes;if(!api?.realisticAppearance||!Array.isArray(scenes)||!scenes.length)return [];
+ const names=new Set(),identities=api.castDialogue(scenes),add=(variant,location,forced)=>{if(!Number.isInteger(variant))return;names.add(forced||api.realisticAppearance(variant,location).id);};
+ for(const scene of scenes){
+  const mode=scene.semantic?.mode||scene.mode,location=scene.location||'office';
+  add(scene.variant,location,identities.get(scene.variant));
+  if(['pair','dialogue','chase','group'].includes(mode))add(scene.secondaryVariant,location,identities.get(scene.secondaryVariant));
+  if(mode==='group'&&window.Motion3D?.ensembleFor){for(const actor of window.Motion3D.ensembleFor(scene.group,plan.seed,scene.start,.5,scene.variant,scene.secondaryVariant))add(actor.variant,location,identities.get(actor.variant));}
+  if(['station','square','park','bridge'].includes(location))for(let i=0;i<2;i++)add(((scene.variant||0)+17+i*7)%32,location);
+ }
+ return [...names].sort();
+}
 function updateDirector(){
  const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D()),storyboard:$('storyboard').value});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
@@ -47,18 +59,23 @@ const assetDeadline=(promise,ms,label)=>Promise.race([
 ]);
 async function ensureAssets(){
  if(selected3D()!=='asset3d')return true;
- if(!window.StudioAsset3D?.ready){
-  if(!assetLoading){setStatus('Загрузка библиотеки 3D-моделей…');assetLoading=assetDeadline(import('./motion-assets.bundle.js').then(m=>m.prepare()),120000,'3D-библиотека').then(()=>true).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}
+ const realistic=selectedStyle()==='realistic3d',baseReady=realistic?window.StudioAsset3D?.realisticBaseReady:window.StudioAsset3D?.ready;
+ if(!baseReady){
+  if(!assetLoading){setStatus(realistic?'Загрузка 3D-окружения…':'Загрузка библиотеки 3D-моделей…');assetLoading=assetDeadline(import('./motion-assets.bundle.js').then(m=>m.prepare({includeOutfits:!realistic})),120000,'3D-библиотека').then(()=>true).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}
   if(!(await assetLoading))return false;
  }
- if(selectedStyle()==='realistic3d'&&!window.StudioAsset3D?.realisticReady){
+ if(selectedStyle()==='realistic3d'){
+  const names=requiredRealisticNames();
+  if(!names.length){setStatus('Не удалось определить персонажей для реалистичного 3D.');return false;}
+  if(window.StudioAsset3D.realisticReadyFor(names)){setStatus('Реалистичные 3D-персонажи готовы: '+names.length+'.');return true;}
   const seconds=Number(navigator.deviceMemory)>0&&Number(navigator.deviceMemory)<=4?120:240;
-  if(!realisticLoading){setStatus('Загрузка шести реалистичных персонажей (~72 МБ)…');realisticLoading=assetDeadline(window.StudioAsset3D.prepareRealistic(),seconds*1000,'Реалистичная библиотека').then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+'. Включён стабильный 3D.');return false;}).finally(()=>{realisticLoading=null;});}
+  if(!realisticLoading){setStatus('Загрузка персонажей для текущей раскадровки: '+names.length+'…');realisticLoading=assetDeadline(window.StudioAsset3D.prepareRealistic(names),seconds*1000,'Реалистичная библиотека').then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+'. Включён стабильный 3D.');return false;}).finally(()=>{realisticLoading=null;});}
   if(!(await realisticLoading)){$('characterStyle').value='3d';updateDirector();render();setStatus('Реалистичный 3D не загрузился вовремя. Включён стабильный 3D; сценарий и озвучка сохранены.');return false;}
  }
- setStatus('3D-модели загружены.');return true;
+ const loaded=window.StudioAsset3D?.realisticLoadState?.().loaded.length;
+ setStatus(selectedStyle()==='realistic3d'?'Реалистичные 3D-персонажи загружены: '+loaded+'.':'3D-модели загружены.');return true;
 }
-function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'&&(!window.StudioAsset3D?.ready||(engine.options.realisticPilot&&!window.StudioAsset3D?.realisticReady)))return;try{engine.draw(time);}catch(e){stop();if(is3DStyle(selectedStyle())){console.warn('3D preview unavailable:',e);const fallback=selectedStyle()==='3d'?'editorial':'3d';$('characterStyle').value=fallback;try{updateDirector();engine.draw(time);setStatus(fallback==='3d'?'Тяжёлый 3D-рендер недоступен. Включён стабильный 3D; сценарий и озвучка сохранены.':'WebGL недоступен. Включена совместимая 2D-иллюстрация; сценарий и озвучка сохранены.');}catch(fallbackError){setStatus('Ошибка предпросмотра: '+String(fallbackError.message||fallbackError));return;}}else{setStatus('Ошибка предпросмотра: '+String(e.message||e));return;}}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
+function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'){if(engine.options.realisticPilot){if(!window.StudioAsset3D?.realisticBaseReady)return;const names=requiredRealisticNames();if(!names.length||!window.StudioAsset3D.realisticReadyFor(names)){if(!realisticLoading)void ensureAssets().then(ok=>{if(ok)render()});return;}}else if(!window.StudioAsset3D?.ready)return;}try{engine.draw(time);}catch(e){stop();if(is3DStyle(selectedStyle())){console.warn('3D preview unavailable:',e);const fallback=selectedStyle()==='3d'?'editorial':'3d';$('characterStyle').value=fallback;try{updateDirector();engine.draw(time);setStatus(fallback==='3d'?'Тяжёлый 3D-рендер недоступен. Включён стабильный 3D; сценарий и озвучка сохранены.':'WebGL недоступен. Включена совместимая 2D-иллюстрация; сценарий и озвучка сохранены.');}catch(fallbackError){setStatus('Ошибка предпросмотра: '+String(fallbackError.message||fallbackError));return;}}else{setStatus('Ошибка предпросмотра: '+String(e.message||e));return;}}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;
@@ -644,7 +661,7 @@ async function refreshResume(){const r=await draftIO('readonly',s=>s.get('inProg
 $('resumeRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring||voiceLoadPending)return;const r=await draftIO('readonly',s=>s.get('inProgress')),job=r.value;if(!job?.state)return;try{
  if(job.version!==1||job.engineVersion!==window.MotionOfflineExport.version||!job.options?.plan||!window.MotionDirector.validate(job.options.plan))throw Error('Версия движка изменилась. Удали старую контрольную точку.');
  window.MotionOfflineExport.validateResume(job.state,{...window.MotionOfflineExport.exportSpec(job.duration,job.width,30),fps:30});
- if(job.state.chunks.length<job.state.count&&job.options.characterStyle==='asset3d'){const m=await import('./motion-assets.bundle.js');await m.prepare();if(job.options.realisticPilot)await window.StudioAsset3D.prepareRealistic();}
+ if(job.state.chunks.length<job.state.count&&job.options.characterStyle==='asset3d'){const m=await import('./motion-assets.bundle.js');await m.prepare({includeOutfits:!job.options.realisticPilot});if(job.options.realisticPilot)await window.StudioAsset3D.prepareRealistic(requiredRealisticNames(job.options.plan));}
  await exportOffline(job.autoMP4&&$('access').value.trim().length>=24,null,job);
  }catch(e){setStatus('Восстановление: '+String(e.message||e).slice(0,180));}};
 $('discardRender').onclick=async()=>{if(recording||offlineBusy||converterBusy||draftRestoring)return;if(!confirm('Удалить только незавершённый экспорт?'))return;await draftIO('readwrite',s=>s.delete('inProgress'));await refreshResume();};

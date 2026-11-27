@@ -1,0 +1,10 @@
+{
+  "base": "http://127.0.0.1:4174/video-editor/",
+  "elapsedMs": 351397,
+  "status": "Видео и звук готовы. Можно создать итоговый MP4 без повторной отрисовки.",
+  "href": "blob:http://127.0.0.1:4174/6bb9c4ee-138e-4d64-befc-b75243a5f020",
+  "suggestedFilename": "golosovaya-offline-1795753342988.webm",
+  "errors": [],
+  "video": "qa-artifacts/realistic-baseline-720p30.webm",
+  "pass": true
+}

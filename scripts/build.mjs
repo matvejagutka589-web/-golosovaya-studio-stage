@@ -1,9 +1,11 @@
 import { cp, mkdir, rename, rm, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import {build} from 'esbuild';
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 await cp('web', 'dist/client', { recursive: true });
+await build({entryPoints:['video-editor-src/motion-assets-entry.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'dist/client/video-editor/motion-assets.bundle.js'});
 await rename('dist/client/index.html','dist/client/studio-shell.asset');
 await rename('dist/client/video-editor/index.html','dist/client/video-editor/motion-shell.asset');
 await rename('dist/client/expressive-worker.js','dist/client/expressive-thread.asset');
@@ -13,7 +15,6 @@ await rename('dist/client/dsp-worker.js','dist/client/dsp-thread.asset');
 await cp('worker', 'dist/server', { recursive: true });
 await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
 
-import {build} from 'esbuild';
 // One content-addressed entry prevents old cached modules mixing with new exports.
 const app=await build({entryPoints:['web/studio.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['./engine/*'],write:false});
 const code=app.outputFiles[0].contents;

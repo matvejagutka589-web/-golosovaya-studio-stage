@@ -11,6 +11,11 @@
 - Найдено: realistic library доступна, но software WebGL не завершил подготовку за 240 секунд.
 - Реализован bounded loading и fallback сначала в стабильный 3D.
 - Добавлены `scripts/browser-smoke.mjs`, `tests/video-editor-reliability.mjs` и постоянная документация.
+- Восстановлены исходники Three.js bundle в `video-editor-src/` и его воспроизводимая сборка.
+- Realistic cast теперь определяется по storyboard; простой сюжет загружает один pilot GLB, а не шесть.
+- Базовый realistic режим больше не декодирует десять Quaternius-ригов, нужных только asset3d.
+- GLB loader повторяет временно неудачные запросы до трёх раз.
+- Создан настоящий `qa-artifacts/realistic-baseline-720p30.webm`: 6 секунд, 720×1280, 30 FPS, 180/180 уникальных кадров.
 
 ## Изменённые файлы
 
@@ -19,6 +24,8 @@
 - `scripts/browser-smoke.mjs`
 - `tests/video-editor-reliability.mjs`
 - `AGENTS.md`, `PROJECT_STATE.md`, `ROADMAP.md`, `CHANGELOG.md`, `QA_REPORT.md`, `HANDOFF.md`
+- `video-editor-src/*`, `scripts/build-video-assets.mjs`, `scripts/realistic-load-qa.mjs`, `scripts/realistic-video-qa.mjs`
+- `tests/realistic-loader.mjs`, `qa-artifacts/*`
 
 ## Тесты
 
@@ -26,9 +33,11 @@
 - До изменения: `npm run cloudflare:check` — PASS.
 - Production smoke: desktop PASS; Android-эмуляция PASS.
 - Realistic software WebGL: FAIL timeout 240 сек.
-- После изменения: `npm test` — PASS (18/18 suites).
+- После текущего изменения: `npm test` — PASS (19/19 suites).
 - После изменения: `npm run cloudflare:check` — PASS.
 - После изменения: `npm run test:browser` — PASS (desktop и Android-эмуляция).
+- Selective realistic preview — PASS: 1 pilot GLB, 9,462 с, console errors 0.
+- Realistic 720p30 WebM — PASS: 180 кадров, 180 уникальных hashes, export 351,397 с.
 
 ## Последний успешный опубликованный коммит
 
@@ -44,6 +53,7 @@
 ## Оставшиеся ошибки и ограничения
 
 - Realistic 3D payload/декодирование слишком тяжёлые для software/weak profile.
+- Payload первого героя уменьшен, но software render остаётся примерно 58,6× медленнее реального времени.
 - Нет новых сохранённых six-theme realistic MP4 и художественного before/after.
 - Full HD 30/60 секунд не завершены.
 - Реальный TTS/clone/current MP4-with-audio, payments и physical Android заблокированы внешней конфигурацией или требуют владельца.
@@ -51,8 +61,9 @@
 
 ## Точный следующий шаг
 
-1. Перестроить realistic loader: загружать 1–2 нужных персонажа по storyboard, добавить измерение download/decode/upload/first-frame и memory budget.
-2. Сгенерировать первый reproducible 6-second 720p30 realistic baseline через сам сайт; сохранить MP4, ffprobe JSON, кадры и художественную оценку.
+1. Снизить software-render time (сейчас 351,397 с для 6 секунд 720p30): профилировать shadows, readback, postprocessing и encoder backpressure.
+2. Добавить звук и проверить защищённую MP4/AAC-конвертацию без повторного рендера.
+3. Запустить remaining five-theme realistic QA после performance pass.
 
 ## Действия владельца
 

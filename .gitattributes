@@ -1,0 +1,3 @@
+web/video-editor/motion-assets.bundle.js -diff linguist-generated=true
+qa-artifacts/*.webm -diff
+qa-artifacts/**/*.png -diff

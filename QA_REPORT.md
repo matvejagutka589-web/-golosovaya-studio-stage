@@ -8,12 +8,15 @@
 | --- | --- | --- |
 | 17 исходных unit/integration suites | PASS | Все завершились с exit 0 |
 | Новый 3D reliability suite | PASS | Bounded loading и 3D-first fallback |
+| Storyboard-scoped loader suite | PASS | Выборочный cast, shared requests, воспроизводимая сборка |
 | Cloudflare build/dry-run | PASS | 117 assets; DB/KV/ASSETS bindings |
 | Production `/api/health` | PASS | HTTP 200, beta; продажи закрыты |
 | Desktop Playwright smoke | PASS | Нет console/request failures; 1440 px без overflow |
 | Android Playwright emulation | PASS | Нет console/request failures; 393 px без overflow |
 | Шесть realistic GLB endpoints | PASS | HTTP 200; суммарно ≈74 МБ |
-| Realistic preparation, software WebGL | FAIL | Не завершилась за 240 секунд |
+| Previous all-six preparation, software WebGL | FAIL | Исходный loader не завершился за 240 секунд |
+| Selective realistic preview | PASS | 1 pilot GLB, 9,462 с при локальных assets, ошибок 0 |
+| Realistic 720p30 WebM | PASS | 6 с, 180/180 уникальных кадров, 351,397 с render time |
 | Physical Android | NOT TESTED | Эмуляция не является аппаратной проверкой |
 | Production publish `6b0277e` | PASS | Production-хеш UI совпал; post-deploy health и Playwright PASS |
 
@@ -36,7 +39,7 @@
 | Автогенерация сценария | BLOCKED | Нет подтверждённого production writer provider; heuristic director существует |
 | Storyboard/director | PASS | V73: 96 сценарных случаев; текущий код совпадает |
 | Stable procedural 3D | PASS | Production preview загружается в Playwright |
-| Realistic 3D | FAIL | 74 МБ, software WebGL >240 сек; художественная готовность не подтверждена |
+| Realistic 3D | BLOCKED | Loader PASS; baseline создан, но художественный уровень 5–6/10 и render 58,6× realtime |
 | Анимация/IK/жесты | PASS | V73 tests; визуальная естественность остаётся BLOCKED |
 | Музыка/SFX/subtitles | PASS | V73/local mix and subtitle tests; exact lip sync BLOCKED |
 | WebM export | PASS | Предыдущие реальные proof и per-frame checks |
@@ -64,4 +67,6 @@
 ## Артефакты
 
 - В Git есть три старых demo MP4 в `web/demos/`; они не являются realistic 3D QA.
-- Новые реальные realistic before/after MP4 пока отсутствуют. Это блокирующая задача следующего этапа.
+- Новый реальный baseline: `qa-artifacts/realistic-baseline-720p30.webm` и три контрольных PNG.
+- `qa-artifacts/realistic-baseline-720p30.ffprobe.json` подтверждает геометрию, FPS, длительность и 180 кадров.
+- Strict before/after отсутствует: прежний realistic-файл не был сохранён в Git, поэтому сравнение не выдумывается.
