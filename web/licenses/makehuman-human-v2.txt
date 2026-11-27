@@ -1,0 +1,16 @@
+Human V2 geometry provenance
+============================
+
+Source project: MakeHuman Community MPFB
+Pinned revision: d9648f3257a0b9712281d466245f30d656250154
+Source: https://github.com/makehumancommunity/mpfb2
+
+The generated GLB files use only MPFB bundled core assets identified by the
+project as CC0: HM08 base mesh, morph targets, expressions, rig, skin weights
+and mesh metadata. Project-authored recipes, materials and animation are added
+by Golosovaya. MPFB add-on source code is not included in the GLB files.
+
+License: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No third-party MakeHuman community assets are included.

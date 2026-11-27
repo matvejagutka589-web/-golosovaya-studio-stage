@@ -2,6 +2,16 @@
 
 Обновлено: 2026-11-27 UTC.
 
+## Human V2 — блок 1 из 7
+
+- На основе официальных CC0 core assets MPFB создано 20 реально разных идентичностей (10/10 по полу, young/old, разные macro ancestry, рост, масса, мускулатура и локальные анатомические targets).
+- Для каждой личности сгенерированы LOD0 и LOD1: всего 40 GLB. LOD0 library 27.5 MiB, LOD1 9.9 MiB; загружаются только люди текущей раскадровки.
+- LOD0: HM08 anatomy, 53-bone `game_engine` skeleton, skin weights, Idle, 7 facial morph targets. LOD1 сохраняет baked identity/rig/Idle и снижает triangles примерно до 12.7k, без лицевой мимики для экономии памяти.
+- Добавлен отдельный opt-in стиль `humanv2`; стабильный realistic режим и его шесть Rocketbox-моделей не заменены.
+- Builder и 20 recipes находятся в `tools/human-v2`; provenance в `docs/realistic-human-assets.md` и `web/licenses/makehuman-human-v2.txt`.
+- Структурная проверка всех GLB PASS. Нейтральные Blender-кадры пилотов осмотрены. Studio before/after video BLOCKED отсутствием WebGL, поэтому художественный PASS не заявлен.
+- Физическая проверка: `docs/human-v2-android-qa.md`. Следующий блок должен заменить временные material-region garments и базовые материалы полноценными волосами/кожей/глазами/одеждой.
+
 ## Продолжение после `ab81270`: realistic human stage 1
 
 - Исправлена критическая причина плоской кожи: импортированные Rocketbox-узлы называются `Body`, поэтому прежний профиль `Skin_*` не применялся к голове и телу. Теперь классификация учитывает реальные material names `m*_head`, `m*_body`, `m*_opacity`.

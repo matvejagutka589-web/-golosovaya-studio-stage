@@ -55,6 +55,21 @@
 Полный performance breakdown: `qa-artifacts/realistic-performance-2026-11-27.md`.
 Художественная матрица: `qa-artifacts/six-theme-review-2026-11-27.md`.
 
+## Human V2 — блок 1 (геометрия людей)
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| CC0 provenance | PASS | Официальный MPFB commit pinned; GPL-код и third-party assets не включены |
+| Identity library | PASS structural | 20 индивидуальных GLB, не цветовые варианты |
+| Skeleton | PASS structural | 53 bones, skin/Joints/Weights и Idle у всех 40 LOD-файлов |
+| Face compatibility | PASS structural | LOD0: 7 morph targets у каждой личности |
+| Mobile LOD | PASS structural | 27.5 MiB LOD0 library; 9.9 MiB LOD1; selective storyboard loading |
+| Neutral geometry render | PASS limited | Blender-rendered pilots осмотрены; формы тела/кистей/лица присутствуют, повреждений topology не выявлено |
+| Studio comparative 6-second video | BLOCKED | В executor нет рабочего WebGL; отсутствие ролика не выдано за PASS |
+| Physical Android artistic acceptance | NOT TESTED | Требуется инструкция `docs/human-v2-android-qa.md`; эксперимент не выбран по умолчанию |
+
+Финальная регрессия этого этапа: `npm test` PASS (22 suites), `npm run cloudflare:check` PASS (153 static assets). Browser smoke в текущем executor BLOCKED: установленный `/usr/bin/chromium` ссылается на отсутствующий `/usr/lib/chromium/chromium`; это инфраструктурная ошибка до запуска страницы.
+
 ## Матрица функций
 
 | Область | Статус | Доказательство / ограничение |

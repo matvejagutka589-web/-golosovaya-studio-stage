@@ -49,6 +49,11 @@ async function loadGLTF(url,attempts=3){
 const mobileBudget=()=>Number(globalThis.navigator?.deviceMemory)>0&&Number(globalThis.navigator?.deviceMemory)<=4;
 const realisticPending=new Map();
 let lastRealisticRequest=[];
+const humanV2Ids=['anton','boris','damir','emil','fedor','goran','hasan','ilya','kirill','leon','alina','bella','diana','eva','fatima','galina','hana','irina','jamila','klara'];
+const humanV2Names=new Set(humanV2Ids),humanV2Pending=new Map();
+let lastHumanV2Request=[];
+const identityHash=value=>{let h=2166136261;for(const c of String(value||'')){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const humanV2Identity=(variant=0,castId='')=>humanV2Ids[(castId?identityHash(castId):Math.abs(Number(variant)||0))%humanV2Ids.length];
 let photoPending=null;
 async function preparePhotos(){
  if(!photoPending)photoPending=(async()=>{try{
@@ -97,11 +102,16 @@ async function prepareRealistic(names=null){
 }
 const realisticReadyFor=names=>normalizeRealisticRequest(names).every(name=>cache.has('pilot/'+name));
 const realisticLoadState=()=>({requested:lastRealisticRequest.slice(),loaded:realisticCast.map(([name])=>name).filter(name=>cache.has('pilot/'+name)),pending:[...realisticPending.keys()]});
+function normalizeHumanV2Request(names){const requested=[...new Set((names==null?humanV2Ids:Array.isArray(names)?names:[...names]).map(String).filter(name=>humanV2Names.has(name)))];if(!requested.length)throw Error('Human V2 cast request is empty');return requested;}
+function loadHumanV2(name){const id='human-v2/'+name;if(cache.has(id))return Promise.resolve();if(humanV2Pending.has(name))return humanV2Pending.get(name);const lod=mobileBudget()?1:0,request=loadGLTF('/human-v2-assets/'+name+'-lod'+lod+'.glb').then(g=>{let skins=0,morphs=0;g.scene.traverse(o=>{if(o.isSkinnedMesh)skins++;if(o.isMesh&&o.morphTargetDictionary)morphs+=Object.keys(o.morphTargetDictionary).length;});if(!skins||!g.animations.some(x=>/^Idle/.test(x.name))||(!lod&&morphs<7))throw Error('Invalid Human V2 rig '+name);cache.set(id,g);}).finally(()=>humanV2Pending.delete(name));humanV2Pending.set(name,request);return request;}
+async function prepareHumanV2(names=null){const requested=normalizeHumanV2Request(names);lastHumanV2Request=requested;await boundedLoad(requested,mobileBudget()?1:2,loadHumanV2);}
+const humanV2ReadyFor=names=>normalizeHumanV2Request(names).every(name=>cache.has('human-v2/'+name));
+const humanV2LoadState=()=>({requested:lastHumanV2Request.slice(),loaded:humanV2Ids.filter(name=>cache.has('human-v2/'+name)),pending:[...humanV2Pending.keys()],lod:mobileBudget()?1:0});
 function mapBones(root){
  const names=new Map();root.traverse(o=>{if(o.isBone&&!names.has(o.name))names.set(o.name,o);});
  const r=resolveRig([...names.keys()]),chain=obj=>{const a=names.get(obj.upper),b=names.get(obj.fore),c=names.get(obj.hand);return a&&b&&c?{upper:a,fore:b,hand:c}:null;};
  const fingers={};for(const side of [-1,1]){const suffix=side===1?'R':'L';fingers[side]=['Index','Middle','Ring','Pinky','Thumb'].map(name=>[1,2,3,4].map(j=>names.get(name+j+'.'+suffix)||[...names.values()].find(b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'').endsWith((side===1?'right':'left')+'hand'+name.toLowerCase()+j))).filter(Boolean));}
- return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest')||[...names.values()].find(b=>/spine2$/i.test(b.name)),fingers,coverage:rigCoverage(r)};
+ return {arms:Object.fromEntries([-1,1].map(i=>[i,chain(r.arms[i])])),legs:Object.fromEntries([-1,1].map(i=>[i,chain(r.legs[i])])),head:names.get(r.head),hip:names.get(r.hip),chest:names.get('Chest')||[...names.values()].find(b=>/spine[_ .-]*0?2$/i.test(b.name)),fingers,coverage:rigCoverage(r)};
 }
 // World-position reads update the ancestor path on demand. A complete
 // descendant update is unnecessary for each individual IK joint rotation.
@@ -157,7 +167,7 @@ function applySkinMicrodetail(material,profile,variant=0){
 }
 function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
- const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/');holder.add(root);
+ const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/')||id.startsWith('human-v2/');holder.add(root);
  const label=o=>(/^mesh_\d|_\d+$/.test(o.name)?o.parent?.name||o.name:o.name).replace(/\.\d+$/,'');
  let garmentChoice={style:'authored',visible:null,available:[]};
  if(realistic){
@@ -544,7 +554,7 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null}=args;
-  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
+  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=this.lens.humanV2?'human-v2/'+humanV2Identity(variant,castId):appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}const beat=emotionalBeat(emotion,t,p,variant,speaking);
@@ -648,5 +658,5 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
  }
  profileSnapshot(){const info=this.renderer.info;return {renderer:this.rendererName,quality:{...this.quality},lensMode:this.lensMode,frames:this.frameStats.frames,setupMs:this.frameStats.setupMs,contactMs:this.frameStats.contactMs,renderMs:this.frameStats.renderMs,shadowUpdates:this.frameStats.shadowUpdates,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,rigs:this.characters.size,materials:this.frameStats.materialSlots,ownedMaterials:this.frameStats.ownedMaterials,peakMeshes:this.frameStats.peakMeshes};}
 }
-window.StudioAsset3D={version:13,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,castDialogue,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,realisticReadyFor,realisticLoadState,get ready(){return sceneryReady&&outfitsReady;},get realisticBaseReady(){return sceneryReady;},get realisticReady(){return lastRealisticRequest.length>0&&realisticReadyFor(lastRealisticRequest);},world(){if(!sceneryReady)throw Error('3D scenery is still loading');return world||(world=new World());},outfits,roles,choose};
+window.StudioAsset3D={version:14,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,castDialogue,humanV2Identity,humanV2Ids,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,realisticReadyFor,realisticLoadState,prepareHumanV2,humanV2ReadyFor,humanV2LoadState,get ready(){return sceneryReady&&outfitsReady;},get realisticBaseReady(){return sceneryReady;},get realisticReady(){return lastRealisticRequest.length>0&&realisticReadyFor(lastRealisticRequest);},get humanV2Ready(){return lastHumanV2Request.length>0&&humanV2ReadyFor(lastHumanV2Request);},world(){if(!sceneryReady)throw Error('3D scenery is still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};

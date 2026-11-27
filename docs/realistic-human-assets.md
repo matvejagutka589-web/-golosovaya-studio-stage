@@ -32,6 +32,15 @@ Reviewed: 2026-11-27 UTC.
 - It can supply rendering references or isolated assets only after recording the exact model README/license; it is not a direct replacement library.
 - Source: https://github.com/KhronosGroup/glTF-Sample-Assets
 
+## Implemented Human V2 experiment
+
+- Pinned source: official `makehumancommunity/mpfb2` commit `d9648f3257a0b9712281d466245f30d656250154`.
+- Consumed CC0 data only: HM08 base mesh, macro/detail targets, expression units, `game_engine` rig, weights and vertex metadata. No MPFB GPL Python code or third-party community asset is distributed.
+- Twenty baked identities are present (10 male, 10 female; young/old; varied ancestry macros, height, weight, muscle and local facial/body targets).
+- Every identity has a full LOD with seven facial morph targets and a mobile LOD with baked identity, the same 53-bone skeleton and 46% triangle target.
+- The experiment is opt-in (`humanv2`) and does not replace the six stable production humans.
+- Current garments are only geometry-compatible material regions. Hair and production skin/eye/clothing assets deliberately remain for later blocks.
+
 ## Decision
 
-Do not replace the current cast with an unverified download. The next model-replacement stage should build two MakeHuman CC0 pilot identities, preserve commercial-use provenance, retarget the existing animation set, add facial morphs, then compare payload, render time and real frames against Rocketbox before promoting them.
+Human V2 is licensed and technically integrated, but remains experimental until a physical-device Studio before/after video is inspected. Do not promote it to the default based on GLB validation or Blender neutral renders alone.
