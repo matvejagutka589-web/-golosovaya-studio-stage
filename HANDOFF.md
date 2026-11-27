@@ -32,13 +32,14 @@
 
 ## Последний успешный опубликованный коммит
 
-- `64cb88eac0c0835bf280461e3b240e9492e16c77` — OAuth redirect compatibility.
-- Локальные изменения этого этапа ещё не опубликованы на момент создания записи.
+- `6b0277eeacb3dee7bb6ac5b0f86b1ec9bafcb1a8` — bounded realistic 3D loading, 3D-first recovery, Playwright smoke и постоянная документация.
 
 ## Состояние публикации
 
-- Production на исходной точке совпадал с remote по хешам `motion-lab-ui.js` и `motion-3d.js`.
-- После commit/push нужно дождаться GitHub/Cloudflare deploy, затем повторить health/hash/browser checks.
+- GitHub push в `unified-cloudflare` успешен.
+- Автоматический Cloudflare deploy подтверждён совпадением SHA-256 production/local `motion-lab-ui.js`: `f346793122bfd12114482c40dba8713c22b7db94e0428c745694e1b87edc3991`.
+- Post-deploy `/api/health`: HTTP 200, `beta`, 0/12 readiness (продажи закрыты).
+- Post-deploy Playwright: desktop PASS, Android-эмуляция PASS, console/request failures 0.
 
 ## Оставшиеся ошибки и ограничения
 
@@ -50,10 +51,8 @@
 
 ## Точный следующий шаг
 
-1. Закончить финальные прогоны и commit/push текущего bounded-loading изменения.
-2. Проверить фактический Cloudflare deploy.
-3. Перестроить realistic loader: загружать 1–2 нужных персонажа по storyboard, добавить измерение download/decode/upload/first-frame и memory budget.
-4. Сгенерировать первый reproducible 6-second 720p30 realistic baseline через сам сайт; сохранить MP4, ffprobe JSON, кадры и художественную оценку.
+1. Перестроить realistic loader: загружать 1–2 нужных персонажа по storyboard, добавить измерение download/decode/upload/first-frame и memory budget.
+2. Сгенерировать первый reproducible 6-second 720p30 realistic baseline через сам сайт; сохранить MP4, ffprobe JSON, кадры и художественную оценку.
 
 ## Действия владельца
 

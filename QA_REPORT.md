@@ -15,7 +15,7 @@
 | Шесть realistic GLB endpoints | PASS | HTTP 200; суммарно ≈74 МБ |
 | Realistic preparation, software WebGL | FAIL | Не завершилась за 240 секунд |
 | Physical Android | NOT TESTED | Эмуляция не является аппаратной проверкой |
-| Production publish локальных изменений | NOT TESTED | Выполняется только после commit/push и CI deploy |
+| Production publish `6b0277e` | PASS | Production-хеш UI совпал; post-deploy health и Playwright PASS |
 
 ## Матрица функций
 
