@@ -9,7 +9,7 @@
 | Material-aware skin/hair unit suite | PASS | Head/body/hair profiles, bounded multi-channel facial weights |
 | Full unit/integration regression | PASS | 21/21 suites |
 | Cloudflare build/dry-run | PASS | Worker build and DB/KV/ASSETS bindings |
-| Stage 1 comparative Studio video | BLOCKED | Local executor/browser has no WebGL; GitHub rejected the runner before startup because account payments failed or its spending limit must be raised. Manual workflow is preserved; no paid setting was changed. |
+| Stage 1 comparative Studio video | BLOCKED | Local executor/browser has no WebGL; GitHub rejected the runner before startup because account payments failed or its spending limit must be raised. QA script is preserved; failed workflow was removed and no paid setting was changed. |
 | Stage 1 artistic acceptance | NOT TESTED | No claim until real before/after frames are inspected |
 
 ## Сводка текущего прогона
