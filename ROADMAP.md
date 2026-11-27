@@ -18,10 +18,11 @@
 ## Этап 3 — realistic 3D
 
 - [x] Перейти к загрузке cast по необходимости вместо шести GLB до первого кадра.
-- Сделать mobile LOD для геометрии, текстур, теней, лиц и волос.
+- [x] Добавить adaptive cinematic/balanced/software профили для resolution, теней, postprocessing и readback.
+- Сделать отдельный mobile LOD для геометрии, лиц и волос без потери likeness.
 - Расширять окружения процедурно и CC0-ресурсами с manifest лицензий.
 - Улучшить анатомию, facial morphs, lip sync, gait/IK, физические контакты и continuity личности.
-- Сохранять baseline и candidate видео для шести обязательных тематик.
+- [x] Сохранить baseline и candidate видео для шести обязательных тематик.
 - [x] Сохранить первый realistic baseline 720p30 и контрольные кадры.
 
 ## Этап 4 — автоматический конвейер
@@ -33,7 +34,8 @@
 ## Этап 5 — экспорт и устройства
 
 - 720×1280/30 как mobile baseline; 1080×1920/30 после preflight; 60 FPS только по измеренной возможности.
-- Проверить H.264/AAC, frame count, duration, sync, recovery и долгие ролики.
+- [x] Проверить локальный H.264/AAC, frame count, duration и 30/60-секундную transport stability без повторного 3D-render.
+- Проверить authenticated production conversion и уникальные 30/60-секундные постановки.
 - Провести отдельные реальные тесты Android; эмуляция не закрывает deviceQA.
 
 ## Этап 6 — коммерческий запуск

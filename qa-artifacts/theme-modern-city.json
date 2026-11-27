@@ -1,0 +1,102 @@
+{
+  "base": "http://127.0.0.1:4173/video-editor/",
+  "elapsedMs": 40540,
+  "status": "Видео и звук готовы. Можно создать итоговый MP4 без повторной отрисовки.",
+  "href": "blob:http://127.0.0.1:4173/092cbd37-8d9b-417c-a440-14f16ce2803d",
+  "suggestedFilename": "golosovaya-offline-1795780660420.webm",
+  "errors": [],
+  "video": "qa-artifacts/theme-modern-city-720p30.webm",
+  "rendererProfile": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "quality": {
+      "name": "cinematic",
+      "renderScale": 1,
+      "shadowSize": 1024,
+      "shadowEvery": 1,
+      "shadows": true,
+      "postprocessing": true,
+      "textureAnisotropy": 2,
+      "softwareRenderer": true,
+      "renderWidth": 432
+    },
+    "lensMode": "three-depth-aware",
+    "frames": 197,
+    "setupMs": 556.4300000001676,
+    "contactMs": 9.350000000093132,
+    "renderMs": 9352.429999999935,
+    "shadowUpdates": 17,
+    "drawCalls": 1,
+    "triangles": 1,
+    "geometries": 17,
+    "textures": 53,
+    "rigs": 3,
+    "materials": 35,
+    "ownedMaterials": 35,
+    "peakMeshes": 19
+  },
+  "encoderMetrics": {
+    "resumedFrames": 0,
+    "checkpoints": 2,
+    "probeMs": 124.38500000000931,
+    "encoderPreference": "no-preference",
+    "codecAttempts": [
+      {
+        "codec": "vp8",
+        "preference": "prefer-hardware",
+        "result": "unsupported"
+      },
+      {
+        "codec": "vp09.00.40.08",
+        "preference": "prefer-hardware",
+        "result": "unsupported"
+      },
+      {
+        "codec": "vp8",
+        "preference": "no-preference",
+        "result": "passed"
+      }
+    ],
+    "drawMs": 1949.365000000922,
+    "qualityMs": 1836.0350000017788,
+    "encodeMs": 31028.869999997783,
+    "backpressureMs": 0,
+    "flushMs": 100.31499999994412,
+    "waits": 0,
+    "peakQueue": 1,
+    "queueLimit": 6,
+    "wallMs": 35482.40500000003,
+    "bytes": 3056154,
+    "rendererProfile": {
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "quality": {
+        "name": "software",
+        "renderScale": 0.3,
+        "shadowSize": 256,
+        "shadowEvery": 0,
+        "shadows": false,
+        "postprocessing": false,
+        "textureAnisotropy": 1,
+        "softwareRenderer": true,
+        "renderWidth": 216
+      },
+      "lensMode": "three-aces-direct",
+      "frames": 196,
+      "setupMs": 547.7950000001583,
+      "contactMs": 9.330000000074506,
+      "renderMs": 9344.380000000121,
+      "shadowUpdates": 16,
+      "drawCalls": 1,
+      "triangles": 2,
+      "geometries": 17,
+      "textures": 48,
+      "rigs": 3,
+      "materials": 35,
+      "ownedMaterials": 35,
+      "peakMeshes": 19
+    },
+    "memoryStart": 87182146,
+    "memoryEnd": 75296087,
+    "memoryDelta": -11886059
+  },
+  "pass": true
+}

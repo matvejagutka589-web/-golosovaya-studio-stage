@@ -48,3 +48,15 @@
 - Реальный экспорт сайта: `qa-artifacts/realistic-baseline-720p30.webm`.
 - 720×1280, 30 FPS, 6 секунд, 180/180 уникальных кадров; software render 351,397 секунды.
 - Художественная оценка сохранена в `qa-artifacts/realistic-baseline-review.md`; это инженерный baseline, не финальный киноуровень.
+
+## Performance/export pass после `85b0302`
+
+- Adaptive profiles: cinematic, balanced и software/SwiftShader; preview остаётся cinematic.
+- Сопоставимый одноактёрный 720p30 export: 29,532 с вместо 351,397 с, то есть 11,90× быстрее.
+- 180/180 декодированных и уникальных кадров; SSIM с baseline 0,899791. Лицо в software profile заметно мягче.
+- Главная оставшаяся стоимость — импорт/масштабирование WebGL frame в software WebCodecs (23,942 с).
+- Шесть тематических WebM сохранены; время 28,480–40,540 с. Сложные 3–4-rig сцены не достигают 10× относительно одноактёрного baseline.
+- H.264/AAC 1080×1920/30 proof: 6,000 с, 180 кадров, синхронный AAC 48 kHz.
+- 30/60-секундные transport proofs: 900/1800 кадров и точные audio/video durations; источник зациклен, поэтому уникальные длинные постановки всё ещё не подтверждены.
+- Production free Edge demo TTS скачан и проверен. Protected MP4 endpoint без owner access code ожидаемо вернул 401.
+- Художественный уровень остаётся BLOCKED: generic/game-like identities, волосы/глаза/руки и мимика не достигли premium realism.

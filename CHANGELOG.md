@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-27 — adaptive realistic export and verified media
+
+- Added cinematic, balanced and SwiftShader-specific software quality profiles without changing preview quality.
+- Removed per-frame shadow/depth-post cost from software export while preserving ACES/PBR and contact shadows.
+- Added direct WebGL overlay export, deterministic sampled GPU readback and full renderer/encoder/memory metrics.
+- Comparable 720p30 software export improved from 351.397 s to 29.532 s (11.90×); the softer face detail is documented.
+- Saved six new themed realistic WebM files; each has 180 decoded and 180 unique frames.
+- Verified no-rerender conversion to 1080×1920 H.264/AAC and 30/60-second transport proofs.
+- Verified production free Edge demo audio; live authenticated debit/clone remains blocked by missing test credentials/provider setup.
+
 ## 2026-11-27 — storyboard-scoped realistic cast
 
 - Восстановлены воспроизводимые исходники `motion-assets.bundle.js` из проверенной V73 Studio.

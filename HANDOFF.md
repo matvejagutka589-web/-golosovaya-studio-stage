@@ -64,9 +64,21 @@
 
 ## Точный следующий шаг
 
-1. Снизить software-render time (сейчас 351,397 с для 6 секунд 720p30): профилировать shadows, readback, postprocessing и encoder backpressure.
-2. Добавить звук и проверить защищённую MP4/AAC-конвертацию без повторного рендера.
-3. Запустить remaining five-theme realistic QA после performance pass.
+1. Поднять художественный уровень лиц/волос/глаз и identity likeness без дальнейшего снижения software resolution.
+2. С owner access code повторить защищённую production MP4/AAC-конвертацию и живое списание/возврат токенов.
+3. Завершить уникальные 30/60-секундные Studio renders; transport loop proofs их не заменяют.
+
+## Продолжение после `85b0302`
+
+- Реализованы adaptive cinematic/balanced/software profiles и component metrics.
+- Comparable SwiftShader export: 351,397 → 29,532 с (11,90×), 180/180 unique.
+- Pixel readback bottleneck снижен с 39,308 с до 1,417 с детерминированным sampling; все кадры всё равно проходят renderer/camera/timestamp checks, сохранённый QA — framemd5.
+- Сохранены шесть тематических realistic WebM и middle frames. Технически PASS, художественно FAIL (3–5/10).
+- Сохранён 6-секундный 1080p30 H.264/AAC proof со скачанным production Edge demo TTS.
+- 30/60-sec Full HD transport proofs PASS (900/1800 кадров), но это looped source, не уникальные длинные сцены.
+- Live authenticated conversion, token debit и cloning остаются BLOCKED отсутствием owner access/test provider configuration.
+- Следующий художественный шаг: заменить generic pilot faces на лицензированные identity-specific humans и сделать отдельный face/hair LOD; текущий software scale смягчает лица.
+- Финальная регрессия: `npm test` PASS (20/20 suites), `npm run cloudflare:check` PASS, browser desktop и Android-эмуляция PASS.
 
 ## Действия владельца
 

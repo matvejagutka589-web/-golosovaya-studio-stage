@@ -340,7 +340,7 @@ async function exportOffline(autoMP4=false,expected=null,recovery=null){
    onCheckpoint:async state=>{const saved=await draftIO('readwrite',s=>s.put({...job,state},'inProgress'));draftNote(saved.ok?'Точка восстановления: '+state.chunks.length+' / '+state.count+' кадров.':'Локальная точка не сохранена: недостаточно места или хранилище недоступно.');if(saved.ok)$('resumeRender').hidden=$('discardRender').hidden=false;},
    onProgress:(done,total)=>{const elapsed=(performance.now()-exportStarted)/1000;setStatus('Покадровая отрисовка: '+done+' / '+total+' · прошло '+Math.floor(elapsed)+' с');$('progress').firstElementChild.style.width=(done/total*100)+'%'}});
   if(cancelRequested)return;
-  recorded=result.blob;nativeFrames=result.count;recordedVoice=null;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
+  window.__lastOfflineMetrics=result.metrics;recorded=result.blob;nativeFrames=result.count;recordedVoice=null;recordFormat='webm';activeUrl=URL.createObjectURL(recorded);
   const a=document.createElement('a');a.href=activeUrl;a.download='golosovaya-offline-'+Date.now()+'.webm';a.textContent='Скачать видео без звука (WebM)';$('result').append(a);$('result').style.display='block';$('mp4').disabled=true;
   setStatus('Созданы все '+result.count+' кадров, '+result.fps+' FPS, '+result.width+'×'+result.height+'. '+(voiceSnapshot?'Голос будет добавлен при конвертации MP4.':'WebM без звука. MP4 доступен через конвертацию.'));
   if(result.quality){$('qaReport').style.display='block';$('qaReport').textContent+='\nПроверено при экспорте: '+result.quality.checkedFrames+' / '+result.count+' кадров. '+(result.quality.warnings.length?'Замечания: '+result.quality.warnings.join('; '):'Критических дефектов нет.');}

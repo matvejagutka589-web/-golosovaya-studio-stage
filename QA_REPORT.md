@@ -21,6 +21,28 @@
 | Physical Android | NOT TESTED | Эмуляция не является аппаратной проверкой |
 | Production publish `6b0277e` | PASS | Production-хеш UI совпал; post-deploy health и Playwright PASS |
 
+## Прогон после `85b0302`
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| Adaptive profile unit suite | PASS | SwiftShader detection и cinematic/balanced/software policy |
+| Comparable realistic 720p30 | PASS | 29,532 с; 11,90×; 180/180 unique; SSIM 0,899791 |
+| Six-theme realistic WebM | PASS technical | 6 файлов; каждый 720×1280/30, 6 с, 180/180 unique |
+| Six-theme artistic acceptance | FAIL | Оценки 3–5/10; generic likeness и game-like материалы/анимация |
+| 1080p H.264/AAC | PASS local | 180 H.264 frames + AAC 48 kHz; обе дорожки 6,000 с |
+| 30 sec Full HD transport | PASS | 900 frames; audio/video 30,000 с; source looped |
+| 60 sec Full HD transport | PASS | 1800 frames; audio/video 60,000 с; source looped |
+| Unique 30/60 sec Studio stories | NOT TESTED | Transport proofs не заменяют уникальный long-form render |
+| Production free Edge demo TTS | PASS | MP3, 24 kHz mono, 4,224 с, download PASS |
+| Authenticated production MP4 | BLOCKED | Нет owner Studio access code; endpoint без него корректно отвечает 401 |
+| Live clone/token debit | BLOCKED | Нет изолированного production test account/provider configuration |
+| 20 unit/integration suites | PASS | Все завершились с exit 0 после performance/export pass |
+| Cloudflare dry-run | PASS | 117 assets; FILES_KV, DB, ASSETS |
+| Desktop/Android-emulation smoke | PASS | HTTP 200, overflow/errors/request failures отсутствуют |
+
+Полный performance breakdown: `qa-artifacts/realistic-performance-2026-11-27.md`.
+Художественная матрица: `qa-artifacts/six-theme-review-2026-11-27.md`.
+
 ## Матрица функций
 
 | Область | Статус | Доказательство / ограничение |
