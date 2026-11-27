@@ -60,4 +60,4 @@
 - 30/60-секундные transport proofs: 900/1800 кадров и точные audio/video durations; источник зациклен, поэтому уникальные длинные постановки всё ещё не подтверждены.
 - Production free Edge demo TTS скачан и проверен. Protected MP4 endpoint без owner access code ожидаемо вернул 401.
 - Художественный уровень остаётся BLOCKED: generic/game-like identities, волосы/глаза/руки и мимика не достигли premium realism.
-- Commit `94d4244` pushed, но production deploy не состоялся: auto deploy не обновил assets, а явный Wrangler требует отсутствующий Cloudflare API token. Production остаётся здоровым на предыдущей revision, продажи 0/12 закрыты.
+- Performance commit `94d4244` и deployment-state follow-up `95bacc1` pushed. Automatic Cloudflare deploy подтверждён тремя совпавшими asset hashes, health HTTP 200 и desktop/Android-emulation smoke. Продажи остаются закрыты: 0/12 readiness.

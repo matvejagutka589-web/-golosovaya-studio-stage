@@ -40,7 +40,7 @@
 | Cloudflare dry-run | PASS | 117 assets; FILES_KV, DB, ASSETS |
 | Desktop/Android-emulation smoke | PASS | HTTP 200, overflow/errors/request failures отсутствуют |
 | Push `94d4244` | PASS | `origin/unified-cloudflare` обновлён |
-| Production deploy `94d4244` | BLOCKED | Auto deploy не появился; Wrangler требует отсутствующий `CLOUDFLARE_API_TOKEN`; production hashes старые |
+| Production deploy performance pass | PASS | Automatic Cloudflare deploy; 3 production/local hashes match; health + desktop/Android-emulation smoke PASS |
 
 Полный performance breakdown: `qa-artifacts/realistic-performance-2026-11-27.md`.
 Художественная матрица: `qa-artifacts/six-theme-review-2026-11-27.md`.

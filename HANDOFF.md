@@ -56,13 +56,14 @@
 ### Текущий performance/export commit
 
 - Commit `94d4244` успешно отправлен в `origin/unified-cloudflare`.
-- Фактический production deploy `94d4244`: BLOCKED / не подтверждён.
-- Production продолжает отдавать старые SHA-256:
-  - `motion-assets.bundle.js`: `803a658f1023a6ff23ee259dd1c7a89de1edbfd29eff6a5adc7ee67780ff8884` (local new: `876073f270a0564d129447f6b51c42f52c694d6d6941899c1adee51673479ac9`);
-  - `motion-offline-export.js`: `69ee91878f8af4e018bd8afb9316833ce2779a0544037724cb31e180d814ffa2` (local new: `62d62279a0e192cf72e5d522d78cf4449c2de12c0f6f9098f4455ab11e71a981`).
-- Явный Wrangler deploy не запущен: в environment отсутствует `CLOUDFLARE_API_TOKEN`.
-- Shared browser/Dashboard также недоступен из-за ошибки запуска browser sandbox.
-- `/api/health` остаётся HTTP 200, `beta`, 0/12 readiness; продажи закрыты.
+- Фактический automatic production deploy: PASS после push `95bacc1`; production assets совпали с checkout.
+- Подтверждённые SHA-256 production/local:
+  - `motion-assets.bundle.js`: `876073f270a0564d129447f6b51c42f52c694d6d6941899c1adee51673479ac9`;
+  - `motion-offline-export.js`: `62d62279a0e192cf72e5d522d78cf4449c2de12c0f6f9098f4455ab11e71a981`;
+  - `motion-quality.js`: `01cd1b119ccea53ae188bec373c0e98d2dc9eb9d24421c5c197d62143a6937ab`.
+- Явный Wrangler deploy был недоступен без `CLOUDFLARE_API_TOKEN`, но Git/Cloudflare integration завершила публикацию автоматически.
+- Post-deploy production browser smoke: desktop PASS, Android-эмуляция PASS, console/request failures 0.
+- Post-deploy `/api/health`: HTTP 200, `beta`, 0/12 readiness; продажи закрыты.
 
 ## Оставшиеся ошибки и ограничения
 
