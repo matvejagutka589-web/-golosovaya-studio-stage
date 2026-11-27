@@ -10,9 +10,10 @@
 - Лицензионный аудит сохранён в `docs/realistic-human-assets.md`: MakeHuman bundled/system assets (CC0) — основной кандидат; MB-Lab отклонён из-за AGPL для 3D output.
 - `npm test`: PASS, 21/21 suites. `npm run cloudflare:check`: PASS.
 - Stage 1 опубликован в `unified-cloudflare`: `b53c770`; automatic Cloudflare deploy подтверждён SHA-256 production bundle `586207271ab186b8121ae511796a0617fce93242c902bcab1d4eab4425b8cdae`.
-- Локальный сравнительный рендер BLOCKED политикой socket/WebGL текущего executor/browser. Добавлен GitHub workflow `.github/workflows/realistic-studio-qa.yml`: он ждёт production-версию renderer, запускает настоящий Studio WebM export в SwiftShader и сохраняет видео, JSON и три кадра.
+- Локальный сравнительный рендер BLOCKED политикой socket/WebGL текущего executor/browser. Добавлен ручной GitHub workflow `.github/workflows/realistic-studio-qa.yml`: он ждёт production-версию renderer, запускает настоящий Studio WebM export в SwiftShader и сохраняет видео, JSON и три кадра.
+- Автозапуск workflow на `2a2d6b4` остановлен GitHub до первого шага: `recent account payments have failed or your spending limit needs to be increased`. Платёжные настройки не изменялись; автоматический trigger снят, чтобы не оставлять ветку с постоянным failed check.
 - Не считать художественный этап принятым, пока workflow не завершён и реальные before/after кадры не просмотрены.
-- Следующий точный шаг: получить artifact workflow, сравнить его с `realistic-baseline-720p30.webm` и `realistic-candidate-v7-720p30.webm`; при shader/визуальном FAIL исправить до следующего художественного этапа.
+- Следующий точный шаг: после появления WebGL runner без платной активации запустить ручной workflow, получить artifact и сравнить его с `realistic-baseline-720p30.webm` и `realistic-candidate-v7-720p30.webm`; при shader/визуальном FAIL исправить до следующего художественного этапа.
 
 ## Что сделано
 

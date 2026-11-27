@@ -2,15 +2,6 @@ name: Realistic Studio QA
 
 on:
   workflow_dispatch:
-  push:
-    branches: [unified-cloudflare]
-    paths:
-      - '.github/workflows/realistic-studio-qa.yml'
-      - 'video-editor-src/**'
-      - 'web/video-editor/**'
-      - 'scripts/realistic-video-qa.mjs'
-      - 'package.json'
-      - 'package-lock.json'
 
 permissions:
   contents: read
