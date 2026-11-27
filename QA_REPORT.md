@@ -1,0 +1,67 @@
+# QA report
+
+Дата: 2026-11-27 UTC. Проверенная исходная revision: `64cb88e`; локальные изменения описаны в `CHANGELOG.md`.
+
+## Сводка текущего прогона
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| 17 исходных unit/integration suites | PASS | Все завершились с exit 0 |
+| Новый 3D reliability suite | PASS | Bounded loading и 3D-first fallback |
+| Cloudflare build/dry-run | PASS | 117 assets; DB/KV/ASSETS bindings |
+| Production `/api/health` | PASS | HTTP 200, beta; продажи закрыты |
+| Desktop Playwright smoke | PASS | Нет console/request failures; 1440 px без overflow |
+| Android Playwright emulation | PASS | Нет console/request failures; 393 px без overflow |
+| Шесть realistic GLB endpoints | PASS | HTTP 200; суммарно ≈74 МБ |
+| Realistic preparation, software WebGL | FAIL | Не завершилась за 240 секунд |
+| Physical Android | NOT TESTED | Эмуляция не является аппаратной проверкой |
+| Production publish локальных изменений | NOT TESTED | Выполняется только после commit/push и CI deploy |
+
+## Матрица функций
+
+| Область | Статус | Доказательство / ограничение |
+| --- | --- | --- |
+| Google OAuth и session cookie | PASS | Unit/integration; реальный Android ранее подтверждён владельцем |
+| Email/password legacy linking | PASS | OAuth regression suite; password Google не хранится |
+| Токены: reserve/commit/refund/idempotency | PASS | `tests/product.mjs`, Qwen timeout/failover tests |
+| Изоляция private storage | PASS | Account/private asset integration tests |
+| Короткая/длинная реальная озвучка | BLOCKED | Нет настроенного подтверждённого production TTS provider |
+| Эмоции, паузы, шёпот, интонации | BLOCKED | DSP/контракты тестируются; слушательская проверка не выполнена |
+| Диалоги несколькими голосами | PASS | Script splitting/assignment contract; реальное качество BLOCKED |
+| Словарь произношения | NOT TESTED | Полный production flow не проверен |
+| Клонирование голоса | BLOCKED | Контракты Qwen/Chatterbox/Fish PASS; живые бесплатные upstream ранее нестабильны |
+| MP3/MP4/WAV upload | PASS | MIME/size/PCM tests; полный mobile flow NOT TESTED |
+| Прослушивание и скачивание аудио | PASS | UI contract и локальная история; реальный новый TTS BLOCKED |
+| Проекты, облако, версии | PASS | Revisions/conflicts/private binary manifests tests |
+| Автогенерация сценария | BLOCKED | Нет подтверждённого production writer provider; heuristic director существует |
+| Storyboard/director | PASS | V73: 96 сценарных случаев; текущий код совпадает |
+| Stable procedural 3D | PASS | Production preview загружается в Playwright |
+| Realistic 3D | FAIL | 74 МБ, software WebGL >240 сек; художественная готовность не подтверждена |
+| Анимация/IK/жесты | PASS | V73 tests; визуальная естественность остаётся BLOCKED |
+| Музыка/SFX/subtitles | PASS | V73/local mix and subtitle tests; exact lip sync BLOCKED |
+| WebM export | PASS | Предыдущие реальные proof и per-frame checks |
+| MP4 H.264/AAC со звуком | BLOCKED | V73 6-sec proof PASS; current authenticated production export не повторён |
+| 30/60 sec Full HD | FAIL | Только первая checkpoint 150/900 и 150/1800; завершённого MP4 нет |
+| Тарифы и free limits | PASS | Plans/complimentary tests; продажи закрыты |
+| Платёжные маршруты test mode | BLOCKED | Signature/idempotency tests PASS; provider QA flag false |
+| Промокоды/рефералы | PASS | Atomic/replay/limit tests |
+| Административные функции | BLOCKED | Owner-only contracts PASS; production ADMIN readiness false |
+| Backup/restore | PASS | Encrypted snapshot/TAR/tamper/fresh SQLite restore tests |
+| Abuse protection | BLOCKED | Registration protection readiness false |
+| Privacy/terms | PASS | Страницы есть; legal review BLOCKED |
+| Mobile layout | PASS | Эмуляция; physical device NOT TESTED |
+| Ошибки/recovery | PASS | Quota refund, job timeout, checkpoint/recovery tests; realistic timeout исправлен локально |
+
+## Восстановленные результаты V73 (не новый прогон)
+
+- 409 PASS, 0 FAIL, 1 skip во внутренних Studio-тестах.
+- 1080×1920, 30 FPS, 180 кадров, H.264/AAC для шестисекундного proof.
+- Software render занял около 611 секунд на двух CPU; Railway proof около 294 секунд.
+- 30/60 секунд при 432×768/6 FPS прошли диагностику и midpoint recovery.
+- Full HD 30/60 секунд завершили только первые 150 кадров; считать их готовыми нельзя.
+- Десять диагностических тем были созданы в 432×768/6 FPS; сохранённых файлов в текущем Git нет.
+
+## Артефакты
+
+- В Git есть три старых demo MP4 в `web/demos/`; они не являются realistic 3D QA.
+- Новые реальные realistic before/after MP4 пока отсутствуют. Это блокирующая задача следующего этапа.
