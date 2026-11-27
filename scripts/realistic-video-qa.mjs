@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {chromium} from 'playwright-core';
 
 const base=process.env.BASE_URL||'http://127.0.0.1:4174/video-editor/';
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--use-gl=swiftshader','--enable-webgl']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
 const context=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
 const page=await context.newPage(),errors=[];await page.route('**/favicon.ico',route=>route.fulfill({status:204,body:''}));
 // Keep local JS under test while optionally using an ephemeral cache of the

@@ -9,7 +9,7 @@
 | Material-aware skin/hair unit suite | PASS | Head/body/hair profiles, bounded multi-channel facial weights |
 | Full unit/integration regression | PASS | 21/21 suites |
 | Cloudflare build/dry-run | PASS | Worker build and DB/KV/ASSETS bindings |
-| Stage 1 comparative Studio video | BLOCKED | Executor browser binary absent; downloaded Chrome is blocked by outer socket policy. Must run after automatic deployment in the connected browser. |
+| Stage 1 comparative Studio video | QUEUED | Local executor/browser remains blocked; branch workflow now performs the same production Studio export with Chromium SwiftShader and uploads WebM/JSON/frames. |
 | Stage 1 artistic acceptance | NOT TESTED | No claim until real before/after frames are inspected |
 
 ## Сводка текущего прогона

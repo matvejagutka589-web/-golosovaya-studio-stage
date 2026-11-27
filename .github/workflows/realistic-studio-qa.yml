@@ -1,0 +1,66 @@
+name: Realistic Studio QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [unified-cloudflare]
+    paths:
+      - '.github/workflows/realistic-studio-qa.yml'
+      - 'video-editor-src/**'
+      - 'web/video-editor/**'
+      - 'scripts/realistic-video-qa.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  studio-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_URL: https://golosovaya.matvejagutka589.workers.dev/video-editor/
+      QA_DURATION: '6'
+      QA_SCRIPT: В архиве исследователь внимательно слушал. Он кивнул, поднял взгляд и спокойно улыбнулся.
+      OUTPUT_VIDEO: qa-artifacts/realistic-candidate-latest-720p30.webm
+      OUTPUT_REPORT: qa-artifacts/realistic-video-export-latest.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for the published renderer
+        shell: bash
+        run: |
+          expected="$(sed -nE 's/.*StudioAsset3D=\{version:([0-9]+).*/\1/p' web/video-editor/motion-assets.bundle.js | head -1)"
+          for attempt in {1..36}; do
+            remote="$(curl -fsS "$BASE_URL/motion-assets.bundle.js" || true)"
+            if grep -q "StudioAsset3D={version:$expected" <<<"$remote"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Published renderer did not reach version $expected" >&2
+          exit 1
+      - name: Export through the production studio
+        run: node scripts/realistic-video-qa.mjs
+      - name: Extract review frames
+        run: |
+          mkdir -p qa-artifacts/realistic-candidate-latest-frames
+          for second in 1.2 3.0 4.8; do
+            ffmpeg -hide_banner -loglevel error -ss "$second" -i "$OUTPUT_VIDEO" -frames:v 1 "qa-artifacts/realistic-candidate-latest-frames/frame-${second}.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realistic-studio-qa-${{ github.sha }}
+          path: |
+            qa-artifacts/realistic-candidate-latest-720p30.webm
+            qa-artifacts/realistic-candidate-latest-frames
+            qa-artifacts/realistic-video-export-latest.json
+          if-no-files-found: warn
+          retention-days: 14

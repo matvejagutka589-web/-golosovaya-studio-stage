@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-27 — production Studio visual QA automation
+
+- Added a branch-scoped GitHub workflow that waits for the matching production renderer and exports a real 6-second 720p30 WebM through the Studio UI.
+- The workflow preserves the video, renderer/encoder diagnostics and three review frames for honest before/after inspection.
+- Updated the Playwright launcher for current Chromium SwiftShader (`--enable-unsafe-swiftshader`) without changing renderer quality or production performance.
+
 ## 2026-11-27 — adaptive realistic export and verified media
 
 - Added cinematic, balanced and SwiftShader-specific software quality profiles without changing preview quality.
