@@ -44,6 +44,7 @@
 
 - Storyboard запросил и загрузил один pilot GLB вместо всех шести.
 - Preview при локально доступных assets: 9,462 секунды.
+- Production preview через Cloudflare/Railway: 12,725 секунды, один pilot GLB, ошибок 0.
 - Реальный экспорт сайта: `qa-artifacts/realistic-baseline-720p30.webm`.
 - 720×1280, 30 FPS, 6 секунд, 180/180 уникальных кадров; software render 351,397 секунды.
 - Художественная оценка сохранена в `qa-artifacts/realistic-baseline-review.md`; это инженерный baseline, не финальный киноуровень.

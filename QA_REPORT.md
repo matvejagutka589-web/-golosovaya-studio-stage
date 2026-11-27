@@ -16,6 +16,7 @@
 | Шесть realistic GLB endpoints | PASS | HTTP 200; суммарно ≈74 МБ |
 | Previous all-six preparation, software WebGL | FAIL | Исходный loader не завершился за 240 секунд |
 | Selective realistic preview | PASS | 1 pilot GLB, 9,462 с при локальных assets, ошибок 0 |
+| Production selective realistic preview | PASS | 1 pilot GLB, 12,725 с через Cloudflare/Railway, ошибок 0 |
 | Realistic 720p30 WebM | PASS | 6 с, 180/180 уникальных кадров, 351,397 с render time |
 | Physical Android | NOT TESTED | Эмуляция не является аппаратной проверкой |
 | Production publish `6b0277e` | PASS | Production-хеш UI совпал; post-deploy health и Playwright PASS |
@@ -68,5 +69,6 @@
 
 - В Git есть три старых demo MP4 в `web/demos/`; они не являются realistic 3D QA.
 - Новый реальный baseline: `qa-artifacts/realistic-baseline-720p30.webm` и три контрольных PNG.
+- Production loader report: `qa-artifacts/realistic-selective-load-production.json`.
 - `qa-artifacts/realistic-baseline-720p30.ffprobe.json` подтверждает геометрию, FPS, длительность и 180 кадров.
 - Strict before/after отсутствует: прежний realistic-файл не был сохранён в Git, поэтому сравнение не выдумывается.

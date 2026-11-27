@@ -10,6 +10,7 @@ Scenario: a researcher reads a letter in an office and smiles.
 - PASS: no browser console errors during export.
 - PASS: one storyboard identity requested and one pilot GLB loaded.
 - First preview after local asset availability: 9.462 seconds.
+- Production preview through Cloudflare/Railway: 12.725 seconds.
 - Software WebGL export: 351.397 seconds (about 58.6× slower than real time).
 - Audio: NOT TESTED in the saved WebM; MP4/AAC conversion needs the protected Studio route.
 

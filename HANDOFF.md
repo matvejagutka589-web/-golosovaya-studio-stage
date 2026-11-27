@@ -37,16 +37,19 @@
 - После изменения: `npm run cloudflare:check` — PASS.
 - После изменения: `npm run test:browser` — PASS (desktop и Android-эмуляция).
 - Selective realistic preview — PASS: 1 pilot GLB, 9,462 с, console errors 0.
+- Production selective realistic preview — PASS: 1 pilot GLB, 12,725 с, console errors 0.
 - Realistic 720p30 WebM — PASS: 180 кадров, 180 уникальных hashes, export 351,397 с.
 
 ## Последний успешный опубликованный коммит
 
-- `6b0277eeacb3dee7bb6ac5b0f86b1ec9bafcb1a8` — bounded realistic 3D loading, 3D-first recovery, Playwright smoke и постоянная документация.
+- `a29b070` — storyboard-scoped realistic cast, reproducible Three.js bundle и сохранённый 720p30 baseline.
 
 ## Состояние публикации
 
 - GitHub push в `unified-cloudflare` успешен.
-- Автоматический Cloudflare deploy подтверждён совпадением SHA-256 production/local `motion-lab-ui.js`: `f346793122bfd12114482c40dba8713c22b7db94e0428c745694e1b87edc3991`.
+- Автоматический Cloudflare deploy `a29b070` подтверждён совпадением SHA-256 production/local:
+  - `motion-lab-ui.js`: `2f253c14b0da4440dd7228afbdbff1dde4ca33deb9a992f2dc420b053954eff6`;
+  - `motion-assets.bundle.js`: `803a658f1023a6ff23ee259dd1c7a89de1edbfd29eff6a5adc7ee67780ff8884`.
 - Post-deploy `/api/health`: HTTP 200, `beta`, 0/12 readiness (продажи закрыты).
 - Post-deploy Playwright: desktop PASS, Android-эмуляция PASS, console/request failures 0.
 

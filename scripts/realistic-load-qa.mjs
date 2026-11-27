@@ -15,7 +15,7 @@ page.on('console',message=>{if(message.type()==='error')errors.push('console: '+
 page.on('response',response=>{const match=/\/studio-assets\/pilot\/([^/]+)\.glb$/.exec(new URL(response.url()).pathname);if(match)pilotRequests.push({name:match[1],status:response.status()});});
 try{
  await page.goto(base,{waitUntil:'networkidle',timeout:90000});
- let frame;if(direct)frame=page.mainFrame();else{await page.locator('[data-view="video"]').first().click();const iframe=page.locator('#video-workspace');await iframe.waitFor({state:'visible'});frame=page.frames().find(item=>item.url().includes('/video-editor/'));}
+ let frame;if(direct)frame=page.mainFrame();else{await page.locator('[data-view="video"]').first().click();const iframe=page.locator('#video-workspace');await iframe.waitFor({state:'visible'});for(let i=0;i<60&&!frame;i++){frame=page.frames().find(item=>item.url().includes('/video-editor/'));if(!frame)await page.waitForTimeout(500);}}
  if(!frame)throw Error('Video editor frame was not loaded');
  await frame.locator('#characterStyle').waitFor({state:'visible'});
  await frame.locator('#script').fill('В кабинете исследователь внимательно изучил письмо. Он поднял взгляд и спокойно улыбнулся.');

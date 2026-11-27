@@ -1,0 +1,34 @@
+{
+  "base": "https://golosovaya.matvejagutka589.workers.dev/",
+  "elapsedMs": 12725,
+  "status": "Реалистичные 3D-персонажи загружены: 1.",
+  "state": {
+    "version": 12,
+    "baseReady": true,
+    "cast": {
+      "requested": [
+        "arjun_smart"
+      ],
+      "loaded": [
+        "arjun_smart"
+      ],
+      "pending": []
+    }
+  },
+  "pilotRequests": [
+    {
+      "name": "arjun_smart",
+      "status": 200
+    }
+  ],
+  "metrics": {
+    "width": 432,
+    "height": 768,
+    "nonBlackRatio": 0.9994604793595679,
+    "meanLuma": 107.40838698400923,
+    "minLuma": 1,
+    "maxLuma": 215.66666666666666
+  },
+  "errors": [],
+  "pass": true
+}
