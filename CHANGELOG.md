@@ -6,6 +6,7 @@
 - Added content-addressed chunk storage plus build-time byte assembly, size, SHA-256 and format validation.
 - Moved environment JavaScript reconstruction from every browser visit to the Cloudflare build.
 - Audited all 40 Human V2 GLBs and marked 22 payload-limited files FAIL/BLOCKED pending recovery of their original binaries; no models were regenerated.
+- Confirmed production size and SHA-256 for all eight restored Gemini binaries plus the JavaScript bundle.
 
 ## 2026-11-28 — Human V2 realistic appearance block 2
 

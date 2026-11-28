@@ -7,7 +7,8 @@
 | 8 original Gemini binaries | PASS local | Original ZIP bytes; size, SHA-256 and HDR/GLB/JPEG structure verified |
 | Universal build-time assembly | PASS local | Bounded parts to byte-identical files in dist/client; no mobile reassembly |
 | Environment JavaScript | PASS local | UTF-8/module markers, 1,033,522 bytes, SHA-256 fb34d3ed…4229e |
-| Cloudflare Free compatibility | PASS design | Node build step only; resulting files are ordinary static assets |
+| Cloudflare Free compatibility | PASS production | Build-time assembly completed; resulting files are ordinary static assets |
+| Production hashes | PASS | All 8 Gemini binaries plus JavaScript match original size and SHA-256 on workers.dev |
 | 40 Human V2 paths | PASS inventory | 20 identities × LOD0/LOD1 present |
 | Human V2 binary integrity | FAIL | 22 GLB share the 786,442–786,446 truncation signature; recorded original totals do not match Git totals |
 | Human V2 physical Android QA | BLOCKED | Do not test until original 22 GLBs are restored; no Blender rebuild performed |

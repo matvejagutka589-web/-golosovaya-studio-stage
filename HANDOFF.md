@@ -7,6 +7,7 @@
 - Added the universal build-time assembler `scripts/assemble-large-assets.mjs` and `large-assets/manifest.json`. Repository chunks are bounded; the Cloudflare build concatenates bytes once into `dist/client`, verifies part sizes, final size, SHA-256 and format signatures, then publishes ordinary static files. Mobile browsers perform no reassembly.
 - The same validation now covers the environment JavaScript bundle; the temporary browser-side segmented loader is no longer used by production.
 - Local build-equivalent reconstruction: PASS for all nine reconstructed outputs with exact original SHA-256.
+- Production deployment `7e77d31`: PASS. All eight Gemini binaries and `showcase.bundle.js` match original sizes and SHA-256; report: `docs/large-assets-production-sha256.json`.
 - Human V2 integrity audit: FAIL/BLOCKED. All 40 paths exist, but 22 GLB files have the exact 786,442–786,446-byte truncation signature. Current Git totals are LOD0 15,728,898 bytes and LOD1 14,928,190 bytes, inconsistent with the previously recorded 46.3 MiB and 15.4 MiB originals. Original Human V2 binaries were not present in the saved Gemini ZIPs, so they were not regenerated or silently replaced. Physical Human V2 QA remains BLOCKED until those originals are recovered.
 - Gemini physical Android checklist: `docs/environment-library-android-qa.md`. Human V2 checklist remains `docs/human-v2-android-qa.md`, but must not be run until the 22 originals are restored.
 
