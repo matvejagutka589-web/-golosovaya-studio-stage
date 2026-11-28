@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 — Gemini binary recovery and build-time integrity gate
+
+- Restored eight original HDR, GLB and PBR resources from the saved ZIP without artistic changes.
+- Added content-addressed chunk storage plus build-time byte assembly, size, SHA-256 and format validation.
+- Moved environment JavaScript reconstruction from every browser visit to the Cloudflare build.
+- Audited all 40 Human V2 GLBs and marked 22 payload-limited files FAIL/BLOCKED pending recovery of their original binaries; no models were regenerated.
+
 ## 2026-11-28 — Human V2 realistic appearance block 2
 
 - Added an offline Blender appearance enhancer for the existing 20 CC0-derived identities; anatomy was not regenerated.

@@ -1,10 +1,13 @@
 import { cp, mkdir, rename, rm, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { assembleLargeAssets } from './assemble-large-assets.mjs';
 import {build} from 'esbuild';
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 await cp('web', 'dist/client', { recursive: true });
+// Reassemble payload-limited resources once at build time; browsers receive normal static files.
+await assembleLargeAssets();
 await build({entryPoints:['video-editor-src/motion-assets-entry.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'dist/client/video-editor/motion-assets.bundle.js'});
 await rename('dist/client/index.html','dist/client/studio-shell.asset');
 await rename('dist/client/video-editor/index.html','dist/client/video-editor/motion-shell.asset');

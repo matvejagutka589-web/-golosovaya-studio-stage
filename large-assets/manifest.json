@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "chunkSize": 180000,
+  "assets": [
+    {
+      "id": "evening-road-hdr",
+      "target": "env-library/assets/hdri/evening_road_01_puresky.hdr",
+      "type": "hdr",
+      "size": 1309268,
+      "sha256": "f5523ccff787d3811eb88b1eba0b6aad12444a4af743710777c9c68ae2e3b81e",
+      "parts": [
+        {
+          "path": "large-assets/parts/evening-road-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/007.part",
+          "size": 49268
+        }
+      ]
+    },
+    {
+      "id": "fireplace-hdr",
+      "target": "env-library/assets/hdri/fireplace.hdr",
+      "type": "hdr",
+      "size": 1529229,
+      "sha256": "0714732201d821679614be876c7f595f08d28efe832d3f922eae8308029e0d6a",
+      "parts": [
+        {
+          "path": "large-assets/parts/fireplace-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/008.part",
+          "size": 89229
+        }
+      ]
+    },
+    {
+      "id": "forest-slope-hdr",
+      "target": "env-library/assets/hdri/forest_slope.hdr",
+      "type": "hdr",
+      "size": 1911073,
+      "sha256": "926a6bb81897919b2924f42407162b8d54be91eab2da3fe7fe19daf308cfa09a",
+      "parts": [
+        {
+          "path": "large-assets/parts/forest-slope-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/010.part",
+          "size": 111073
+        }
+      ]
+    },
+    {
+      "id": "book-encyclopedia-glb",
+      "target": "env-library/assets/models/book_encyclopedia_set_01.glb",
+      "type": "glb",
+      "size": 884788,
+      "sha256": "41c1ac32102fa9eaaa7a500745d49ee82654cd012e99cf6e6b2e4fc5a396330d",
+      "parts": [
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/004.part",
+          "size": 164788
+        }
+      ]
+    },
+    {
+      "id": "gravel-arm-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/arm.jpg",
+      "type": "jpeg",
+      "size": 951431,
+      "sha256": "d1acd99fd72de866769538bfb140d0e653a210dc54fd2fd5d03bb7403a6627bd",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/005.part",
+          "size": 51431
+        }
+      ]
+    },
+    {
+      "id": "gravel-diff-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/diff.jpg",
+      "type": "jpeg",
+      "size": 1137553,
+      "sha256": "3ea5b493379c4d30c02c04b93361d3e34f91ed04058ffb4ea915702f1cd17049",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/006.part",
+          "size": 57553
+        }
+      ]
+    },
+    {
+      "id": "gravel-nor-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/nor.jpg",
+      "type": "jpeg",
+      "size": 1471218,
+      "sha256": "433250def341793e0b544dfb28ad46e5d546de5e94b4cfe2f282c1a9328b5f1a",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/008.part",
+          "size": 31218
+        }
+      ]
+    },
+    {
+      "id": "snow-nor-jpg",
+      "target": "env-library/assets/textures/snow_02/nor.jpg",
+      "type": "jpeg",
+      "size": 1081858,
+      "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+      "parts": [
+        {
+          "path": "large-assets/parts/snow-nor-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/006.part",
+          "size": 1858
+        }
+      ]
+    },
+    {
+      "id": "environment-showcase-js",
+      "target": "env-library/showcase.bundle.js",
+      "type": "javascript",
+      "size": 1033522,
+      "sha256": "fb34d3ed743979104552f2d2a7298df0422cbbbfe84a0e1b07a7dc30dfa4229e",
+      "parts": [
+        {
+          "path": "web/env-library/showcase.parts/00.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/01.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/02.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/03.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/04.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/05.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/06.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/07.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/08.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/09.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/10.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/11.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/12.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/13.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/14.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/15.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/16.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/17.js.part",
+          "size": 13522
+        }
+      ]
+    }
+  ]
+}
