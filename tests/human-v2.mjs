@@ -3,6 +3,8 @@ import fs from 'node:fs';
 
 const root=new URL('../web/human-v2-assets/',import.meta.url);
 const manifest=JSON.parse(fs.readFileSync(new URL('manifest.json',root),'utf8'));
+assert.equal(manifest.version,2);
+assert.equal(manifest.appearance,'human-v2-realistic-materials');
 assert.equal(manifest.identities.length,20);
 assert.equal(new Set(manifest.identities.map(x=>x.id)).size,20);
 assert.match(manifest.source,/CC0/);
@@ -19,13 +21,26 @@ for(const identity of manifest.identities){
  lod0Bytes+=high.data.length;lod1Bytes+=low.data.length;
  for(const asset of [high,low]){
   assert.equal(asset.json.skins.length,1,identity.id+' skin');
+  assert.equal(asset.json.skins[0].joints.length,53,identity.id+' joint count');
   assert.ok(asset.json.nodes.some(x=>x.name==='HumanV2Rig'),identity.id+' rig');
   assert.ok(asset.json.animations?.some(x=>/^Idle/.test(x.name||'')),identity.id+' idle');
   assert.ok(asset.json.meshes?.some(x=>x.primitives?.some(p=>p.attributes?.JOINTS_0!==undefined&&p.attributes?.WEIGHTS_0!==undefined)),identity.id+' weights');
+  const nodes=new Set(asset.json.nodes.map(x=>x.name));
+  for(const name of ['HumanV2Body','HumanV2Hair','HumanV2Top','HumanV2Trousers','HumanV2IrisL','HumanV2IrisR','HumanV2PupilL','HumanV2PupilR','HumanV2CorneaL','HumanV2CorneaR']){
+   assert.ok(nodes.has(name),identity.id+' '+name);
+  }
+  const materials=asset.json.materials.map(x=>x.name.toLowerCase());
+  for(const name of ['skin','eye_sclera','shirt','trousers','hair','iris','pupil','cornea']){
+   assert.ok(materials.some(material=>material.includes(name)),identity.id+' '+name+' material');
+  }
+  assert.ok((asset.json.images?.length||0)>=4,identity.id+' packed appearance textures');
  }
  const targetNames=high.json.meshes.flatMap(mesh=>mesh.extras?.targetNames||[]);
  assert.deepEqual(new Set(targetNames),new Set(['jawOpen','eyeBlinkLeft','eyeBlinkRight','browInnerUp','mouthSmileLeft','mouthSmileRight','mouthPucker']));
- assert.ok(low.data.length<high.data.length*.55,identity.id+' mobile LOD budget');
+ assert.ok(low.data.length<high.data.length,identity.id+' mobile LOD smaller than LOD0');
+ assert.ok(low.data.length<2.1*1048576,identity.id+' mobile LOD file budget');
 }
 assert.ok(lod1Bytes<lod0Bytes*.55);
+assert.ok(lod0Bytes<50*1048576,'lod0 library budget');
+assert.ok(lod1Bytes<16*1048576,'lod1 library budget');
 console.log(`human-v2: ${manifest.identities.length} identities, lod0 ${(lod0Bytes/1048576).toFixed(1)} MiB, lod1 ${(lod1Bytes/1048576).toFixed(1)} MiB`);

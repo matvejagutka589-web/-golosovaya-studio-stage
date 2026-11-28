@@ -2,6 +2,21 @@
 
 Дата: 2026-11-27 UTC. Проверенная исходная revision: `64cb88e`; локальные изменения описаны в `CHANGELOG.md`.
 
+## Human V2 — блок 2 (внешность), 2026-11-28
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| Pilot Anton + Alina, Blender full/portrait | PASS limited | Отбракованные прототипы не сохранены; финальные пилоты без рваной ткани, z-fighting, непрозрачной роговицы и плавающих прядей |
+| 40 GLB rebuilt | PASS | 20 идентичностей × LOD0/LOD1, исходная анатомия не пересоздавалась |
+| Rig/animation/morph regression | PASS | 53 joints, skin weights и Idle у всех файлов; семь facial targets у LOD0 |
+| Appearance structure | PASS | Skin/cloth/iris textures; hair/top/trousers; sclera/iris/pupil/cornea проверяются тестом |
+| Mobile budget | PASS | LOD0 46,3 MiB; LOD1 15,4 MiB (33,2% суммарно); каждый LOD1 меньше LOD0 и не превышает 2,1 MiB |
+| License audit | PASS | Новых third-party/paid assets нет; appearance project-authored, MPFB geometry CC0 |
+| Full unit/integration regression | PASS | `npm test`, 22 suites |
+| Cloudflare build/dry-run | PASS | 153 static assets; DB/KV/ASSETS bindings |
+| Browser smoke | BLOCKED | Chromium binary отсутствует до запуска страницы: `/usr/lib/chromium/chromium` not found |
+| Physical Android artistic acceptance | NOT TESTED | Требуется Anton + Alina по `docs/human-v2-android-qa.md` |
+
 ## Human quality stage 1
 
 | Проверка | Статус | Результат |

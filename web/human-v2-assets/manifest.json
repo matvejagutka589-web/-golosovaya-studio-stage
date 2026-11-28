@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "MakeHuman/MPFB core assets (CC0)",
   "sourceCommit": "d9648f3257a0b9712281d466245f30d656250154",
   "identities": [
@@ -123,5 +123,7 @@
       "age": "old",
       "macro": "african"
     }
-  ]
+  ],
+  "appearance": "human-v2-realistic-materials",
+  "appearanceLicense": "Project-authored; MPFB geometry remains CC0"
 }

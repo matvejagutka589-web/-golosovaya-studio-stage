@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-28 — Human V2 realistic appearance block 2
+
+- Added an offline Blender appearance enhancer for the existing 20 CC0-derived identities; anatomy was not regenerated.
+- Added fitted cloth shells with thickness/folds and packed cloth normals, procedural skin variation, hair caps/details, and layered iris/pupil/cornea geometry.
+- Rebuilt all 40 LOD assets while preserving the 53-bone rig, Idle animation, LOD policy and LOD0 facial morphs.
+- Reduced mobile garment/eye detail; every LOD1 is smaller than its LOD0 and below 2.1 MiB. Final libraries are 46.3 MiB and 15.4 MiB (33.2% overall).
+- Kept Human V2 opt-in and left the stable realistic mode unchanged.
+- Recorded project-authored appearance provenance and a physical Android owner checklist.
+
 ## 2026-11-27 — production Studio visual QA runner
 
 - Updated the Playwright QA runner to export a real 6-second 720p30 WebM through the production Studio UI and preserve renderer/encoder diagnostics.
