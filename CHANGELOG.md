@@ -1,5 +1,13 @@
 # Changelog
 
+## V39 — visual regression recovery
+
+- Owner rejected V37 visually. Actual uploaded V37 report: 627 frames / 20.9s, 9 episodes; zero assigned walking clips despite two walking actions; all actor X/Z positions unchanged; 29 aligned point frames, no missing point target, zero silent-mouth violations. Visual assessment FAIL despite technically complete export. V31 remains comparison baseline.
+- V39 restores V31 lighting/material/face call settings, disables V34 geometry displacement, V35 surface tuning and V36 light overrides, and removes V37 forced shared wide-shot and listener gaze additions; preserves V32 pointing, V31 narration gate and V37 planar identity continuity. Experimental code retained for isolated evaluation, no production merge.
+- Fixed actual planner: explicit walking phrases including “сделал несколько шагов” and “направился к двери”, protect reporting clause and quoted speech from fragmentation, avoid inherited walk/run for quoted or negated actions. Real MotionDirector and patched AraDirector executed with mock catalogs: original long scenario now has 8 episodes, 2 male walking clips, both quotes assigned to correct speakers; positive and negative movement fixtures PASS. Actual catalogs/build/GPU/physical export NOT TESTED. Full installer chain expected 77 anchors; build tests added. Source checkpoint 8b58eeb.
+- Acceptance: open preview with v=39, confirm actual V39 heading; export identical script and audio, send WebM and V39 JSON. Compare V31 and rejected V37; require actual movement, gesture accuracy, correct speech assignment, visual quality. No claimed artistic improvement without comparison.
+
+
 ## V38 — long-film acceptance checkpoint (2026-11-29)
 
 - Renderer stays V37; V38 is acceptance testing, not another graphical effect. Independently reconstructed 74 bridge replacements from V16–V37 and parsed final JS after stripping ESM imports/exports: PASS. Replayed 54 audit replacements: PASS. Actual reconstructed audit passed 2700 synthetic frame proofs across 30s and 60s at 30 FPS, 18 assertions including resumed vs uninterrupted equality and rejection of corrupted reports/checkpoints. New tests/ara-v38-acceptance.mjs is called by preview installer after V37; it also accepts --report <JSON> to check real V37 reports. Its thresholds are engineering acceptance gates (including 0.15 m same-location positional jump), not artistic certification.
