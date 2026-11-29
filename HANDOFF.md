@@ -1,5 +1,12 @@
 # Handoff
 
+## V46 build fix — Human V2 test inputs
+
+- Confirmed source-level failure: `tests/human-v2.mjs` checks raw `web/human-v2-assets/*.glb` lengths before `assembleLargeAssets()` runs. The pinned Git manifest records Anton LOD0 as 786445 bytes; its reconstruction manifest specifies 2052236 bytes. Both integration and embedded renderer have 22 reconstruction entries.
+- Root test wrapper and renderer build temporarily hydrate the Human V2 source files from the existing SHA-256/format-verified reconstruction pipeline, then restore the original bytes on success or failure. Embedded pinned tree checks stay before and after the build; no changes to the 1012 renderer files or visual assets. Full tests are not skipped.
+- Local synthetic fixture verified hydration, restoration after child failure, and corrupt segment rejection with a representative assembler. Full checkout / Cloudflare build still NOT VERIFIED; previous cloud failure log unavailable. No production or sales change.
+
+
 ## Integrated build handoff — actual build still blocked
 
 - Integration branch remains based on stable production 9a84d0e. Current renderer pin f7a49f5. GitHub compare lists all 13 original ZIP archives in the renderer commit; both checkouts have package-lock.json. This is repository metadata evidence, not archive byte validation. No archive or source checkout available in current local container; getent hosts for github.com and the production Worker returned no address. Repository is private; no automatic hosted CI triggered because included minutes/billing are unknown.

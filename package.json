@@ -9,14 +9,15 @@
     "cloudflare:check": "npm run build && wrangler deploy --dry-run",
     "cloudflare:migrate": "wrangler d1 migrations apply DB --remote",
     "cloudflare:deploy": "node -e \"throw Error('Release candidate: deployment requires explicit verified promotion')\"",
-    "test": "node tests/product.mjs && node tests/google-oauth.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/script-flow.mjs && node tests/qwen-clone.mjs && node tests/transcribe.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs && node tests/waitlist-inbox.mjs && node tests/cloudflare-import.mjs && node tests/kv-storage.mjs && node tests/video-editor-reliability.mjs && node tests/realistic-loader.mjs && node tests/realistic-quality-profile.mjs && node tests/realistic-human-quality.mjs && node tests/human-v2.mjs",
+    "test": "node scripts/with-assembled-human-sources.mjs --self-test && node scripts/with-assembled-human-sources.mjs npm run test:raw",
     "test:browser": "node scripts/browser-smoke.mjs",
     "large-assets:verify": "node scripts/assemble-large-assets.mjs --verify-only",
     "large-assets:verify-production": "node scripts/check-production-large-assets.mjs",
     "build:integrated": "node scripts/build-integrated-beta.mjs",
     "test:beta-integration": "node scripts/build-integrated-beta.mjs --self-test && node tests/video-beta-integration.mjs",
     "verify:integrated": "node scripts/verify-integrated-release.mjs",
-    "build:stable": "node scripts/build.mjs"
+    "build:stable": "node scripts/build.mjs",
+    "test:raw": "node tests/product.mjs && node tests/google-oauth.mjs && node tests/studio-upgrade.mjs && node tests/creator-tools.mjs && node tests/clone-release.mjs && node tests/script-flow.mjs && node tests/qwen-clone.mjs && node tests/transcribe.mjs && node tests/release-ops.mjs && node tests/editor-tools.mjs && node tests/complimentary-plan.mjs && node tests/public-voices.mjs && node tests/crypto-payments.mjs && node tests/bepaid-payments.mjs && node tests/waitlist-inbox.mjs && node tests/cloudflare-import.mjs && node tests/kv-storage.mjs && node tests/video-editor-reliability.mjs && node tests/realistic-loader.mjs && node tests/realistic-quality-profile.mjs && node tests/realistic-human-quality.mjs && node tests/human-v2.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1"

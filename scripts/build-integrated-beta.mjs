@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {lstat,readdir,readFile,writeFile,mkdir,cp,rm,rename,realpath} from 'node:fs/promises';
 import {join,resolve,relative,extname} from 'node:path';
 import {createHash} from 'node:crypto';
+import {withAssembledHumanSources} from './with-assembled-human-sources.mjs';
 export const PREVIEW_SHA='f7a49f5d9409481d3f5d76ead2e47d552216ceb9';
 export const roots=['video-editor','human-v2-assets','env-library'];
 export const styles=['studio.css','workspace.css'];
@@ -103,7 +104,7 @@ async function main(){
   if(git(['rev-parse','HEAD'],preview)!==PREVIEW_SHA||git(['status','--porcelain'],preview))throw Error('Preview checkout must match pinned SHA and be clean');
  }
  const env={...process.env,WORKERS_CI_BRANCH:'fix/human-v2-android-pilot',CF_PAGES_BRANCH:'fix/human-v2-android-pilot'};
- exec('npm',['run','build'],preview,env);
+ await withAssembledHumanSources(preview,()=>exec('npm',['run','build'],preview,env));
  const source=join(preview,'dist/client'),ed=join(source,'video-editor');
  const read=name=>readFile(join(ed,name),'utf8');
  validateArtifact(...await Promise.all(['motion-shell.asset','motion-lab-ui.js','motion-offline-export.js','motion-assets.bundle.js'].map(read)));
