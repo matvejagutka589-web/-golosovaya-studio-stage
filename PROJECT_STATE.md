@@ -1,5 +1,13 @@
 # Текущее состояние проекта
 
+## V40 — target navigation and physical acceptance checkpoint
+
+- V40 retains V39/V31 recovery visuals and adds an explicit door approach route when a walking beat mentions heading toward a door. Collision-checked visibility graph, stand-off positions, bounded route length, deterministic replays. If target or route is unavailable, walking is blocked rather than redirected arbitrarily. Does not guarantee arrival within a short episode; report carries final remaining distance. No new graphics or paid resources.
+- Source module 13 route fixtures PASS; 91 calculated samples of the detour PASS, stationary near-target case PASS. Independently replayed 61 audit source replacements through V40 and executed 180 synthetic frame proofs; movement counters [0,58,58], destination remaining 0, resume equality and corrupt movement-counter rejection PASS. These are not GPU-rendered frames. Expected bridge chain 78; entire installed build NOT TESTED.
+- GitHub head 8b33ab6 confirmed; combined status empty. Direct DNS resolution of github.com and preview Worker failed in current container; HTTP check could not resolve host. External page retrieval also inaccessible. Actual npm test, Cloudflare dry-run, preview deployment and physical V40 video remain BLOCKED/NOT TESTED. Production unchanged.
+- Stop adding graphics until owner exports the exact same V37 scenario in the actual V40 UI. Compare two assigned male walk episodes, nonzero travelMovedFrames and measured X/Z displacement, final door remaining distance, silent-mouth proof, and actual frames versus V31/V37. V37's 627/627 technical completion is not artistic acceptance. V40 is not yet visually accepted.
+
+
 ## V39 — visual regression recovery
 
 - Owner rejected V37 visually. Actual uploaded V37 report: 627 frames / 20.9s, 9 episodes; zero assigned walking clips despite two walking actions; all actor X/Z positions unchanged; 29 aligned point frames, no missing point target, zero silent-mouth violations. Visual assessment FAIL despite technically complete export. V31 remains comparison baseline.
