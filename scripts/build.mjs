@@ -1,4 +1,5 @@
 import {verifyExternalCatalog} from './verify-external-catalog.mjs';
+import {buildExternalMotionCandidates} from './build-external-motion.mjs';
 import {buildImportedAnton} from './anton-import-wardrobe.mjs';
 import { cp, mkdir, rename, rm, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -12,6 +13,7 @@ await cp('web', 'dist/client', { recursive: true });
 // Reassemble payload-limited resources once at build time; browsers receive normal static files.
 await assembleLargeAssets();
 await buildImportedAnton();
+await buildExternalMotionCandidates();
 await build({entryPoints:['video-editor-src/motion-assets-entry.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'dist/client/video-editor/motion-assets.bundle.js'});
 await build({entryPoints:['video-editor-src/gemini-human-v2-entry.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,external:['node:fs/promises'],outfile:'dist/client/video-editor/gemini-human-v2.bundle.js'});
 await rename('dist/client/index.html','dist/client/studio-shell.asset');

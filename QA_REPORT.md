@@ -1,5 +1,11 @@
 # QA report
 
+## KayKit → Human V2 — opt-in rotation-retarget pilot (2026-11-29)
+
+- Implemented original rest-world quaternion retargeting from KayKit Medium to 18 exact Human V2 bones. Numerical QA executed using actual Anton LOD1 and three imported GLBs: Idle_A → ExternalIdle (33 samples), Walking_A → Walk (33), Running_A → Run (25), Waving → Wave (65); all four have normalized finite quaternions and varying tracks. Original skin, meshes, animation prefix and binary prefix preserved. Rotation only; source translations, finger animation, foot-contact correctness and retarget artistic QA are NOT TESTED. Existing procedural IK and root control still run after clip sampling.
+- Cloudflare build now derives separate Anton motion GLBs from both imported wardrobe LODs. The isolated preview can select them using `/video-editor/?externalMotion=1`; default path remains previous wardrobe candidate. Existing actor animation mixer reads new Walk/Run/Wave/ExternalIdle clips. Only Anton, not general director catalog admission. Full npm suite, actual build/serialization on LOD0, deploy, physical Android and visual result NOT TESTED. Do not merge into production. No paid resources.
+
+
 ## External resource intake — 2026-11-29
 
 - On isolated Android pilot branch, added five original CC0 CharacterCreator clothing GLBs (dress, hoodie, shorts, skirt, T-shirt) and four KayKit Character Animations 1.1 CC0 GLBs (General, MovementBasic, MovementAdvanced, Simulation). Source bytes and Git blob SHA matched during transfer; 53 animation entries including four repeated T-Pose entries were read from their actual GLB JSON. No new body models or hair imported. No third-party code copied.
