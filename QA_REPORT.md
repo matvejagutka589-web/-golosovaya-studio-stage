@@ -1,5 +1,11 @@
 # QA report
 
+## Anton independent tailoring candidate (2026-11-29)
+
+- Previous skin-derived outfit was rejected by owner. Replaced it with independent parametric loft meshes for torso, sleeves, collar, cuffs, waist, trousers, boots, soles, placket and buttons. Generated smooth ring surfaces, hem return lips, restrained folds, independent materials and normalized four-weight transfer from actual skin samples. Masked covered underlying body triangles, not painted as garments. Modern and historical-inspired outfits are built separately at both LODs; only modern is wired into pilot. Smoothed face shading normals across UV seams, preserved identity and 7 original face morph channels, added fine scalp ridge geometry and pilot eye tracking/blink. Anton requests LOD0 for facial morphs; mobile memory/quality requires physical verification.
+- Actual LOD1 binary processed successfully for both styles: original binary prefix, joints and animations preserved; generated meshes validated structurally. Full LOD0 and GLB serialization verified during Cloudflare build if successful. Independent tailoring is still procedural and has no physical cloth simulation; clipping under poses, seam appearance, eye motion and actual quality NOT TESTED. Other 19 characters not changed until Anton accepted. Original GLBs/manifest and stable production unchanged. Do not claim stage 1 or 8/10 complete.
+
+
 ## Anton fitted geometry QA candidate (2026-11-29)
 
 - Visual pass 1 Android export succeeded but clothing still defective. Actual Anton LOD0 and LOD1 GLB metadata inspected; clothing boundaries and original cut shells are unsuitable. New build-time experimental derivative for Anton only reconstructs fitted shirt, trousers, shoes and sole from anatomical triangles; splits indices by region, offsets interior cloth vertices without moving shared boundaries, retains original skin weights, bones and morph accessors, removes two old shell nodes, enlarges authored iris/pupil/cornea by 24% and reduces cornea transmission. This is a close-fitting approximation, not independent tailored fabric or shoes. Original GLBs and strict manifest untouched. Loader selects anton-qa-lod0/1 only in this preview branch.
