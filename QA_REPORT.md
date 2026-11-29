@@ -1,5 +1,11 @@
 # QA report
 
+## Ara pilot — pinned ZIP intake prepared (2026-11-29)
+
+- Preview branch only. `npm run build` uses the previous build if `golosovaya-studio-ara-pilot.zip` is absent. Upload the exact reviewed ZIP (SHA-256 `63ce75be00f81d325d9e4404d28d1226edde42cec903d0ad43d11e4e343b9562`) to the repository root of `fix/human-v2-android-pilot`. The new launcher verifies archive, safe paths, original seven source blob hashes, and payload hashes, then applies the installer, runs `npm test` and existing build, restoring sources afterwards. No ZIP is served as a static asset. The production branch is unchanged.
+- Local archive verification PASS, 57 payload hashes PASS, Python/JS syntax PASS. Full patched build, Cloudflare publication, browser/Android and artistic QA NOT TESTED. Direct GitHub network in container unavailable; GitHub connector cannot upload local binary archive directly. ZIP not yet uploaded. Do not merge into production. See docs/ara-pilot-upload.md.
+
+
 ## KayKit → Human V2 — opt-in rotation-retarget pilot (2026-11-29)
 
 - Implemented original rest-world quaternion retargeting from KayKit Medium to 18 exact Human V2 bones. Numerical QA executed using actual Anton LOD1 and three imported GLBs: Idle_A → ExternalIdle (33 samples), Walking_A → Walk (33), Running_A → Run (25), Waving → Wave (65); all four have normalized finite quaternions and varying tracks. Original skin, meshes, animation prefix and binary prefix preserved. Rotation only; source translations, finger animation, foot-contact correctness and retarget artistic QA are NOT TESTED. Existing procedural IK and root control still run after clip sampling.

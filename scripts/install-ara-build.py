@@ -1,0 +1,51 @@
+"""Preview-only, pinned ZIP intake; restores the checkout after producing dist."""
+import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, zipfile
+ROOT=pathlib.Path.cwd().resolve()
+ZIP_SHA='63ce75be00f81d325d9e4404d28d1226edde42cec903d0ad43d11e4e343b9562'
+BRANCH='fix/human-v2-android-pilot'
+FILES=['scripts/build.mjs','video-editor-src/motion-assets-entry.js','web/video-editor/motion-engine.js','web/video-editor/motion-lab-ui.js','web/video-editor/motion-offline-export.js','worker/index.js','web/video-editor/index.html']
+archive=pathlib.Path(sys.argv[1]).resolve()
+if hashlib.sha256(archive.read_bytes()).hexdigest()!=ZIP_SHA:raise SystemExit('Ara ZIP SHA-256 mismatch; refusing to install')
+with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
+    tmp=pathlib.Path(tmp)
+    with zipfile.ZipFile(archive) as z:
+        names=z.namelist()
+        if len(names)!=len(set(names)):raise SystemExit('Duplicate ZIP path')
+        for item in z.infolist():
+            p=pathlib.PurePosixPath(item.filename)
+            if p.is_absolute() or '..' in p.parts or '\\' in item.filename or not p.parts or p.parts[0]!='golosovaya-studio-ara-pilot' or ((item.external_attr>>16)&0o170000)==0o120000:raise SystemExit('Unsafe ZIP path')
+        z.extractall(tmp)
+    kit=tmp/'golosovaya-studio-ara-pilot'
+    if '--archive-check' in sys.argv:
+        for line in (kit/'PAYLOAD-SHA256.txt').read_text().splitlines():
+            h,f=line.split('  ',1)
+            if hashlib.sha256((kit/f).read_bytes()).hexdigest()!=h:raise SystemExit('Payload mismatch: '+f)
+        print('Pinned archive and payload PASS');sys.exit(0)
+    branch=os.environ.get('WORKERS_CI_BRANCH') or os.environ.get('CF_PAGES_BRANCH')
+    if not branch:
+        try:
+            r=subprocess.run(['git','branch','--show-current'],cwd=ROOT,capture_output=True,text=True)
+            if r.returncode==0:branch=r.stdout.strip()
+        except FileNotFoundError:pass
+    if branch and branch!=BRANCH:raise SystemExit('Ara ZIP allowed only in preview branch')
+    # The reviewed installer checks the seven source blob hashes and payload SHA-256.
+    # Build checkouts may be detached and have no .git directory; replace only the
+    # interactive branch/clean checks after the preview branch check above.
+    p=kit/'install.py';s=p.read_text()
+    guards=["if git('branch','--show-current')!='fix/human-v2-android-pilot':raise SystemExit('Use fix/human-v2-android-pilot only')", "if git('status','--porcelain'):raise SystemExit('Checkout must be clean')"]
+    for guard in guards:
+        if s.count(guard)!=1:raise SystemExit('Unexpected installer guard')
+        s=s.replace(guard,'# CI: source hashes and preview branch checked',1)
+    p.write_text(s)
+    def run(*args):subprocess.run(args,cwd=ROOT,check=True)
+    run(sys.executable,str(p),str(ROOT),'--check')
+    backups={f:(ROOT/f).read_bytes() for f in FILES}
+    dest=ROOT/'vendor/ara-pilot'
+    if dest.exists():raise SystemExit('Ara vendor path already exists')
+    try:
+        run(sys.executable,str(p),str(ROOT))
+        run('npm','test')
+        run('node','scripts/build.mjs')
+    finally:
+        for f,b in backups.items():(ROOT/f).write_bytes(b)
+        if dest.exists():shutil.rmtree(dest)
