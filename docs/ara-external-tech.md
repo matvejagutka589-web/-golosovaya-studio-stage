@@ -5,3 +5,7 @@ Idea to 3D: https://github.com/jackywest/idea-to-3d/tree/9bb6749610223cd0ffc009a
 ## Cine V23
 
 Pinned original Three-ws-motion JS runtime under third-party/three-ws-motion; Apache-2.0 notice retained and included with served assets. Only six explicit upper-body actions adapted; canonical avatar not included. Tests verify the source solver; CI checks actual Ara bone mapping. No claim of accurate contact or photorealism.
+
+## Cine V24
+
+Recast Navigation JS (https://github.com/isaac-mason/recast-navigation-js), MIT, build-only pinned core/generators/wasm 0.43.1. Package licenses copied on successful bake. No browser WASM. Actual runtime activation depends on the generated status JSON; blocked builds use V18 paths. No actual Recast execution locally (npm DNS EAI_AGAIN).
