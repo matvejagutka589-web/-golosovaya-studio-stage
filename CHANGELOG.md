@@ -1,5 +1,11 @@
 # Changelog
 
+## Android Human V2 hotfix candidate (2026-11-29)
+
+- Physical owner test FAIL: renderer falls back to fast 3D. Source confirms explicit cast ID `anton` was hashed to `galina`; the actual exception on device was hidden. Candidate preserves named IDs, loads Anton for the explicitly selected six-second pilot, awaits Gemini module, keeps the Human V2 render error visible, and forwards Human V2 to frame preflight. Other scenarios use the original base scenery path. Stable realistic3d and GLBs unchanged.
+- Source-level regression added. Full npm test, Cloudflare build, deployment, physical WebGL and artistic review NOT TESTED in this environment; do not merge/deploy until required checks. Resume old checkpoints with caution. LOD1 facial morphs still absent.
+
+
 ## 2026-11-28 — Gemini binary recovery and build-time integrity gate
 
 - Restored eight original HDR, GLB and PBR resources from the saved ZIP without artistic changes.

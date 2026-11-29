@@ -141,7 +141,7 @@ function frameCheck(plan,options={}){
  engine.setResolution(144,256);
  const style=options.style||'amber';
  engine.setOptions({duration:plan.duration,style,plan,captions:[],voiceEnvelope:options.voiceEnvelope||null,
-  transitionStyle:options.transitionStyle||'auto',showSceneLabels:false,depthMotion:options.depthMotion!==false,cinemaGrade:options.cinemaGrade||'cinema',characterStyle:options.characterStyle||'editorial',realisticPilot:options.realisticPilot===true,gaitExperiment:options.gaitExperiment===true});
+  transitionStyle:options.transitionStyle||'auto',showSceneLabels:false,depthMotion:options.depthMotion!==false,cinemaGrade:options.cinemaGrade||'cinema',characterStyle:options.characterStyle||'editorial',realisticPilot:options.realisticPilot===true,humanV2:options.humanV2===true,gaitExperiment:options.gaitExperiment===true});
  const signatures=new Set();
  for(const item of report.scenes){
   const times=sampleTimes(item.start,item.end);

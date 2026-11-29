@@ -28,6 +28,7 @@ function requiredRealisticNames(plan=engine.options.plan){
 }
 function requiredHumanV2Names(plan=engine.options.plan){
  const api=window.StudioAsset3D,scenes=plan?.scenes;if(!api?.humanV2Identity||!Array.isArray(scenes)||!scenes.length)return [];
+ if(plan.geminiHumanV2Pilot===true)return [api.humanV2Identity(0,'anton')];
  const names=new Set(),identities=api.castDialogue(scenes),add=variant=>{if(Number.isInteger(variant))names.add(api.humanV2Identity(variant,identities.get(variant)));};
  for(const scene of scenes){const mode=scene.semantic?.mode||scene.mode;add(scene.variant);if(['pair','dialogue','chase','group'].includes(mode))add(scene.secondaryVariant);if(mode==='group'&&window.Motion3D?.ensembleFor)for(const actor of window.Motion3D.ensembleFor(scene.group,plan.seed,scene.start,.5,scene.variant,scene.secondaryVariant))add(actor.variant);}
  return [...names].sort();
@@ -35,6 +36,7 @@ function requiredHumanV2Names(plan=engine.options.plan){
 function updateDirector(){
  const plan=window.MotionDirector.create($('script').value,duration,{graphic:['graphic','3d','asset3d'].includes(selected3D()),storyboard:$('storyboard').value});
  if(!window.MotionDirector.validate(plan))throw Error('Некорректный план сцены');
+ plan.geminiHumanV2Pilot=selectedStyle()==='humanv2'&&Math.abs(duration-6)<.1&&$('script').value.trim().replace(/\s+/g,' ')==='Человек поднял голову, посмотрел прямо в камеру, моргнул и поднял правую руку. Затем повернул плечи и сделал шаг вперёд.';
  const choice=$('hero')?.value||'auto';
  if(choice!=='auto'){
   const variant=Number(choice);
@@ -68,23 +70,26 @@ const assetDeadline=(promise,ms,label)=>Promise.race([
 ]);
 async function ensureAssets(){
  if(selected3D()!=='asset3d')return true;
- const humanV2=selectedStyle()==='humanv2',realistic=['realistic3d','humanv2'].includes(selectedStyle()),baseReady=humanV2?!!window.StudioAsset3D?.humanV2PilotWorld:realistic?window.StudioAsset3D?.realisticBaseReady:window.StudioAsset3D?.ready;
+ const humanV2=selectedStyle()==='humanv2',realistic=['realistic3d','humanv2'].includes(selectedStyle()),pilot=humanV2&&engine.options.plan?.geminiHumanV2Pilot===true;
+ if(pilot){try{await import('./gemini-human-v2.bundle.js');if(typeof window.GeminiHumanV2?.sixSecondPilotAt!=='function')throw Error('Gemini pilot API missing');}catch(e){setStatus('Human V2 · Gemini: '+String(e.message||e));return false;}if(selectedStyle()!=='humanv2')return false;}
+ const baseReady=pilot?!!window.StudioAsset3D?.humanV2PilotWorld:realistic?window.StudioAsset3D?.realisticBaseReady:window.StudioAsset3D?.ready;
  if(!baseReady){
-  if(!assetLoading){setStatus(realistic?'Загрузка 3D-окружения…':'Загрузка библиотеки 3D-моделей…');assetLoading=assetDeadline(import('./motion-assets.bundle.js').then(m=>humanV2?true:m.prepare({includeOutfits:!realistic})),120000,'3D-библиотека').then(()=>true).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}
+  if(!assetLoading){setStatus(realistic?'Загрузка 3D-окружения…':'Загрузка библиотеки 3D-моделей…');assetLoading=assetDeadline(import('./motion-assets.bundle.js').then(m=>pilot?true:m.prepare({includeOutfits:!realistic})),120000,'3D-библиотека').then(()=>true).catch(e=>{setStatus('3D-библиотека недоступна: '+String(e.message||e));return false;}).finally(()=>{assetLoading=null;});}
   if(!(await assetLoading))return false;
  }
  if(['realistic3d','humanv2'].includes(selectedStyle())){
-  const names=humanV2?requiredHumanV2Names():requiredRealisticNames(),ready=humanV2?window.StudioAsset3D.humanV2ReadyFor(names):window.StudioAsset3D.realisticReadyFor(names);
+  const names=humanV2?requiredHumanV2Names():requiredRealisticNames();
   if(!names.length){setStatus('Не удалось определить персонажей для реалистичного 3D.');return false;}
+  const ready=humanV2?window.StudioAsset3D.humanV2ReadyFor(names):window.StudioAsset3D.realisticReadyFor(names);
   if(ready){setStatus('Реалистичные 3D-персонажи готовы: '+names.length+'.');return true;}
   const seconds=Number(navigator.deviceMemory)>0&&Number(navigator.deviceMemory)<=4?120:240;
-  if(!realisticLoading){setStatus('Загрузка персонажей для текущей раскадровки: '+names.length+'…');realisticLoading=assetDeadline(humanV2?window.StudioAsset3D.prepareHumanV2(names):window.StudioAsset3D.prepareRealistic(names),seconds*1000,'Реалистичная библиотека').then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+'. Включён стабильный 3D.');return false;}).finally(()=>{realisticLoading=null;});}
-  if(!(await realisticLoading)){$('characterStyle').value='3d';updateDirector();render();setStatus('Реалистичный 3D не загрузился вовремя. Включён стабильный 3D; сценарий и озвучка сохранены.');return false;}
+  if(!realisticLoading){setStatus('Загрузка персонажей для текущей раскадровки: '+names.length+'…');realisticLoading=assetDeadline(humanV2?window.StudioAsset3D.prepareHumanV2(names):window.StudioAsset3D.prepareRealistic(names),seconds*1000,'Реалистичная библиотека').then(()=>true).catch(e=>{setStatus('Реалистичная библиотека недоступна: '+String(e.message||e)+(humanV2?'':' . Включён стабильный 3D.'));return false;}).finally(()=>{realisticLoading=null;});}
+  if(!(await realisticLoading)){if(humanV2)return false;$('characterStyle').value='3d';updateDirector();render();setStatus('Реалистичный 3D не загрузился вовремя. Включён стабильный 3D; сценарий и озвучка сохранены.');return false;}
  }
  const loaded=window.StudioAsset3D?.realisticLoadState?.().loaded.length;
  setStatus(['realistic3d','humanv2'].includes(selectedStyle())?'Реалистичные 3D-персонажи загружены: '+(selectedStyle()==='humanv2'?window.StudioAsset3D?.humanV2LoadState?.().loaded.length:loaded)+'.':'3D-модели загружены.');return true;
 }
-function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'){if(engine.options.realisticPilot){if(engine.options.humanV2?!window.StudioAsset3D?.humanV2PilotWorld:!window.StudioAsset3D?.realisticBaseReady)return;const names=engine.options.humanV2?requiredHumanV2Names():requiredRealisticNames(),ready=engine.options.humanV2?window.StudioAsset3D.humanV2ReadyFor(names):window.StudioAsset3D.realisticReadyFor(names);if(!names.length||!ready){if(!realisticLoading)void ensureAssets().then(ok=>{if(ok)render()});return;}}else if(!window.StudioAsset3D?.ready)return;}try{engine.draw(time);}catch(e){stop();if(is3DStyle(selectedStyle())){console.warn('3D preview unavailable:',e);const fallback=selectedStyle()==='3d'?'editorial':'3d';$('characterStyle').value=fallback;try{updateDirector();engine.draw(time);setStatus(fallback==='3d'?'Тяжёлый 3D-рендер недоступен. Включён стабильный 3D; сценарий и озвучка сохранены.':'WebGL недоступен. Включена совместимая 2D-иллюстрация; сценарий и озвучка сохранены.');}catch(fallbackError){setStatus('Ошибка предпросмотра: '+String(fallbackError.message||fallbackError));return;}}else{setStatus('Ошибка предпрросмотра: '+String(e.message||e));return;}}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
+function render(){if(offlineBusy)return;if(engine.options.characterStyle==='asset3d'){if(engine.options.realisticPilot){if(engine.options.humanV2&&engine.options.plan?.geminiHumanV2Pilot===true?(!window.StudioAsset3D?.humanV2PilotWorld||!window.GeminiHumanV2?.sixSecondPilotAt):!window.StudioAsset3D?.realisticBaseReady)return;const names=engine.options.humanV2?requiredHumanV2Names():requiredRealisticNames(),ready=names.length>0&&(engine.options.humanV2?window.StudioAsset3D.humanV2ReadyFor(names):window.StudioAsset3D.realisticReadyFor(names));if(!names.length||!ready){if(!realisticLoading)void ensureAssets().then(ok=>{if(ok)render()});return;}}else if(!window.StudioAsset3D?.ready)return;}try{engine.draw(time);}catch(e){stop();if(selectedStyle()==='humanv2'){const reason=String(e?.message||e).slice(0,500);window.__humanV2RenderError={stage:'preview',reason};console.warn('Human V2 preview unavailable:',e);setStatus('Human V2 · ошибка отрисовки: '+reason+'. Режим сохранён.');return;}if(is3DStyle(selectedStyle())){console.warn('3D preview unavailable:',e);const fallback=selectedStyle()==='3d'?'editorial':'3d';$('characterStyle').value=fallback;try{updateDirector();engine.draw(time);setStatus(fallback==='3d'?'Тяжёлый 3D-рендер недоступен. Включён стабильный 3D; сценарий и озвучка сохранены.':'WebGL недоступен. Включена совместимая 2D-иллюстрация; сценарий и озвучка сохранены.');}catch(fallbackError){setStatus('Ошибка предпросмотра: '+String(fallbackError.message||fallbackError));return;}}else{setStatus('Ошибка предпрросмотра: '+String(e.message||e));return;}}$('timeLine').textContent=fmt(time)+' / '+fmt(duration);$('seek').value=String(time);$('progress').firstElementChild.style.width=(time/duration*100)+'%'}
 let lastFrame=-1,recordedFrames=0;
 function tick(now){
  if(!playing)return;

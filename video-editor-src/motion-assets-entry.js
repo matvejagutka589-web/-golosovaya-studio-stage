@@ -55,7 +55,7 @@ const humanV2Ids=['anton','boris','damir','emil','fedor','goran','hasan','ilya',
 const humanV2Names=new Set(humanV2Ids),humanV2Pending=new Map();
 let lastHumanV2Request=[];
 const identityHash=value=>{let h=2166136261;for(const c of String(value||'')){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
-const humanV2Identity=(variant=0,castId='')=>humanV2Ids[(castId?identityHash(castId):Math.abs(Number(variant)||0))%humanV2Ids.length];
+const humanV2Identity=(variant=0,castId='')=>humanV2Names.has(castId)?castId:humanV2Ids[(castId?identityHash(castId):Math.abs(Number(variant)||0))%humanV2Ids.length];
 let photoPending=null;
 async function preparePhotos(){
  if(!photoPending)photoPending=(async()=>{try{
