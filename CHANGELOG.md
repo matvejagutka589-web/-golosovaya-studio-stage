@@ -1,5 +1,10 @@
 # Changelog
 
+## Ara dedicated preview entry — 2026-11-29
+
+- Owner screenshot showed restored 18-second legacy scene and `3D scenery is still loading`; Ara fixed six-second gate was not active. Kept pinned ZIP unchanged and added a post-install UI patch on preview build only. Explicit `?araPilot=1` now automatically sets Human V2/Ara, exact fixed script, 6s, 720p; isolates IndexedDB, skips old automatic draft restoration, disables edits/imports of fixed pilot inputs, marks the UI ARA PILOT V2, and changes cache versions. This is a silent fixed test, not arbitrary scenario generation. Build syntax gate and existing npm tests retained. Remote asset URL could not be independently inspected; physical render, new build and publication NOT TESTED. No changes to production branch.
+
+
 ## Ara preview build repair — 2026-11-29
 
 - Owner provided actual Workers build log for af826fb. Archive SHA, original source anchors and payload verification PASS; installer applied successfully. npm test stopped at video-editor-reliability.mjs because the loader now uses a versioned query string. Updated the regex to accept a versioned URL without removing the 120-second bound. Updated two stale renderer version assertions (14 → actual 15). Human V2 regression now tests exact reconstructed assets in a temporary directory via the existing SHA-256-checked assembler rather than the known truncated source placeholders. All structural and size assertions retained. No changes to the pinned ZIP or its seven source hash anchors. Full rerun and deploy NOT TESTED; new Cloudflare build must confirm. Stable production untouched.

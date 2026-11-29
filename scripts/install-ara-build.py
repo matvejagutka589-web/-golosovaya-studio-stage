@@ -44,6 +44,8 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     if dest.exists():raise SystemExit('Ara vendor path already exists')
     try:
         run(sys.executable,str(p),str(ROOT))
+        run(sys.executable,'scripts/ara-preview-ui-fix.py')
+        run('node','--check','web/video-editor/motion-lab-ui.js')
         run('npm','test')
         run('node','scripts/build.mjs')
     finally:
