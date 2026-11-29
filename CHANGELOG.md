@@ -1,5 +1,12 @@
 # Changelog
 
+## V46 camera hotfix 2 — outdoor prop bounds
+
+- Owner retried after camera1 and received a new diagnostic: focus 0, portrait, head [-1.362167872469505,1.5672386478073517,0.9343516004298091], bounds=null, obstacles=12. Checkpoint remains 750/1500. This rules out indoor bounds as the direct cause. Whole-object prop AABBs can incorrectly cover empty canopy space; actual failing mesh/geometry remains unverified.
+- Only when normal outdoor camera placement yields no candidate, build a bounded shortlist across 24 angles and nine distances and verify each against actual prop meshes with Three.js Raycaster (head visibility, six near-surface rays, minimum height; temporary double-sided intersection with restored material sides). Coarse indoor checks and ordinary successful camera placements remain unchanged. Cache a verified offset and recheck the current pose on reuse. An unavailable geometry checker or fully blocked candidate set still rejects explicitly. This is bounded ray testing, not exact volumetric collision or full image visibility proof; foliage alpha is treated conservatively. No assets removed, no 2D fallback, no hidden acceptance override.
+- 14 source-level assertions PASS: reproduced 12 overlapping obstacle boxes, bounded shortlist, cached revalidation, solid blockage rejection, mock raycaster contract, material restoration, four ordinary shot equality cases. Ten regression assertions run during preview build. Actual Three.js mesh raycasts in the owner's forest, full build, publication, and restored video NOT TESTED. Source checkpoint 199e771. Existing export/checkpoint version remains 57, report version 46. Cache key ara-pilot-46-camera2 and UI label "V46 · исправление камеры 2". Do not delete 750 frames; reopen same origin/profile and resume only after label updates. Launch remains blocked pending real 50-second export.
+
+
 ## V46 camera hotfix 1 — physical 50-second export blocker
 
 - Owner screenshot shows "Ara V17: no camera position inside scene" with saved checkpoint 750/1500 (50-second export). Exact failing frame and actual environment/geometry unknown; screenshot proves checkpoint, not exact failure frame. Do not delete the existing checkpoint.
