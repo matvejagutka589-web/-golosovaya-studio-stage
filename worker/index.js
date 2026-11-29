@@ -346,6 +346,11 @@ const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
+    if (env.STUDIO_RENDER_PREVIEW === 'true') {
+      // Public render QA only: no account, payment, proxy or generation API calls.
+      const staticPath = ['/video-editor/','/studio.css','/workspace.css'].includes(url.pathname) || /^\/(?:video-editor|human-v2-assets|env-library)\//.test(url.pathname);
+      if (!['GET','HEAD'].includes(request.method) || !staticPath) return new Response('Render QA preview: static assets only', {status: 403});
+    }
     const videoResponse = await videoStudio(request, url);
     if (videoResponse) return videoResponse;
     if (['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}

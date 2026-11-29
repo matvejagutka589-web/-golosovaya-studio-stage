@@ -1,5 +1,11 @@
 # QA report
 
+## Isolated Android render QA preview (2026-11-29)
+
+- Cloudflare build log for `d03b926`: npm run build PASS; `wrangler preview` FAIL because the configuration had no `previews` block. Added preview-only configuration with no D1/KV bindings and a static editor/asset allowlist; account, payments, conversion, proxy APIs and all mutation methods blocked in the preview. Production settings unchanged. Use the preview URL from Cloudflare deployment details, opening `/video-editor/` directly without login. No new paid resources.
+- Static routing checks PASS (9 preview cases and the same 9 production fall-through cases using a mocked Response); deployment, full npm suite, real WebGL and physical Android retest NOT TESTED. Do not merge into production until release checks. No GLB changes.
+
+
 ## Android Human V2 hotfix candidate (2026-11-29)
 
 - Physical owner test FAIL: renderer falls back to fast 3D. Source confirms explicit cast ID `anton` was hashed to `galina`; the actual exception on device was hidden. Candidate preserves named IDs, loads Anton for the explicitly selected six-second pilot, awaits Gemini module, keeps the Human V2 render error visible, and forwards Human V2 to frame preflight. Other scenarios use the original base scenery path. Stable realistic3d and GLBs unchanged.
