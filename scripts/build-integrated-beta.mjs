@@ -43,14 +43,60 @@ async function walk(dir){
  }return out;
 }
 async function exists(p){try{await lstat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
+// A Cloudflare checkout can have no usable .git metadata. Verify the original
+// 1012 Git blob IDs and reconstruct the pinned tree directly from file bytes.
+export async function verifyEmbeddedTree(preview,root){
+ const expected='63895a72615fca7ecb2df1d65fb778da950ba9c2';
+ const manifest=JSON.parse(await readFile(join(root,'scripts/v46-embedded-tree.json'),'utf8'));
+ if(manifest.tree!==expected||manifest.files.length!==1012)throw Error('Incorrect embedded manifest');
+ const trie=new Map(),seen=new Set();
+ const gitHash=(kind,b)=>createHash('sha1').update(kind+' '+b.length+'\0').update(b).digest('hex');
+ for(const e of manifest.files){
+  const parts=e.path.split('/');
+  if(parts.some(x=>!x||x==='.'||x==='..'||x.includes('\\')||x.includes('\0'))||seen.has(e.path)||!Number.isSafeInteger(e.bytes)||e.bytes<0||!/^[0-9a-f]{40}$/.test(e.sha))throw Error('Bad manifest entry '+e.path);
+  seen.add(e.path);
+  let dir=trie;
+  for(const part of parts.slice(0,-1)){
+   if(!dir.has(part))dir.set(part,new Map());
+   dir=dir.get(part);if(!(dir instanceof Map))throw Error('Manifest path collision');
+  }
+  const name=parts.at(-1);
+  if(dir.has(name))throw Error('Manifest path collision '+e.path);
+  dir.set(name,e.sha);
+ }
+ function treeHash(dir){
+  const rows=[...dir].map(([name,v])=>({name,tree:v instanceof Map,sha:v instanceof Map?treeHash(v):v}));
+  rows.sort((a,b)=>Buffer.compare(Buffer.from(a.name+(a.tree?'/':'')),Buffer.from(b.name+(b.tree?'/':''))));
+  return gitHash('tree',Buffer.concat(rows.flatMap(r=>[Buffer.from((r.tree?'40000':'100644')+' '+r.name+'\0'),Buffer.from(r.sha,'hex')])));
+ }
+ if(treeHash(trie)!==expected)throw Error('Manifest tree hash differs from reviewed V46');
+ // Check every path, including parent directories, and reject unexpected sources.
+ async function verify(dir,expectedDir){
+  const stat=await lstat(dir);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('Invalid directory '+dir);
+  const entries=await readdir(dir,{withFileTypes:true});
+  for(const ent of entries){
+   if(expectedDir.has(ent.name))continue;
+   if(['node_modules','dist','.wrangler','.golosovaya-dev'].includes(ent.name)&&dir===preview&&ent.isDirectory()&&!ent.isSymbolicLink())continue;
+   throw Error('Unexpected embedded path '+join(dir,ent.name));
+  }
+  for(const [name,v] of expectedDir){
+   const p=join(dir,name);
+   if(v instanceof Map){await verify(p,v);continue;}
+   const s=await lstat(p);if(!s.isFile()||s.isSymbolicLink())throw Error('Invalid embedded file '+p);
+   const bytes=await readFile(p);if(gitHash('blob',bytes)!==v)throw Error('Embedded V46 hash mismatch '+relative(preview,p));
+  }
+ }
+ await verify(preview,trie);
+ console.log('[V46] verified 1012 embedded source blobs and exact Git tree '+expected);
+}
+
 async function main(){
  const root=await realpath(process.cwd());
  const embedded=!process.env.ARA_PREVIEW_CHECKOUT;
  const preview=await realpath(resolve(process.env.ARA_PREVIEW_CHECKOUT||join(root,'renderer-v46')));
  if(embedded){
   if(preview!==join(root,'renderer-v46'))throw Error('Unexpected embedded renderer path');
-  if(git(['rev-parse','HEAD:renderer-v46'],root)!=='63895a72615fca7ecb2df1d65fb778da950ba9c2')throw Error('Embedded V46 tree does not match reviewed source');
-  if(git(['status','--porcelain','--untracked-files=no','--','renderer-v46'],root))throw Error('Embedded renderer source modified');
+  await verifyEmbeddedTree(preview,root);
   if(!((await readFile(join(preview,'package-lock.json'))).equals(await readFile(join(root,'package-lock.json')))))throw Error('Embedded dependency lock differs');
  }else{
   if(preview===root||preview.startsWith(root+'/')||root.startsWith(preview+'/'))throw Error('Separate checkout required');
@@ -61,7 +107,8 @@ async function main(){
  const source=join(preview,'dist/client'),ed=join(source,'video-editor');
  const read=name=>readFile(join(ed,name),'utf8');
  validateArtifact(...await Promise.all(['motion-shell.asset','motion-lab-ui.js','motion-offline-export.js','motion-assets.bundle.js'].map(read)));
- if(embedded?git(['status','--porcelain','--untracked-files=no','--','renderer-v46'],root):git(['status','--porcelain'],preview))throw Error('Preview installer did not restore sources');
+ if(embedded)await verifyEmbeddedTree(preview,root);
+ else if(git(['status','--porcelain'],preview))throw Error('Preview installer did not restore sources');
  // The production server, app, account and payment bundles are built exclusively from this checkout.
  exec('node',['scripts/build.mjs'],root);
  const target=join(root,'dist/client'),stage=join(root,'dist/.video-beta-stage'),dest=join(target,'video-beta');
