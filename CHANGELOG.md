@@ -1,5 +1,13 @@
 # Changelog
 
+## V41 — synchronize scene timing to narration
+
+- Owner physically validated V40: 627/627 frames, 20.9s, 8 episodes, two walking episodes with 67 and 45 measured moving frames, final door remaining effectively zero, zero silent-mouth violations and unavailable speech frames. Owner reports visual improvement, but sound/scene action timing mismatch. Uploaded WebM VP8 starts at 0 and Opus at -0.007s (codec preroll); no evidence of a large constant start offset. Timeline and gesture allocation were previously proportional to text length, not speech timing.
+- V41 preserves V40 visual settings and movement routing. Retimes episodes and shot intervals against decoded voice envelope, with pause snapping and an estimated per-word voiced-time clock; if matching real SRT cues are supplied, uses cue timing with word interpolation. Explicitly labels text-only fallback. Direct-quote speech windows and procedural gestures use the estimated local word timing. No new paid service or ASR; this is approximate and cannot guarantee phoneme-accurate synchronization. Audit includes synchronization method and episode time ranges. Checkpoint version bumped.
+- Seven numerical fixtures PASS. Replayed patched actual MotionDirector and AraDirector with test catalogs and a quantized envelope derived from owner's V40 audio: 12 detected pauses, 6 selected boundary snaps, two preserved walk episodes and two valid dialogue windows. No acoustic transcript verification; boundaries may still be inaccurate. Build, deployment and new Android export NOT TESTED. Source checkpoint a7a23d0. Production unchanged.
+- Acceptance: use same script and audio, recalculate plan in V41, export video and JSON; compare audible words, actions and cuts. If timing remains inaccurate, implement actual word timestamps from the speech generation or forced alignment instead of repeatedly tuning pause heuristics.
+
+
 ## V40 — target navigation and physical acceptance checkpoint
 
 - V40 retains V39/V31 recovery visuals and adds an explicit door approach route when a walking beat mentions heading toward a door. Collision-checked visibility graph, stand-off positions, bounded route length, deterministic replays. If target or route is unavailable, walking is blocked rather than redirected arbitrarily. Does not guarantee arrival within a short episode; report carries final remaining distance. No new graphics or paid resources.
