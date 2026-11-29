@@ -1,5 +1,11 @@
 # Handoff
 
+## Anton fitted geometry QA candidate (2026-11-29)
+
+- Visual pass 1 Android export succeeded but clothing still defective. Actual Anton LOD0 and LOD1 GLB metadata inspected; clothing boundaries and original cut shells are unsuitable. New build-time experimental derivative for Anton only reconstructs fitted shirt, trousers, shoes and sole from anatomical triangles; splits indices by region, offsets interior cloth vertices without moving shared boundaries, retains original skin weights, bones and morph accessors, removes two old shell nodes, enlarges authored iris/pupil/cornea by 24% and reduces cornea transmission. This is a close-fitting approximation, not independent tailored fabric or shoes. Original GLBs and strict manifest untouched. Loader selects anton-qa-lod0/1 only in this preview branch.
+- Actual LOD1 binary transform checked in connector: triangle conservation, nonempty regions, original binary prefix, skeleton and animation data retained. LOD0 full geometry transformation is gated by build; both derived assets report hashes at /human-v2-assets/anton-qa-report.json. Full suite, deployment, real WebGL and artistic improvement NOT TESTED. No claims of 8/10. Do not merge before QA.
+
+
 ## Human V2 visual pass 1 (2026-11-29)
 
 - Owner delivered six-second 720x1280 30fps WebM with 180 frames from isolated `67df800` preview. Physical export succeeded; visible clothing defects, noisy skin, eyes and framing remain. Artistic quality NOT accepted.
