@@ -58,7 +58,7 @@ window.AraDirectorV14=(function araDirectorFactory(){
    const partnerMotion=dialogue||['gesture','explain','argue','whisper'].includes(pose)?'auto':'quaternius_ual1_idle_loop';
    if(partnerMotion!=='auto'&&!motionSet.has(partnerMotion))throw Error('Недоступный клип ожидания');
    const camera=moveWarnings.has(pose)||['dance','crouch'].includes(pose)||sem.group||sem.pair?'wide':dialogue||['gesture','explain','argue'].includes(pose)?'medium':s.emotion&&['sad','happy','angry','surprise'].includes(s.emotion)?'portrait':'auto';
-   const item={index,beat:b.beat,start:b.start,end:b.end,text:t,cast:[first,second],motions:[motion,partnerMotion],environment,camera,dialogue,pose,shots:b.shots,warnings};prev=item;return item;
+   const item={index,beat:b.beat,start:b.start,end:b.end,text:t,cast:[first,second],motions:[motion,partnerMotion],environment,camera,dialogue,pose,emotion:s.emotion||'neutral',shots:b.shots,warnings};prev=item;return item;
   });
   return {version:14,duration:source.duration,text,beats:result};
  }
