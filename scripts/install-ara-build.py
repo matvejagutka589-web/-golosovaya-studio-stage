@@ -3,7 +3,7 @@ import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, zipfile
 ROOT=pathlib.Path.cwd().resolve()
 ZIP_SHA='63ce75be00f81d325d9e4404d28d1226edde42cec903d0ad43d11e4e343b9562'
 BRANCH='fix/human-v2-android-pilot'
-FILES=['scripts/build.mjs','video-editor-src/motion-assets-entry.js','web/video-editor/motion-engine.js','web/video-editor/motion-lab-ui.js','web/video-editor/motion-offline-export.js','worker/index.js','web/video-editor/index.html','web/video-editor/motion-3d.js','web/video-workspace.js','web/video-editor/ara-director-v14.js','worker/edge-read-aloud.js','web/cloud-clone.js','web/studio.js','web/wav.js']
+FILES=['scripts/build.mjs','video-editor-src/motion-assets-entry.js','web/video-editor/motion-engine.js','web/video-editor/motion-lab-ui.js','web/video-editor/motion-offline-export.js','worker/index.js','web/video-editor/index.html','web/video-editor/motion-3d.js','web/video-workspace.js','web/video-editor/ara-director-v14.js','worker/edge-read-aloud.js','web/cloud-clone.js','web/studio.js','web/wav.js','web/video-editor/word-timing.mjs']
 archive=pathlib.Path(sys.argv[1]).resolve()
 if hashlib.sha256(archive.read_bytes()).hexdigest()!=ZIP_SHA:raise SystemExit('Ara ZIP SHA-256 mismatch; refusing to install')
 with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
@@ -158,6 +158,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         run(sys.executable,'scripts/ara-cine-v41-runtime.py')
         run(sys.executable,'scripts/ara-cine-v42-runtime.py')
         run(sys.executable,'scripts/ara-v42-auto-timing.py')
+        run(sys.executable,'scripts/ara-v42-word-articulation.py')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
