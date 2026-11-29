@@ -1,0 +1,3 @@
+# External technology experiments
+
+Idea to 3D: https://github.com/jackywest/idea-to-3d/tree/9bb6749610223cd0ffc009abee38fc3bc62f3716 — MIT, Copyright (c) 2026 Jacky West. Reviewed cine.js and THIRD_PARTY.md. Cine V22 implements similar multi-sample shot selection independently; no upstream code/assets copied. Three-ws-motion: https://github.com/nirholas/three-ws-motion/tree/ffdc48ec9db88c144cdd3e63fa7f9621785f3341 — Apache-2.0; candidate only, not bundled. Requires actual Ara rig retargeting and contact validation. No paid runtime.
