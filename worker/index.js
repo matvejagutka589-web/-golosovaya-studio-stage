@@ -21,6 +21,7 @@ import {json as productJson,throttle,ipKey} from './http.js';
 import {readAloud} from './edge-read-aloud.js';
 import {ownClone} from './own-clone.js';
 import {bindObjectStorage} from './object-storage.js';
+import {previewShell} from './preview-shell.js';
 
 const isolatedAssets = {
   '/': ['/studio-shell.asset','text/html; charset=utf-8'],
@@ -347,22 +348,8 @@ const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
-    // Preview remains static-only; never route account, synthesis or billing requests.
-    if(env.STUDIO_RENDER_PREVIEW==='true'){
-      if(!['GET','HEAD'].includes(request.method))return new Response('Render QA preview: static assets only',{status:403});
-      if(url.pathname==='/video-editor/'&&url.searchParams.get('araPilot')==='1'){
-        url.pathname='/video-beta/video-editor/';return Response.redirect(url,302);
-      }
-      const allowed=url.pathname.startsWith('/video-beta/')||['/video-editor/','/studio.css','/workspace.css'].includes(url.pathname)||/^\/(?:video-editor|human-v2-assets|env-library)\//.test(url.pathname);
-      if(!allowed)return new Response('Render QA preview: static assets only',{status:403});
-      const route=isolatedAssets[url.pathname];
-      if(!route)return env.ASSETS.fetch(request);
-      url.pathname=route[0];
-      const res=await env.ASSETS.fetch(new Request(url,request));
-      if(!res.ok)return res;
-      const headers=new Headers(res.headers);headers.set('Content-Type',route[1]);headers.set('Cross-Origin-Opener-Policy','same-origin');headers.set('Cross-Origin-Embedder-Policy','credentialless');
-      return new Response(res.body,{status:res.status,headers});
-    }
+    // Preview never enters production APIs or accesses account/storage bindings.
+    if(env.STUDIO_RENDER_PREVIEW==='true')return previewShell(request,env,isolatedAssets);
     const videoResponse = await videoStudio(request, url);
     if (videoResponse) return videoResponse;
     if (['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}
@@ -420,4 +407,4 @@ const application={
   }
 };
 
-export default {async fetch(request,env,ctx){env=bindObjectStorage(env);let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net https://studio-ffmpeg-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};
+export default {async fetch(request,env,ctx){env=bindObjectStorage(env);let response;try{response=await application.fetch(request,env,ctx);}catch(error){response=productJson({error:error.status?error.message:'Сервис временно недоступен.'},error.status||503);}if(env.STUDIO_RENDER_PREVIEW!=='true'&&ctx?.waitUntil&&response.ok&&env.BACKUP_KEY&&/golos_session=/.test(request.headers.get('cookie')||'')&&['/api/account/me','/api/tts','/api/clone/hosted-fish'].includes(new URL(request.url).pathname))ctx.waitUntil(maintenance(env).catch(()=>{}));const headers=new Headers(response.headers);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('X-Frame-Options','SAMEORIGIN');headers.set('Content-Security-Policy-Report-Only',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'inline-speculation-rules'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://*.huggingface.co https://*.hf.co https://*.hf.space https://huggingface.co https://cdn.jsdelivr.net https://studio-ffmpeg-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; style-src-attr 'unsafe-inline'; report-uri /api/csp-report");return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}};

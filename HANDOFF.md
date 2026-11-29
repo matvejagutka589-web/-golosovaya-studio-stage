@@ -1,5 +1,11 @@
 # Handoff
 
+## V46 preview shell routing
+
+- Owner confirmed successful Cloudflare preview build 7695d15e from bc3df13 and direct V46 editor access. Main URL returned HTTP 403: preview guard excluded the main shell and public app assets.
+- Restored full public UI on isolated preview, default V46, explicit stable selection, visible limitations notice. Private APIs and remote synthesis remain blocked; account summary is anonymous preview state. No production bindings attached. New route/isolation tests are mandatory in the preview build; not yet run against full checkout. No production or end-to-end TTS approval.
+
+
 ## V46 build fix — stale realistic renderer test contract
 
 - Cloudflare build a3dc5af9 on b27ba1b: dependency install, 47 integration assertions, hydration fixture, verified hydration of 22 models, and 18 production test suites through video-editor-reliability passed. First failure: tests/realistic-loader.mjs expected version:14 while the actual StudioAsset3D API exports version:15. The same obsolete assertion occurs in realistic-human-quality.mjs. Updated both to the exact version-15 export marker already used by the pinned V46 tests; all other assertions unchanged.

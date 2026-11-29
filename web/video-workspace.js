@@ -18,7 +18,7 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   availability.then(ok=>{
     if(!betaLink||!ok)return;
     const url=new URL(location.href);
-    if(betaRequested){url.searchParams.delete('videoBeta');betaLink.textContent='Открыть обычную видеостудию';}
+    if(betaRequested){url.searchParams.set('videoBeta','0');betaLink.textContent='Открыть обычную видеостудию';}
     else url.searchParams.set('videoBeta','1');
     betaLink.href=url.href;betaLink.hidden=false;
   });
