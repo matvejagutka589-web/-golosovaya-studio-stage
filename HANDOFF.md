@@ -1,5 +1,19 @@
 # Handoff
 
+## Gemini → Human V2 — реальное исполнение пилота после `f3e785f`
+
+- Human V2 recovery, archive verification and Automatic Director were not repeated. Stable `realistic3d` and all 40 GLB were left unchanged.
+- Commits `c951d29` and `1cdef5f` connect GeminiHumanV2 to Anton's existing Human V2 path: a deterministic 6.00 s no-speech timeline drives head raise, camera gaze, blink, right-arm raise, shoulder turn and forward step. The pilot forces Anton, Gemini `cozy-apartment`, one actor and an empty prop list.
+- The environment is mounted by the Gemini environment library, with pilot lighting and a close/medium camera push. No demo Gemini character and no paid service are used.
+- Automated integration test: PASS. Local bundle/build: PASS.
+- Cloudflare production deployment: PASS. `motion-assets.bundle.js` returns HTTP 200 and matches the built file: size 1,116,574 bytes; SHA-256 `52024dafafb33ad88c4958e9658b3e072dfb6a38d93a12d965af44e96bc700eb`. The earlier new-bundle 404 was a deployment-version mismatch: HTML/runtime referenced the new artifact before the corresponding Cloudflare build was active; after automatic deployment the exact artifact is HTTP 200 with the hash above.
+- Production UI smoke: PASS for page and assets. The available controlled browser has no WebGL; `keepSupportedStyle()` therefore intentionally falls back from `humanv2` to `editorial` before the bundle is imported. This is the exact observed reason for the 2D fallback, not a bundle 404.
+- Real WebGL export, control-frame review, physical Android and artistic target 8/10: **BLOCKED / NOT VERIFIED** in the available environment. No successful-video claim is made.
+- The separate 10.59 s scenario with genuine audio is **NOT VERIFIED**: the source contains no approved spoken line/audio file, and dialogue was not invented. Lip sync is not claimed.
+- Physical test procedure is in `docs/human-v2-android-qa.md`. Keep `humanv2` experimental until its WebM and control frames pass owner review.
+
+Updated: 2026-11-29 (Europe/Minsk).
+
 ## Gemini → Human V2 — этап 1: честный пилотный план
 
 - Продолжено от `5400e1f`; восстановление Human V2 не повторялось, 40/40 GLB не изменены.
