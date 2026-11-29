@@ -1,0 +1,83 @@
+// Assemble only reviewed renderer assets into the unchanged production application.
+import {spawnSync} from 'node:child_process';
+import {lstat,readdir,readFile,writeFile,mkdir,cp,rm,rename,realpath} from 'node:fs/promises';
+import {join,resolve,relative,extname} from 'node:path';
+import {createHash} from 'node:crypto';
+export const PREVIEW_SHA='f7a49f5d9409481d3f5d76ead2e47d552216ceb9';
+export const roots=['video-editor','human-v2-assets','env-library'];
+export const styles=['studio.css','workspace.css'];
+export function rebaseStaticUrls(text){
+ // Match only root-relative static URLs. Preserve same-origin /api/* and external links.
+ return text.replace(/(^|["'\x60(=\s])\/(video-editor\/|human-v2-assets\/|env-library\/|studio\.css\b|workspace\.css\b)/gm,'$1/video-beta/$2');
+}
+export function validateArtifact(shell,ui,exporter,bundle){
+ if(!shell.includes('ara-pilot-46-camera2')||!ui.includes('ARA CINE V46 · исправление камеры 2')||!exporter.includes('version:57,checkpointVersion')||!bundle.includes('outdoor-mesh-verified')||!bundle.includes('ara-pilot-v45-visual-comparison'))throw Error('Wrong or incomplete V46 camera2 artifact');
+ if(!ui.includes('golosovaya-ara-pilot-')||!ui.includes('video-import')||!ui.includes('video-ready'))throw Error('Missing isolated draft or voice transfer');
+}
+export function fixtures(){
+ let n=0;const ok=(x,l)=>{if(!x)throw Error(l);n++;};
+ const x='fetch("/video-editor/ara-pilot/catalog.json");fetch("/api/tts");load("/human-v2-assets/a.glb");url(/env-library/a.jpg);href="/studio.css";const y="https://other.example/video-editor/a";';
+ const y=rebaseStaticUrls(x);
+ ok(y.includes('"/video-beta/video-editor/ara-pilot/catalog.json"'),'editor root');
+ ok(y.includes('"/video-beta/human-v2-assets/a.glb"'),'models');
+ ok(y.includes('(/video-beta/env-library/a.jpg)'),'environments');
+ ok(y.includes('"/video-beta/studio.css"'),'css');
+ ok(y.includes('"/api/tts"'),'API unchanged');
+ ok(y.includes('"https://other.example/video-editor/a"'),'external URL unchanged');
+ ok(rebaseStaticUrls(y)===y,'idempotent');
+ const a=['ara-pilot-46-camera2','ARA CINE V46 · исправление камеры 2 golosovaya-ara-pilot- video-import video-ready','version:57,checkpointVersion','outdoor-mesh-verified ara-pilot-v45-visual-comparison'];
+ validateArtifact(...a);n++;
+ for(let i=0;i<a.length;i++){let rejected=false;try{validateArtifact(...a.map((v,j)=>j===i?'legacy':v));}catch{rejected=true;}ok(rejected,'wrong artifact rejected');}
+ return n;
+}
+const exec=(cmd,args,cwd,env=process.env)=>{
+ const r=spawnSync(cmd,args,{cwd,env,stdio:'inherit'});if(r.error||r.status!==0)throw Error(cmd+' failed: '+(r.error?.message||r.status));
+};
+const git=(args,cwd)=>{const r=spawnSync('git',args,{cwd,encoding:'utf8'});if(r.status!==0)throw Error('git '+args.join(' ')+' failed');return r.stdout.trim();};
+const sha=b=>createHash('sha256').update(b).digest('hex');
+async function walk(dir){
+ const out=[];for(const name of (await readdir(dir)).sort()){
+  const p=join(dir,name),s=await lstat(p);if(s.isSymbolicLink())throw Error('Symlink rejected: '+p);
+  if(s.isDirectory())out.push(...await walk(p));else if(s.isFile())out.push(p);else throw Error('Unexpected asset: '+p);
+ }return out;
+}
+async function exists(p){try{await lstat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
+async function main(){
+ const root=await realpath(process.cwd());
+ if(!process.env.ARA_PREVIEW_CHECKOUT)throw Error('Set ARA_PREVIEW_CHECKOUT to a separate clean checkout of '+PREVIEW_SHA);
+ const preview=await realpath(resolve(process.env.ARA_PREVIEW_CHECKOUT));
+ if(preview===root||preview.startsWith(root+'/')||root.startsWith(preview+'/'))throw Error('Separate checkout required');
+ if(git(['rev-parse','HEAD'],preview)!==PREVIEW_SHA||git(['status','--porcelain'],preview))throw Error('Preview checkout must match pinned SHA and be clean');
+ const env={...process.env,WORKERS_CI_BRANCH:'fix/human-v2-android-pilot',CF_PAGES_BRANCH:'fix/human-v2-android-pilot'};
+ exec('npm',['run','build'],preview,env);
+ const source=join(preview,'dist/client'),ed=join(source,'video-editor');
+ const read=name=>readFile(join(ed,name),'utf8');
+ validateArtifact(...await Promise.all(['motion-shell.asset','motion-lab-ui.js','motion-offline-export.js','motion-assets.bundle.js'].map(read)));
+ if(git(['status','--porcelain'],preview))throw Error('Preview installer did not restore sources');
+ // The production server, app, account and payment bundles are built exclusively from this checkout.
+ exec('node',['scripts/build.mjs'],root);
+ const target=join(root,'dist/client'),stage=join(root,'dist/.video-beta-stage'),dest=join(target,'video-beta');
+ if(await exists(dest))throw Error('Existing beta path; refusing to overwrite');
+ await mkdir(stage,{recursive:false});
+ try{
+  for(const d of roots){const p=join(source,d);if(!await exists(p)){if(d==='video-editor')throw Error('Editor assets missing');continue;}await walk(p);await cp(p,join(stage,d),{recursive:true,errorOnExist:true,force:false});}
+  for(const f of styles){const p=join(source,f),s=await lstat(p);if(!s.isFile()||s.isSymbolicLink())throw Error('Invalid stylesheet');await cp(p,join(stage,f),{errorOnExist:true,force:false});}
+  const files=await walk(stage),inventory=[];
+  for(const p of files){
+   let b=await readFile(p);
+   if(['.js','.mjs','.css','.asset','.html','.json','.gltf'].includes(extname(p))){const before=b.toString('utf8'),after=rebaseStaticUrls(before);if(after!==before){await writeFile(p,after);b=Buffer.from(after);}}
+   if(b.length>25*1024*1024)throw Error('Cloudflare static file exceeds 25 MiB: '+p);
+   inventory.push({path:relative(stage,p),bytes:b.length,sha256:sha(b)});
+  }
+  const count=(await walk(target)).length+files.length+2;
+  if(count>20000)throw Error('Cloudflare Free static asset count exceeded: '+count);
+  const manifest=JSON.stringify({version:46,source:PREVIEW_SHA,files:inventory});
+  await writeFile(join(stage,'inventory.json'),manifest);
+  await writeFile(join(stage,'availability.json'),JSON.stringify({version:46,source:PREVIEW_SHA,profile:'experimental',inventorySha256:sha(manifest)}));
+  // Atomic directory rename: no availability marker until every asset passes.
+  await rename(stage,dest);
+  console.log('PASS staged V46 renderer assets:',files.length,'total static files:',count);
+ }finally{await rm(stage,{recursive:true,force:true});}
+}
+if(process.argv.includes('--self-test'))console.log('PASS '+fixtures()+' integration packaging assertions');
+else await main();
