@@ -21,7 +21,11 @@ export function speechWindow(beat,span){
  const m=matches[0],before=t.slice(0,m.index),after=t.slice(m.index+m[0].length);
  const verb=/(?:сказал[аи]?|спросил[аи]?|ответил[аи]?|прошептал[аи]?|произн[её]с(?:ла|ли)?|крикнул[аи]?|воскликнул[аи]?|заявил[аи]?)/i;
  if(!verb.test(before)&&!verb.test(after))return null;
- if(/(?:сказал[аи]?|спросил[аи]?|ответил[аи]?).{0,25}\b(?:что|чтобы)/i.test(before))return null;
+ // Require the quote to be adjacent to a reporting clause. Do not animate titles or indirect speech.
+ const lead=/(?:сказал[аи]?|спросил[аи]?|ответил[аи]?|прошептал[аи]?|произн[её]с(?:ла|ли)?|крикнул[аи]?|воскликнул[аи]?|заявил[аи]?)(?:\s+[а-яё-]+){0,2}\s*:\s*$/i;
+ const tail=/^\s*[,!?]?\s*[—–-]?\s*(?:сказал[аи]?|спросил[аи]?|ответил[аи]?|прошептал[аи]?|произн[её]с(?:ла|ли)?|крикнул[аи]?|воскликнул[аи]?|заявил[аи]?)/i;
+ if(!lead.test(before)&&!tail.test(after))return null;
+ if(/(?:сказал[аи]?|спросил[аи]?|ответил[аи]?)\s*,?\s+(?:что|чтобы)(?:\s|$)/i.test(before))return null;
  const start=span*(m.index+1)/t.length,end=span*(m.index+m[0].length-1)/t.length;
  return {start,end,text:m[1]||m[2]||m[3],speaker:0};
 }
@@ -128,6 +132,7 @@ import {speechWindow,actingVoice,explicitEmotion,gestureAt} from './vendor/ara-p
 const b=text=>({text,motions:['quaternius_ual1_idle_loop','auto']});
 for(const text of ['Мужчина задумался.','Женщина удивлённо посмотрела на него.','Он сказал, что уйдёт.','Он увидел вывеску «Вход».'])for(let i=0;i<60;i++){
  const v=actingVoice(b(text),i/30,2,.85);assert.equal(v.energy,0);assert.equal(v.speech.jaw,0);assert.deepEqual(v.speech.weights,{});}
+assert.equal(speechWindow(b('Он сказал, что увидел вывеску «Вход». '),3),null);
 const d=b('Мужчина сказал: «Привет!»');const w=speechWindow(d,3);assert.ok(w);assert.equal(actingVoice(d,0,3,.8).energy,0);assert.ok(actingVoice(d,(w.start+w.end)/2,3,.8).speech.active);
 const g=b('Затем он кивнул и указал рукой на дверь.');
 assert.equal(gestureAt(g,.3,2).kind,'nod');assert.equal(gestureAt(g,1.3,2).kind,'point');
