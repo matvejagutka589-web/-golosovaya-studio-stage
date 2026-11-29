@@ -83,11 +83,11 @@ export function createCinePost(T,r){
   return {mode:'direct',reason,triangles:r.info.render.triangles};
  }
  return {release,render(world,view,pilot,shot,w,h,enabled=true){
-  if(!enabled)return direct(world,view,'manual-off');
+  if(!enabled){release();return direct(world,view,'manual-off');}
   const gl=r.getContext();
   if(gl.isContextLost())throw Error('Ara WebGL context lost');
   if(disabled)return direct(world,view,disabled);
-  if(!postBudget(w,h,r.capabilities.maxTextureSize,Number(globalThis.navigator?.deviceMemory)||0))return direct(world,view,'mobile-budget');
+  if(!postBudget(w,h,r.capabilities.maxTextureSize,Number(globalThis.navigator?.deviceMemory)||0)){release();return direct(world,view,'mobile-budget');}
   if(!r.extensions.has('EXT_color_buffer_float'))return direct(world,view,'hdr-target-unsupported');
   const previous=r.debug.onShaderError;
   try{
@@ -119,8 +119,9 @@ patch(bridge,[
  ("const old=state;state=null;if(old)disposeScene(old.scene);","const old=state;state=null;if(old){old.post?.release();disposeScene(old.scene);}"),
  ("state={key,renderer:r,scene,camera,pilot,look,motions:","state={key,renderer:r,scene,camera,pilot,look,post:createCinePost(T,r),motions:"),
  ("releaseExportBuffers(w,h){r.setSize(w,h,false)}","releaseExportBuffers(w,h){state?.post?.release();r.setSize(w,h,false)}"),
- ("r.render(scene,camera);if(r.info.render.triangles<=0)throw Error('Ara pilot empty scene');","const post=w.post.render(scene,camera,pilot,shot,width,height,new URLSearchParams(location.search).get('post')!=='0');if(post.triangles<=0)throw Error('Ara pilot empty scene');"),
+ ("r.render(scene,camera);if(r.info.render.triangles<=0)throw Error('Ara pilot empty scene');","const post=w.lastPost=w.post.render(scene,camera,pilot,shot,width,height,new URLSearchParams(location.search).get('post')!=='0');if(post.triangles<=0)throw Error('Ara pilot empty scene');"),
  ("mode:'ara-pilot-v25-acting'","mode:'ara-pilot-v26-cine-post'"),
+ ("triangles:r.info.render.triangles,actors:","triangles:state?.lastPost?.triangles??r.info.render.triangles,post:state?.lastPost??null,actors:"),
  ("triangles:r.info.render.triangles};\n}","post,triangles:post.triangles};\n}")
 ])
 ui=root/'web/video-editor/motion-lab-ui.js'
