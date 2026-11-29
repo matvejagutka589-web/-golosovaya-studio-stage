@@ -1,5 +1,13 @@
 # Handoff
 
+## V46 camera hotfix 1 — physical 50-second export blocker
+
+- Owner screenshot shows "Ara V17: no camera position inside scene" with saved checkpoint 750/1500 (50-second export). Exact failing frame and actual environment/geometry unknown; screenshot proves checkpoint, not exact failure frame. Do not delete the existing checkpoint.
+- Original camera search reproduced the same error in a synthetic tight-room case where its front-facing candidate arc is outside legal bounds. Expanded search runs ONLY when ordinary non-preflight placement returns no candidate: full-circle angles, shorter distances, alternate heights, bounded FOV; same room/prop constraints and visibility checks. Alternate subject only if primary has no legal candidate, explicitly cameraAccepted=false. Truly impossible scene throws richer diagnostics; no fake valid pose, no 2D, no silent skip.
+- 12 source-level assertions PASS, including ordinary camera result equality, old error reproduction, legal placement, deterministic recovery, obstacle exclusion, impossible scene. Seven regression assertions added to preview build. Cache keys refreshed to ara-pilot-46-camera1 and UI label "ARA CINE V46 · исправление камеры 1". Export engine version 57, audit 46, and checkpoint schema unchanged to allow existing V46 checkpoint resume. Actual resume and full build/Cloudflare deployment NOT TESTED. Source checkpoint e6d0d8e. No production changes, no additional features.
+- Owner: reopen same preview URL/origin/profile after deployment, confirm new label, use "Продолжить сохранённый экспорт (750/1500 кадров)". Do not clear storage or discard checkpoint. If unavailable or fails, send new exact error screenshot; no promise of successful recovery until actual physical test. Launch remains blocked until long-video acceptance and remaining product checks.
+
+
 ## V46 — release candidate / feature freeze (2026-11-29)
 
 - Final agreed stage is acceptance, not another graphics feature. V45 renderer unchanged; V46 UI/QA schema, checkpoint version 57. Report separately counts actual speaker frames and frames where observed speech morph peak exceeds .025, validates counters on resume. New tests/ara-v46-acceptance.mjs checks 30–60 seconds, 30 FPS, complete frames/timeline, actual speech/motion, camera/pose/contact/target issues, profile, continuity, and marks approximate timing REVIEW. It is a technical JSON checker only, not authenticity, artistic, or commercial acceptance.
