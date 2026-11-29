@@ -13,12 +13,12 @@ export function chooseAraCamera(subjects,mode,phase,aspect,bounds,obstacles=[],o
   const hip=pair?mul(add(subjects[0].hip,subjects[1].hip),.5):s.hip;
   const target=pair?[h[0],Math.max(.75,(h[1]+hip[1])*.5-.13),h[2]]:[h[0],h[1]-(shot==='medium'?.30:.11),h[2]];
   const points=pair?subjects.flatMap(a=>[add(a.head,[0,.14,0]),add(a.hip,[-.23,0,0]),add(a.hip,[.23,0,0]),a.foot]):shot==='medium'?[add(h,[0,.12,0]),add(h,[-.30,-.4,0]),add(h,[.30,-.4,0]),hip]:[add(h,[0,.12,0]),add(h,[-.17,-.12,0]),add(h,[.17,-.12,0]),add(h,[0,-.32,0])];
-  const angles=opts.angle!==undefined?[opts.angle]:[0,.28,-.28,.55,-.55,.83,-.83,1.08,-1.08];
-  const fs=opts.fov!==undefined?[opts.fov]:pair?[58,66]:shot==='medium'?[44,52]:[35,43];
-  const ds=opts.distance!==undefined?[opts.distance]:pair?[3.0,3.55,4.1,4.65]:shot==='medium'?[1.55,1.95,2.35,2.75]:[1.05,1.32,1.60,1.90];
+  const angles=opts.rescue?Array.from({length:24},(_,i)=>i*Math.PI/12-Math.PI):opts.angle!==undefined?[opts.angle]:[0,.28,-.28,.55,-.55,.83,-.83,1.08,-1.08];
+  const fs=opts.rescue?[48,60,72,84]:opts.fov!==undefined?[opts.fov]:pair?[58,66]:shot==='medium'?[44,52]:[35,43];
+  const ds=opts.rescue?[.42,.60,.80,1.05,1.35,1.8,2.4,3.2,4.2]:opts.distance!==undefined?[opts.distance]:pair?[3.0,3.55,4.1,4.65]:shot==='medium'?[1.55,1.95,2.35,2.75]:[1.05,1.32,1.60,1.90];
   for(const angle of angles){const direction=[front[0]*Math.cos(angle)+front[2]*Math.sin(angle),0,front[2]*Math.cos(angle)-front[0]*Math.sin(angle)];
-   for(const fov of fs)for(const distance of ds){
-    const pos=add(target,[direction[0]*distance,shot==='wide'?.23:shot==='medium'?.24:.15,direction[2]*distance]);
+   for(const fov of fs)for(const distance of ds)for(const height of opts.rescue?[.15,.45,-.15,.75]:[shot==='wide'?.23:shot==='medium'?.24:.15]){
+    const pos=add(target,[direction[0]*distance,height,direction[2]*distance]);
     if(!inside(pos)||obstacles.some(box=>pos.every((v,i)=>v>=box.min[i]&&v<=box.max[i])))continue;
     const forward=norm(sub(target,pos)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
     const tan=Math.tan(fov*Math.PI/360);let extent=0,valid=true;
@@ -34,7 +34,16 @@ export function chooseAraCamera(subjects,mode,phase,aspect,bounds,obstacles=[],o
   }
  }
  if(!best&&opts.allowEmpty)return null;
- if(!best)throw Error('Ara V17: no camera position inside scene');
+ if(!best){
+  // The ordinary front-facing arc can be entirely outside a tight room. Only
+  // after it fails, search the full circle, shorter distances and safe heights.
+  // Reuse exactly the same wall/prop and visibility constraints; never fake PASS.
+  const rescue=chooseAraCamera(subjects,requested,phase,aspect,bounds,obstacles,{focus:idx,rescue:true,allowEmpty:true});
+  if(rescue)return {...rescue,cameraRescue:'expanded-search'};
+  const alternative=subjects.length===2?chooseAraCamera(subjects,'portrait',phase,aspect,bounds,obstacles,{focus:1-idx,rescue:true,allowEmpty:true}):null;
+  if(alternative)return {...alternative,accepted:false,cameraRescue:'alternate-subject'};
+  throw Error('Ara V46: no safe camera after expanded search; focus='+idx+' mode='+requested+' head='+JSON.stringify(s.head)+' bounds='+JSON.stringify(bounds)+' obstacles='+obstacles.length);
+ }
  return best;
 }
 
