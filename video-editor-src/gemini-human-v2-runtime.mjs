@@ -11,6 +11,13 @@ import propManifest from '../vendor/gemini/director-manifests/props.manifest.jso
 import interactions from '../vendor/gemini/director-manifests/interactions.manifest.json' with {type:'json'};
 
 export const PILOT_SCRIPT='Человек поднял голову, посмотрел прямо в камеру, моргнул, произнёс несколько слов и поднял правую руку. Затем он повернул плечи и сделал шаг вперёд.';
+export const SIX_SECOND_SCRIPT='Человек поднял голову, посмотрел прямо в камеру, моргнул и поднял правую руку. Затем повернул плечи и сделал шаг вперёд.';
+const ease=(x,a,b)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x);};
+export function sixSecondPilotAt(timeSec){
+ const t=Math.max(0,Math.min(6,Number(timeSec)||0));
+ const head=ease(t,.25,1.15),look=ease(t,.75,1.55),blinkIn=ease(t,1.55,1.72),blinkOut=1-ease(t,1.72,1.91),hand=ease(t,2.05,3.15)*(1-ease(t,3.65,4.15)),shoulders=ease(t,3.55,4.55),step=ease(t,4.35,5.8);
+ return {timeSec:t,identity:'anton',environment:'cozy-apartment',headPitch:-.16*head,gazeCamera:look,blink:Math.min(blinkIn,blinkOut),rightHand:hand,shoulderYaw:.30*shoulders,walkDistance:.62*step,pose:step>0?'walk':'idle',props:[]};
+}
 const selections={'motions:act_idle_stand':'idle_neutral_breath','motions:act_speak_gesture':'speech_talk_open','motions:act_turn_look':'hh_look_around_scan','motions:act_walk_steady':'loco_walk_casual','emotions:emo_calm_focused':'neutral','environments:env_domestic_living':'cozy-apartment'};
 
 function commandsFor(plan){

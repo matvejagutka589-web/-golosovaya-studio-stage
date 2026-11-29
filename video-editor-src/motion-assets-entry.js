@@ -20,12 +20,14 @@ import {cinemaLighting,filmFinish,actorMaterialProfile,reflectionProfile,probeCo
 import {buildArchitecture,drawArchitecturalDetails} from './studio-architecture.mjs';
 import {buildOutdoor,ambientPlan,drawAmbient,forestFloor,coniferTier} from './studio-outdoor.mjs';
 import {qualityProfile} from './studio-quality-profile.mjs';
+import {mountStudioEnvironment,applyStudioLighting} from '../vendor/gemini/environment-src/codex-adapter.mjs';
 
 /* CC0 models by Quaternius, converted by Ducz.CharacterCreator.
    Installed and verified by Docker build. All browser requests are same-origin. */
 const base='/studio-assets/';
 const outfits=['Male/Suit','Male/Casual_2','Male/Casual_Hoodie','Male/Worker','Male/Adventurer','Male/Beach','Female/Casual','Female/Formal','Female/Worker','Female/Adventurer'];
 const cache=new Map(),propCache=new Map(),loader=new GLTFLoader();
+const geminiEnvironments=new Map();
 let outfitPending=null,sceneryPending=null,outfitsReady=false,sceneryReady=false,world=null;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 const v=a=>new T.Vector3(...a);
@@ -544,6 +546,11 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   this.location=id;setWetness.value=0;this.lastLighting=null;this.scene.environment=this.env.texture;this.key.shadow.normalBias=.035;const era=this.lens.realisticPilot?this.lens.era||'default':'default';const setKey=id+(this.lens.realisticPilot?'|metric|'+era:'');this.lastSetKey=setKey;const profile=this.lightingFor(id),{look,drama}=profile;this.key.intensity=look.key*drama.key;this.hemi.intensity=look.hemi*drama.hemi;this.fill.intensity=look.fill*drama.fill;this.rim.intensity=look.rim*drama.rim;this.scene.environmentIntensity=drama.env;this.key.position.copy(v(drama.keyPos));this.key.target.position.set(0,1.05,-.3);this.fill.position.copy(v(drama.fillPos));this.rim.position.copy(v(drama.rimPos));this.practical.position.copy(v(drama.practicalPos));this.key.color.set(look.warm);this.fill.color.set(look.cool);this.rim.color.set(look.cool);this.renderer.toneMappingExposure=look.exposure;this.scene.fog.near=look.fog[0];this.scene.fog.far=look.fog[1];this.grade.uniforms.tint.value.set(...look.grade);this.grade.uniforms.saturation.value=look.sat;this.practical.intensity=look.practical?drama.practical:0;this.practical.color.set(look.practical||0xffffff);
   const g=this.grade.uniforms;g.filmContrast.value=1;g.backgroundGain.value=1;g.edge.value=.085;g.shadowTint.value.set(1,1,1);g.highlightTint.value.set(1,1,1);g.blurScale.value=1;g.filmGrain.value=0;g.filmShoulder.value=0;g.shadowLift.value=0;
   if(this.lens.realisticPilot){const p=profile.cinema,f=profile.finish;g.blurScale.value=f.blurScale;g.filmGrain.value=f.grain;g.filmShoulder.value=f.shoulder;g.shadowLift.value=f.shadowLift;g.aperture.value*=f.weather;this.key.intensity*=p.key;this.hemi.intensity*=p.hemi;this.fill.intensity*=p.fill;this.rim.intensity*=p.rim;this.scene.environmentIntensity*=p.env;this.renderer.toneMappingExposure*=p.exposure;this.key.position.copy(v(p.keyPos));this.rim.position.copy(v(p.rimPos));g.filmContrast.value=p.contrast;g.backgroundGain.value=p.background;g.edge.value=p.edge;g.shadowTint.value.set(...p.shadow);g.highlightTint.value.set(...p.highlight);const r=profile.reflection;this.lastLighting={...r,contacts:0};this.scene.environment=this.skyProbe(r.probe);this.scene.environmentIntensity*=r.environment;setWetness.value=r.wetness;this.key.shadow.normalBias=r.shadowBias;this.shadowExtent(r.shadowExtent);}else this.shadowExtent(5);
+  for(const env of geminiEnvironments.values())env.group.visible=env.id===id;
+  if(id==='cozy-apartment'){
+   let env=geminiEnvironments.get(id);if(!env){env=mountStudioEnvironment(this.scene,T,id,{isSoftwareGl:this.quality?.softwareRenderer,maxAnisotropy:2});geminiEnvironments.set(id,env);}
+   env.group.visible=true;applyStudioLighting(T,this.scene,{sun:this.key,hemi:this.hemi,fill:this.fill,interiorLamp:this.practical},env.materials,'clear',{isIndoor:true});this.renderer.toneMappingExposure=1.06;this.lastDetailCount=env.stats?.objects||env.group.children.length;this.staticRoot.clear();return;
+  }
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id,era)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.detailCounts.set(setKey,architectural?drawArchitecturalDetails(this,id,era):0);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
    const batch=this.instanceGroup(g);
@@ -553,11 +560,11 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   this.lastDetailCount=this.detailCounts.get(setKey)||0;const stage=this.sets.get(setKey);if(this.staticRoot.children[0]!==stage){this.staticRoot.clear();this.staticRoot.add(stage);}
  }
  actor(args){
-  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null}=args;
+  const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null,geminiPose=null}=args;
   const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=this.lens.humanV2?'human-v2/'+humanV2Identity(variant,castId):appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
-  const profile=performance(pose,t,p,seated,variant,c.realistic);if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]);c.chest.rotateZ(profile.torso[2]);}const beat=emotionalBeat(emotion,t,p,variant,speaking);
+  const profile=performance(pose,t,p,seated,variant,c.realistic);if(geminiPose?.rightHand>0){profile.hands[1]=[.38,1.30+.40*geminiPose.rightHand,.18];profile.grips[1]='relaxed';}if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]+(geminiPose?.headPitch||0)),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]+(geminiPose?.shoulderYaw||0));c.chest.rotateZ(profile.torso[2]);}const beat=emotionalBeat(emotion,t,p,variant,speaking);if(geminiPose?.blink>0)beat.blink=Math.max(beat.blink||0,geminiPose.blink);
   if(speaking&&Number.isFinite(speechOpen))beat.mouth=clamp(speechOpen)*.58;
   express(c,beat,gaze,emotion,t,variant);c.holder.updateMatrixWorld(true);
   // Place feet on the floor with a forward knee pole and lower hips to
@@ -660,3 +667,4 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
 }
 window.StudioAsset3D={version:14,setReferenceIK(enabled){referenceIK=!!enabled;},get photoMaterials(){return [...photoMaterials.keys()];},realisticAppearance,castDialogue,humanV2Identity,humanV2Ids,lookFor,narrativeMood,contactBeat,prepare,prepareRealistic,realisticReadyFor,realisticLoadState,prepareHumanV2,humanV2ReadyFor,humanV2LoadState,get ready(){return sceneryReady&&outfitsReady;},get realisticBaseReady(){return sceneryReady;},get realisticReady(){return lastRealisticRequest.length>0&&realisticReadyFor(lastRealisticRequest);},get humanV2Ready(){return lastHumanV2Request.length>0&&humanV2ReadyFor(lastHumanV2Request);},world(){if(!sceneryReady)throw Error('3D scenery is still loading');return world||(world=new World());},outfits,roles,choose};
 export {prepare};
+
