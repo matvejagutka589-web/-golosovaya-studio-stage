@@ -14,7 +14,7 @@
     "large-assets:verify": "node scripts/assemble-large-assets.mjs --verify-only",
     "large-assets:verify-production": "node scripts/check-production-large-assets.mjs",
     "build:integrated": "node scripts/build-integrated-beta.mjs",
-    "test:beta-integration": "node scripts/build-integrated-beta.mjs --self-test"
+    "test:beta-integration": "node scripts/build-integrated-beta.mjs --self-test && node tests/video-beta-integration.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1"
