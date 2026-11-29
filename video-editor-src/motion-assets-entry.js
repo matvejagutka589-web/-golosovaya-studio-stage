@@ -147,7 +147,7 @@ function evictionKeys(entries,limit){
 }
 function disposeCharacter(c){
  c.holder.removeFromParent();c.mixer.stopAllAction();c.mixer.uncacheRoot(c.root);
- for(const m of c.ownedMaterials)m.dispose();
+ for(const m of c.ownedMaterials)m.dispose();for(const geometry of c.ownedGeometries||[])geometry.dispose();
  const skeletons=new Set();c.root.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton)skeletons.add(o.skeleton);});
  for(const skeleton of skeletons)skeleton.dispose();
 }
@@ -167,12 +167,35 @@ function applySkinMicrodetail(material,profile,variant=0){
  material.customProgramCacheKey=()=> 'studio-actor-skin-v2-'+profile.kind+'-'+seed;
  material.needsUpdate=true;
 }
+// Human V2 has authored clothing and face materials; preserve them instead of Rocketbox wardrobe masks.
+function humanV2MaterialTuning(material,nodeName){
+ const n=String(nodeName||''),m=String(material.name||'');
+ if(!material.isMeshStandardMaterial)return;
+ if(/skin/i.test(m)){material.roughness=.62;material.metalness=0;material.envMapIntensity=.24;if(material.normalMap)material.normalScale.multiplyScalar(.55);}
+ else if(/shirt|trouser/i.test(m)){material.roughness=.84;material.metalness=0;material.envMapIntensity=.16;if(material.normalMap)material.normalScale.multiplyScalar(.65);}
+ else if(/cornea/i.test(n+' '+m)){material.envMapIntensity=.22;material.roughness=.10;}
+ else if(/iris|pupil|eye/i.test(n+' '+m)){material.envMapIntensity=.30;material.roughness=.34;material.metalness=0;}
+ else if(/hair/i.test(n+' '+m)){material.roughness=.55;material.envMapIntensity=.24;}
+}
+function humanV2GarmentOffset(nodeName){return /^HumanV2(?:Top|Trousers)(?:[._]\d+)?$/i.test(String(nodeName||''))?.003:0;}
+// Small reversible bind-space normal offset; not cloth simulation.
+function offsetHumanV2Garment(mesh,label,owned){
+ const offset=humanV2GarmentOffset(label),source=mesh.geometry;
+ if(!offset||!mesh.isSkinnedMesh||!source?.attributes?.position||!source.attributes.normal)return false;
+ const geometry=source.clone(),p=geometry.attributes.position,n=geometry.attributes.normal;
+ if(p.count!==n.count){geometry.dispose();return false;}
+ for(let i=0;i<p.count;i++){
+  const x=n.getX(i),y=n.getY(i),z=n.getZ(i),length=Math.hypot(x,y,z);
+  if(length>1e-6&&Number.isFinite(length))p.setXYZ(i,p.getX(i)+offset*x/length,p.getY(i)+offset*y/length,p.getZ(i)+offset*z/length);
+ }
+ p.needsUpdate=true;geometry.computeBoundingBox();geometry.computeBoundingSphere();mesh.geometry=geometry;owned.add(geometry);return true;
+}
 function makeCharacter(id,variant,wardrobe='original',appearance=null){
  const g=cache.get(id);if(!g)throw Error('Asset not ready '+id);
- const root=clone(g.scene),holder=new T.Group(),realistic=id.startsWith('pilot/')||id.startsWith('human-v2/');holder.add(root);
+ const root=clone(g.scene),holder=new T.Group(),humanV2=id.startsWith('human-v2/'),realistic=id.startsWith('pilot/')||humanV2;holder.add(root);
  const label=o=>(/^mesh_\d|_\d+$/.test(o.name)?o.parent?.name||o.name:o.name).replace(/\.\d+$/,'');
  let garmentChoice={style:'authored',visible:null,available:[]};
- if(realistic){
+ if(realistic&&!humanV2){
   const labels=[];root.traverse(o=>{if(o.isMesh)labels.push(label(o));});
   garmentChoice=selectGarments(labels,wardrobe,variant);
   if(garmentChoice.visible)root.traverse(o=>{if(o.isMesh&&garmentLabels.includes(label(o)))o.visible=garmentChoice.visible.includes(label(o));});
@@ -182,12 +205,12 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  if(!Number.isFinite(height)||height<.05)throw Error('Invalid character height '+id);
  root.position.y-=box.min.y;holder.scale.setScalar((appearance?.height??(1.73+(variant%5-2)*.035))/height);
  let skins=0,clothingMaterials=0,hairMaterials=0,materialDetail={cloth:0,skin:0,bump:0};
- const ownedMaterials=new Set(),materialVariants=new Map();let materialSlots=0;
+ const ownedMaterials=new Set(),ownedGeometries=new Set(),materialVariants=new Map();let materialSlots=0;
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
   // Exclude pack accessories (e.g. weapons) from civilian stories.
   if(/pistol|sword|gun|rifle/i.test(o.name)||/pistol|sword|gun|rifle/i.test(o.parent?.name||''))o.visible=false;
-  if(o.isSkinnedMesh)skins++;
-  const tweak=m=>{materialSlots++;const cacheKey=m.uuid+'|'+(realistic?label(o)+'|'+Number(o.visible)+'|'+Number(!!o.geometry?.attributes?.uv):'base');const existing=materialVariants.get(cacheKey);if(existing){clothingMaterials+=existing.clothing;hairMaterials+=existing.hair;for(const k of Object.keys(materialDetail))materialDetail[k]+=existing.detail[k];return existing.material;}const before={clothing:clothingMaterials,hair:hairMaterials,detail:{...materialDetail}};const c=m.clone();ownedMaterials.add(c);const remember=()=>{materialVariants.set(cacheKey,{material:c,clothing:clothingMaterials-before.clothing,hair:hairMaterials-before.hair,detail:Object.fromEntries(Object.keys(materialDetail).map(k=>[k,materialDetail[k]-before.detail[k]]))});return c;};if(c.isMeshStandardMaterial){if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv,c.name||m.name);if(p){materialDetail[p.kind]=(materialDetail[p.kind]||0)+1;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):p.roughness;c.metalness=p.metalness;c.envMapIntensity=p.env??c.envMapIntensity;if(p.alphaHash){c.alphaHash=true;c.transparent=false;c.depthWrite=true;c.alphaTest=.075;}if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}if(p.kind==='skin-head'||p.kind==='skin-body')applySkinMicrodetail(c,p,variant);}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}if(appearance&&isHairMesh(label(o))){c.color.multiply(new T.Color().setRGB(...hairTint(variant)));hairMaterials++;}}return remember();}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return remember();};
+  if(o.isSkinnedMesh)skins++;if(humanV2)offsetHumanV2Garment(o,label(o),ownedGeometries);
+  const tweak=m=>{materialSlots++;const cacheKey=m.uuid+'|'+(realistic?label(o)+'|'+Number(o.visible)+'|'+Number(!!o.geometry?.attributes?.uv):'base');const existing=materialVariants.get(cacheKey);if(existing){clothingMaterials+=existing.clothing;hairMaterials+=existing.hair;for(const k of Object.keys(materialDetail))materialDetail[k]+=existing.detail[k];return existing.material;}const before={clothing:clothingMaterials,hair:hairMaterials,detail:{...materialDetail}};const c=m.clone();ownedMaterials.add(c);const remember=()=>{materialVariants.set(cacheKey,{material:c,clothing:clothingMaterials-before.clothing,hair:hairMaterials-before.hair,detail:Object.fromEntries(Object.keys(materialDetail).map(k=>[k,materialDetail[k]-before.detail[k]]))});return c;};if(c.isMeshStandardMaterial){if(humanV2){humanV2MaterialTuning(c,label(o));return remember();}if(realistic){if(o.visible){const p=actorMaterialProfile(label(o),appearance?.family==='outdoor'?'park':'office',!!c.normalMap,!!o.geometry?.attributes?.uv,c.name||m.name);if(p){materialDetail[p.kind]=(materialDetail[p.kind]||0)+1;c.roughness=p.kind==='cloth'?Math.max(c.roughness,p.roughness):p.roughness;c.metalness=p.metalness;c.envMapIntensity=p.env??c.envMapIntensity;if(p.alphaHash){c.alphaHash=true;c.transparent=false;c.depthWrite=true;c.alphaTest=.075;}if(p.bump&&!c.bumpMap){actorFabric||=surface('fabric');c.bumpMap=actorFabric.bump;c.bumpScale=p.bump;materialDetail.bump++;}if(p.kind==='skin-head'||p.kind==='skin-body')applySkinMicrodetail(c,p,variant);}if(appearance&&isClothingMesh(label(o))){c.color.multiply(new T.Color().setRGB(...appearance.clothingTint));clothingMaterials++;}if(appearance&&isHairMesh(label(o))){c.color.multiply(new T.Color().setRGB(...hairTint(variant)));hairMaterials++;}}return remember();}c.roughness=.83;c.metalness=0;const tint=variant%3===1?0xe5eef8:variant%3===2?0xf8e8d8:0xffffff;c.color.multiply(new T.Color(tint));if(/cloth|shirt|jacket|pants|trouser|hood|suit/i.test(c.name||''))c.roughness=.94;}return remember();};
   o.material=Array.isArray(o.material)?o.material.map(tweak):tweak(o.material);
  }});
  if(!skins)throw Error('Cloned rig missing '+id);
@@ -197,7 +220,7 @@ function makeCharacter(id,variant,wardrobe='original',appearance=null){
  holder.updateMatrixWorld(true);const armAxis=realistic?anatomicalSign(holder.worldToLocal(arms[-1].upper.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(arms[1].upper.getWorldPosition(new T.Vector3())).x):1;const legAxis=realistic?anatomicalSign(holder.worldToLocal(legs[-1].hand.getWorldPosition(new T.Vector3())).x,holder.worldToLocal(legs[1].hand.getWorldPosition(new T.Vector3())).x):1;const hipRest=hip?.getWorldPosition(new T.Vector3())||new T.Vector3();const footRest={};for(const side of [-1,1]){const foot=legs[side].hand;footRest[side]={y:clamp(foot.getWorldPosition(new T.Vector3()).y,.045,.16),q:foot.getWorldQuaternion(new T.Quaternion())};}
  const morphEntries=morphs.map(mesh=>({mesh,entries:Object.entries(mesh.morphTargetDictionary)}));
  const headRest=head?{p:head.getWorldPosition(new T.Vector3()),q:head.getWorldQuaternion(new T.Quaternion())}:null,chestRest=chest?{p:chest.getWorldPosition(new T.Vector3()),q:chest.getWorldQuaternion(new T.Quaternion())}:null;
- return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,ownedMaterials,materialSlots,lastUsed:-1,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,morphEntries,shoulders,footRest,hipRest,actions:new Map()};
+ return {id,realistic,appearance,garmentChoice,clothingMaterials,hairMaterials,materialDetail,ownedMaterials,ownedGeometries,materialSlots,lastUsed:-1,armAxis,legAxis,headRest,chestRest,holder,root,mixer,clips,arms,legs,head,hip,chest,fingers,coverage,rest,morphs,morphEntries,shoulders,footRest,hipRest,actions:new Map()};
 }
 function action(c,name){
  if(!c.actions.has(name)){const clip=c.clips.get(name)||c.clips.get('Idle');c.actions.set(name,c.mixer.clipAction(clip));}
@@ -549,7 +572,7 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
   for(const env of geminiEnvironments.values())env.group.visible=env.id===id;
   if(id==='cozy-apartment'){
    let env=geminiEnvironments.get(id);if(!env){env=mountStudioEnvironment(this.scene,T,id,{isSoftwareGl:this.quality?.softwareRenderer,maxAnisotropy:2});geminiEnvironments.set(id,env);}
-   env.group.visible=true;applyStudioLighting(T,this.scene,{sun:this.key,hemi:this.hemi,fill:this.fill,interiorLamp:this.practical},env.materials,'clear',{isIndoor:true});this.renderer.toneMappingExposure=1.06;this.lastDetailCount=env.stats?.objects||env.group.children.length;this.staticRoot.clear();return;
+   env.group.visible=true;applyStudioLighting(T,this.scene,{sun:this.key,hemi:this.hemi,fill:this.fill,interiorLamp:this.practical},env.materials,'clear',{isIndoor:true});this.renderer.toneMappingExposure=1.02;if(this.lens.humanV2){g.filmGrain.value=0;g.edge.value=.025;g.blurScale.value=.40;g.aperture.value*=.55;this.key.intensity*=.88;this.fill.intensity*=1.18;this.rim.intensity*=.65;}this.lastDetailCount=env.stats?.objects||env.group.children.length;this.staticRoot.clear();return;
   }
   if(!this.sets.has(setKey)){const g=new T.Group();this.dest=g;const architectural=this.lens.realisticPilot&&(buildArchitecture(this,id,era)||buildOutdoor(this,id));if(!architectural){build();this.dress(id);const details=sceneDressing(id);for(const x of details.models)this.prop(x.name,x.p,x.size,x.yaw);for(const x of details.shapes)this.draw(x.type,x.p,x.size,x.color,x.yaw);}this.detailCounts.set(setKey,architectural?drawArchitecturalDetails(this,id,era):0);this.dest=this.dynamicRoot;
    // Merge repeated static primitives into instanced batches by geometry/material.
@@ -561,7 +584,7 @@ const groups=new Map();for(const o of g.children){if(o.matrixAutoUpdate)o.update
  }
  actor(args){
   const {x=0,z=0,yaw=0,variant=0,pose='idle',t=0,p=.5,target=null,targets=null,prop=null,seated=false,contactSide=1,distance=0,interaction=null,emotion='neutral',gaze=null,speaking=false,speechOpen=null,castId=null,contactGrip=null,contactDirection=null,geminiPose=null}=args;
-  const appearance=this.lens.realisticPilot?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=this.lens.humanV2?'human-v2/'+humanV2Identity(variant,castId):appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
+  const appearance=this.lens.realisticPilot&&!this.lens.humanV2?periodWardrobe(variant,this.location,this.lens.era||'default',castId):null,id=this.lens.humanV2?'human-v2/'+humanV2Identity(variant,castId):appearance?'pilot/'+appearance.id:choose(this.location,variant,pose),wardrobe=appearance?.wardrobe||'original',key=id+'|'+variant+'|'+wardrobe+'|'+(appearance?.family||'')+'|'+(appearance?.era||'')+'|'+(appearance?.role||'')+'|'+(appearance?.hat||'')+'|'+(appearance?.neck||'')+'|'+this.ordinal++;
   let c=this.characters.get(key);if(!c){c=makeCharacter(id,variant,wardrobe,appearance);this.characters.set(key,c);this.frameStats.actorAllocations++;}else this.frameStats.actorReuses++;c.lastUsed=this.frameStats.frames;c.used=true;this.dynamicRoot.add(c.holder);
   c.holder.position.set(x,0,z);c.holder.rotation.y=yaw;animate(c,pose,t,p,distance,speaking,emotion);if(c.realistic)normalizeRootMotion(c,x,z,yaw);
   const profile=performance(pose,t,p,seated,variant,c.realistic);if(geminiPose?.rightHand>0){profile.hands[1]=[.38,1.30+.40*geminiPose.rightHand,.18];profile.grips[1]='relaxed';}if(c.head)c.head.rotation.setFromQuaternion(c.head.quaternion),c.head.rotateX(profile.head[0]+(geminiPose?.headPitch||0)),c.head.rotateY(profile.head[1]),c.head.rotateZ(profile.head[2]);if(c.chest){c.chest.rotateX(profile.torso[0]);c.chest.rotateY(profile.torso[1]+(geminiPose?.shoulderYaw||0));c.chest.rotateZ(profile.torso[2]);}const beat=emotionalBeat(emotion,t,p,variant,speaking);if(geminiPose?.blink>0)beat.blink=Math.max(beat.blink||0,geminiPose.blink);

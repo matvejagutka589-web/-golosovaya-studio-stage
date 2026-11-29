@@ -1,5 +1,12 @@
 # QA report
 
+## Human V2 visual pass 1 (2026-11-29)
+
+- Owner delivered six-second 720x1280 30fps WebM with 180 frames from isolated `67df800` preview. Physical export succeeded; visible clothing defects, noisy skin, eyes and framing remain. Artistic quality NOT accepted.
+- Candidate isolates Human V2 authored materials from Rocketbox material/wardrobe logic, reduces skin noise and post grain, adds a reversible 3 mm normal offset to cloned skinned garment shells (not a geometry rebuild or cloth simulation), tunes eye reflection, and pulls camera out to show the forward step. Gaze targets actual camera position; eye rotation is not independently implemented. Original GLBs unchanged.
+- Parameter checks and JS parse PASS in connector environment. Full npm suite, deployment, physical retest and visual improvement NOT TESTED. Stable production untouched. Garment cut/weight defects may still need Blender-level correction; do not claim clothing fixed until actual rendered inspection.
+
+
 ## Android pilot export world routing (2026-11-29)
 
 - Owner screenshot from isolated `254926e` preview: genuine Human V2 character and Gemini apartment visible on Android (preview first frame observed, full motion not verified). WebM preflight FAIL with `3D scenery is still loading`. Root cause: `MotionOfflineExport.assertRenderer` queried legacy `world()` even for the Gemini pilot. Fixed shared export-world selection for preflight, export metrics and buffer cleanup; recovery skips legacy scenery only for the marked pilot. Renderer gate still rejects fallback, missing pilot proof and absent character. Changed script cache keys.

@@ -61,3 +61,19 @@ assert.equal(exportMock.MotionOfflineExport.assertRenderer({...pilotEngine,optio
 world.characters.clear();
 assert.throws(()=>exportMock.MotionOfflineExport.assertRenderer(pilotEngine),/не отрисовал персонажа/);
 console.log('PASS pilot export renderer gate with mocked worlds; no WebGL claim.');
+
+const visualStart=assetSource.indexOf('function humanV2MaterialTuning('),visualEnd=assetSource.indexOf('function makeCharacter(');
+const visualCtx=vm.createContext({});
+vm.runInContext(assetSource.slice(visualStart,visualEnd)+'\n globalThis.tune=humanV2MaterialTuning;globalThis.offset=humanV2GarmentOffset;',visualCtx);
+assert.equal(visualCtx.offset('HumanV2Top'),.003);
+assert.equal(visualCtx.offset('HumanV2Trousers.001'),.003);
+assert.equal(visualCtx.offset('HumanV2Body'),0);
+assert.equal(visualCtx.offset('HumanV2Hair'),0);
+const skin={name:'mh_skin',isMeshStandardMaterial:true};visualCtx.tune(skin,'HumanV2Body');assert.equal(skin.roughness,.62);
+const eye={name:'human_v2_cornea',isMeshStandardMaterial:true};visualCtx.tune(eye,'HumanV2CorneaL');assert.equal(eye.envMapIntensity,.22);
+const cameraStart=renderSource.indexOf('function humanV2PilotCamera('),cameraEnd=renderSource.indexOf('function render(engine,seconds)',cameraStart);
+const visualCamera=vm.createContext({smooth:x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}});
+vm.runInContext(renderSource.slice(cameraStart,cameraEnd)+'\n globalThis.camera=humanV2PilotCamera;',visualCamera);
+const close=visualCamera.camera({},0,{walkDistance:0}),wide=visualCamera.camera({},6,{walkDistance:.62});
+assert.equal(wide.kind,'full-body');assert.ok(wide.eye[2]-wide.target[2]>close.eye[2]-close.target[2]);assert.ok(wide.target[1]<close.target[1]);
+console.log('PASS Human V2 visual candidate parameters (no rendered quality claim).');
