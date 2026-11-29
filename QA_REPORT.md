@@ -1,5 +1,11 @@
 # QA report
 
+## Ara Cine V35 — hair and skin surface refinement (2026-11-29)
+
+- V35 tags the attached MakeHuman hair root, refines visible skin/hair PBR materials, reduces excessive hair reflections, bounds skin normal strength, and supplies two optional deterministic 64x64 roughness maps only where authored roughness maps are absent and UVs exist. Preserves original albedo, normal/alpha textures, transparency, rig and geometry. Maximum additional raw texture data 32 KiB excluding mipmaps. No new dependencies or paid resources. Per-episode report includes material and map counts.
+- V35: 23 source-level numerical/mock-material assertions PASS; three new bridge anchors checked against previous source and expected full chain count 67. Actual full build, GPU image, Android and artistic acceptance NOT TESTED. No new hair strands or skin geometry, no subsurface scattering. V32–V35 remain unverified visually; last confirmed phone export V31 (219 frames, no measured narration mouth violations, 29 missing pointing-target frames). Production unchanged. Code checkpoint b38991c. Next V36 lighting; V37 continuity; V38 physical acceptance.
+
+
 ## Ara Cine V31 — cumulative QA checkpoint (2026-11-29)
 
 - Last physically confirmed owner export remains V24: 219 frames at 30 FPS, four episodes; owner reported folded pose, missing point gesture, weak surprise and unwanted narration lip movement. V25 adds conservative explicit-quotation speech gating, ordered gestures and reactions. V26 adds optional HDR grade/depth blur with direct 3D fallback. V29 adds geometric camera critic and sparse pixel statistics. V30 adds bounded bone-height correction and target-aware head/arm adjustments, not foot IK. V31 measures actual jaw/viseme morph weights of both actors per frame and reports checked, unavailable and silent-mouth violation frames; validates checkpoint counter consistency. No new paid resources. HumanForge and Spark remain separate experiments and are not active in this preview.
