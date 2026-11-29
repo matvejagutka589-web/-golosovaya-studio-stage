@@ -1,5 +1,12 @@
 # Changelog
 
+## V44 — action-aware direction and montage
+
+- Replaces mechanical 2.7-second shot subdivision with semantic coverage. Travel holds a wide tracking request; explicit hand actions hold medium coverage; direct speech keeps the speaker through the quote, with optional listener shot only after the quote when adequate time remains; explicit emotion requests portrait coverage. For other scenes respects explicit mode, with restrained establishing/medium variation in auto. Uses V42 quote windows and V43 emotion events, validates quote boundaries, retains five-pose camera selection, obstacle checks, framing critique, fallback camera, and V40 graphics. Angle preference is a soft scoring bias, not a guaranteed 180-degree continuity rule. Wide and medium requests may still fall back when geometry prevents them.
+- Executed 125 assertions using reconstructed V22/V29/V37/V39/V44 camera planner, actual camera candidate math, V41/V42.2 speech and V43 emotion modules: PASS. Tests include varied episode lengths, uninterrupted coverage, gesture and travel requests, quote/listener timing, invalid quote range fallback, five-pose synthetic geometry. This is not real model rendering or artistic validation. Full installer expected 84 bridge patches, installed build/npm test/Cloudflare dry-run/deployment/physical Android NOT TESTED. Source checkpoint fbe7e65. No production or paid-service changes.
+- V43 and V44 implemented in code, not accepted visually. Two remaining agreed stages: V45 final bounded visual pass and V46 launch acceptance. Verify the same V40 scenario in V44 before merging; compare gesture framing, walking, speech, reactions and actual camera cuts. Do not claim public beta readiness until V46 gates pass.
+
+
 ## V43 — bounded acting upgrade, release scope frozen
 
 - Owner agreed to finish four remaining major stages V43 acting, V44 direction/editing, V45 final visual improvements, V46 launch acceptance. Do not keep adding versions without visual evidence. Public beta and first paying customers are goals, not confirmed readiness.
