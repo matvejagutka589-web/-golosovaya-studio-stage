@@ -19,9 +19,9 @@ patch(export,[
  ("if(p.speechProof.some(v=>v.violation))b.silentMouthViolationFrames++;","if(p.speechProof.some(v=>v.violation))b.silentMouthViolationFrames++;if(p.speaker!==null){b.speakingFrames++;if(p.speechProof[p.speaker].peak>.025)b.activeMouthFrames++;}")
 ])
 ui=root/'web/video-editor/motion-lab-ui.js'
-patch(ui,[("ARA CINE V45 · финальный визуальный тест","ARA CINE V46 · исправление камеры 1"),("url.searchParams.set('v','45');","url.searchParams.set('v','46');")])
-s=ui.read_text().replace('ara-pilot-45','ara-pilot-46-camera1').replace('golosovaya-ara-v45-','golosovaya-ara-v46-').replace('ara-v45-qa-','ara-v46-qa-');ui.write_text(s)
-html=root/'web/video-editor/index.html';html.write_text(html.read_text().replace('ara-pilot-45','ara-pilot-46-camera1'))
+patch(ui,[("ARA CINE V45 · финальный визуальный тест","ARA CINE V46 · исправление камеры 2"),("url.searchParams.set('v','45');","url.searchParams.set('v','46');")])
+s=ui.read_text().replace('ara-pilot-45','ara-pilot-46-camera2').replace('golosovaya-ara-v45-','golosovaya-ara-v46-').replace('ara-v45-qa-','ara-v46-qa-');ui.write_text(s)
+html=root/'web/video-editor/index.html';html.write_text(html.read_text().replace('ara-pilot-45','ara-pilot-46-camera2'))
 parent=root/'web/video-workspace.js';parent.write_text(parent.read_text().replace('araPilot=1&v=45','araPilot=1&v=46'))
 for p in [ui,export]:subprocess.run(['node','--check',str(p)],check=True)
 subprocess.run(['node','tests/ara-v46-acceptance.mjs'],check=True)
@@ -45,3 +45,5 @@ ok(failed,'truly impossible scene still rejected');
 console.log('PASS V46 camera recovery '+n+' synthetic checks; real scene NOT TESTED');
 '''
 subprocess.run(['node','--input-type=module','-e',test],check=True)
+
+subprocess.run(['node','tests/ara-v46-outdoor-camera.mjs'],check=True)
