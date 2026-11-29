@@ -52,8 +52,8 @@ render();""")
     new="E.prototype.draw=function(t){if(this.options.plan?.araPilot===true)return draw.call(this,t);if(['3d','asset3d'].includes(this.options.characterStyle))"
     if w.count(old)!=1:raise SystemExit('Ara 3D dispatch anchor mismatch')
     wrapper.write_text(w.replace(old,new,1))
-    s=s.replace('ARA PILOT V2','ARA PILOT V4').replace('golosovaya-ara-pilot-v2','golosovaya-ara-pilot-v4')
-    s=s.replace('motion-assets.bundle.js?v=ara-pilot-2','motion-assets.bundle.js?v=ara-pilot-4')
+    s=s.replace('ARA PILOT V2','ARA PILOT V5').replace('golosovaya-ara-pilot-v2','golosovaya-ara-pilot-v5')
+    s=s.replace('motion-assets.bundle.js?v=ara-pilot-2','motion-assets.bundle.js?v=ara-pilot-5')
     # Publish ready/error status and the actual duration instead of the initial 18s label.
     replace("if(window.StudioAsset3D?.araPilotReady?.())return true;",
         "if(window.StudioAsset3D?.araPilotReady?.()){setStatus('Ara: модели готовы. Экспорт WebM доступен.');return true;}")
@@ -63,8 +63,8 @@ render();""")
     html=root/'web/video-editor/index.html'
     h=html.read_text()
     if h.count('motion-lab-ui.js?v=ara-pilot-1')!=1:raise SystemExit('Ara HTML cache anchor mismatch')
-    html.write_text(h.replace('?v=ara-pilot-1','?v=ara-pilot-4').replace('motion-3d.js?v=humanv2-visual-1','motion-3d.js?v=ara-pilot-4'))
-    print('PASS: dedicated Ara route, isolated draft storage, fixed 6s setup, cache version 4; Ara dispatch precedes legacy renderer')
+    html.write_text(h.replace('?v=ara-pilot-1','?v=ara-pilot-5').replace('motion-3d.js?v=humanv2-visual-1','motion-3d.js?v=ara-pilot-5'))
+    print('PASS: dedicated Ara route, isolated draft storage, fixed 6s setup, cache version 5; Ara dispatch precedes legacy renderer')
 
 if __name__=='__main__':
     apply(Path.cwd())
