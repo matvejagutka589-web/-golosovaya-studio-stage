@@ -1,5 +1,12 @@
 # Handoff
 
+## Ara Cine V34 — garment clearance (2026-11-29)
+
+- Owner physically confirmed V31: 219/219 frames, 219 HDR post frames, no measured silent-mouth violations or missing speech proof, 29 target-missing frames in pointing episode, 6 critic warning frames. Visual assessment about 4.9/10, skin/clothing intersections and plastic-looking hair remain. V32–V34 physical acceptance NOT TESTED.
+- V34 adjusts opaque cloth vertices in bind geometry only when nearby skin surface normals and bone weights agree, with a maximum 12 mm offset. No skin deletion, no change to rig, indices, UVs, morph targets or animation. Per-actor report records eligible/adjusted vertex counts. Ten synthetic numerical cases PASS in JS; five new bridge markers checked against prior patches; full 64-anchor chain and actual two GLB invariant tests scheduled in preview installer, NOT TESTED locally. Visual clipping reduction is NOT TESTED; deep and pose-dependent intersections may remain. No cloth physics. Production unchanged. Code checkpoint 3ddab39.
+- Next: V35 hair and skin appearance; validate physical Android export before production merge.
+
+
 ## Ara Cine V31 — cumulative QA checkpoint (2026-11-29)
 
 - Last physically confirmed owner export remains V24: 219 frames at 30 FPS, four episodes; owner reported folded pose, missing point gesture, weak surprise and unwanted narration lip movement. V25 adds conservative explicit-quotation speech gating, ordered gestures and reactions. V26 adds optional HDR grade/depth blur with direct 3D fallback. V29 adds geometric camera critic and sparse pixel statistics. V30 adds bounded bone-height correction and target-aware head/arm adjustments, not foot IK. V31 measures actual jaw/viseme morph weights of both actors per frame and reports checked, unavailable and silent-mouth violation frames; validates checkpoint counter consistency. No new paid resources. HumanForge and Spark remain separate experiments and are not active in this preview.
