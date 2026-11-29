@@ -1,5 +1,12 @@
 # Handoff
 
+## V42 — validated word-time import
+
+- Added preview SRT/JSON timing import: JSON accepts {words:[{word,start,end}]} or an array (seconds), verifies ordered nonoverlapping word ranges, script and episode token equality, duration and minimum episode span. Single-word SRT uses supplied timing directly; multi-word SRT and waveform retain V41 approximate interpolation. No claim of acoustic verification. Retimes cuts and existing V41 word-driven gestures/quote windows. New voice upload clears stale timing in preview, word-import markers persist in local drafts. V40 graphics retained.
+- Investigation: existing Voice Studio has phrase cues and SRT download; Edge read-aloud requests sentence boundaries and disables word boundaries, ignores metadata, and downstream PCM transformations may alter timestamps. Existing /api/align requires Pro and configured external service; no paid resource or production change made. Automatic extraction of word timings remains NOT IMPLEMENTED. Import does not generate timestamps itself or verify that supplied times correspond to audio.
+- 12 timing/validation fixtures PASS, source anchor presence checked; installed build, Cloudflare and Android NOT TESTED. Source checkpoint 391e646. For acceptance, load original voice, then matching SRT or word JSON, recalculate and export. Compare same V40 scenario; report sync.method must be imported-word-timestamps for supplied word-level map. Without word map, synchronization remains approximate. Do not advance graphics on unverified sync.
+
+
 ## V41 — synchronize scene timing to narration
 
 - Owner physically validated V40: 627/627 frames, 20.9s, 8 episodes, two walking episodes with 67 and 45 measured moving frames, final door remaining effectively zero, zero silent-mouth violations and unavailable speech frames. Owner reports visual improvement, but sound/scene action timing mismatch. Uploaded WebM VP8 starts at 0 and Opus at -0.007s (codec preroll); no evidence of a large constant start offset. Timeline and gesture allocation were previously proportional to text length, not speech timing.
