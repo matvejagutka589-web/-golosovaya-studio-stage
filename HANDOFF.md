@@ -1,5 +1,10 @@
 # Handoff
 
+## External CC0 wardrobe pilot (2026-11-29)
+
+- Owner rejected procedural clothing and requested importing real ready-made resources. Imported original CharacterCreator shirt, jeans and boots data, pinned upstream commit 852e48f316b90a0937234886630e4fb4cdfd1f78. Each binary Git blob SHA equals upstream. Upstream LICENSE-NOTES explicitly dedicates exported GLBs to CC0; no upstream GPL source code included. Original 40 GLBs untouched. Build now derives Anton LOD0/1 with actual imported meshes, UVs and embedded base-color textures. Maps exact 53 bone names and rigid bind matrices; preserves original skeleton/animations/face morphs, conservative clearance and skin masking. Uses base garment geometry (upstream optional custom morphs not applied). Tested transform against real Anton LOD1; LOD0 and serialization gated by build. No cloth simulation or guaranteed fit. Full npm suite, deploy, physical WebGL and visual quality NOT TESTED; do not merge. Other characters, external animations and new body candidates remain pending.
+
+
 ## Anton independent tailoring candidate (2026-11-29)
 
 - Previous skin-derived outfit was rejected by owner. Replaced it with independent parametric loft meshes for torso, sleeves, collar, cuffs, waist, trousers, boots, soles, placket and buttons. Generated smooth ring surfaces, hem return lips, restrained folds, independent materials and normalized four-weight transfer from actual skin samples. Masked covered underlying body triangles, not painted as garments. Modern and historical-inspired outfits are built separately at both LODs; only modern is wired into pilot. Smoothed face shading normals across UV seams, preserved identity and 7 original face morph channels, added fine scalp ridge geometry and pilot eye tracking/blink. Anton requests LOD0 for facial morphs; mobile memory/quality requires physical verification.
