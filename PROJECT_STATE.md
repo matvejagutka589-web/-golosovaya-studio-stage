@@ -1,5 +1,10 @@
 # Текущее состояние проекта
 
+## Ara V9 — MakeHuman skin/eye materials and deterministic gaze (2026-11-29)
+
+- Owner V8 physical export confirmed voiced 720p/30fps. V9 optional archive `ara-v9-materials.zip` SHA-256 `2478be8acdab0bf21a31b525eb44d187e2cccba3be83bb69252f01b9c85101c9`: original Aksel skin normal map 1024×1024 and two Bobby_03 iris maps 512×512; exact three source hashes verified against supplied MakeHuman SHA list; source manifest labels CC0. Original skin albedo retained, normal strength .16; eye colors hazel/amber chosen for visual contrast. UV atlas visually compared; GPU mapping/skin shading and independent source license verification NOT TESTED. Added bounded deterministic eye bone rotations, temporal speech-energy smoothing and restrained mouth smile; no phoneme or gaze-target tracking claim. V8 hair and V7 audio code retained. Added four-rig regression and pinned archive intake, not run in remote checkout yet. Full npm/Cloudflare and Android QA NOT TESTED. V8 remains when archive absent; production untouched. No hand/wardrobe or environment changes in this stage.
+
+
 Обновлено: 2026-11-27 UTC. Ветка: `unified-cloudflare`. Исходная точка аудита: `64cb88e`.
 
 ## Восстановленный контекст
