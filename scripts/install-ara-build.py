@@ -3,7 +3,7 @@ import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, zipfile
 ROOT=pathlib.Path.cwd().resolve()
 ZIP_SHA='63ce75be00f81d325d9e4404d28d1226edde42cec903d0ad43d11e4e343b9562'
 BRANCH='fix/human-v2-android-pilot'
-FILES=['scripts/build.mjs','video-editor-src/motion-assets-entry.js','web/video-editor/motion-engine.js','web/video-editor/motion-lab-ui.js','web/video-editor/motion-offline-export.js','worker/index.js','web/video-editor/index.html','web/video-editor/motion-3d.js','web/video-workspace.js']
+FILES=['scripts/build.mjs','video-editor-src/motion-assets-entry.js','web/video-editor/motion-engine.js','web/video-editor/motion-lab-ui.js','web/video-editor/motion-offline-export.js','worker/index.js','web/video-editor/index.html','web/video-editor/motion-3d.js','web/video-workspace.js','web/video-editor/ara-director-v14.js']
 archive=pathlib.Path(sys.argv[1]).resolve()
 if hashlib.sha256(archive.read_bytes()).hexdigest()!=ZIP_SHA:raise SystemExit('Ara ZIP SHA-256 mismatch; refusing to install')
 with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     def check_bridge_chain(broken=False):
         source=(ROOT/'scripts/ara-v15-bridge.mjs').read_text()
         total=0
-        for version in range(16,25):
+        for version in range(16,26):
             prefix='ara-v' if version<22 else 'ara-cine-v'
             code=(ROOT/f'scripts/{prefix}{version}-runtime.py').read_text()
             for call in ast.walk(ast.parse(code)):
@@ -64,9 +64,9 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
                         raise ValueError(f'V{version}: bridge anchor count {count}: {before[:180]}')
                     source=source.replace(before,after,1)
                     total+=1
-        if total!=28:
+        if total!=34:
             raise ValueError(f'Unexpected bridge patch count: {total}')
-        for marker in ("mode:'ara-pilot-v24-cine'","frameCineV22(T,w,local,span","applyProceduralGesture(T,actor.root,kind,at,span)"):
+        for marker in ("mode:'ara-pilot-v25-acting'","frameCineV22(T,w,local,span","performGesture(T,actor,beat,at,span)"):
             if marker not in source:
                 raise ValueError('Missing V24 bridge marker '+marker)
         return source
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     generated_path=tmp/'bridge-preflight.mjs'
     generated_path.write_text(generated)
     run('node','--check',str(generated_path))
-    print('[ARA BUILD] PASS 28 bridge replacements and V22 negative regression',flush=True)
+    print('[ARA BUILD] PASS 34 bridge replacements and V22 negative regression',flush=True)
     run(sys.executable,str(p),str(ROOT),'--check')
     backups={f:(ROOT/f).read_bytes() for f in FILES}
     dest=ROOT/'vendor/ara-pilot'
@@ -140,6 +140,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         run(sys.executable,'scripts/ara-cine-v24-runtime.py')
         if all((ROOT/f'ara-v13-environments-{i:02}.zip').exists() for i in range(1,4)):
             run('node','tests/ara-cine-v24.mjs')
+        run(sys.executable,'scripts/ara-cine-v25-runtime.py')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
