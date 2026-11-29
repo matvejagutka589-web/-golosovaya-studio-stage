@@ -37,7 +37,51 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         if s.count(guard)!=1:raise SystemExit('Unexpected installer guard')
         s=s.replace(guard,'# CI: source hashes and preview branch checked',1)
     p.write_text(s)
-    def run(*args):subprocess.run(args,cwd=ROOT,check=True)
+    def run(*args):
+        print('[ARA BUILD] START', ' '.join(map(str,args)),flush=True)
+        try:
+            subprocess.run(args,cwd=ROOT,check=True)
+        except subprocess.CalledProcessError as exc:
+            print('[ARA BUILD] FAIL', ' '.join(map(str,args)), 'exit',exc.returncode,flush=True)
+            raise
+        print('[ARA BUILD] PASS', ' '.join(map(str,args)),flush=True)
+    # Catch exact bridge anchor regressions before installing the large payload.
+    import ast
+    def check_bridge_chain(broken=False):
+        source=(ROOT/'scripts/ara-v15-bridge.mjs').read_text()
+        total=0
+        for version in range(16,25):
+            prefix='ara-v' if version<22 else 'ara-cine-v'
+            code=(ROOT/f'scripts/{prefix}{version}-runtime.py').read_text()
+            for call in ast.walk(ast.parse(code)):
+                if not (isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id=='patch' and len(call.args)==2 and isinstance(call.args[0],ast.Name) and call.args[0].id=='bridge'):
+                    continue
+                for before,after in ast.literal_eval(call.args[1]):
+                    if broken and version==22:
+                        before=before.replace('phase,cameraMode,pilot.env);','phase,cameraMode);')
+                    count=source.count(before)
+                    if count!=1:
+                        raise ValueError(f'V{version}: bridge anchor count {count}: {before[:180]}')
+                    source=source.replace(before,after,1)
+                    total+=1
+        if total!=28:
+            raise ValueError(f'Unexpected bridge patch count: {total}')
+        for marker in ("mode:'ara-pilot-v24-cine'","frameCineV22(T,w,local,span","applyProceduralGesture(T,actor.root,kind,at,span)"):
+            if marker not in source:
+                raise ValueError('Missing V24 bridge marker '+marker)
+        return source
+    generated=check_bridge_chain()
+    try:
+        check_bridge_chain(broken=True)
+    except ValueError as exc:
+        if not str(exc).startswith('V22: bridge anchor count 0:'):
+            raise
+    else:
+        raise ValueError('V22 negative regression unexpectedly passed')
+    generated_path=tmp/'bridge-preflight.mjs'
+    generated_path.write_text(generated)
+    run('node','--check',str(generated_path))
+    print('[ARA BUILD] PASS 28 bridge replacements and V22 negative regression',flush=True)
     run(sys.executable,str(p),str(ROOT),'--check')
     backups={f:(ROOT/f).read_bytes() for f in FILES}
     dest=ROOT/'vendor/ara-pilot'
