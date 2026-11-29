@@ -1,5 +1,13 @@
 # Handoff
 
+## V43 — bounded acting upgrade, release scope frozen
+
+- Owner agreed to finish four remaining major stages V43 acting, V44 direction/editing, V45 final visual improvements, V46 launch acceptance. Do not keep adding versions without visual evidence. Public beta and first paying customers are goals, not confirmed readiness.
+- V43 parses explicit ordered emotional actions in narration, excludes quoted or negated expressions, conservatively skips a later change of grammatical subject, times transitions to available audio word map (otherwise text proportion). Smooth transitions, limited hold and release; same-location emotion carries by cast identity across cuts and role reversal. Blends existing V31 face profiles, preserves separate jaw/viseme speech gate. No new geometry, lighting, motions, or additional gaze system. Not full natural-language subject resolution. Existing V40 navigation and V42 timing remain.
+- 132 source-level expression assertions PASS on composed V25/V33/V43 face functions, plus mock morph application preserving silent mouth and actual speech. Three new bridge anchors checked against earlier source; expected full chain 83, not fully replayed. Full npm tests, Cloudflare dry-run, actual model animation, deployment and physical Android NOT TESTED. Source checkpoint 08cd451. Production unchanged; no paid resources.
+- Acceptance: same V40 scenario and audio, confirm V43 UI; inspect fear-to-smile reaction, emotional continuity after role reversal, dialogue and existing walking/pointing. If visual regression, retain V40 profile and isolate V43. Proceed to V44 only after visual comparison or keep changes experimental. V46 requires actual mobile 30–60s renders, account/project/export checks, licenses and readiness gates before enabling sales.
+
+
 ## V42.2 — individual word articulation and WAV verification
 
 - Uses individual supplied/estimated word intervals within explicit quoted speech to build viseme cues; closes articulation during gaps and non-dialogue. Preserves fallback when valid word intervals are absent, existing V40 graphics and movement. Per-word phonemes remain interpolated, not acoustically aligned. Mastered/processed audio is downgraded to phrase cues rather than provider-word accuracy solely on equal sample counts. Preview installer restores timing module and producer sources. Source checkpoint 352ecc9.
