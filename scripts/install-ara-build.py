@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     try:
         run(sys.executable,str(p),str(ROOT))
         run(sys.executable,'scripts/ara-preview-ui-fix.py')
+        run(sys.executable,'scripts/ara-v4-runtime.py')
+        run('node','tests/ara-pose-v4.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
         run('node','--check','web/video-editor/motion-3d.js')
         run('node','tests/ara-preview-dispatch.mjs')

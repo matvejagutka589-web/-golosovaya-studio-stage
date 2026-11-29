@@ -1,5 +1,10 @@
 # QA report
 
+## Ara V4 — bind-pose calibration and cinematography (2026-11-29)
+
+- V3 physical Android video: 720x1280/30fps/6s/180 unique frames, artistic FAIL. Actual source/target bind poses inspected: source arms horizontal, Ara arms already bent/down; world delta transfer double-applied the arm bend. V4 adds direction and palm-plane calibration of 12 bones using measured common source bind vectors from the four clips. Finger and toe authored local pose retained; no mesh edits. Local actual Three.js GLTFLoader test on all 4 Ara GLBs: 976 sampled poses across 4 clips and 4 models/LODs; positive wrist lateral separation >0.05 m and foot spread <0.60 m for standing clips, <0.71 m for walk; deterministic seek. This is not a collision, foot-lock or visual test. For athletic-man LOD1 min Idle wrist side -0.115 -> +0.298 m; standing max foot separation 0.750 -> 0.587 m. Added actual-loader regression in preview build. V4 adjusts furniture placement, omits school chairs, lowers exposure/light intensities, enables shadows, widens two-shot and adds two portrait cuts. GPU performance, framing and artistic quality NOT TESTED. Archive pinned and original binary hashes unchanged; reviewed runtime overrides hashed after original archive validation. Stable production untouched.
+
+
 ## Ara V3 renderer dispatch repair — 2026-11-29
 
 - Physical screenshot confirmed V2 UI and fixed input but black canvas with legacy `3D scenery is still loading`. Root cause found in actual `motion-3d.js`: its prototype wrapper intercepts all asset3d draws before the patched MotionEngine.draw Ara branch. Preview post-install patch now forwards Ara plans to the core draw first, leaves all legacy plans unchanged, backs up the extra source file, bumps JS cache versions and sets correct six-second timeline label. Added a mock dispatch regression test and syntax gate. Pinned ZIP and its source hashes unchanged. Full cloud build and physical visual QA NOT TESTED. Production unchanged.
