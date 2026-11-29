@@ -1,5 +1,11 @@
 # Changelog
 
+## Ara Cine V36 — scene-local cinematic light (2026-11-29)
+
+- Reuses existing three directional lights, hemisphere light and HDR environment. For interiors, fixed side key based on authored character slot yaw and original light side, opposite-side fill and back rim, bounded intensities and shadow bias; outdoors preserves authored directions. No extra shadow map, render pass or dependency. Per-episode report stores actual selected light settings. Does not implement volumetric scattering. V26 postprocessing retained.
+- V36 source module numerical tests: 81 assertions PASS, three new bridge anchors checked against V35, expected full installer chain 70. Actual npm test, full Cloudflare build, GPU and physical Android acceptance NOT TESTED. No artistic score improvement claimed. Last confirmed phone export V31, 219 frames. Production unchanged; code checkpoint 7ace303. Next V37 character continuity and V38 physical acceptance.
+
+
 ## Ara Cine V35 — hair and skin surface refinement (2026-11-29)
 
 - V35 tags the attached MakeHuman hair root, refines visible skin/hair PBR materials, reduces excessive hair reflections, bounds skin normal strength, and supplies two optional deterministic 64x64 roughness maps only where authored roughness maps are absent and UVs exist. Preserves original albedo, normal/alpha textures, transparency, rig and geometry. Maximum additional raw texture data 32 KiB excluding mipmaps. No new dependencies or paid resources. Per-episode report includes material and map counts.
