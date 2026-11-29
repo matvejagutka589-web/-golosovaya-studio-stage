@@ -14,7 +14,7 @@ cam=vendor/'runtime/camera-v17.mjs';cam.write_bytes((root/'scripts/ara-cine-v22-
 bridge=vendor/'runtime/studio-bridge.mjs'
 patch(bridge,[
  ("import {frameAraV17} from './camera-v17.mjs';","import {frameCineV22} from './cine-v22.mjs';"),
- ("pilot.drawAt(local,energy,phase,span,{speech,emotion});const shot=frameAraV17(T,camera,pilot.actors,phase,cameraMode);","""const poseAt=at=>{
+ ("pilot.drawAt(local,energy,phase,span,{speech,emotion});const shot=frameAraV17(T,camera,pilot.actors,phase,cameraMode,pilot.env);","""const poseAt=at=>{
   const global=beat?beat.start+at:at;
   const e=.2*(engine.speechOpenAt(Math.max(0,global-.04))||0)+.6*(engine.speechOpenAt(global)||0)+.2*(engine.speechOpenAt(Math.min(total,global+.04))||0);
   pilot.drawAt(at,e,Math.max(0,Math.min(6,at/span*6)),span,{speech:sampleAraVisemes(timeline,global,e),emotion});
