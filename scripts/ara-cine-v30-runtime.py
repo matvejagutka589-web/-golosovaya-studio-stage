@@ -24,7 +24,7 @@ export function turnForTravel(rest,goal,weight){
  const u=Math.max(0,Math.min(1,weight));return rest+angleDelta(rest,goal)*u*u*(3-2*u);
 }
 export function contactAllowed(motion,text){
- return !/run|jog|jump|hop|dance|crouch|sit|kneel|fall|lie|roll|swim|climb|sneak|bow/i.test(String(motion||''))&&!/подпрыг|прыгнул|прыгнула|упал|упала|присел|присела|сел[а]?\\s|л[её]г|поклони|танцев/i.test(String(text||''));
+ return !/run|jog|jump|hop|dance|crouch|sit|kneel|fall|lie|roll|swim|climb|sneak|bow/i.test(String(motion||''))&&!/подпрыг|прыгнул|прыгнула|упал|упала|присел|присела|(?:^|[^а-яё])(?:сел[а]?|л[её]г(?:ла)?)(?=$|[^а-яё])|поклони|танцев/i.test(String(text||''));
 }
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 function worldPoint(T,root,name){return root.getObjectByName(name)?.getWorldPosition(new T.Vector3())||null;}
@@ -133,7 +133,7 @@ for p in [module,bridge,travel,export]:subprocess.run(['node','--check',str(p)],
 test=r'''import {supportOffset,angleDelta,turnToward,turnForTravel,contactAllowed} from './vendor/ara-pilot/runtime/physical-v30.mjs';
 function check(){
  const near=(a,b)=>Math.abs(a-b)<1e-8;
- const rows=[near(supportOffset(.05,-.02),.07),near(supportOffset(.05,.25,true),-.045),near(supportOffset(.05,-.25),.08),supportOffset(.05,.054)===0,supportOffset(NaN,.1)===0,near(angleDelta(Math.PI-.1,-Math.PI+.1),.2),near(turnToward(0,2,1),.45),near(turnForTravel(.2,1.5,0),.2),near(turnForTravel(.2,1.5,1),1.5),contactAllowed('quaternius_ual1_walk_loop','Он идёт'),!contactAllowed('cmu_run','Он бежит'),!contactAllowed('idle','Она подпрыгнула')];
+ const rows=[near(supportOffset(.05,-.02),.07),near(supportOffset(.05,.25,true),-.045),near(supportOffset(.05,-.25),.08),supportOffset(.05,.054)===0,supportOffset(NaN,.1)===0,near(angleDelta(Math.PI-.1,-Math.PI+.1),.2),near(turnToward(0,2,1),.45),near(turnForTravel(.2,1.5,0),.2),near(turnForTravel(.2,1.5,1),1.5),contactAllowed('quaternius_ual1_walk_loop','Он идёт'),!contactAllowed('cmu_run','Он бежит'),!contactAllowed('idle','Она подпрыгнула'),!contactAllowed('idle','Он сел.'),contactAllowed('idle','Коллега посмотрел на него.')];
  if(rows.some(x=>!x))throw Error('V30 logic test failed at '+rows.findIndex(x=>!x));return rows.length;
 }
 console.log('PASS V30 '+check()+' math/eligibility tests; no actual rig or GPU validation');'''
