@@ -1,5 +1,12 @@
 # Changelog
 
+## Ara Cine V37 — cross-cut continuity (2026-11-29)
+
+- V37 replays planar route planning from the first contiguous beat in the same environment with the same two actor identities, including reordered cast. Each current scene uses a deterministic X/Z/yaw starting pose and its existing travel solver; independent of previous frame render order, without retaining additional loaded scenes. A location or cast change resets continuity. Y calibration, skeletal pose continuity and contact choreography are not solved. Adds preference for a shared wide establishing frame in eligible interaction beats and bounded listener head gaze during explicit conversation. Mouth gate unchanged. QA records per-beat start and last measured actor positions.
+- 11 source logic fixtures PASS; mock-route replay for identity permutation, cache and direct seek PASS. Four new bridge replacements checked against previous patches; expected full installer chain 74. Actual GLB travel replay, GPU, full npm/Cloudflare build and Android NOT TESTED. Last physical acceptance V31. No production merge or paid resources. Code checkpoint c2206f4.
+- Next V38: stop accumulating features; verify physical phone export for short original regression and a 30–60 second multi-episode film. Compare actor IDs and X/Z endpoints across same-location cuts, silent-mouth violations, target alignment, garment report, and artistic quality. Do not claim 8/10 until visually accepted.
+
+
 ## Ara Cine V36 — scene-local cinematic light (2026-11-29)
 
 - Reuses existing three directional lights, hemisphere light and HDR environment. For interiors, fixed side key based on authored character slot yaw and original light side, opposite-side fill and back rim, bounded intensities and shadow bias; outdoors preserves authored directions. No extra shadow map, render pass or dependency. Per-episode report stores actual selected light settings. Does not implement volumetric scattering. V26 postprocessing retained.
