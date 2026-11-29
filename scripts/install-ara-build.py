@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     def check_bridge_chain(broken=False):
         source=(ROOT/'scripts/ara-v15-bridge.mjs').read_text()
         total=0
-        for version in [*range(16,27),29,30,31,32]:
+        for version in [*range(16,27),29,30,31,32,33]:
             prefix='ara-v' if version<22 else 'ara-cine-v'
             code=(ROOT/f'scripts/{prefix}{version}-runtime.py').read_text()
             for call in ast.walk(ast.parse(code)):
@@ -64,11 +64,11 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
                         raise ValueError(f'V{version}: bridge anchor count {count}: {before[:180]}')
                     source=source.replace(before,after,1)
                     total+=1
-        if total!=58:
+        if total!=59:
             raise ValueError(f'Unexpected bridge patch count: {total}')
-        for marker in ("mode:'ara-pilot-v32-objects'","frameCineV22(T,w,local,span","performGesture(T,actor,beat,at,span)","w.lastPost=w.post.render("):
+        for marker in ("mode:'ara-pilot-v33-emotion'","frameCineV22(T,w,local,span","performGesture(T,actor,beat,at,span)","w.lastPost=w.post.render("):
             if marker not in source:
-                raise ValueError('Missing V32 bridge marker '+marker)
+                raise ValueError('Missing V33 bridge marker '+marker)
         return source
     generated=check_bridge_chain()
     try:
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
     generated_path=tmp/'bridge-preflight.mjs'
     generated_path.write_text(generated)
     run('node','--check',str(generated_path))
-    print('[ARA BUILD] PASS 58 bridge replacements and V22 negative regression',flush=True)
+    print('[ARA BUILD] PASS 59 bridge replacements and V22 negative regression',flush=True)
     run(sys.executable,str(p),str(ROOT),'--check')
     backups={f:(ROOT/f).read_bytes() for f in FILES}
     dest=ROOT/'vendor/ara-pilot'
@@ -146,6 +146,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         run(sys.executable,'scripts/ara-cine-v30-runtime.py')
         run(sys.executable,'scripts/ara-cine-v31-runtime.py')
         run(sys.executable,'scripts/ara-cine-v32-runtime.py')
+        run(sys.executable,'scripts/ara-cine-v33-runtime.py')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
