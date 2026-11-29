@@ -9,6 +9,30 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   let waiting = null;
   let queued = null;
   let requestId = 0;
+  const betaRequested=new URLSearchParams(location.search).get('videoBeta')==='1';
+  const betaLink=document.getElementById('video-beta-link');
+  const availability=fetch('/video-beta/availability.json',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)}).then(async r=>{
+    if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))return false;
+    const v=await r.json();return v.version===46&&v.source==='f7a49f5d9409481d3f5d76ead2e47d552216ceb9'&&v.profile==='experimental'&&/^[a-f0-9]{64}$/.test(v.inventorySha256||'');
+  }).catch(()=>false);
+  availability.then(ok=>{
+    if(!betaLink||!ok)return;
+    const url=new URL(location.href);
+    if(betaRequested){url.searchParams.delete('videoBeta');betaLink.textContent='Открыть обычную видеостудию';}
+    else url.searchParams.set('videoBeta','1');
+    betaLink.href=url.href;betaLink.hidden=false;
+  });
+  let opening=false;
+  function openFrame(){
+    if(frame.hasAttribute('src')||opening)return;
+    if(!betaRequested){frame.src='/video-editor/';return;}
+    opening=true;
+    availability.then(ok=>{
+      frame.src=ok?'/video-beta/video-editor/?araPilot=1&v=46&look45=1&fix=2':'/video-editor/';
+      if(ok)frame.title='Реалистичный 3D — экспериментальная бета V46';
+      else note('Экспериментальная студия пока недоступна. Открыта обычная студия.');
+    }).finally(()=>{opening=false;});
+  }
 
   function note(text) {
     status.textContent = text;
@@ -74,7 +98,7 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   return {
     show(isVisible) {
       visible = isVisible;
-      if (visible && !frame.hasAttribute('src')) frame.src = '/video-editor/';
+      if (visible) openFrame();
       if (ready) post({type: 'video-visibility', visible});
     },
     narrationReady(take, audio) {
