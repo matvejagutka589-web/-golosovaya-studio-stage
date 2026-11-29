@@ -1,5 +1,10 @@
 # QA report
 
+## Ara V3 renderer dispatch repair — 2026-11-29
+
+- Physical screenshot confirmed V2 UI and fixed input but black canvas with legacy `3D scenery is still loading`. Root cause found in actual `motion-3d.js`: its prototype wrapper intercepts all asset3d draws before the patched MotionEngine.draw Ara branch. Preview post-install patch now forwards Ara plans to the core draw first, leaves all legacy plans unchanged, backs up the extra source file, bumps JS cache versions and sets correct six-second timeline label. Added a mock dispatch regression test and syntax gate. Pinned ZIP and its source hashes unchanged. Full cloud build and physical visual QA NOT TESTED. Production unchanged.
+
+
 ## Ara dedicated preview entry — 2026-11-29
 
 - Owner screenshot showed restored 18-second legacy scene and `3D scenery is still loading`; Ara fixed six-second gate was not active. Kept pinned ZIP unchanged and added a post-install UI patch on preview build only. Explicit `?araPilot=1` now automatically sets Human V2/Ara, exact fixed script, 6s, 720p; isolates IndexedDB, skips old automatic draft restoration, disables edits/imports of fixed pilot inputs, marks the UI ARA PILOT V2, and changes cache versions. This is a silent fixed test, not arbitrary scenario generation. Build syntax gate and existing npm tests retained. Remote asset URL could not be independently inspected; physical render, new build and publication NOT TESTED. No changes to production branch.
