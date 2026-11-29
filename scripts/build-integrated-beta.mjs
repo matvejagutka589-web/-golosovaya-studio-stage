@@ -36,6 +36,7 @@ const exec=(cmd,args,cwd,env=process.env)=>{
 const git=(args,cwd)=>{const r=spawnSync('git',args,{cwd,encoding:'utf8'});if(r.status!==0)throw Error('git '+args.join(' ')+' failed');return r.stdout.trim();};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 async function walk(dir){
+ const rootStat=await lstat(dir);if(!rootStat.isDirectory()||rootStat.isSymbolicLink())throw Error('Invalid asset directory: '+dir);
  const out=[];for(const name of (await readdir(dir)).sort()){
   const p=join(dir,name),s=await lstat(p);if(s.isSymbolicLink())throw Error('Symlink rejected: '+p);
   if(s.isDirectory())out.push(...await walk(p));else if(s.isFile())out.push(p);else throw Error('Unexpected asset: '+p);
@@ -75,7 +76,10 @@ async function main(){
   await writeFile(join(stage,'inventory.json'),manifest);
   await writeFile(join(stage,'availability.json'),JSON.stringify({version:46,source:PREVIEW_SHA,profile:'experimental',inventorySha256:sha(manifest)}));
   // Atomic directory rename: no availability marker until every asset passes.
+  const shellPath=join(target,'studio-shell.asset'),shell=await readFile(shellPath,'utf8'),anchor='id="video-beta-link"';
+  if(shell.split(anchor).length!==2)throw Error('Missing beta entry anchor');
   await rename(stage,dest);
+  await writeFile(shellPath,shell.replace(anchor,anchor+' data-beta-source="'+PREVIEW_SHA+'"'));
   console.log('PASS staged V46 renderer assets:',files.length,'total static files:',count);
  }finally{await rm(stage,{recursive:true,force:true});}
 }
