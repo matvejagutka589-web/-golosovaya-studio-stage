@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run test:beta-integration && npm test && node scripts/build-integrated-beta.mjs",
+    "build": "npm run test:beta-integration && npm test && node scripts/build-integrated-beta.mjs && node scripts/verify-integrated-release.mjs --built",
     "build:video-assets": "node scripts/build-video-assets.mjs",
     "dev": "node scripts/dev.mjs",
     "cloudflare:check": "npm run build && wrangler deploy --dry-run",
