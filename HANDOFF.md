@@ -1,5 +1,10 @@
 # Handoff
 
+## Ara V7 — real Voice Studio input and Opus packet clock (2026-11-29)
+
+- V6 owner screenshot: `Ara: incomplete audio timeline`. Exact device packets unavailable. V7 removes fixed demo WAV playback/export and fixed script restrictions; uses actual chosen voice/clone WAV/MP3 via existing same-origin `video-import` bridge or user file, with duration 6–60s. Parent iframe opts into Ara when root query araPilot=1; standalone links to working Voice Studio. No new provider or paid API, no cross-origin voice transfer. Preview synthesis/auth may be disabled, so download/upload is supported. One scene, two actors, one narrator; audio-energy jaw movement is approximate, not phoneme lip sync or speaker diarization. Opus timestamps rebuilt from packet TOC durations, one final flush, pre-skip and trailing discard padding; strict total-samples validation remains. Regression tests added; device packets, actual browser encoding, cloud build, physical audio QA NOT TESTED. Original binaries and production branch unchanged.
+
+
 ## Ara V6 — preview audio and explicit voiced export (2026-11-29)
 
 - V5 Workers preview build succeeded; owner reported no sound without providing V5 video. Original mono 6s WAV independently inspected locally: mean -20.5 dBFS, peak -5.4 dBFS. V5 only inserted speech in offline mux; start/stop preview used user voiceAudio, which is intentionally absent for fixed pilot. V6 attaches a separate native Audio element to pilot preview, seeks with preview, pauses on stop, uses audio clock while playing, provides direct WAV check and a native video player for finished WebM, explicit voiced/silent filenames and status, disables legacy real-time recorder and server MP4 buttons for pilot, bumps caches and draft namespace. Existing Opus encoder/mux unchanged. Exact cause of user's exported file (if any) unknown until actual V5/V6 file inspected; new build and device playback NOT TESTED. Main branch unchanged.
