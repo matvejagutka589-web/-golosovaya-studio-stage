@@ -1,5 +1,11 @@
 # Handoff
 
+## Android pilot export world routing (2026-11-29)
+
+- Owner screenshot from isolated `254926e` preview: genuine Human V2 character and Gemini apartment visible on Android (preview first frame observed, full motion not verified). WebM preflight FAIL with `3D scenery is still loading`. Root cause: `MotionOfflineExport.assertRenderer` queried legacy `world()` even for the Gemini pilot. Fixed shared export-world selection for preflight, export metrics and buffer cleanup; recovery skips legacy scenery only for the marked pilot. Renderer gate still rejects fallback, missing pilot proof and absent character. Changed script cache keys.
+- Six mocked-world cases PASS, JS syntax of two changed modules PASS. Full suite and physical export NOT TESTED. Clothing distortion, skin noise and gaze remain visually defective; no artistic PASS. Production untouched; no GLB changes.
+
+
 ## Isolated Android render QA preview (2026-11-29)
 
 - Cloudflare build log for `d03b926`: npm run build PASS; `wrangler preview` FAIL because the configuration had no `previews` block. Added preview-only configuration with no D1/KV bindings and a static editor/asset allowlist; account, payments, conversion, proxy APIs and all mutation methods blocked in the preview. Production settings unchanged. Use the preview URL from Cloudflare deployment details, opening `/video-editor/` directly without login. No new paid resources.

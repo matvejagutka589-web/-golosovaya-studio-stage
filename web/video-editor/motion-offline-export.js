@@ -29,10 +29,19 @@ function mux(chunks,{width,height,fps=30,codec='vp8'}){
  // Unknown-size Segment is valid WebM. Blob avoids copying the entire movie again.
  return new Blob([header,uint(0x18538067),bytes(0x01,255,255,255,255,255,255,255),info,tracks,...clusters],{type:'video/webm'});
 }
+function exportWorld(options){
+ if(options?.characterStyle!=='asset3d')return null;
+ const api=window.StudioAsset3D;
+ if(options.humanV2===true&&options.plan?.geminiHumanV2Pilot===true){
+  if(typeof api?.humanV2PilotWorld!=='function'||typeof window.GeminiHumanV2?.sixSecondPilotAt!=='function')throw Error('Gemini pilot world unavailable');
+  return api.humanV2PilotWorld();
+ }
+ return api?.world();
+}
 function assertRenderer(engine){
  const style=engine.options?.characterStyle,expected=style==='asset3d'?'three-asset-v1':style==='3d'?'webgl-3d-v1':null;
  if(expected&&engine._rendererUsed!==expected)throw Error('3D-рендерер переключился или недоступен: '+String(engine._rendererUsed||'unknown'));
- if(style==='asset3d'&&engine.options.realisticPilot){const world=window.StudioAsset3D?.world();if(!world||!world.lens?.realisticPilot||![...world.characters.values()].some(c=>c.used&&c.realistic))throw Error('Реалистичный рендерер не отрисовал персонажа');}
+ if(style==='asset3d'&&engine.options.realisticPilot){const world=exportWorld(engine.options);if(engine.options.humanV2===true&&engine.options.plan?.geminiHumanV2Pilot===true&&(!world?.lens?.humanV2||engine._geminiPilotProof?.renderer!=='three-human-v2'||engine._geminiPilotProof?.identity!=='anton'))throw Error('Human V2 pilot frame identity not verified');if(!world||!world.lens?.realisticPilot||![...world.characters.values()].some(c=>c.used&&c.realistic))throw Error('Реалистичный рендерер не отрисовал персонажа');}
  return expected;
 }
 // Backpressure instead of forcing encoder synchronization every six frames.
@@ -132,7 +141,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
  let monitor;
  const check=()=>{if(cancelled())throw Error('Экспорт отменён');if(failure)throw failure;};
  try{
-  if(engine.options)engine.options.offlineExport=true;const world=engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.realisticBaseReady?window.StudioAsset3D.world():null,software3D=/swiftshader|llvmpipe|software|lavapipe/i.test(String(world?.rendererName||''));monitor=window.MotionQuality?.frameMonitor?.({batchSize:8,sampleEvery:software3D?30:1,totalFrames:count});encoder.configure(config);engine.setResolution(width,height);
+  if(engine.options)engine.options.offlineExport=true;const world=exportWorld(engine.options),software3D=/swiftshader|llvmpipe|software|lavapipe/i.test(String(world?.rendererName||''));monitor=window.MotionQuality?.frameMonitor?.({batchSize:8,sampleEvery:software3D?30:1,totalFrames:count});encoder.configure(config);engine.setResolution(width,height);
   const qualityReport=()=>mergeQuality(resume?.quality,monitor?.report()||null);
   if((resume||onCheckpoint)&&!monitor)throw Error('Для восстановления необходим контроль кадров');
   for(let i=startFrame;i<count;i++){
@@ -162,7 +171,7 @@ async function render(engine,{duration,width=720,fps=30,diagnostic=false,onProgr
   if(blob.size>32*1024*1024)throw Error('Видео превышает лимит конвертации');
   const rendererProfile=world?.profileSnapshot?.()||null,memoryEnd=performance.memory?.usedJSHeapSize||null;
   chunks.length=0;return {blob,count,width,height,fps,codec,quality:qualityReport(),metrics:{...metrics,wallMs:performance.now()-started,bytes:blob.size,rendererProfile,memoryStart,memoryEnd,memoryDelta:memoryStart!==null&&memoryEnd!==null?memoryEnd-memoryStart:null}};
- }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();if(engine.options)engine.options.offlineExport=original.offlineExport;engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'&&window.StudioAsset3D?.realisticBaseReady){try{window.StudioAsset3D.world().releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
+ }finally{chunks.length=0;if(encoder.state!=='closed')encoder.close();if(engine.options)engine.options.offlineExport=original.offlineExport;engine.setResolution(original.width,original.height);if(engine.options?.characterStyle==='asset3d'){try{exportWorld(engine.options)?.releaseExportBuffers?.(original.width,original.height);}catch(cleanupError){console.warn('3D buffer cleanup:',cleanupError.message);}}}
 }
 window.MotionOfflineExport={version:33,checkpointVersion,validateResume,mergeQuality,recoverComplete,render,mux,assertRenderer,drainQueue,queueLimit,exportSpec,boundedFlush,codecCandidates,selectEncoder};
 })();
