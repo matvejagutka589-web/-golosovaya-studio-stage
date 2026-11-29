@@ -52,7 +52,7 @@ window.AraDirectorV14=(function araDirectorFactory(){
    const pose=sem.pose||s.pose||'idle',dialogue=sem.dialogue||null;let motion=actionClips[pose];
    if(['gesture','whisper'].includes(pose)||(!motion&&dialogue&&pose!=='listen'))motion='auto';
    if(!motion){motion='auto';warnings.push('Нет проверенной постановки действия «'+pose+'»: выбран разговор/ожидание.');}
-   if(moveWarnings.has(pose))warnings.push('Движение на месте; перемещение по локации ещё не реализовано.');
+   if(moveWarnings.has(pose))warnings.push(pose==='turn'?'Поворот пока на месте.':'Перемещение по свободной прямой при наличии места; контакт стоп и сложные маршруты ещё не реализованы.');
    if(sem.group||sem.pair)warnings.push('Массовое действие или контакт между героями пока не исполняется.');
    if(motion!=='auto'&&!motionSet.has(motion))throw Error('Недоступный клип '+motion);
    const partnerMotion=dialogue||['gesture','explain','argue','whisper'].includes(pose)?'auto':'quaternius_ual1_idle_loop';
