@@ -162,6 +162,7 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         run(sys.executable,'scripts/ara-cine-v43-runtime.py')
         run(sys.executable,'scripts/ara-cine-v44-runtime.py')
         run(sys.executable,'scripts/ara-cine-v45-runtime.py')
+        run(sys.executable,'scripts/ara-v46-release-qa.py')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
