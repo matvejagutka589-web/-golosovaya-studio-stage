@@ -1,5 +1,11 @@
 # Handoff
 
+## V46 build fix — stale realistic renderer test contract
+
+- Cloudflare build a3dc5af9 on b27ba1b: dependency install, 47 integration assertions, hydration fixture, verified hydration of 22 models, and 18 production test suites through video-editor-reliability passed. First failure: tests/realistic-loader.mjs expected version:14 while the actual StudioAsset3D API exports version:15. The same obsolete assertion occurs in realistic-human-quality.mjs. Updated both to the exact version-15 export marker already used by the pinned V46 tests; all other assertions unchanged.
+- Executed the three realistic suites' assertion bodies with the fetched source/modules in a JS harness: PASS. This is not a full Node checkout or Cloudflare build. No visual, billing, production or embedded renderer changes. New preview build still needs actual verification.
+
+
 ## V46 build fix — Human V2 test inputs
 
 - Confirmed source-level failure: `tests/human-v2.mjs` checks raw `web/human-v2-assets/*.glb` lengths before `assembleLargeAssets()` runs. The pinned Git manifest records Anton LOD0 as 786445 bytes; its reconstruction manifest specifies 2052236 bytes. Both integration and embedded renderer have 22 reconstruction entries.

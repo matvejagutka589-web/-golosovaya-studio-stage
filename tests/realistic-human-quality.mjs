@@ -23,5 +23,5 @@ const source=await readFile(new URL('../video-editor-src/motion-assets-entry.js'
 assert.match(source,/applySkinMicrodetail/);
 assert.match(source,/studioPore/);
 assert.match(source,/alphaHash=true/);
-assert.match(source,/version:14/);
+assert.match(source,/window\.StudioAsset3D=\{version:15,/);
 console.log('PASS realistic humans: material-aware skin\/hair and multi-channel facial motion.');
