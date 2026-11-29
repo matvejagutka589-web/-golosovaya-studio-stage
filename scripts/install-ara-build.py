@@ -51,6 +51,8 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         run(sys.executable,'scripts/ara-v6-audio-ui.py')
         run(sys.executable,'scripts/ara-v7-voice.py')
         run('node','tests/ara-v7-voice.mjs')
+        run(sys.executable,'scripts/ara-v8-appearance.py')
+        if (ROOT/'ara-v8-appearance.zip').exists():run('node','tests/ara-v8-appearance.mjs')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
