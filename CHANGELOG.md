@@ -1,5 +1,13 @@
 # Changelog
 
+## V38 — long-film acceptance checkpoint (2026-11-29)
+
+- Renderer stays V37; V38 is acceptance testing, not another graphical effect. Independently reconstructed 74 bridge replacements from V16–V37 and parsed final JS after stripping ESM imports/exports: PASS. Replayed 54 audit replacements: PASS. Actual reconstructed audit passed 2700 synthetic frame proofs across 30s and 60s at 30 FPS, 18 assertions including resumed vs uninterrupted equality and rejection of corrupted reports/checkpoints. New tests/ara-v38-acceptance.mjs is called by preview installer after V37; it also accepts --report <JSON> to check real V37 reports. Its thresholds are engineering acceptance gates (including 0.15 m same-location positional jump), not artistic certification.
+- Rechecked owner V31 WebM: VP8 720x1280, 30 FPS, 219 decoded video frames, Opus, 7.300 s. V31 report: 219 post frames, 6 critic warning frames, 29 missing pointing-target frames, 0 silent-mouth violations, 0 unavailable speech frames.
+- Full npm test, Cloudflare dry-run and actual V37 GPU/mobile export: BLOCKED locally (git and preview host DNS resolution failed); GitHub combined status empty. No confirmed deployment or real 30–60s video. Production untouched. Source checkpoint f1cd31b.
+- Owner acceptance: open preview /video-editor/?araPilot=1&v=37, verify actual V37 heading, export original short regression first and a separate 30–60s film with narration, pointing, walking, explicit quoted speech, role change and reaction. Supply WebM and corresponding V37 JSON; compare visual quality, voice, continuity and elapsed export time. Do not advance graphical versions or merge production until tested.
+
+
 ## Ara Cine V37 — cross-cut continuity (2026-11-29)
 
 - V37 replays planar route planning from the first contiguous beat in the same environment with the same two actor identities, including reordered cast. Each current scene uses a deterministic X/Z/yaw starting pose and its existing travel solver; independent of previous frame render order, without retaining additional loaded scenes. A location or cast change resets continuity. Y calibration, skeletal pose continuity and contact choreography are not solved. Adds preference for a shared wide establishing frame in eligible interaction beats and bounded listener head gaze during explicit conversation. Mouth gate unchanged. QA records per-beat start and last measured actor positions.
