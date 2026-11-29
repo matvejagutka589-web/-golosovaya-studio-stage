@@ -1,5 +1,10 @@
 # QA report
 
+## Ara preview build repair — 2026-11-29
+
+- Owner provided actual Workers build log for af826fb. Archive SHA, original source anchors and payload verification PASS; installer applied successfully. npm test stopped at video-editor-reliability.mjs because the loader now uses a versioned query string. Updated the regex to accept a versioned URL without removing the 120-second bound. Updated two stale renderer version assertions (14 → actual 15). Human V2 regression now tests exact reconstructed assets in a temporary directory via the existing SHA-256-checked assembler rather than the known truncated source placeholders. All structural and size assertions retained. No changes to the pinned ZIP or its seven source hash anchors. Full rerun and deploy NOT TESTED; new Cloudflare build must confirm. Stable production untouched.
+
+
 ## Ara pilot — pinned ZIP intake prepared (2026-11-29)
 
 - Preview branch only. `npm run build` uses the previous build if `golosovaya-studio-ara-pilot.zip` is absent. Upload the exact reviewed ZIP (SHA-256 `63ce75be00f81d325d9e4404d28d1226edde42cec903d0ad43d11e4e343b9562`) to the repository root of `fix/human-v2-android-pilot`. The new launcher verifies archive, safe paths, original seven source blob hashes, and payload hashes, then applies the installer, runs `npm test` and existing build, restoring sources afterwards. No ZIP is served as a static asset. The production branch is unchanged.

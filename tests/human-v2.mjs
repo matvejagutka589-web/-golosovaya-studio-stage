@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {assembleLargeAssets} from '../scripts/assemble-large-assets.mjs';
 
-const root=new URL('../web/human-v2-assets/',import.meta.url);
+// Test the exact reconstructed build assets, not the historical truncated placeholders.
+const temp=fs.mkdtempSync(join(tmpdir(),'human-v2-test-'));
+try {
+fs.cpSync(new URL('../web/human-v2-assets/',import.meta.url),join(temp,'human-v2-assets'),{recursive:true});
+await assembleLargeAssets({outputRoot:temp});
+const root=pathToFileURL(join(temp,'human-v2-assets')+'/');
 const manifest=JSON.parse(fs.readFileSync(new URL('manifest.json',root),'utf8'));
 assert.equal(manifest.version,2);
 assert.equal(manifest.appearance,'human-v2-realistic-materials');
@@ -44,3 +53,5 @@ assert.ok(lod1Bytes<lod0Bytes*.55);
 assert.ok(lod0Bytes<50*1048576,'lod0 library budget');
 assert.ok(lod1Bytes<16*1048576,'lod1 library budget');
 console.log(`human-v2: ${manifest.identities.length} identities, lod0 ${(lod0Bytes/1048576).toFixed(1)} MiB, lod1 ${(lod1Bytes/1048576).toFixed(1)} MiB`);
+
+} finally { fs.rmSync(temp,{recursive:true,force:true}); }
