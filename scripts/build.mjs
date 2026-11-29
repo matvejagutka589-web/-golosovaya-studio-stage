@@ -7,8 +7,7 @@ await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 await cp('web', 'dist/client', { recursive: true });
 // Reassemble payload-limited resources once at build time; browsers receive normal static files.
-const largeAssetResults = await assembleLargeAssets();
-await writeFile('dist/client/human-v2-hash-report.json', JSON.stringify({ generatedAt: new Date().toISOString(), assets: largeAssetResults.filter(row => row.id.startsWith('human-v2-')) }, null, 2));
+await assembleLargeAssets();
 await build({entryPoints:['video-editor-src/motion-assets-entry.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'dist/client/video-editor/motion-assets.bundle.js'});
 await rename('dist/client/index.html','dist/client/studio-shell.asset');
 await rename('dist/client/video-editor/index.html','dist/client/video-editor/motion-shell.asset');

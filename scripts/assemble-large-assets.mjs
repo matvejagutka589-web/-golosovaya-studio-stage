@@ -38,7 +38,7 @@ export async function assembleLargeAssets({ manifestPath = 'large-assets/manifes
     const bytes = Buffer.concat(chunks);
     if (bytes.length !== asset.size) throw new Error(`${asset.id}: assembled size ${bytes.length} != ${asset.size}`);
     const actualHash = sha256(bytes);
-    if (asset.sha256 && actualHash !== asset.sha256) throw new Error(`${asset.id}: SHA-256 ${actualHash} != ${asset.sha256}`);
+    if (actualHash !== asset.sha256) throw new Error(`${asset.id}: SHA-256 ${actualHash} != ${asset.sha256}`);
     validateFormat(asset, bytes);
     if (!verifyOnly) {
       const destination = resolve(outputRoot, asset.target);

@@ -408,7 +408,7 @@
       "target": "human-v2-assets/alina-lod0.glb",
       "type": "glb",
       "size": 2576380,
-      "sha256": null,
+      "sha256": "4f8fc0d654ad6c5d19ddea718bc1e12e3e962ddc47985afba393ce7420084b88",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-alina-lod0/000.part",
@@ -477,7 +477,7 @@
       "target": "human-v2-assets/alina-lod1.glb",
       "type": "glb",
       "size": 740376,
-      "sha256": null,
+      "sha256": "162733d0cce138bbeb4439864f9c2d9b0415b7fc342a5475305e8d7f053b0e69",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-alina-lod1/000.part",
@@ -506,7 +506,7 @@
       "target": "human-v2-assets/anton-lod0.glb",
       "type": "glb",
       "size": 2052236,
-      "sha256": null,
+      "sha256": "2104e505295ddb88be8de5d55854b0dd45d989c8b588876088562aab6d0fd927",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-anton-lod0/000.part",
@@ -563,7 +563,7 @@
       "target": "human-v2-assets/bella-lod0.glb",
       "type": "glb",
       "size": 2437700,
-      "sha256": null,
+      "sha256": "386a9b939ba6667bfcef469dfcc0a570c91f34a26f783308e3bcabc0ae99d90b",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-bella-lod0/000.part",
@@ -628,7 +628,7 @@
       "target": "human-v2-assets/bella-lod1.glb",
       "type": "glb",
       "size": 786564,
-      "sha256": null,
+      "sha256": "6839ae3d52732d63e65f06ad6999bc8939173e827caa017a22f2899d37a72637",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-bella-lod1/000.part",
@@ -657,7 +657,7 @@
       "target": "human-v2-assets/boris-lod0.glb",
       "type": "glb",
       "size": 2256120,
-      "sha256": null,
+      "sha256": "47e5a8b6eb65380d7480431fcf74fd37e5ea3a842abe7a8c0442b00b8a22b0e6",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-boris-lod0/000.part",
@@ -718,7 +718,7 @@
       "target": "human-v2-assets/damir-lod0.glb",
       "type": "glb",
       "size": 2187656,
-      "sha256": null,
+      "sha256": "cc1ad9b84ae206088783c4d1746771ac0ee550114ece197d59bce1d47c083146",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-damir-lod0/000.part",
@@ -779,7 +779,7 @@
       "target": "human-v2-assets/diana-lod0.glb",
       "type": "glb",
       "size": 2730324,
-      "sha256": null,
+      "sha256": "e88c06ca5c147e50422242e1cb4002e15ed98d9da0919b4ba83af263e9d567c4",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-diana-lod0/000.part",
@@ -852,7 +852,7 @@
       "target": "human-v2-assets/emil-lod0.glb",
       "type": "glb",
       "size": 2120824,
-      "sha256": null,
+      "sha256": "90eefc4439d63769fc83494cfdb54fec2e0b320d5528782d4cc02c4da8a96468",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-emil-lod0/000.part",
@@ -909,7 +909,7 @@
       "target": "human-v2-assets/eva-lod0.glb",
       "type": "glb",
       "size": 2671188,
-      "sha256": null,
+      "sha256": "17a9d79f6e75852ad60f7d2d0069ec142da4b7983d5dccfb153dfab9dec80953",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-eva-lod0/000.part",
@@ -978,7 +978,7 @@
       "target": "human-v2-assets/fatima-lod0.glb",
       "type": "glb",
       "size": 2461476,
-      "sha256": null,
+      "sha256": "0e978f99a4734417a3f89a7f712586ad0bac5e7a5511f7d09e93bac31dbdc18e",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-fatima-lod0/000.part",
@@ -1043,7 +1043,7 @@
       "target": "human-v2-assets/fedor-lod0.glb",
       "type": "glb",
       "size": 2312104,
-      "sha256": null,
+      "sha256": "402864d9f728fadd634b68d50fa52034d53146a197076ee8d4ef431e08863e0c",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-fedor-lod0/000.part",
@@ -1104,7 +1104,7 @@
       "target": "human-v2-assets/galina-lod0.glb",
       "type": "glb",
       "size": 2252492,
-      "sha256": null,
+      "sha256": "e5865e182bafa1fdf0b583910226b2e75ab60b5fe0328b0985b679153b5f3ff1",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-galina-lod0/000.part",
@@ -1165,7 +1165,7 @@
       "target": "human-v2-assets/goran-lod0.glb",
       "type": "glb",
       "size": 2283176,
-      "sha256": null,
+      "sha256": "d9c219c9b6e09720b12e686892f930c989127904aa2d20227e004c464c3aadd4",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-goran-lod0/000.part",
@@ -1226,7 +1226,7 @@
       "target": "human-v2-assets/hana-lod0.glb",
       "type": "glb",
       "size": 2460924,
-      "sha256": null,
+      "sha256": "9be424121228acca8d6669f182e650ae870191c62aab2117df951e1b2173b1b4",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-hana-lod0/000.part",
@@ -1291,7 +1291,7 @@
       "target": "human-v2-assets/hasan-lod0.glb",
       "type": "glb",
       "size": 2665012,
-      "sha256": null,
+      "sha256": "cd7dee1b538f3648b40e9d9afcf18f0950f4924a6f5318296e4f79f930199426",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-hasan-lod0/000.part",
@@ -1360,7 +1360,7 @@
       "target": "human-v2-assets/ilya-lod0.glb",
       "type": "glb",
       "size": 2289768,
-      "sha256": null,
+      "sha256": "3f97d472cebc59c9a6fadff486b8beac21ccd94da73e705d4c10a435e198171d",
       "parts": [
         {
           "path": "large-assets/parts/human-v2-ilya-lod0/000.part",
