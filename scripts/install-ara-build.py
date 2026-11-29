@@ -63,6 +63,8 @@ with tempfile.TemporaryDirectory(prefix='ara-build-') as tmp:
         if (ROOT/'ara-v12-motion.zip').exists():run('node','tests/ara-v12-motion.mjs')
         run(sys.executable,'scripts/ara-v13-environments.py')
         if all((ROOT/f'ara-v13-environments-{i:02}.zip').exists() for i in range(1,4)):run('node','tests/ara-v13-environments.mjs')
+        run(sys.executable,'scripts/ara-v14-director.py')
+        if all((ROOT/f'ara-v13-environments-{i:02}.zip').exists() for i in range(1,4)):run('node','tests/ara-v14-director.mjs')
         run('node','--check','web/video-editor/motion-offline-export.js')
         run('node','tests/ara-v5-audio.mjs')
         run('node','--check','web/video-editor/motion-lab-ui.js')
