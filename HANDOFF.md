@@ -1,5 +1,11 @@
 # Handoff
 
+## External resource intake — 2026-11-29
+
+- On isolated Android pilot branch, added five original CC0 CharacterCreator clothing GLBs (dress, hoodie, shorts, skirt, T-shirt) and four KayKit Character Animations 1.1 CC0 GLBs (General, MovementBasic, MovementAdvanced, Simulation). Source bytes and Git blob SHA matched during transfer; 53 animation entries including four repeated T-Pose entries were read from their actual GLB JSON. No new body models or hair imported. No third-party code copied.
+- Added unified source catalog, pinned source commits, license evidence, build-time strict Git SHA/size/GLB checks and regression tests. The new assets remain quarantined in vendor; not delivered to browser or selected by director. Existing Anton wardrobe pilot unchanged. KayKit 23-bone skeleton is NOT equivalent to MakeHuman 53-bone skeleton; retargeting, contact and visual QA are pending. Full npm test, build, deploy and physical Android: NOT TESTED. Do not merge until acceptance. Stable production unchanged.
+
+
 ## External CC0 wardrobe pilot (2026-11-29)
 
 - Owner rejected procedural clothing and requested importing real ready-made resources. Imported original CharacterCreator shirt, jeans and boots data, pinned upstream commit 852e48f316b90a0937234886630e4fb4cdfd1f78. Each binary Git blob SHA equals upstream. Upstream LICENSE-NOTES explicitly dedicates exported GLBs to CC0; no upstream GPL source code included. Original 40 GLBs untouched. Build now derives Anton LOD0/1 with actual imported meshes, UVs and embedded base-color textures. Maps exact 53 bone names and rigid bind matrices; preserves original skeleton/animations/face morphs, conservative clearance and skin masking. Uses base garment geometry (upstream optional custom morphs not applied). Tested transform against real Anton LOD1; LOD0 and serialization gated by build. No cloth simulation or guaranteed fit. Full npm suite, deploy, physical WebGL and visual quality NOT TESTED; do not merge. Other characters, external animations and new body candidates remain pending.

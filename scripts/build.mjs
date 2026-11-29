@@ -1,8 +1,10 @@
+import {verifyExternalCatalog} from './verify-external-catalog.mjs';
 import {buildImportedAnton} from './anton-import-wardrobe.mjs';
 import { cp, mkdir, rename, rm, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { assembleLargeAssets } from './assemble-large-assets.mjs';
 import {build} from 'esbuild';
+await verifyExternalCatalog();
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
