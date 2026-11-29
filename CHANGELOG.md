@@ -1,5 +1,10 @@
 # Changelog
 
+## Ara V6 — preview audio and explicit voiced export (2026-11-29)
+
+- V5 Workers preview build succeeded; owner reported no sound without providing V5 video. Original mono 6s WAV independently inspected locally: mean -20.5 dBFS, peak -5.4 dBFS. V5 only inserted speech in offline mux; start/stop preview used user voiceAudio, which is intentionally absent for fixed pilot. V6 attaches a separate native Audio element to pilot preview, seeks with preview, pauses on stop, uses audio clock while playing, provides direct WAV check and a native video player for finished WebM, explicit voiced/silent filenames and status, disables legacy real-time recorder and server MP4 buttons for pilot, bumps caches and draft namespace. Existing Opus encoder/mux unchanged. Exact cause of user's exported file (if any) unknown until actual V5/V6 file inspected; new build and device playback NOT TESTED. Main branch unchanged.
+
+
 ## Ara V5 — restrained acting, closer portraits and native WebM speech (2026-11-29)
 
 - Owner accepted V4 artistic progress; preserved commit d709fbf and bind calibration. V5 preview-only patch blends Talk with Idle, moderates smile, delays and softens listener nod, adjusts hair/eye reflection, and moves portrait cameras closer. Fixed six-second scenario only. Existing supplied 6-second mono WAV and supplied phoneme timings reused; phoneme alignment is not independently confirmed. Optional silent=1 remains available. Browser AudioEncoder Opus + two-track EBML mux, original video-frame count/checkpoint guards retained; unsupported audio codec fails explicitly, not silent substitution. Real WAV resampling and synthetic EBML regression added; full cloud build, Android AudioEncoder, actual audiovisual render and visual QA NOT TESTED. No new binaries, no paid service, stable production untouched.
