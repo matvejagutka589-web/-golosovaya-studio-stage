@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "golosovaya.emotions.core",
+  "kind": "emotions",
+  "title": "Golosovaya Facial Emotion & Gaze Catalog",
+  "tags": ["emotions", "facial", "gaze", "blendshapes", "micro-expressions"],
+  "capabilities": ["brow-control", "mouth-curve", "eye-aperture", "head-tilt", "gaze-override"],
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "timeUnit": "seconds",
+    "format": "gltf-2.0",
+    "threeVersion": "0.180.0"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercialUseAllowed": true,
+    "attributionRequired": false,
+    "source": "Golosovaya Facial Expression Specification"
+  },
+  "assets": [
+    {
+      "id": "emo_calm_focused",
+      "label": "Спокойствие / сосредоточенность",
+      "valence": 0.1,
+      "arousal": 0.25,
+      "browAngle": 0.02,
+      "mouthCurve": 0.05,
+      "eyeOpen": 1.0,
+      "headPitch": 0,
+      "tags": ["спокойно", "тихо", "обычно", "сосредоточенно", "внимательно", "ровно", "деловой", "уверенно"],
+      "capabilities": ["neutral_base", "dialogue_ready"]
+    },
+    {
+      "id": "emo_curious_intrigued",
+      "label": "Любопытство / интрига",
+      "valence": 0.2,
+      "arousal": 0.55,
+      "browAngle": 0.18,
+      "mouthCurve": 0.08,
+      "eyeOpen": 1.15,
+      "headPitch": 0.05,
+      "tags": ["странно", "тайна", "загадка", "почему", "интересно", "внимательно", "подозрительно", "нашел", "увидел", "секрет", "улика"],
+      "capabilities": ["hook_ready", "inspect_ready"]
+    },
+    {
+      "id": "emo_anxious_tense",
+      "label": "Тревога / напряжение",
+      "valence": -0.45,
+      "arousal": 0.72,
+      "browAngle": -0.22,
+      "mouthCurve": -0.24,
+      "eyeOpen": 1.12,
+      "headPitch": -0.05,
+      "tags": ["тревога", "страшно", "бояться", "волноваться", "напряженно", "опасность", "тишина", "шаги", "ночь", "подозрение", "нервничать", "срочно"],
+      "capabilities": ["thriller", "suspense"]
+    },
+    {
+      "id": "emo_shock_disbelief",
+      "label": "Шок / потрясение / удивление",
+      "valence": -0.3,
+      "arousal": 0.95,
+      "browAngle": 0.34,
+      "mouthCurve": -0.15,
+      "mouthOpen": 0.45,
+      "eyeOpen": 1.32,
+      "headPitch": 0.08,
+      "tags": ["шок", "вдруг", "неожиданно", "потрясен", "невероятно", "удивиться", "замер", "исчез", "пропал", "вскрикнул", "оказалось", "катастрофа"],
+      "capabilities": ["climax", "plot_twist"]
+    },
+    {
+      "id": "emo_sad_grief",
+      "label": "Грусть / сожаление / утрата",
+      "valence": -0.75,
+      "arousal": 0.3,
+      "browAngle": 0.25,
+      "mouthCurve": -0.38,
+      "eyeOpen": 0.78,
+      "headPitch": -0.16,
+      "tags": ["грустно", "печаль", "слезы", "плакать", "тоска", "потеря", "прощание", "ушел", "одиноко", "тяжело", "устал", "жаль", "боль"],
+      "capabilities": ["drama", "farewell"]
+    },
+    {
+      "id": "emo_angry_conflict",
+      "label": "Гнев / конфликт / возмущение",
+      "valence": -0.8,
+      "arousal": 0.88,
+      "browAngle": -0.36,
+      "mouthCurve": -0.32,
+      "eyeOpen": 0.92,
+      "headPitch": -0.08,
+      "tags": ["злость", "гнев", "кричать", "ссора", "спор", "предательство", "обман", "хватит", "резко", "ярость", "обвинить", "требовать"],
+      "capabilities": ["conflict", "dialogue_intense"]
+    },
+    {
+      "id": "emo_warm_joy",
+      "label": "Тепло / радость / облегчение",
+      "valence": 0.85,
+      "arousal": 0.6,
+      "browAngle": 0.12,
+      "mouthCurve": 0.48,
+      "eyeOpen": 0.95,
+      "headPitch": 0.04,
+      "tags": ["улыбнуться", "радость", "счастье", "смех", "тепло", "облегчение", "удалось", "победа", "спасли", "вернулся", "любовь", "добрый", "спасибо"],
+      "capabilities": ["resolution", "warm_dialogue"]
+    },
+    {
+      "id": "emo_determined",
+      "label": "Решимость / твёрдость",
+      "valence": 0.15,
+      "arousal": 0.65,
+      "browAngle": -0.15,
+      "mouthCurve": -0.05,
+      "eyeOpen": 0.98,
+      "headPitch": 0.02,
+      "tags": ["решил", "решительно", "твердо", "несмотря", "доказать", "выдержать", "идти вперед", "план", "цель", "обещал", "приказ"],
+      "capabilities": ["turning_point", "heroic"]
+    }
+  ]
+}

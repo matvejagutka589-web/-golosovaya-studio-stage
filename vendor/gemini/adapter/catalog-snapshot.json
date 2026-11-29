@@ -1,0 +1,2302 @@
+{
+  "motions": {
+    "loco_walk_casual": {
+      "duration": 1.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_brisk": {
+      "duration": 0.96,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_cautious": {
+      "duration": 1.5,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_weary": {
+      "duration": 1.55,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_formal": {
+      "duration": 1.15,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_backward": {
+      "duration": 1.3,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_strafe_left": {
+      "duration": 1.05,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_strafe_right": {
+      "duration": 1.05,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_jog_steady": {
+      "duration": 0.78,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_run_fast": {
+      "duration": 0.64,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_sprint_lean": {
+      "duration": 0.54,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_start_walk": {
+      "duration": 1,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_stop_walk": {
+      "duration": 1.05,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_brake_run": {
+      "duration": 1.15,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_turn_left_90": {
+      "duration": 0.9,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_turn_right_90": {
+      "duration": 0.9,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_pivot_180": {
+      "duration": 1.25,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_sidestep_dodge": {
+      "duration": 0.85,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_stairs_up": {
+      "duration": 1.25,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_stairs_down": {
+      "duration": 1.15,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_uphill": {
+      "duration": 1.35,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_walk_downhill": {
+      "duration": 1.18,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_march_cadence": {
+      "duration": 1,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "loco_stroll_hands_back": {
+      "duration": 1.48,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/locomotion.glb"
+    },
+    "post_sit_down_chair": {
+      "duration": 1.6,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_sit_idle_relaxed": {
+      "duration": 3.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_sit_idle_upright": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_sit_lean_forward": {
+      "duration": 2.6,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_sit_cross_legs": {
+      "duration": 3.4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_stand_up_chair": {
+      "duration": 1.5,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_sit_down_floor": {
+      "duration": 2.1,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_stand_up_floor": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_kneel_one_knee": {
+      "duration": 1.7,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_rise_from_kneel": {
+      "duration": 1.55,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_crouch_low_idle": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_crouch_pickup": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_bend_inspect": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_bend_tie_shoe": {
+      "duration": 2.4,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_stretch_overhead": {
+      "duration": 2.3,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_lean_wall": {
+      "duration": 3,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_bow_respectful": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_squat_deep": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_duck_under": {
+      "duration": 1.4,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "post_lean_back_rest": {
+      "duration": 2.6,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/posture.glb"
+    },
+    "speech_talk_open": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_explain_enumerate": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_emphasize_beat": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_question_palms": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_persuade_forward": {
+      "duration": 2.5,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_dismiss_wave": {
+      "duration": 1.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_storytell_wide": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_whisper_lean": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_present_left": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_present_right": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_count_three": {
+      "duration": 2.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_calm_down": {
+      "duration": 2.1,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_debate_point": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_apologize_chest": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_welcome_arms": {
+      "duration": 2.1,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_pause_think": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_agree_nod": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_disagree_wave": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_compare_hands": {
+      "duration": 2.5,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_summarize_gather": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_call_over": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "speech_lecture_podium": {
+      "duration": 3,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/speech.glb"
+    },
+    "hh_wave_friendly_high": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_wave_subtle_low": {
+      "duration": 1.7,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_point_forward": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_point_sky": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_point_ground": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_salute_formal": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_clap_applause": {
+      "duration": 1.6,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_cross_arms": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_hands_on_hips": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_raise_hand": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_shield_eyes": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_rub_neck": {
+      "duration": 2.4,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_scratch_chin": {
+      "duration": 2.5,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_check_watch": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_head_nod_yes": {
+      "duration": 1.4,
+      "loop": false,
+      "bodyMask": "headOnly",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_head_shake_no": {
+      "duration": 1.5,
+      "loop": false,
+      "bodyMask": "headOnly",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_head_tilt_curious": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "headOnly",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_look_around_scan": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_glance_shoulder": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "hh_beckon_closer": {
+      "duration": 1.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/hands_head.glb"
+    },
+    "emo_startle_flinch": {
+      "duration": 1.4,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_fear_cower": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_fear_tremble": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_surprise_step_back": {
+      "duration": 1.7,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_surprise_hands_mouth": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_gasp_freeze": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_joy_cheer_arms": {
+      "duration": 2,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_joy_fist_pump": {
+      "duration": 1.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_joy_laugh_torso": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_joy_relief_exhale": {
+      "duration": 2.3,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_sad_slump": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_sad_head_drop": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_sad_wipe_eyes": {
+      "duration": 2.4,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_sad_grief_kneel": {
+      "duration": 2.6,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_tension_clench": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_tension_ready": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_tension_brace": {
+      "duration": 1.6,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_anger_slam": {
+      "duration": 1.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_frustration_head": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_disgust_recoil": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_pride_chest": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "emo_shy_look_away": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/emotions.glb"
+    },
+    "obj_read_book_stand": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_read_turn_page": {
+      "duration": 2.2,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_read_paper_close": {
+      "duration": 2.6,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_read_phone_scroll": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_write_desk_pen": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_type_keyboard": {
+      "duration": 1.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_carry_box_both": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_carry_heavy_crate": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_carry_bag_right": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_carry_tray": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_lift_crate_floor": {
+      "duration": 2.3,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_place_table": {
+      "duration": 1.8,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_open_door": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_knock_door": {
+      "duration": 1.7,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_pour_pitcher": {
+      "duration": 2.3,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_drink_cup": {
+      "duration": 2.4,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_inspect_artifact": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_hammer_work": {
+      "duration": 1.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_saw_wood": {
+      "duration": 1.3,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "obj_wrench_bolt": {
+      "duration": 1.7,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/objects.glb"
+    },
+    "hist_sweep_broom": {
+      "duration": 1.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_shovel_dig": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_chop_axe": {
+      "duration": 1.9,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_lantern_search": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_write_quill": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_unroll_scroll": {
+      "duration": 2.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_ring_handbell": {
+      "duration": 1.8,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_turn_wheel": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_pull_rope": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_row_oar": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_bow_courtly": {
+      "duration": 2.4,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_tip_hat": {
+      "duration": 1.9,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_seal_wax": {
+      "duration": 2.1,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_stoke_fire": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_stir_cauldron": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_wash_hands": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_dust_shelf": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_pocket_watch": {
+      "duration": 2.5,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_telegraph_morse": {
+      "duration": 2,
+      "loop": true,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "hist_hoist_flag": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/everyday_historic.glb"
+    },
+    "idle_neutral_breath": {
+      "duration": 3.6,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_weight_left": {
+      "duration": 3.4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_weight_right": {
+      "duration": 3.4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_relaxed_sway": {
+      "duration": 4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_attentive_guard": {
+      "duration": 3.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_hands_clasped": {
+      "duration": 3.6,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_hands_behind": {
+      "duration": 3.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_pockets_casual": {
+      "duration": 3.5,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_look_horizon": {
+      "duration": 4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_tired_slouch": {
+      "duration": 3.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_cold_shiver": {
+      "duration": 2.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_impatient_tap": {
+      "duration": 2.4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_deep_sigh": {
+      "duration": 3,
+      "loop": false,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_roll_shoulders": {
+      "duration": 2.6,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_adjust_collar": {
+      "duration": 2.3,
+      "loop": false,
+      "bodyMask": "upper",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_stiff_formal": {
+      "duration": 3,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_curious_lean": {
+      "duration": 3.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_waiting_watch": {
+      "duration": 3.8,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_meditative": {
+      "duration": 4.4,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    },
+    "idle_ready_athletic": {
+      "duration": 2.2,
+      "loop": true,
+      "bodyMask": "full",
+      "packPath": "assets/packs/idle.glb"
+    }
+  },
+  "emotions": {
+    "neutral": {},
+    "joy": {},
+    "sadness": {},
+    "fear": {},
+    "anger": {},
+    "surprise": {},
+    "anxiety": {},
+    "suspicion": {},
+    "disgust": {},
+    "confusion": {},
+    "fatigue": {},
+    "thoughtfulness": {},
+    "tension": {},
+    "contempt": {},
+    "smile": {},
+    "crying": {},
+    "laughter": {}
+  },
+  "interactions": {
+    "dialogue": {},
+    "handshake": {},
+    "hug": {},
+    "greeting": {},
+    "handoff": {},
+    "co_carry": {},
+    "sit_table": {},
+    "open_door": {},
+    "phone_use": {},
+    "read_book_letter": {},
+    "react_to_action": {},
+    "argument": {},
+    "walk_together": {},
+    "group_scene": {}
+  },
+  "props": {
+    "armchair-velvet": {
+      "actions": [
+        "sit",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "office-swivel-chair": {
+      "actions": [
+        "sit",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "dining-chair-oak": {
+      "actions": [
+        "sit",
+        "lift",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "wooden-stool": {
+      "actions": [
+        "sit",
+        "lift",
+        "move",
+        "place"
+      ],
+      "category": "furniture"
+    },
+    "writing-desk-drawer": {
+      "actions": [
+        "open",
+        "close",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "dining-table-oak": {
+      "actions": [
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "coffee-table-glass": {
+      "actions": [
+        "lift",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "sofa-three-seater": {
+      "actions": [
+        "sit"
+      ],
+      "category": "furniture"
+    },
+    "bedside-nightstand": {
+      "actions": [
+        "open",
+        "close",
+        "lift",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "bookshelf-five-tier": {
+      "actions": [
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "wardrobe-double-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "furniture"
+    },
+    "kitchen-cabinet-drawer": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "furniture"
+    },
+    "park-bench-cast-iron": {
+      "actions": [
+        "sit"
+      ],
+      "category": "furniture"
+    },
+    "bar-stool-leather": {
+      "actions": [
+        "sit",
+        "lift",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "chest-of-drawers": {
+      "actions": [
+        "open",
+        "close",
+        "move"
+      ],
+      "category": "furniture"
+    },
+    "wooden-panel-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "glass-office-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "heavy-steel-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "double-balcony-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "sliding-barn-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "casement-window-double": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "tilt-turn-window": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "arch-wood-window": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "sliding-glass-window": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "metal-gate-latch": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "attic-hatch-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "french-glass-door": {
+      "actions": [
+        "open",
+        "close"
+      ],
+      "category": "doors-windows"
+    },
+    "hardcover-novel": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "leather-tome-thick": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "open-notebook-spiral": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "sealed-envelope-letter": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "folded-letter-sheet": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "clipboard-contract": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "manila-dossier-folder": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "newspaper-broadsheet": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "passport-booklet": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "vintage-parchment-scroll": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "blueprint-tube-roll": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "architectural-map-sheet": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "diary-clasp-journal": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "receipt-pad-folio": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "books-documents"
+    },
+    "desk-lamp-articulated": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "brass-table-candlestick": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "alarm-clock-twinbell": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "household"
+    },
+    "wall-clock-pendulum": {
+      "actions": [
+        "open",
+        "close",
+        "read",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "electric-kettle-steel": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "steam-iron": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "umbrella-folding": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "household"
+    },
+    "house-key-ring": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "household"
+    },
+    "travel-suitcase-leather": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "wooden-storage-crate": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "cardboard-parcel-box": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "watering-can-metal": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "household"
+    },
+    "hand-mirror-framed": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "household"
+    },
+    "flashlight-aluminum": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "household"
+    },
+    "smartphone-slate": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "laptop-ultrabook": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "tablet-stylus-slate": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "rotary-landline-phone": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "retro-pushbutton-phone": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "dslr-camera-lens": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "studio-headphones": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "portable-radio-vintage": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "desktop-monitor-wide": {
+      "actions": [
+        "read",
+        "lift",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "mechanical-keyboard": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "wireless-mouse": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "handheld-walkie-talkie": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "digital-voice-recorder": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "phones-electronics"
+    },
+    "ceramic-coffee-mug": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "porcelain-teacup-saucer": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "glass-tumbler-water": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "wine-glass-stemmed": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "porcelain-dinner-plate": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "soup-bowl-ceramic": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "stainless-teapot": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "glass-carafe-pitcher": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "wine-bottle-corked": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "thermos-flask-steel": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "serving-tray-wooden": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "cast-iron-skillet": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "stainless-saucepan-lid": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "metal-cutlery-spoon": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tableware"
+    },
+    "claw-hammer-hickory": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "phillips-screwdriver": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "adjustable-wrench-steel": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "combination-pliers": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "hand-saw-carpenter": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "tape-measure-retractable": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "utility-knife-retractable": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "paint-brush-flat": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "cordless-power-drill": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "steel-crowbar-pry": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "metal-toolbox-hinged": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "lift",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "magnifying-glass-brass": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "garden-trowel-wood": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "tools"
+    },
+    "kerosene-storm-lantern": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "brass-pocket-watch": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "nautical-brass-compass": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "vintage-brass-spyglass": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "typewriter-mechanical": {
+      "actions": [
+        "read",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "fountain-pen-inkwell": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "wax-seal-stamp-brass": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "gramophone-brass-horn": {
+      "actions": [
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "samovar-brass-urn": {
+      "actions": [
+        "open",
+        "close",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "vintage-leather-satchel": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "antique-skeleton-key": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "brass-oil-lamp": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "vintage-field-binoculars": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "historical"
+    },
+    "fedora-felt-hat": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "wool-winter-cap": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "eyeglasses-tortoiseshell": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "aviator-sunglasses": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "leather-briefcase-clasp": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "canvas-backpack": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "leather-handbag-strap": {
+      "actions": [
+        "take",
+        "place",
+        "open",
+        "close",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "wristwatch-leather-strap": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "read",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "silk-neck-scarf": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "leather-belt-buckle": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "umbrella-cane-curved": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "lift",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    },
+    "wooden-coat-hanger": {
+      "actions": [
+        "take",
+        "place",
+        "hold",
+        "pass",
+        "move"
+      ],
+      "category": "clothing-accessories"
+    }
+  },
+  "environments": {
+    "soviet-street": {},
+    "historic-city": {},
+    "modern-city": {},
+    "executive-study": {},
+    "russian-village": {},
+    "pine-forest": {},
+    "urban-plaza": {},
+    "soviet-courtyard": {},
+    "cozy-apartment": {},
+    "news-studio": {},
+    "grand-library": {},
+    "train-station": {},
+    "river-embankment": {},
+    "mountain-lake": {},
+    "winter-taiga": {}
+  }
+}

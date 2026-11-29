@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {compileHumanV2Storyboard,PILOT_SCRIPT,samplePilotState} from '../video-editor-src/gemini-human-v2-runtime.mjs';
+const result=await compileHumanV2Storyboard(PILOT_SCRIPT,{durationSec:6});
+assert.equal(result.character.identity,'anton');
+assert.equal(result.environment,'cozy-apartment');
+assert.deepEqual(result.semantic.actual,result.semantic.expected);
+assert.deepEqual(result.semantic.props,[]);
+assert.equal(result.naturalDurationSec,10.59);
+assert.equal(result.renderReady,false);
+assert.equal(result.physicalQa,'NOT TESTED');
+assert.equal(samplePilotState(result,1).hasUnexpectedProp,false);
+assert.equal(result.commands.find(x=>x.type==='walk').footLock,true);
+assert.equal(result.commands.find(x=>x.type==='speak').requiresMeasuredAudio,true);
+console.log('PASS Gemini director -> Human V2 pilot: Anton, 7 exact actions, no props, conservative QA state.');

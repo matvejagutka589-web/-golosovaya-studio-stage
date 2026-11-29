@@ -1,0 +1,193 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "golosovaya.environments.core",
+  "kind": "environments",
+  "title": "Golosovaya Core Environments Catalog",
+  "tags": ["environments", "indoor", "outdoor", "historical", "domestic", "urban", "drama"],
+  "capabilities": ["y-up-meters", "time-of-day-lighting", "era-dressing", "procedural-fallback", "gltf-extension"],
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "timeUnit": "seconds",
+    "format": "gltf-2.0",
+    "threeVersion": "0.180.0"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercialUseAllowed": true,
+    "attributionRequired": false,
+    "source": "Golosovaya Procedural Set + Quaternius/Kenney CC0 compatible descriptors"
+  },
+  "assets": [
+    {
+      "id": "env_domestic_kitchen",
+      "label": "Домашняя кухня / столовая",
+      "category": "indoor",
+      "eras": ["soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["кухня", "дом", "квартира", "стол", "чай", "утро", "ужин", "завтрак", "семья", "быт", "окно", "плита"],
+      "capabilities": ["sit_table", "pour_drink", "dialogue_table", "window_light", "domestic"],
+      "boundsMeters": { "width": 6.4, "depth": 5.8, "height": 2.9 },
+      "spawnAnchors": {
+        "primary": [0, 0, 0.9],
+        "secondary": [1.15, 0, 0.9],
+        "table": [0.55, 0, -0.15]
+      },
+      "uri": null,
+      "proceduralBuilder": "domestic_kitchen",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_domestic_living",
+      "label": "Жилая комната / гостиная",
+      "category": "indoor",
+      "eras": ["imperial_19c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["комната", "гостиная", "квартира", "дом", "диван", "кресло", "окно", "вечер", "лампа", "семья", "разговор", "письмо"],
+      "capabilities": ["sit_sofa", "dialogue_standing", "read_letter", "phone_call", "domestic"],
+      "boundsMeters": { "width": 7.2, "depth": 6.4, "height": 3.0 },
+      "spawnAnchors": {
+        "primary": [-0.65, 0, 0.8],
+        "secondary": [0.75, 0, 0.8],
+        "table": [0, 0, 0.1]
+      },
+      "uri": null,
+      "proceduralBuilder": "domestic_living",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_office_archive",
+      "label": "Кабинет / архив / библиотека",
+      "category": "indoor",
+      "eras": ["imperial_19c", "early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["кабинет", "архив", "библиотека", "офис", "стол", "документ", "папка", "книга", "ученый", "следователь", "начальник", "суд", "работа", "письменный"],
+      "capabilities": ["sit_desk", "inspect_document", "dialogue_desk", "lamp_dramatic", "workplace"],
+      "boundsMeters": { "width": 7.6, "depth": 6.8, "height": 3.2 },
+      "spawnAnchors": {
+        "primary": [-0.55, 0, 0.75],
+        "secondary": [0.85, 0, 0.75],
+        "table": [0.1, 0, -0.2]
+      },
+      "uri": null,
+      "proceduralBuilder": "office_archive",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_historic_station",
+      "label": "Исторический вокзал / перрон",
+      "category": "outdoor",
+      "eras": ["imperial_19c", "early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["вокзал", "станция", "перрон", "поезд", "вагон", "платформа", "рельсы", "чемодан", "прощание", "прибытие", "путешествие", "туман", "фонарь"],
+      "capabilities": ["walk_long", "farewell", "wait_bench", "arrival", "outdoor_horizon"],
+      "boundsMeters": { "width": 18.0, "depth": 16.0, "height": 6.5 },
+      "spawnAnchors": {
+        "primary": [-0.9, 0, 1.2],
+        "secondary": [0.8, 0, 1.2],
+        "table": [0, 0, -1.6]
+      },
+      "uri": null,
+      "proceduralBuilder": "historic_station",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_historic_street",
+      "label": "Городская улица / старый квартал",
+      "category": "outdoor",
+      "eras": ["imperial_19c", "early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["улица", "город", "площадь", "переулок", "дождь", "фонарь", "двор", "мостовая", "проспект", "дом", "вечер", "ночь", "встреча", "погоня"],
+      "capabilities": ["walk_long", "run_chase", "dialogue_standing", "rain_atmosphere", "outdoor_horizon"],
+      "boundsMeters": { "width": 20.0, "depth": 18.0, "height": 9.0 },
+      "spawnAnchors": {
+        "primary": [-0.85, 0, 1.1],
+        "secondary": [0.85, 0, 1.1],
+        "table": [0, 0, -1.5]
+      },
+      "uri": null,
+      "proceduralBuilder": "historic_street",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_cafe_interior",
+      "label": "Кафе / кофейня / ресторан",
+      "category": "indoor",
+      "eras": ["early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["кафе", "кофейня", "ресторан", "бар", "кофе", "чашка", "столик", "свидание", "встреча", "официант", "разговор"],
+      "capabilities": ["sit_table", "dialogue_table", "drink_coffee", "window_light"],
+      "boundsMeters": { "width": 7.5, "depth": 6.5, "height": 3.1 },
+      "spawnAnchors": {
+        "primary": [-0.75, 0, 0.55],
+        "secondary": [0.75, 0, 0.55],
+        "table": [0, 0, 0.55]
+      },
+      "uri": null,
+      "proceduralBuilder": "cafe_interior",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_forest_path",
+      "label": "Лесная тропа / парк / природа",
+      "category": "outdoor",
+      "eras": ["ancient", "imperial_19c", "early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["лес", "парк", "тропа", "дорога", "деревья", "река", "поле", "деревня", "сад", "скамейка", "горы", "туман", "природа", "берег"],
+      "capabilities": ["walk_long", "search_ground", "sit_bench", "outdoor_horizon"],
+      "boundsMeters": { "width": 24.0, "depth": 24.0, "height": 10.0 },
+      "spawnAnchors": {
+        "primary": [-0.7, 0, 1.3],
+        "secondary": [0.85, 0, 1.3],
+        "table": [0, 0, -1.2]
+      },
+      "uri": null,
+      "proceduralBuilder": "forest_path",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_dramatic_corridor",
+      "label": "Коридор / холл / больница / зал ожидания",
+      "category": "indoor",
+      "eras": ["early_20c", "soviet_mid20c", "late_20c", "contemporary"],
+      "tags": ["коридор", "больница", "палата", "подъезд", "лестница", "дверь", "холл", "ожидание", "полиция", "отделение", "школа", "университет", "театр"],
+      "capabilities": ["walk_corridor", "knock_door", "wait_tense", "dialogue_standing"],
+      "boundsMeters": { "width": 4.4, "depth": 11.0, "height": 3.1 },
+      "spawnAnchors": {
+        "primary": [-0.6, 0, 1.2],
+        "secondary": [0.65, 0, 0.4],
+        "table": [0, 0, -1.8]
+      },
+      "uri": null,
+      "proceduralBuilder": "dramatic_corridor",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_workshop_lab",
+      "label": "Мастерская / лаборатория / завод",
+      "category": "indoor",
+      "eras": ["imperial_19c", "early_20c", "soviet_mid20c", "late_20c", "contemporary", "near_future"],
+      "tags": ["лаборатория", "мастерская", "завод", "цех", "гараж", "прибор", "опыт", "изобретение", "эксперимент", "механик", "инженер", "серверная", "бункер"],
+      "capabilities": ["work_bench", "inspect_device", "dialogue_standing", "industrial_light"],
+      "boundsMeters": { "width": 8.0, "depth": 7.0, "height": 3.5 },
+      "spawnAnchors": {
+        "primary": [-0.55, 0, 0.85],
+        "secondary": [0.9, 0, 0.85],
+        "table": [0, 0, -0.35]
+      },
+      "uri": null,
+      "proceduralBuilder": "workshop_lab",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env_historic_hall",
+      "label": "Исторический зал / усадьба / дворец / храм",
+      "category": "indoor",
+      "eras": ["ancient", "imperial_19c", "early_20c"],
+      "tags": ["дворец", "усадьба", "зал", "замок", "крепость", "театр", "музей", "собор", "храм", "император", "князь", "царь", "история", "бал", "трон"],
+      "capabilities": ["ceremonial", "dialogue_standing", "walk_long", "candle_light"],
+      "boundsMeters": { "width": 10.5, "depth": 9.5, "height": 5.0 },
+      "spawnAnchors": {
+        "primary": [-0.8, 0, 1.0],
+        "secondary": [0.85, 0, 1.0],
+        "table": [0, 0, -0.6]
+      },
+      "uri": null,
+      "proceduralBuilder": "historic_hall",
+      "license": "CC0-1.0"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "golosovaya.motions.core",
+  "kind": "motions",
+  "title": "Golosovaya Composable Motion Primitives Catalog",
+  "tags": ["motions", "locomotion", "posture", "gestures", "drama", "composable"],
+  "capabilities": ["layer-blending", "upper-body-override", "root-motion", "seconds-timing"],
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "timeUnit": "seconds",
+    "format": "gltf-2.0",
+    "threeVersion": "0.180.0"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercialUseAllowed": true,
+    "attributionRequired": false,
+    "source": "Golosovaya Procedural Humanoid Kinematics"
+  },
+  "assets": [
+    {
+      "id": "act_idle_stand",
+      "label": "Спокойно стоит / слушает",
+      "layer": "base",
+      "locomotionSpeedMps": 0,
+      "tags": ["стоять", "ждать", "смотреть", "молчать", "слушать", "наблюдать", "замереть", "остановиться"],
+      "capabilities": ["base_posture", "upper_body_free", "dialogue_ready"]
+    },
+    {
+      "id": "act_walk_steady",
+      "label": "Идёт спокойным шагом",
+      "layer": "base",
+      "locomotionSpeedMps": 1.15,
+      "tags": ["идти", "шагать", "войти", "выйти", "пройти", "подойти", "уходить", "брести", "прогуливаться", "направляться", "возвращаться"],
+      "capabilities": ["locomotion", "upper_body_free", "carry_prop"]
+    },
+    {
+      "id": "act_run_urgent",
+      "label": "Бежит / спешит / убегает",
+      "layer": "base",
+      "locomotionSpeedMps": 2.9,
+      "tags": ["бежать", "мчаться", "спешить", "броситься", "убегать", "догонять", "рвануться", "погоня"],
+      "capabilities": ["locomotion", "urgent", "dramatic"]
+    },
+    {
+      "id": "act_sit_chair",
+      "label": "Сидит за столом или на скамейке",
+      "layer": "base",
+      "locomotionSpeedMps": 0,
+      "tags": ["сидеть", "сесть", "присесть", "устроиться", "за столом", "на скамейке", "в кресле", "на диване"],
+      "capabilities": ["seated_posture", "upper_body_free", "dialogue_ready", "table_work"]
+    },
+    {
+      "id": "act_speak_gesture",
+      "label": "Говорит и жестикулирует",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["говорить", "сказать", "объяснять", "рассказывать", "спрашивать", "отвечать", "спорить", "кричать", "шептать", "доказывать", "признаваться", "обсуждать"],
+      "capabilities": ["speech_gesture", "lip_sync_ready", "composable_upper"]
+    },
+    {
+      "id": "act_inspect_object",
+      "label": "Рассматривает / читает предмет в руках",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["читать", "рассматривать", "изучать", "смотреть на", "открыть письмо", "держать", "проверять", "разглядывать", "найти", "обнаружить", "листать"],
+      "capabilities": ["prop_focus", "composable_upper", "hand_socket"]
+    },
+    {
+      "id": "act_write_work",
+      "label": "Пишет / работает за столом",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["писать", "записывать", "подписать", "печатать", "работать", "чертить", "собирать", "чинить", "готовить", "наливать"],
+      "capabilities": ["table_work", "composable_upper", "hand_socket"]
+    },
+    {
+      "id": "act_phone_call",
+      "label": "Разговаривает по телефону / смотрит в экран",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["звонить", "позвонить", "телефон", "сообщение", "экран", "трубка", "набрать номер", "пришло смс"],
+      "capabilities": ["phone_focus", "composable_upper", "hand_socket"]
+    },
+    {
+      "id": "act_give_receive",
+      "label": "Передаёт или принимает предмет",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["передать", "протянуть", "вручить", "взять", "подать", "отдать", "принять", "подарить"],
+      "capabilities": ["prop_transfer", "two_actor", "composable_upper"]
+    },
+    {
+      "id": "act_react_shock",
+      "label": "Отшатывается / замирает от потрясения",
+      "layer": "full",
+      "locomotionSpeedMps": 0,
+      "tags": ["вздрогнуть", "отшатнуться", "замереть", "испугаться", "потрясти", "ошеломить", "вскрикнуть", "ужаснуться", "ахнуть"],
+      "capabilities": ["dramatic_peak", "reaction"]
+    },
+    {
+      "id": "act_turn_look",
+      "label": "Оборачивается / присматривается",
+      "layer": "full",
+      "locomotionSpeedMps": 0,
+      "tags": ["обернуться", "повернуться", "оглянуться", "прислушаться", "искать взглядом", "выглянуть"],
+      "capabilities": ["reveal", "gaze_shift"]
+    },
+    {
+      "id": "act_open_door",
+      "label": "Открывает дверь / стучится / переступает порог",
+      "layer": "upper",
+      "locomotionSpeedMps": 0.4,
+      "tags": ["открыть дверь", "постучать", "стучаться", "закрыть дверь", "распахнуть", "порог", "замок", "ключ"],
+      "capabilities": ["threshold", "prop_door", "composable_upper"]
+    },
+    {
+      "id": "act_drink_cup",
+      "label": "Пьёт чай или кофе из чашки",
+      "layer": "upper",
+      "locomotionSpeedMps": 0,
+      "tags": ["пить", "выпить", "чай", "кофе", "глоток", "кружка", "чашка", "бокал"],
+      "capabilities": ["domestic", "hand_socket", "composable_upper"]
+    },
+    {
+      "id": "act_comfort_embrace",
+      "label": "Поддерживает / кладёт руку на плечо / обнимает",
+      "layer": "full",
+      "locomotionSpeedMps": 0,
+      "tags": ["обнять", "утешить", "поддержать", "положить руку на плечо", "прижать", "пожать руку", "поздороваться"],
+      "capabilities": ["two_actor", "emotional_contact"]
+    },
+    {
+      "id": "act_kneel_search",
+      "label": "Наклоняется / приседает, чтобы поднять или осмотреть",
+      "layer": "full",
+      "locomotionSpeedMps": 0,
+      "tags": ["наклониться", "поднять", "упасть", "опуститься", "обыскать", "выронить", "искать на полу"],
+      "capabilities": ["ground_focus", "dramatic"]
+    }
+  ]
+}

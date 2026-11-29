@@ -45,6 +45,9 @@ function updateDirector(){
   }
  }
  engine.setOptions({plan,transitionStyle:$('cuts')?.value||'auto',showSceneLabels:$('sceneLabels')?.checked===true,depthMotion:$('depth')?.value!=='off',cinemaGrade:$('cinemaGrade')?.value||'cinema',characterStyle:selected3D(),...realOptions()});
+ if(selectedStyle()==='humanv2'&&window.GeminiHumanV2?.compile){
+  window.GeminiHumanV2.compile($('script').value,{durationSec:duration}).then(gemini=>{engine.options.geminiPlan=gemini;window.__humanV2GeminiPilot=gemini;}).catch(error=>{console.error('Human V2 Gemini plan:',error);window.__humanV2GeminiPilot={physicalQa:'BLOCKED',reason:String(error.message||error)};});
+ }
  const out=$('director-plan');
  if(out){
   const actor=choice==='auto'?'автовыбор':String(Number(choice)+1).padStart(2,'0');
@@ -720,3 +723,4 @@ restoreDraft({automatic:true}).finally(async()=>{
 });
 
 })();
+

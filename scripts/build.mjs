@@ -9,6 +9,7 @@ await cp('web', 'dist/client', { recursive: true });
 // Reassemble payload-limited resources once at build time; browsers receive normal static files.
 await assembleLargeAssets();
 await build({entryPoints:['video-editor-src/motion-assets-entry.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,outfile:'dist/client/video-editor/motion-assets.bundle.js'});
+await build({entryPoints:['video-editor-src/gemini-human-v2-entry.mjs'],bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,external:['node:fs/promises'],outfile:'dist/client/video-editor/gemini-human-v2.bundle.js'});
 await rename('dist/client/index.html','dist/client/studio-shell.asset');
 await rename('dist/client/video-editor/index.html','dist/client/video-editor/motion-shell.asset');
 await rename('dist/client/expressive-worker.js','dist/client/expressive-thread.asset');
@@ -27,4 +28,5 @@ const sw=(await readFile('web/sw.js','utf8')).replaceAll('__APP_VERSION__',name)
 const shell=await readFile('dist/client/studio-shell.asset','utf8');
 await writeFile('dist/client/studio-shell.asset',shell.replace('src="./studio.js"','src="./'+name+'"'));
 await build({entryPoints:['worker/index.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js'});
+
 
