@@ -1,5 +1,11 @@
 # Текущее состояние проекта
 
+## V42 automatic timing experiment
+
+- Added reusable word-timing module and preview packaging patch. Opt-in Edge synthesis requests WordBoundary events, parses offsets/durations (100 ns ticks), validates ordered matching text and transports bounded metadata in response header. Cached responses without metadata, unsupported provider or changed/trimmed/stretched samples fall back to actual phrase cues when available, otherwise existing estimate. Exact word timings retained only for unchanged supported fresh PCM fragments; in-memory association intentionally does not survive reload. Assembles offsets using actual sample counts and inter-fragment gaps. Encodes cues in optional RIFF gTIM chunk with PCM fingerprint (noncryptographic stale-data detection), checks script and duration on preview WAV import; source types distinguish word vs phrase. No new paid service. Production voice source files are unchanged; patches run only during static preview packaging then are restored. Preview does not expose live synthesis API, so the producer needs separate authorized live validation before production integration; old WAVs lack embedded timing.
+- Nine synthetic transport tests PASS (JS with UTF-8 polyfill in execution sandbox); producer patch anchors checked against repo source and selected JS parsed. Real provider metadata, native browser WAV decoding, complete installed build, deployed preview, and Android are NOT TESTED. Source checkpoint cb5d605. V42.1 is internal experiment, UI remains V42. User must not be told automatic live word alignment is finished. Next: actual provider response and generated WAV with metadata, verify on physical phone; no further graphics changes until audio alignment is accepted.
+
+
 ## V42 — validated word-time import
 
 - Added preview SRT/JSON timing import: JSON accepts {words:[{word,start,end}]} or an array (seconds), verifies ordered nonoverlapping word ranges, script and episode token equality, duration and minimum episode span. Single-word SRT uses supplied timing directly; multi-word SRT and waveform retain V41 approximate interpolation. No claim of acoustic verification. Retimes cuts and existing V41 word-driven gestures/quote windows. New voice upload clears stale timing in preview, word-import markers persist in local drafts. V40 graphics retained.
