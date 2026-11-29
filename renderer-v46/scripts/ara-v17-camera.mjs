@@ -1,0 +1,73 @@
+export function chooseAraCamera(subjects,mode,phase,aspect,bounds,obstacles=[]){
+ const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),norm=a=>{const n=Math.hypot(...a);return n>1e-8?mul(a,1/n):[0,0,1]},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const inside=p=>!bounds||p.every((v,i)=>v>=bounds.min[i]+.16&&v<=bounds.max[i]-.16);
+ const intersect=(a,b,box)=>{let lo=0,hi=.96;for(let i=0;i<3;i++){const d=b[i]-a[i];if(Math.abs(d)<1e-8){if(a[i]<box.min[i]||a[i]>box.max[i])return false;}else{let u=(box.min[i]-a[i])/d,v=(box.max[i]-a[i])/d;if(u>v)[u,v]=[v,u];lo=Math.max(lo,u);hi=Math.min(hi,v);if(lo>hi)return false;}}return true;};
+ const idx=mode==='auto'&&phase>=4.4?1:0;
+ const requested=mode==='auto'?(phase<2.65?'wide':'portrait'):mode;
+ const modes=requested==='wide'?['wide','medium','portrait']:requested==='medium'?['medium','portrait']:['portrait','medium'];
+ const s=subjects[idx],front=norm([s.front[0],0,s.front[2]]);
+ let best=null,bestScore=-Infinity;
+ for(let rank=0;rank<modes.length;rank++){
+  const shot=modes[rank],pair=shot==='wide';
+  const h=pair?mul(add(subjects[0].head,subjects[1].head),.5):s.head;
+  const hip=pair?mul(add(subjects[0].hip,subjects[1].hip),.5):s.hip;
+  const target=pair?[h[0],Math.max(.75,(h[1]+hip[1])*.5-.13),h[2]]:[h[0],h[1]-(shot==='medium'?.30:.11),h[2]];
+  const points=pair?subjects.flatMap(a=>[add(a.head,[0,.14,0]),add(a.hip,[-.23,0,0]),add(a.hip,[.23,0,0]),a.foot]):shot==='medium'?[add(h,[0,.12,0]),add(h,[-.30,-.4,0]),add(h,[.30,-.4,0]),hip]:[add(h,[0,.12,0]),add(h,[-.17,-.12,0]),add(h,[.17,-.12,0]),add(h,[0,-.32,0])];
+  const angles=[0,.28,-.28,.55,-.55,.83,-.83,1.08,-1.08];
+  const fs=pair?[58,66]:shot==='medium'?[44,52]:[35,43];
+  const ds=pair?[3.0,3.55,4.1,4.65]:shot==='medium'?[1.55,1.95,2.35,2.75]:[1.05,1.32,1.60,1.90];
+  for(const angle of angles){const direction=[front[0]*Math.cos(angle)+front[2]*Math.sin(angle),0,front[2]*Math.cos(angle)-front[0]*Math.sin(angle)];
+   for(const fov of fs)for(const distance of ds){
+    const pos=add(target,[direction[0]*distance,shot==='wide'?.23:shot==='medium'?.24:.15,direction[2]*distance]);
+    if(!inside(pos))continue;
+    const forward=norm(sub(target,pos)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward);
+    const tan=Math.tan(fov*Math.PI/360);let extent=0,valid=true;
+    for(const p of points){const v=sub(p,pos),z=dot(v,forward);if(z<=.1){valid=false;break;}extent=Math.max(extent,Math.abs(dot(v,right)/(z*tan*aspect)),Math.abs(dot(v,up)/(z*tan)));}
+    if(!valid)continue;
+    const visible=pair?subjects:[s];let blocked=0,face=1;
+    for(const a of visible){const f=norm([a.front[0],0,a.front[2]]),to=norm([pos[0]-a.head[0],0,pos[2]-a.head[2]]);face=Math.min(face,dot(f,to));if(obstacles.some(box=>intersect(pos,a.head,box)))blocked++;}
+    // Reject a visibly rear-facing, clipped or occluded result if any better candidate exists.
+    const accepted=extent<=.90&&face>=.36&&blocked===0;
+    const score=(accepted?1000:0)-rank*120-500*blocked-180*Math.max(0,extent-.90)-100*Math.max(0,.36-face)-Math.abs(extent-.72)*22-Math.abs(angle)*5-distance*.6+face*12;
+    if(score>bestScore){bestScore=score;best={position:pos,target,fov,shot,requested,face,extent,blocked,accepted};}
+   }
+  }
+ }
+ if(!best)throw Error('Ara V17: no camera position inside scene');
+ return best;
+}
+
+// Read the actual pose, rather than assuming all actors face +Z.
+export function cameraSubjects(T,actors){
+ return actors.map(({root})=>{
+  root.updateMatrixWorld(true);
+  const p=name=>{const node=root.getObjectByName(name);if(!node)throw Error('Ara camera missing '+name);return node.getWorldPosition(new T.Vector3());};
+  const head=p('Head'),eyes=p('LeftEye').add(p('RightEye')).multiplyScalar(.5),front=eyes.sub(head);front.y=0;
+  if(front.lengthSq()<1e-8)front.set(0,0,1).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
+  return {head:head.toArray(),front:front.normalize().toArray(),hip:p('Hips').toArray(),foot:p('LeftFoot').add(p('RightFoot')).multiplyScalar(.5).toArray()};
+ });
+}
+export function cameraConstraints(T,env){
+ let bounds=null;
+ if(env.manifest.indoor){
+  const floor=env.manifest.surfaces.find(s=>s.id==='floor'),ceiling=env.manifest.surfaces.find(s=>s.id==='ceiling');
+  if(floor?.size?.length===2&&ceiling)bounds={min:[floor.position[0]-floor.size[0]/2,floor.position[1],floor.position[2]-floor.size[1]/2],max:[floor.position[0]+floor.size[0]/2,ceiling.position[1],floor.position[2]+floor.size[1]/2]};
+ }
+ const obstacles=[];
+ env.group.updateMatrixWorld(true);
+ for(const object of env.group.children){
+  if(!object.name.startsWith('prop_'))continue;
+  const b=new T.Box3().setFromObject(object);
+  if(b.isEmpty()||b.max.y-b.min.y<.22||!b.min.toArray().concat(b.max.toArray()).every(Number.isFinite))continue;
+  // Coarse conservative bounds: not an exact mesh raycast.
+  obstacles.push({min:b.min.toArray(),max:b.max.toArray()});
+ }
+ return {bounds,obstacles};
+}
+export function frameAraV17(T,camera,actors,phase,mode,env){
+ if(!env.cameraConstraintsV17)env.cameraConstraintsV17=cameraConstraints(T,env);
+ const {bounds,obstacles}=env.cameraConstraintsV17;
+ const shot=chooseAraCamera(cameraSubjects(T,actors),mode,phase,camera.aspect,bounds,obstacles);
+ camera.fov=shot.fov;camera.position.fromArray(shot.position);camera.lookAt(...shot.target);camera.updateProjectionMatrix();
+ return shot;
+}

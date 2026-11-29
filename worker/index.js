@@ -347,6 +347,22 @@ const application={
   async fetch(request,env) {
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
+    // Preview remains static-only; never route account, synthesis or billing requests.
+    if(env.STUDIO_RENDER_PREVIEW==='true'){
+      if(!['GET','HEAD'].includes(request.method))return new Response('Render QA preview: static assets only',{status:403});
+      if(url.pathname==='/video-editor/'&&url.searchParams.get('araPilot')==='1'){
+        url.pathname='/video-beta/video-editor/';return Response.redirect(url,302);
+      }
+      const allowed=url.pathname.startsWith('/video-beta/')||['/video-editor/','/studio.css','/workspace.css'].includes(url.pathname)||/^\/(?:video-editor|human-v2-assets|env-library)\//.test(url.pathname);
+      if(!allowed)return new Response('Render QA preview: static assets only',{status:403});
+      const route=isolatedAssets[url.pathname];
+      if(!route)return env.ASSETS.fetch(request);
+      url.pathname=route[0];
+      const res=await env.ASSETS.fetch(new Request(url,request));
+      if(!res.ok)return res;
+      const headers=new Headers(res.headers);headers.set('Content-Type',route[1]);headers.set('Cross-Origin-Opener-Policy','same-origin');headers.set('Cross-Origin-Embedder-Policy','credentialless');
+      return new Response(res.body,{status:res.status,headers});
+    }
     const videoResponse = await videoStudio(request, url);
     if (videoResponse) return videoResponse;
     if (['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}

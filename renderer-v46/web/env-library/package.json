@@ -1,0 +1,24 @@
+{
+  "name": "golosovaya-env-library",
+  "version": "1.0.0",
+  "description": "Standalone realistic PBR 3D environments library for Golosovaya Studio (Three.js 0.180.0)",
+  "type": "module",
+  "license": "MIT",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./codex-adapter": "./codex-adapter.mjs",
+    "./environments": "./environments.mjs",
+    "./buildings": "./buildings.mjs",
+    "./props": "./props.mjs",
+    "./materials": "./materials.mjs",
+    "./textures": "./textures.mjs",
+    "./atmosphere": "./atmosphere.mjs"
+  },
+  "peerDependencies": {
+    "three": "0.180.0"
+  },
+  "scripts": {
+    "test": "node --test ./env-library.test.mjs"
+  }
+}

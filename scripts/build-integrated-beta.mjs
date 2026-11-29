@@ -45,16 +45,23 @@ async function walk(dir){
 async function exists(p){try{await lstat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
 async function main(){
  const root=await realpath(process.cwd());
- if(!process.env.ARA_PREVIEW_CHECKOUT)throw Error('Set ARA_PREVIEW_CHECKOUT to a separate clean checkout of '+PREVIEW_SHA);
- const preview=await realpath(resolve(process.env.ARA_PREVIEW_CHECKOUT));
- if(preview===root||preview.startsWith(root+'/')||root.startsWith(preview+'/'))throw Error('Separate checkout required');
- if(git(['rev-parse','HEAD'],preview)!==PREVIEW_SHA||git(['status','--porcelain'],preview))throw Error('Preview checkout must match pinned SHA and be clean');
+ const embedded=!process.env.ARA_PREVIEW_CHECKOUT;
+ const preview=await realpath(resolve(process.env.ARA_PREVIEW_CHECKOUT||join(root,'renderer-v46')));
+ if(embedded){
+  if(preview!==join(root,'renderer-v46'))throw Error('Unexpected embedded renderer path');
+  if(git(['rev-parse','HEAD:renderer-v46'],root)!=='63895a72615fca7ecb2df1d65fb778da950ba9c2')throw Error('Embedded V46 tree does not match reviewed source');
+  if(git(['status','--porcelain','--untracked-files=no','--','renderer-v46'],root))throw Error('Embedded renderer source modified');
+  if(!((await readFile(join(preview,'package-lock.json'))).equals(await readFile(join(root,'package-lock.json')))))throw Error('Embedded dependency lock differs');
+ }else{
+  if(preview===root||preview.startsWith(root+'/')||root.startsWith(preview+'/'))throw Error('Separate checkout required');
+  if(git(['rev-parse','HEAD'],preview)!==PREVIEW_SHA||git(['status','--porcelain'],preview))throw Error('Preview checkout must match pinned SHA and be clean');
+ }
  const env={...process.env,WORKERS_CI_BRANCH:'fix/human-v2-android-pilot',CF_PAGES_BRANCH:'fix/human-v2-android-pilot'};
  exec('npm',['run','build'],preview,env);
  const source=join(preview,'dist/client'),ed=join(source,'video-editor');
  const read=name=>readFile(join(ed,name),'utf8');
  validateArtifact(...await Promise.all(['motion-shell.asset','motion-lab-ui.js','motion-offline-export.js','motion-assets.bundle.js'].map(read)));
- if(git(['status','--porcelain'],preview))throw Error('Preview installer did not restore sources');
+ if(embedded?git(['status','--porcelain','--untracked-files=no','--','renderer-v46'],root):git(['status','--porcelain'],preview))throw Error('Preview installer did not restore sources');
  // The production server, app, account and payment bundles are built exclusively from this checkout.
  exec('node',['scripts/build.mjs'],root);
  const target=join(root,'dist/client'),stage=join(root,'dist/.video-beta-stage'),dest=join(target,'video-beta');

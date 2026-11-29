@@ -1,0 +1,129 @@
+{
+  "version": 2,
+  "source": "MakeHuman/MPFB core assets (CC0)",
+  "sourceCommit": "d9648f3257a0b9712281d466245f30d656250154",
+  "identities": [
+    {
+      "id": "anton",
+      "gender": "male",
+      "age": "young",
+      "macro": "caucasian"
+    },
+    {
+      "id": "boris",
+      "gender": "male",
+      "age": "old",
+      "macro": "caucasian"
+    },
+    {
+      "id": "damir",
+      "gender": "male",
+      "age": "young",
+      "macro": "asian"
+    },
+    {
+      "id": "emil",
+      "gender": "male",
+      "age": "young",
+      "macro": "african"
+    },
+    {
+      "id": "fedor",
+      "gender": "male",
+      "age": "old",
+      "macro": "caucasian"
+    },
+    {
+      "id": "goran",
+      "gender": "male",
+      "age": "young",
+      "macro": "caucasian"
+    },
+    {
+      "id": "hasan",
+      "gender": "male",
+      "age": "old",
+      "macro": "asian"
+    },
+    {
+      "id": "ilya",
+      "gender": "male",
+      "age": "young",
+      "macro": "african"
+    },
+    {
+      "id": "kirill",
+      "gender": "male",
+      "age": "old",
+      "macro": "african"
+    },
+    {
+      "id": "leon",
+      "gender": "male",
+      "age": "young",
+      "macro": "asian"
+    },
+    {
+      "id": "alina",
+      "gender": "female",
+      "age": "young",
+      "macro": "caucasian"
+    },
+    {
+      "id": "bella",
+      "gender": "female",
+      "age": "old",
+      "macro": "caucasian"
+    },
+    {
+      "id": "diana",
+      "gender": "female",
+      "age": "young",
+      "macro": "asian"
+    },
+    {
+      "id": "eva",
+      "gender": "female",
+      "age": "young",
+      "macro": "african"
+    },
+    {
+      "id": "fatima",
+      "gender": "female",
+      "age": "old",
+      "macro": "asian"
+    },
+    {
+      "id": "galina",
+      "gender": "female",
+      "age": "old",
+      "macro": "caucasian"
+    },
+    {
+      "id": "hana",
+      "gender": "female",
+      "age": "young",
+      "macro": "asian"
+    },
+    {
+      "id": "irina",
+      "gender": "female",
+      "age": "young",
+      "macro": "caucasian"
+    },
+    {
+      "id": "jamila",
+      "gender": "female",
+      "age": "young",
+      "macro": "african"
+    },
+    {
+      "id": "klara",
+      "gender": "female",
+      "age": "old",
+      "macro": "african"
+    }
+  ],
+  "appearance": "human-v2-realistic-materials",
+  "appearanceLicense": "Project-authored; MPFB geometry remains CC0"
+}

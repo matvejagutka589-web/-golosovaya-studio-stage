@@ -1,0 +1,10 @@
+export const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
+export function fail(message,status=400){throw Object.assign(new Error(message),{status});}
+export async function body(request,limit=8192){const reader=request.body?.getReader();if(!reader)return new Uint8Array();const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>limit){reader.cancel().catch(()=>{});fail('Запрос слишком большой.',413);}chunks.push(value);}}finally{reader.releaseLock();}const out=new Uint8Array(length);let at=0;for(const part of chunks){out.set(part,at);at+=part.length;}return out;}
+export async function data(request,limit=8192){try{return JSON.parse(new TextDecoder().decode(await body(request,limit)));}catch(error){if(error.status)throw error;fail('Некорректный запрос.');}}
+export function sameOrigin(request){const url=new URL(request.url);if(request.headers.get('origin')!==url.origin||request.headers.get('sec-fetch-site')==='cross-site')fail('Запрос доступен только со страницы студии.',403);}
+export const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+export const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',(typeof text==='string'?new TextEncoder().encode(text):text))),b=>b.toString(16).padStart(2,'0')).join('');
+export async function throttle(env,key,limit,seconds=3600){const window=Math.floor(Date.now()/1000/seconds);const row=await env.DB.prepare('INSERT INTO request_limits (id, window, count) VALUES (?, ?, 1) ON CONFLICT(id) DO UPDATE SET window=excluded.window, count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END RETURNING count').bind(key,window).first();if(row.count>limit)fail('Слишком много попыток. Попробуй позже.',429);}
+export const ipKey=async request=>hash(request.headers.get('cf-connecting-ip')||request.headers.get('x-real-ip')||'local');
+export const changed=result=>result.meta?.changes>0;

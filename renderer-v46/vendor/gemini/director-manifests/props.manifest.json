@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "golosovaya.props.core",
+  "kind": "props",
+  "title": "Golosovaya Props Catalog (GLB + Procedural Fallback)",
+  "tags": ["props", "handheld", "tabletop", "historical", "domestic", "modern"],
+  "capabilities": ["hand-attachable", "table-placeable", "persistent-ownership", "gltf-2.0"],
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "timeUnit": "seconds",
+    "format": "gltf-2.0",
+    "threeVersion": "0.180.0"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercialUseAllowed": true,
+    "attributionRequired": false,
+    "source": "Golosovaya Procedural Props + compatible studio-assets/props CC0 paths"
+  },
+  "assets": [
+    {
+      "id": "prop_letter_document",
+      "label": "Письмо / архивный документ / папка",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.24, 0.02, 0.32],
+      "tags": ["письмо", "документ", "папка", "записка", "дневник", "карта", "чертеж", "приказ", "бумага", "конверт", "договор", "справка", "газета", "телеграмма", "архив"],
+      "capabilities": ["hand_hold", "table_rest", "inspectable", "transferable"],
+      "uri": null,
+      "proceduralBuilder": "letter_document",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_cup_mug",
+      "label": "Чашка чая / кофе",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.09, 0.11, 0.09],
+      "tags": ["чашка", "кружка", "кофе", "чай", "стакан", "бокал", "напиток", "завтрак"],
+      "capabilities": ["hand_hold", "table_rest", "drinkable"],
+      "uri": "/studio-assets/props/cup-coffee.glb",
+      "proceduralBuilder": "cup_mug",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_smartphone",
+      "label": "Смартфон / мобильный телефон",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.08, 0.16, 0.015],
+      "tags": ["телефон", "смартфон", "экран", "сообщение", "звонок", "смс", "чат", "уведомление"],
+      "eras": ["late_20c", "contemporary", "near_future"],
+      "capabilities": ["hand_hold", "emissive_screen", "phone_call"],
+      "uri": null,
+      "proceduralBuilder": "smartphone",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_vintage_phone",
+      "label": "Дисковый / проводной телефон",
+      "placement": "table",
+      "sizeMeters": [0.22, 0.15, 0.18],
+      "tags": ["телефон", "трубка", "звонок", "дисковый", "аппарат", "связь"],
+      "eras": ["early_20c", "soviet_mid20c", "late_20c"],
+      "capabilities": ["table_rest", "phone_call"],
+      "uri": null,
+      "proceduralBuilder": "vintage_phone",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_suitcase_bag",
+      "label": "Чемодан / дорожная сумка / портфель",
+      "placement": "hand_or_floor",
+      "sizeMeters": [0.54, 0.38, 0.18],
+      "tags": ["чемодан", "сумка", "портфель", "рюкзак", "саквояж", "вещи", "багаж"],
+      "capabilities": ["hand_carry", "floor_rest", "travel"],
+      "uri": null,
+      "proceduralBuilder": "suitcase_bag",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_lantern_lamp",
+      "label": "Фонарь / настольная лампа / свеча",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.16, 0.28, 0.16],
+      "tags": ["фонарь", "лампа", "свеча", "свет", "керосинка", "фонарик", "подсвечник"],
+      "capabilities": ["hand_hold", "table_rest", "light_emitter"],
+      "uri": "/studio-assets/props/lamproundtable.glb",
+      "proceduralBuilder": "lantern_lamp",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_book_ledger",
+      "label": "Книга / журнал учёта / том",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.22, 0.05, 0.3],
+      "tags": ["книга", "том", "журнал", "летопись", "учебник", "тетрадь", "альбом", "фотоальбом", "фотография", "снимок"],
+      "capabilities": ["hand_hold", "table_rest", "inspectable", "transferable"],
+      "uri": "/studio-assets/props/books.glb",
+      "proceduralBuilder": "book_ledger",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_laptop_computer",
+      "label": "Ноутбук / монитор компьютера",
+      "placement": "table",
+      "sizeMeters": [0.36, 0.24, 0.26],
+      "tags": ["ноутбук", "компьютер", "монитор", "клавиатура", "код", "таблица", "график", "сайт"],
+      "eras": ["late_20c", "contemporary", "near_future"],
+      "capabilities": ["table_rest", "emissive_screen", "work_prop"],
+      "uri": "/studio-assets/props/computerscreen.glb",
+      "proceduralBuilder": "laptop_computer",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_keys_watch",
+      "label": "Ключи / карманные часы / медальон",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.09, 0.03, 0.09],
+      "tags": ["ключ", "ключи", "часы", "медальон", "кольцо", "монета", "брелок", "компас", "билет"],
+      "capabilities": ["hand_hold", "inspectable", "transferable", "closeup_insert"],
+      "uri": null,
+      "proceduralBuilder": "keys_watch",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_radio_device",
+      "label": "Радиоприёмник / прибор / диктофон",
+      "placement": "table",
+      "sizeMeters": [0.34, 0.22, 0.16],
+      "tags": ["радио", "приемник", "прибор", "датчик", "телеграф", "диктофон", "магнитофон", "аппарат", "микрофон"],
+      "capabilities": ["table_rest", "inspectable", "work_prop"],
+      "uri": "/studio-assets/props/radio.glb",
+      "proceduralBuilder": "radio_device",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "prop_box_parcel",
+      "label": "Коробка / посылка / шкатулка",
+      "placement": "hand_or_table",
+      "sizeMeters": [0.32, 0.22, 0.28],
+      "tags": ["коробка", "посылка", "ящик", "шкатулка", "сундук", "подарок", "контейнер", "сверток"],
+      "capabilities": ["hand_carry", "table_rest", "transferable", "openable"],
+      "uri": "/studio-assets/props/cardboardboxclosed.glb",
+      "proceduralBuilder": "box_parcel",
+      "license": "CC0-1.0"
+    }
+  ]
+}

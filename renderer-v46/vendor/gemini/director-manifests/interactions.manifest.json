@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "golosovaya.interactions.core",
+  "kind": "interactions",
+  "title": "Golosovaya Multi-Actor & Actor-Prop Interaction Choreography",
+  "tags": ["interactions", "dialogue", "handover", "blocking", "camera-paired"],
+  "capabilities": ["two-actor-sync", "prop-transfer", "gaze-lock", "180-degree-safe", "composite-actions"],
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "timeUnit": "seconds",
+    "format": "gltf-2.0",
+    "threeVersion": "0.180.0"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercialUseAllowed": true,
+    "attributionRequired": false,
+    "source": "Golosovaya Interaction Choreography Specification"
+  },
+  "assets": [
+    {
+      "id": "int_dialogue_face_to_face",
+      "label": "Диалог лицом к лицу",
+      "minActors": 2,
+      "spacingMeters": 1.35,
+      "actorRoles": {
+        "speaker": { "baseAction": "act_idle_stand", "upperAction": "act_speak_gesture", "gaze": "partner" },
+        "listener": { "baseAction": "act_idle_stand", "upperAction": null, "gaze": "partner" }
+      },
+      "recommendedShots": ["OTS", "TWO_SHOT", "MCU"],
+      "tags": ["разговор", "диалог", "спорить", "спросить", "ответить", "сказать", "обсуждать", "встретиться"],
+      "capabilities": ["two_actor", "dialogue", "180_rule"]
+    },
+    {
+      "id": "int_dialogue_across_table",
+      "label": "Разговор за столом",
+      "minActors": 2,
+      "spacingMeters": 1.45,
+      "actorRoles": {
+        "speaker": { "baseAction": "act_sit_chair", "upperAction": "act_speak_gesture", "gaze": "partner" },
+        "listener": { "baseAction": "act_sit_chair", "upperAction": "act_drink_cup", "gaze": "partner" }
+      },
+      "recommendedShots": ["TWO_SHOT", "OTS", "MCU"],
+      "tags": ["за столом", "кофе", "чай", "кафе", "кухня", "переговоры", "ужин", "завтрак", "допрос"],
+      "capabilities": ["two_actor", "table_dialogue", "180_rule"]
+    },
+    {
+      "id": "int_prop_handover",
+      "label": "Передача предмета из рук в руки",
+      "minActors": 2,
+      "spacingMeters": 1.1,
+      "transfersProp": true,
+      "actorRoles": {
+        "giver": { "baseAction": "act_idle_stand", "upperAction": "act_give_receive", "gaze": "prop" },
+        "receiver": { "baseAction": "act_idle_stand", "upperAction": "act_inspect_object", "gaze": "prop" }
+      },
+      "recommendedShots": ["MS", "INSERT", "MCU"],
+      "tags": ["передать", "протянуть", "вручить", "отдать", "подарить", "показать письмо", "передал"],
+      "capabilities": ["two_actor", "prop_transfer", "insert_ready"]
+    },
+    {
+      "id": "int_solo_inspect_discovery",
+      "label": "Герой осматривает находку / документ",
+      "minActors": 1,
+      "spacingMeters": 0,
+      "actorRoles": {
+        "primary": { "baseAction": "act_idle_stand", "upperAction": "act_inspect_object", "gaze": "prop" }
+      },
+      "recommendedShots": ["MCU", "INSERT", "CU"],
+      "tags": ["нашел", "прочитал", "открыл", "заметил", "улика", "письмо", "фотография", "дневник", "проверил"],
+      "capabilities": ["solo_prop", "discovery", "insert_ready"]
+    },
+    {
+      "id": "int_walk_and_talk",
+      "label": "Идут рядом и разговаривают",
+      "minActors": 2,
+      "spacingMeters": 1.05,
+      "actorRoles": {
+        "speaker": { "baseAction": "act_walk_steady", "upperAction": "act_speak_gesture", "gaze": "partner" },
+        "listener": { "baseAction": "act_walk_steady", "upperAction": null, "gaze": "partner" }
+      },
+      "recommendedShots": ["MS", "WS", "MCU"],
+      "tags": ["шли вместе", "гуляли", "шли по улице", "провожал", "шли рядом", "пошли вместе"],
+      "capabilities": ["two_actor", "locomotion_dialogue"]
+    },
+    {
+      "id": "int_dramatic_confrontation",
+      "label": "Драматическое столкновение / острый спор",
+      "minActors": 2,
+      "spacingMeters": 1.2,
+      "actorRoles": {
+        "aggressor": { "baseAction": "act_idle_stand", "upperAction": "act_speak_gesture", "gaze": "partner" },
+        "responder": { "baseAction": "act_react_shock", "upperAction": null, "gaze": "partner" }
+      },
+      "recommendedShots": ["CU", "OTS", "LOW_ANGLE"],
+      "tags": ["ссора", "конфликт", "кричал", "обвинил", "предал", "угрожал", "потребовал", "спорили"],
+      "capabilities": ["two_actor", "dramatic_peak", "conflict"]
+    },
+    {
+      "id": "int_comfort_reunion",
+      "label": "Поддержка / примирение / прощание",
+      "minActors": 2,
+      "spacingMeters": 0.9,
+      "actorRoles": {
+        "primary": { "baseAction": "act_comfort_embrace", "upperAction": null, "gaze": "partner" },
+        "secondary": { "baseAction": "act_idle_stand", "upperAction": null, "gaze": "partner" }
+      },
+      "recommendedShots": ["MCU", "TWO_SHOT", "CU"],
+      "tags": ["обнял", "утешил", "поддержал", "помирились", "простился", "прощание", "встретились снова"],
+      "capabilities": ["two_actor", "emotional_contact"]
+    },
+    {
+      "id": "int_phone_crisis",
+      "label": "Важный телефонный звонок / тревожное сообщение",
+      "minActors": 1,
+      "spacingMeters": 0,
+      "actorRoles": {
+        "primary": { "baseAction": "act_idle_stand", "upperAction": "act_phone_call", "gaze": "prop" }
+      },
+      "recommendedShots": ["MCU", "CU", "INSERT"],
+      "tags": ["позвонил", "звонок", "трубка", "сообщение", "узнал по телефону", "экран загорелся"],
+      "capabilities": ["solo_prop", "phone_call", "tension"]
+    }
+  ]
+}

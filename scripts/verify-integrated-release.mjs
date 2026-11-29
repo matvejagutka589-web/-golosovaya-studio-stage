@@ -62,13 +62,13 @@ async function verifyIntegrated(){
  const total=(await allFiles(dist)).length;
  if(total>20000)fail('Free static file count exceeded: '+total);
  const server=await readFile(join(root,'dist/server/index.js'),'utf8');
- if(!server.includes('/api/account/me')||!server.includes('/video-beta/video-editor/')||server.includes('Render QA preview: static assets only'))fail('Unexpected server bundle');
+ if(!server.includes('/api/account/me')||!server.includes('/video-beta/video-editor/')||!server.includes('Render QA preview: static assets only'))fail('Unexpected server bundle');
  console.log('[BETA BUILD] VERIFIED',JSON.stringify({betaFiles:indexed.size,totalFiles:total,source:pin,inventorySha256:hash(raw),serverSha256:hash(server)}));
 }
 if(Number(process.versions.node.split('.')[0])<22)fail('Node.js 22 or newer required');
 if(await realpath(git(['rev-parse','--show-toplevel']))!==root)fail('Run from repository root');
 if(git(['status','--porcelain']))fail('Integration checkout must be clean');
-if(git(['branch','--show-current'])!=='release/v46-public-beta-integration')fail('Use release/v46-public-beta-integration branch');
+if(!['release/v46-public-beta-integration','fix/human-v2-android-pilot'].includes(git(['branch','--show-current'])))fail('Use reviewed integration or preview branch');
 if(!((await readFile(join(root,'scripts/build-integrated-beta.mjs'),'utf8')).includes(pin)))fail('Integration pin changed');
 if(spawnSync('git',['cat-file','-e',pin+'^{commit}'],{cwd:root,stdio:'ignore'}).status!==0)run('git',['fetch','--no-tags','origin','refs/heads/fix/human-v2-android-pilot']);
 git(['cat-file','-e',pin+'^{commit}']);

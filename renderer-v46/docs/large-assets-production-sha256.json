@@ -1,0 +1,70 @@
+{
+  "checkedAt": "2026-11-28T13:06:00Z",
+  "commit": "7e77d31ff1406ee9c626340462e7b401b4f23736",
+  "status": "PASS",
+  "assets": [
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/hdri/evening_road_01_puresky.hdr",
+      "path": "env-library/assets/hdri/evening_road_01_puresky.hdr",
+      "size": 1309268,
+      "sha256": "f5523ccff787d3811eb88b1eba0b6aad12444a4af743710777c9c68ae2e3b81e",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/hdri/fireplace.hdr",
+      "path": "env-library/assets/hdri/fireplace.hdr",
+      "size": 1529229,
+      "sha256": "0714732201d821679614be876c7f595f08d28efe832d3f922eae8308029e0d6a",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/hdri/forest_slope.hdr",
+      "path": "env-library/assets/hdri/forest_slope.hdr",
+      "size": 1911073,
+      "sha256": "926a6bb81897919b2924f42407162b8d54be91eab2da3fe7fe19daf308cfa09a",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/models/book_encyclopedia_set_01.glb",
+      "path": "env-library/assets/models/book_encyclopedia_set_01.glb",
+      "size": 884788,
+      "sha256": "41c1ac32102fa9eaaa7a500745d49ee82654cd012e99cf6e6b2e4fc5a396330d",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/textures/gravel_embedded_concrete/arm.jpg",
+      "path": "env-library/assets/textures/gravel_embedded_concrete/arm.jpg",
+      "size": 951431,
+      "sha256": "d1acd99fd72de866769538bfb140d0e653a210dc54fd2fd5d03bb7403a6627bd",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/textures/gravel_embedded_concrete/diff.jpg",
+      "path": "env-library/assets/textures/gravel_embedded_concrete/diff.jpg",
+      "size": 1137553,
+      "sha256": "3ea5b493379c4d30c02c04b93361d3e34f91ed04058ffb4ea915702f1cd17049",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/textures/gravel_embedded_concrete/nor.jpg",
+      "path": "env-library/assets/textures/gravel_embedded_concrete/nor.jpg",
+      "size": 1471218,
+      "sha256": "433250def341793e0b544dfb28ad46e5d546de5e94b4cfe2f282c1a9328b5f1a",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/assets/textures/snow_02/nor.jpg",
+      "path": "env-library/assets/textures/snow_02/nor.jpg",
+      "size": 1081858,
+      "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+      "status": "PASS"
+    },
+    {
+      "url": "https://golosovaya.matvejagutka589.workers.dev/env-library/showcase.bundle.js",
+      "path": "env-library/showcase.bundle.js",
+      "size": 1033522,
+      "sha256": "fb34d3ed743979104552f2d2a7298df0422cbbbfe84a0e1b07a7dc30dfa4229e",
+      "status": "PASS"
+    }
+  ]
+}

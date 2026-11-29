@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const source=await readFile('web/video-editor/motion-3d.js','utf8');
+const core=await readFile('web/video-editor/motion-engine.js','utf8');
+const start=source.indexOf('const E=window.MotionEngine;if(E)');
+const end=source.indexOf('\n})();',start);
+assert.ok(start>=0&&end>start);
+assert.match(core,/draw\(time\)\{if\(this\.options\.plan\?\.araPilot===true\)/);
+let calls=[];
+class Engine{constructor(options){this.options=options;}draw(t){calls.push(['core',t]);return 'core';}}
+const ctx={window:{MotionEngine:Engine},render:(e,t)=>{calls.push(['legacy',t]);return true;}};
+vm.runInNewContext(source.slice(start,end),ctx);
+assert.equal(new Engine({characterStyle:'asset3d',plan:{araPilot:true}}).draw(1.25),'core');
+assert.deepEqual(calls,[['core',1.25]]);
+calls=[];
+new Engine({characterStyle:'asset3d',plan:{araPilot:false}}).draw(2);
+assert.deepEqual(calls,[['legacy',2]]);
+calls=[];
+new Engine({characterStyle:'3d',plan:{}}).draw(3);
+assert.deepEqual(calls,[['legacy',3]]);
+calls=[];
+const e=new Engine({characterStyle:'editorial',plan:{}});
+assert.equal(e.draw(4),'core');assert.equal(e._rendererUsed,'canvas-2d');assert.deepEqual(calls,[['core',4]]);
+console.log('PASS Ara draw dispatch: dedicated plan bypasses old scenery; legacy paths unchanged (mock test, not WebGL).');

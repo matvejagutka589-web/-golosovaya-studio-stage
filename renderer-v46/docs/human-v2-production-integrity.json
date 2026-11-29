@@ -1,0 +1,366 @@
+{
+  "pass": 18,
+  "fail": 22,
+  "rows": [
+    {
+      "name": "anton-lod0.glb",
+      "actual": 786445,
+      "declared": 2052236,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "3247e56cde48fb1f893b72c57f79d07eb71562d89fafec2011fb7fb0c57f6022",
+      "status": "FAIL"
+    },
+    {
+      "name": "anton-lod1.glb",
+      "actual": 716448,
+      "declared": 716448,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "ded23dc5a8908ec15a539f1e8a3d52e3adf1249b627e2effa1e74efbd6cc45d0",
+      "status": "PASS"
+    },
+    {
+      "name": "boris-lod0.glb",
+      "actual": 786445,
+      "declared": 2302760,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "a983a3f3db834117fbde60d9c021bc15d4aa9786a9fcb464df4ec5e96cad0d45",
+      "status": "FAIL"
+    },
+    {
+      "name": "boris-lod1.glb",
+      "actual": 752692,
+      "declared": 752692,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "ff8a2a069242f197ce92bb593c4b09bbc25dba3e380c061b2894cc59694404eb",
+      "status": "PASS"
+    },
+    {
+      "name": "damir-lod0.glb",
+      "actual": 786445,
+      "declared": 2272064,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "c92349991a833c507255140b64003f94ed477b4609e8069542834ec2e060c54a",
+      "status": "FAIL"
+    },
+    {
+      "name": "damir-lod1.glb",
+      "actual": 725416,
+      "declared": 725416,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "3ea883fcfc1a5e5f3444f8751a0bf191ad8a67197f21a50d3b4e7b3014287901",
+      "status": "PASS"
+    },
+    {
+      "name": "emil-lod0.glb",
+      "actual": 786446,
+      "declared": 2247972,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "84be66b96befef56883c8455f7994f2a4777b570eb19abea90b0920dcac7a49a",
+      "status": "FAIL"
+    },
+    {
+      "name": "emil-lod1.glb",
+      "actual": 697036,
+      "declared": 697036,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "db180e07461df61a3d264eecb8fce1cbeb922f6c1bbd3e6d14a9afc242d0d5d9",
+      "status": "PASS"
+    },
+    {
+      "name": "fedor-lod0.glb",
+      "actual": 786444,
+      "declared": 2482096,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "5383432a75338caff8f4afdff28b091022ee24863d96325b30421840c6dce9c2",
+      "status": "FAIL"
+    },
+    {
+      "name": "fedor-lod1.glb",
+      "actual": 737464,
+      "declared": 737464,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "9d13245197684b3db1cf8c4630029b95a6b05cce75ddd97af8ae1867d8532276",
+      "status": "PASS"
+    },
+    {
+      "name": "goran-lod0.glb",
+      "actual": 786444,
+      "declared": 2495740,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "ff29c60a8300fd7213acb0b51846660f9273e1d9befa5408cf2b4e7513452fd0",
+      "status": "FAIL"
+    },
+    {
+      "name": "goran-lod1.glb",
+      "actual": 731604,
+      "declared": 731604,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "36a8f0c7021b8fe4df70b1460a869075313c866574b3f9b068eda55cafb2c576",
+      "status": "PASS"
+    },
+    {
+      "name": "hasan-lod0.glb",
+      "actual": 786444,
+      "declared": 2411296,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "906495ac2c97bfec8381a81b8e41f7824a0a2ba9024a364b55a695b4212fced5",
+      "status": "FAIL"
+    },
+    {
+      "name": "hasan-lod1.glb",
+      "actual": 779836,
+      "declared": 779836,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "0354791ee7c37d1b38d02169ed91cf9ed5615f965952699d7489abdecda401f1",
+      "status": "PASS"
+    },
+    {
+      "name": "ilya-lod0.glb",
+      "actual": 786444,
+      "declared": 2587360,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "c3d974a3e5d1cbb120c98b14bdd0a953bc5ae1cc28c364346496bf9f25fd16a3",
+      "status": "FAIL"
+    },
+    {
+      "name": "ilya-lod1.glb",
+      "actual": 696332,
+      "declared": 696332,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "3ed42bb4ed4a25a523b8dd5fd212b30b2e7e9be4e88d7ee32da4f55708547968",
+      "status": "PASS"
+    },
+    {
+      "name": "kirill-lod0.glb",
+      "actual": 786445,
+      "declared": 2680844,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "6a123e1e3af543a2c499ad956f9aac6b54bb3db13169aec5c6350e2052ab47ba",
+      "status": "FAIL"
+    },
+    {
+      "name": "kirill-lod1.glb",
+      "actual": 701524,
+      "declared": 701524,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "71964633ae2f1e314ce337bcc2f5f769822717f043491ef161b5e3538a74849a",
+      "status": "PASS"
+    },
+    {
+      "name": "leon-lod0.glb",
+      "actual": 786444,
+      "declared": 3092908,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "274e3876cbd06d000175f29f21c118c6ab76d7b05757a847823d08f6e3490e4c",
+      "status": "FAIL"
+    },
+    {
+      "name": "leon-lod1.glb",
+      "actual": 759572,
+      "declared": 759572,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "0be0008e686ba49e089ca4a77e49bd28cb9ed36935556d1a19f2a5ceb07b777f",
+      "status": "PASS"
+    },
+    {
+      "name": "alina-lod0.glb",
+      "actual": 786445,
+      "declared": 3001472,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "8bfcbf86ddd87b993998e6e300c34a8d3e8d16d9f5484a5f06b0492823f54243",
+      "status": "FAIL"
+    },
+    {
+      "name": "alina-lod1.glb",
+      "actual": 786444,
+      "declared": 2005528,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "83a921b5098c0bdbf76712e75195a2c2a9ab8a08993b2cc2fed46b6b4f13e0b0",
+      "status": "FAIL"
+    },
+    {
+      "name": "bella-lod0.glb",
+      "actual": 786445,
+      "declared": 2437700,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "7391a984592198d588d0c298a7ace1fb06b1c28e52670aa7c647a8d0a61ae9e1",
+      "status": "FAIL"
+    },
+    {
+      "name": "bella-lod1.glb",
+      "actual": 786442,
+      "declared": 787708,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "95c760fb5824185af48fe18b5016a84d6e786a3fcb026148de4d065041539cd1",
+      "status": "FAIL"
+    },
+    {
+      "name": "diana-lod0.glb",
+      "actual": 786446,
+      "declared": 2394768,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "e303cb3b4cc222a9aad49cbf387c75d76325dc576cc6fa867263a6675e2381bf",
+      "status": "FAIL"
+    },
+    {
+      "name": "diana-lod1.glb",
+      "actual": 756056,
+      "declared": 756056,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "0727f23496e537ff318a0430d8a743aed58ee4d59f8f7ef070cc6d325f6eb39b",
+      "status": "PASS"
+    },
+    {
+      "name": "eva-lod0.glb",
+      "actual": 786446,
+      "declared": 2119812,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "eeaf24cb070b945e10012a7a04b20510247cd6e9ea39ed16aa4699c8b5791f17",
+      "status": "FAIL"
+    },
+    {
+      "name": "eva-lod1.glb",
+      "actual": 736008,
+      "declared": 736008,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "21433916c23aa198f6e636443be08fb9aa3d364d20b69cf9451c61e054f7ec1e",
+      "status": "PASS"
+    },
+    {
+      "name": "fatima-lod0.glb",
+      "actual": 786446,
+      "declared": 2461476,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "fa297fc3166f5223b6e1332a0a7ae2b424806d9108570da7da91f94d0b58bc99",
+      "status": "FAIL"
+    },
+    {
+      "name": "fatima-lod1.glb",
+      "actual": 784292,
+      "declared": 784292,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "1528affe127d5f632d57f77f37d13487e0a120ae7041663144af788efa9622cd",
+      "status": "PASS"
+    },
+    {
+      "name": "galina-lod0.glb",
+      "actual": 786444,
+      "declared": 2425720,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "5742303ef4c42854f3ae2722beba713add9e5e74f65cfd879fcec0734846f63f",
+      "status": "FAIL"
+    },
+    {
+      "name": "galina-lod1.glb",
+      "actual": 762948,
+      "declared": 762948,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "bb3b26603ca4078879dcb1d40b7bdaf6c05dbf18204aca28527453d943f8aea1",
+      "status": "PASS"
+    },
+    {
+      "name": "hana-lod0.glb",
+      "actual": 786446,
+      "declared": 2460924,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "82a9c5f1fcde4c107ee242960bfdc4fdf2defcbb563b70e7b0564d1a437ce396",
+      "status": "FAIL"
+    },
+    {
+      "name": "hana-lod1.glb",
+      "actual": 781328,
+      "declared": 781328,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "cb9434b0cf5a0bfeb76f0edc5da3c1ea7d77b907d14ebfa38b3d7ff8d527632a",
+      "status": "PASS"
+    },
+    {
+      "name": "irina-lod0.glb",
+      "actual": 786444,
+      "declared": 2176144,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "ad84e95bd773fd1bc5e19a20a7e037d65c0b18591ab557177c6d72b4421b8e88",
+      "status": "FAIL"
+    },
+    {
+      "name": "irina-lod1.glb",
+      "actual": 725468,
+      "declared": 725468,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "e1dc478a208221fc05efdd6b6237c8c8e132adfd18c9eb3c0322369adcda756e",
+      "status": "PASS"
+    },
+    {
+      "name": "jamila-lod0.glb",
+      "actual": 786445,
+      "declared": 2164628,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "e008710d2e2acd3032276d579be09d0e69dd2dd24ad6d34ff1425dc97a440c8e",
+      "status": "FAIL"
+    },
+    {
+      "name": "jamila-lod1.glb",
+      "actual": 741576,
+      "declared": 741576,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "c617f3341688b43fb7339055d9b9fbe3d4e29f1a73c27fc6a5ce8cfa3b588c8e",
+      "status": "PASS"
+    },
+    {
+      "name": "klara-lod0.glb",
+      "actual": 786445,
+      "declared": 2324804,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "30180024b09ca8813df61074f6ee1aa2b7c14e8497852aeaab1e5241da45921c",
+      "status": "FAIL"
+    },
+    {
+      "name": "klara-lod1.glb",
+      "actual": 769704,
+      "declared": 769704,
+      "magic": "glTF",
+      "version": 2,
+      "sha256": "798f32cd2a7027a98f0bbcc8000cbd4158e11f921229b1dbab2cc1fc5fccbf45",
+      "status": "PASS"
+    }
+  ]
+}

@@ -31,5 +31,12 @@
     "traces": {
       "enabled": false
     }
+  },
+  "previews": {
+    "vars": {
+      "STUDIO_RENDER_PREVIEW": "true"
+    },
+    "d1_databases": [],
+    "kv_namespaces": []
   }
 }

@@ -1,0 +1,1718 @@
+{
+  "version": 1,
+  "chunkSize": 180000,
+  "assets": [
+    {
+      "id": "evening-road-hdr",
+      "target": "env-library/assets/hdri/evening_road_01_puresky.hdr",
+      "type": "hdr",
+      "size": 1309268,
+      "sha256": "f5523ccff787d3811eb88b1eba0b6aad12444a4af743710777c9c68ae2e3b81e",
+      "parts": [
+        {
+          "path": "large-assets/parts/evening-road-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/evening-road-hdr/007.part",
+          "size": 49268
+        }
+      ]
+    },
+    {
+      "id": "fireplace-hdr",
+      "target": "env-library/assets/hdri/fireplace.hdr",
+      "type": "hdr",
+      "size": 1529229,
+      "sha256": "0714732201d821679614be876c7f595f08d28efe832d3f922eae8308029e0d6a",
+      "parts": [
+        {
+          "path": "large-assets/parts/fireplace-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/fireplace-hdr/008.part",
+          "size": 89229
+        }
+      ]
+    },
+    {
+      "id": "forest-slope-hdr",
+      "target": "env-library/assets/hdri/forest_slope.hdr",
+      "type": "hdr",
+      "size": 1911073,
+      "sha256": "926a6bb81897919b2924f42407162b8d54be91eab2da3fe7fe19daf308cfa09a",
+      "parts": [
+        {
+          "path": "large-assets/parts/forest-slope-hdr/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/forest-slope-hdr/010.part",
+          "size": 111073
+        }
+      ]
+    },
+    {
+      "id": "book-encyclopedia-glb",
+      "target": "env-library/assets/models/book_encyclopedia_set_01.glb",
+      "type": "glb",
+      "size": 884788,
+      "sha256": "41c1ac32102fa9eaaa7a500745d49ee82654cd012e99cf6e6b2e4fc5a396330d",
+      "parts": [
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/book-encyclopedia-glb/004.part",
+          "size": 164788
+        }
+      ]
+    },
+    {
+      "id": "gravel-arm-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/arm.jpg",
+      "type": "jpeg",
+      "size": 951431,
+      "sha256": "d1acd99fd72de866769538bfb140d0e653a210dc54fd2fd5d03bb7403a6627bd",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-arm-jpg/005.part",
+          "size": 51431
+        }
+      ]
+    },
+    {
+      "id": "gravel-diff-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/diff.jpg",
+      "type": "jpeg",
+      "size": 1137553,
+      "sha256": "3ea5b493379c4d30c02c04b93361d3e34f91ed04058ffb4ea915702f1cd17049",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-diff-jpg/006.part",
+          "size": 57553
+        }
+      ]
+    },
+    {
+      "id": "gravel-nor-jpg",
+      "target": "env-library/assets/textures/gravel_embedded_concrete/nor.jpg",
+      "type": "jpeg",
+      "size": 1471218,
+      "sha256": "433250def341793e0b544dfb28ad46e5d546de5e94b4cfe2f282c1a9328b5f1a",
+      "parts": [
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/gravel-nor-jpg/008.part",
+          "size": 31218
+        }
+      ]
+    },
+    {
+      "id": "snow-nor-jpg",
+      "target": "env-library/assets/textures/snow_02/nor.jpg",
+      "type": "jpeg",
+      "size": 1081858,
+      "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+      "parts": [
+        {
+          "path": "large-assets/parts/snow-nor-jpg/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/snow-nor-jpg/006.part",
+          "size": 1858
+        }
+      ]
+    },
+    {
+      "id": "environment-showcase-js",
+      "target": "env-library/showcase.bundle.js",
+      "type": "javascript",
+      "size": 1033522,
+      "sha256": "fb34d3ed743979104552f2d2a7298df0422cbbbfe84a0e1b07a7dc30dfa4229e",
+      "parts": [
+        {
+          "path": "web/env-library/showcase.parts/00.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/01.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/02.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/03.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/04.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/05.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/06.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/07.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/08.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/09.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/10.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/11.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/12.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/13.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/14.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/15.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/16.js.part",
+          "size": 60000
+        },
+        {
+          "path": "web/env-library/showcase.parts/17.js.part",
+          "size": 13522
+        }
+      ]
+    },
+    {
+      "id": "human-v2-alina-lod0",
+      "target": "human-v2-assets/alina-lod0.glb",
+      "type": "glb",
+      "size": 2576380,
+      "sha256": "4f8fc0d654ad6c5d19ddea718bc1e12e3e962ddc47985afba393ce7420084b88",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/013.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod0/014.part",
+          "size": 56380
+        }
+      ]
+    },
+    {
+      "id": "human-v2-alina-lod1",
+      "target": "human-v2-assets/alina-lod1.glb",
+      "type": "glb",
+      "size": 740376,
+      "sha256": "162733d0cce138bbeb4439864f9c2d9b0415b7fc342a5475305e8d7f053b0e69",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-alina-lod1/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod1/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod1/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod1/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-alina-lod1/004.part",
+          "size": 20376
+        }
+      ]
+    },
+    {
+      "id": "human-v2-anton-lod0",
+      "target": "human-v2-assets/anton-lod0.glb",
+      "type": "glb",
+      "size": 2052236,
+      "sha256": "2104e505295ddb88be8de5d55854b0dd45d989c8b588876088562aab6d0fd927",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-anton-lod0/011.part",
+          "size": 72236
+        }
+      ]
+    },
+    {
+      "id": "human-v2-bella-lod0",
+      "target": "human-v2-assets/bella-lod0.glb",
+      "type": "glb",
+      "size": 2437700,
+      "sha256": "386a9b939ba6667bfcef469dfcc0a570c91f34a26f783308e3bcabc0ae99d90b",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod0/013.part",
+          "size": 97700
+        }
+      ]
+    },
+    {
+      "id": "human-v2-bella-lod1",
+      "target": "human-v2-assets/bella-lod1.glb",
+      "type": "glb",
+      "size": 786564,
+      "sha256": "6839ae3d52732d63e65f06ad6999bc8939173e827caa017a22f2899d37a72637",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-bella-lod1/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod1/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod1/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod1/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-bella-lod1/004.part",
+          "size": 66564
+        }
+      ]
+    },
+    {
+      "id": "human-v2-boris-lod0",
+      "target": "human-v2-assets/boris-lod0.glb",
+      "type": "glb",
+      "size": 2256120,
+      "sha256": "47e5a8b6eb65380d7480431fcf74fd37e5ea3a842abe7a8c0442b00b8a22b0e6",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-boris-lod0/012.part",
+          "size": 96120
+        }
+      ]
+    },
+    {
+      "id": "human-v2-damir-lod0",
+      "target": "human-v2-assets/damir-lod0.glb",
+      "type": "glb",
+      "size": 2187656,
+      "sha256": "cc1ad9b84ae206088783c4d1746771ac0ee550114ece197d59bce1d47c083146",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-damir-lod0/012.part",
+          "size": 27656
+        }
+      ]
+    },
+    {
+      "id": "human-v2-diana-lod0",
+      "target": "human-v2-assets/diana-lod0.glb",
+      "type": "glb",
+      "size": 2730324,
+      "sha256": "e88c06ca5c147e50422242e1cb4002e15ed98d9da0919b4ba83af263e9d567c4",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/013.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/014.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-diana-lod0/015.part",
+          "size": 30324
+        }
+      ]
+    },
+    {
+      "id": "human-v2-emil-lod0",
+      "target": "human-v2-assets/emil-lod0.glb",
+      "type": "glb",
+      "size": 2120824,
+      "sha256": "90eefc4439d63769fc83494cfdb54fec2e0b320d5528782d4cc02c4da8a96468",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-emil-lod0/011.part",
+          "size": 140824
+        }
+      ]
+    },
+    {
+      "id": "human-v2-eva-lod0",
+      "target": "human-v2-assets/eva-lod0.glb",
+      "type": "glb",
+      "size": 2671188,
+      "sha256": "17a9d79f6e75852ad60f7d2d0069ec142da4b7983d5dccfb153dfab9dec80953",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/013.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-eva-lod0/014.part",
+          "size": 151188
+        }
+      ]
+    },
+    {
+      "id": "human-v2-fatima-lod0",
+      "target": "human-v2-assets/fatima-lod0.glb",
+      "type": "glb",
+      "size": 2461476,
+      "sha256": "0e978f99a4734417a3f89a7f712586ad0bac5e7a5511f7d09e93bac31dbdc18e",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fatima-lod0/013.part",
+          "size": 121476
+        }
+      ]
+    },
+    {
+      "id": "human-v2-fedor-lod0",
+      "target": "human-v2-assets/fedor-lod0.glb",
+      "type": "glb",
+      "size": 2312104,
+      "sha256": "402864d9f728fadd634b68d50fa52034d53146a197076ee8d4ef431e08863e0c",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-fedor-lod0/012.part",
+          "size": 152104
+        }
+      ]
+    },
+    {
+      "id": "human-v2-galina-lod0",
+      "target": "human-v2-assets/galina-lod0.glb",
+      "type": "glb",
+      "size": 2252492,
+      "sha256": "e5865e182bafa1fdf0b583910226b2e75ab60b5fe0328b0985b679153b5f3ff1",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-galina-lod0/012.part",
+          "size": 92492
+        }
+      ]
+    },
+    {
+      "id": "human-v2-goran-lod0",
+      "target": "human-v2-assets/goran-lod0.glb",
+      "type": "glb",
+      "size": 2283176,
+      "sha256": "d9c219c9b6e09720b12e686892f930c989127904aa2d20227e004c464c3aadd4",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-goran-lod0/012.part",
+          "size": 123176
+        }
+      ]
+    },
+    {
+      "id": "human-v2-hana-lod0",
+      "target": "human-v2-assets/hana-lod0.glb",
+      "type": "glb",
+      "size": 2460924,
+      "sha256": "9be424121228acca8d6669f182e650ae870191c62aab2117df951e1b2173b1b4",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hana-lod0/013.part",
+          "size": 120924
+        }
+      ]
+    },
+    {
+      "id": "human-v2-hasan-lod0",
+      "target": "human-v2-assets/hasan-lod0.glb",
+      "type": "glb",
+      "size": 2665012,
+      "sha256": "cd7dee1b538f3648b40e9d9afcf18f0950f4924a6f5318296e4f79f930199426",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/012.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/013.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-hasan-lod0/014.part",
+          "size": 145012
+        }
+      ]
+    },
+    {
+      "id": "human-v2-ilya-lod0",
+      "target": "human-v2-assets/ilya-lod0.glb",
+      "type": "glb",
+      "size": 2289768,
+      "sha256": "3f97d472cebc59c9a6fadff486b8beac21ccd94da73e705d4c10a435e198171d",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-ilya-lod0/012.part",
+          "size": 129768
+        }
+      ]
+    },
+    {
+      "id": "human-v2-irina-lod0",
+      "target": "human-v2-assets/irina-lod0.glb",
+      "type": "glb",
+      "size": 2091780,
+      "sha256": "a17387414da604647db7efb0168e966558866535cd8e33a4cb34b78fe862b06f",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-irina-lod0/011.part",
+          "size": 111780
+        }
+      ]
+    },
+    {
+      "id": "human-v2-jamila-lod0",
+      "target": "human-v2-assets/jamila-lod0.glb",
+      "type": "glb",
+      "size": 2160172,
+      "sha256": "0edb91fe37d38ee4ba2a24437d12e8a78f3e955c0a2fc6477e029db679e71f63",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-jamila-lod0/012.part",
+          "size": 172
+        }
+      ]
+    },
+    {
+      "id": "human-v2-kirill-lod0",
+      "target": "human-v2-assets/kirill-lod0.glb",
+      "type": "glb",
+      "size": 2001932,
+      "sha256": "0263e1d383a3292fd904031bee35b687743ff67f4239a62ee191fdcad5edb4d4",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-kirill-lod0/011.part",
+          "size": 21932
+        }
+      ]
+    },
+    {
+      "id": "human-v2-klara-lod0",
+      "target": "human-v2-assets/klara-lod0.glb",
+      "type": "glb",
+      "size": 2324804,
+      "sha256": "e629efd3a5ffba96793869bc63dc40c4134b038e9e365f5f2299f10ffef1f171",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-klara-lod0/012.part",
+          "size": 164804
+        }
+      ]
+    },
+    {
+      "id": "human-v2-leon-lod0",
+      "target": "human-v2-assets/leon-lod0.glb",
+      "type": "glb",
+      "size": 2329032,
+      "sha256": "6e48877fadc97784e4f83aff407eed133969977e5104456aac0348502f37263d",
+      "parts": [
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/000.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/001.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/002.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/003.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/004.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/005.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/006.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/007.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/008.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/009.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/010.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/011.part",
+          "size": 180000
+        },
+        {
+          "path": "large-assets/parts/human-v2-leon-lod0/012.part",
+          "size": 169032
+        }
+      ]
+    }
+  ]
+}
+

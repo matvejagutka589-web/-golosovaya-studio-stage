@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "policy": "Source assets are not selectable by the director until rig and physical visual QA pass. No runtime downloads.",
+  "sources": [
+    {
+      "id": "charactercreator",
+      "source": "https://github.com/kblood/CharacterCreator",
+      "commit": "852e48f316b90a0937234886630e4fb4cdfd1f78",
+      "license": "CC0-1.0",
+      "licenseEvidence": "https://github.com/kblood/CharacterCreator/blob/852e48f316b90a0937234886630e4fb4cdfd1f78/LICENSE-NOTES.md",
+      "kind": "wardrobe",
+      "assets": [
+        {
+          "id": "shirt",
+          "size": 605956,
+          "sha": "c46eb5a6afadedba00eae10a77aebcd6ad326233",
+          "source": "male_casualsuit03",
+          "path": "vendor/cc0-charactercreator/clothing_shirt.glb",
+          "status": "pilot-only",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "jeans",
+          "size": 428704,
+          "sha": "10b38785efef7196bc9903c9d8cdf236d28dc584",
+          "source": "male_casualsuit04",
+          "path": "vendor/cc0-charactercreator/clothing_jeans.glb",
+          "status": "pilot-only",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "boots",
+          "size": 696608,
+          "sha": "7fea477d6496c9ccbfc4694a06ecebe9ed80abec",
+          "source": "shoes03",
+          "path": "vendor/cc0-charactercreator/clothing_boots.glb",
+          "status": "pilot-only",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "dress",
+          "size": 737664,
+          "sha": "680e509b9ef41a4c7f24adc05991ec4be0939b8d",
+          "path": "vendor/cc0-charactercreator/clothing_dress.glb",
+          "status": "quarantine",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "hoodie",
+          "size": 684848,
+          "sha": "85999d3584078c11e9e4637ea53d88b150a775c3",
+          "path": "vendor/cc0-charactercreator/clothing_hoodie.glb",
+          "status": "quarantine",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "shorts",
+          "size": 242008,
+          "sha": "28ad2e22376347539ebd63a6620f095241385799",
+          "path": "vendor/cc0-charactercreator/clothing_shorts.glb",
+          "status": "quarantine",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "skirt",
+          "size": 196756,
+          "sha": "66dfcda7c74f9e9e5ea910376815a92ce73981e7",
+          "path": "vendor/cc0-charactercreator/clothing_skirt.glb",
+          "status": "quarantine",
+          "rig": "makehuman-53"
+        },
+        {
+          "id": "tshirt",
+          "size": 388104,
+          "sha": "ce7966dfd52c4bc6158e1e3b21969e6a63b066da",
+          "path": "vendor/cc0-charactercreator/clothing_tshirt.glb",
+          "status": "quarantine",
+          "rig": "makehuman-53"
+        }
+      ]
+    },
+    {
+      "id": "kaykit",
+      "source": "https://github.com/NoLimitNexus/game-models",
+      "commit": "d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d",
+      "license": "CC0-1.0",
+      "licenseEvidence": "https://github.com/NoLimitNexus/game-models/blob/d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d/licenses/kaykit-character-animations.txt",
+      "kind": "animation",
+      "assets": [
+        {
+          "id": "General",
+          "size": 400960,
+          "sha": "d533ee025e2b87413994bb2bcccb781f4ca22532",
+          "clipCount": 15,
+          "path": "vendor/cc0-kaykit/Rig_Medium_General.glb",
+          "status": "quarantine",
+          "rig": "kaykit-medium-23"
+        },
+        {
+          "id": "MovementBasic",
+          "size": 253320,
+          "sha": "08b16c9239fd020b7f503238a7bccdf10a57ea30",
+          "clipCount": 11,
+          "path": "vendor/cc0-kaykit/Rig_Medium_MovementBasic.glb",
+          "status": "quarantine",
+          "rig": "kaykit-medium-23"
+        },
+        {
+          "id": "MovementAdvanced",
+          "size": 287088,
+          "sha": "7a5a7c8a40f912743d1456efc10e55ed4a201561",
+          "clipCount": 13,
+          "path": "vendor/cc0-kaykit/Rig_Medium_MovementAdvanced.glb",
+          "status": "quarantine",
+          "rig": "kaykit-medium-23"
+        },
+        {
+          "id": "Simulation",
+          "size": 415024,
+          "sha": "5b1de5d40a0854cb17b1823bed3b6fee781e5629",
+          "clipCount": 14,
+          "path": "vendor/cc0-kaykit/Rig_Medium_Simulation.glb",
+          "status": "quarantine",
+          "rig": "kaykit-medium-23"
+        }
+      ]
+    }
+  ]
+}

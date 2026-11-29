@@ -1,0 +1,35 @@
+import {requireAccount} from './accounts.js';
+import {currentPlan} from './plans.js';
+import {json,fail,data,sameOrigin,body} from './http.js';
+import {storageUsage,collectAssets,referencedAssets} from './assets.js';
+async function removeFile(env,user,id){const rows=await env.DB.prepare('SELECT object_key FROM cloud_files WHERE user_id=? AND id=? UNION SELECT object_key FROM file_versions WHERE user_id=? AND file_id=?').bind(user.id,id,user.id,id).all();await env.DB.batch([env.DB.prepare('DELETE FROM asset_refs WHERE user_id=? AND file_id=?').bind(user.id,id),env.DB.prepare('DELETE FROM file_versions WHERE user_id=? AND file_id=?').bind(user.id,id),env.DB.prepare('DELETE FROM cloud_files WHERE user_id=? AND id=?').bind(user.id,id)]);for(const row of rows.results)await env.BUCKET.delete(row.object_key);}
+export async function cloudFiles(request,env,url){
+ const user=await requireAccount(request,env);if(!env.BUCKET)fail('Облачное хранилище недоступно.',503);const id=url.pathname.split('/')[3],version=url.searchParams.get('version');
+ if(request.method==='GET'){
+  if(!id){const rows=await env.DB.prepare('SELECT id,kind,name,bytes,updated,summary,revision,folder FROM cloud_files WHERE user_id=? ORDER BY updated DESC').bind(user.id).all();return json({files:rows.results.map(row=>({...row,metadata:JSON.parse(row.summary),summary:undefined})),storage:{used:await storageUsage(env,user),total:currentPlan(user).storage}});}
+  if(url.searchParams.has('versions')){const rows=await env.DB.prepare('SELECT revision,updated,bytes FROM file_versions WHERE user_id=? AND file_id=? ORDER BY revision DESC LIMIT 5').bind(user.id,id).all();return json({versions:rows.results});}
+  const row=version?await env.DB.prepare('SELECT object_key,revision FROM file_versions WHERE user_id=? AND file_id=? AND revision=?').bind(user.id,id,Number(version)).first():await env.DB.prepare('SELECT object_key,revision FROM cloud_files WHERE user_id=? AND id=?').bind(user.id,id).first();if(!row)fail('Проект не найден.',404);const object=await env.BUCKET.get(row.object_key);if(!object)fail('Проект не найден.',404);const value=JSON.parse(await new Response(object.body).text());value.revision=row.revision;return json(value);
+ }
+ sameOrigin(request);if(!/^[a-zA-Z0-9_-]{8,110}$/.test(id||''))fail('Некорректный идентификатор.');const existing=await env.DB.prepare('SELECT * FROM cloud_files WHERE user_id=? AND id=?').bind(user.id,id).first();
+ if(request.method==='DELETE'){await removeFile(env,user,id);await collectAssets(env,user);return json({ok:true});}
+ if(request.method!=='PUT')fail('Используй PUT.',405);
+ const {kind,name,content,folder=''}=await data(request,1000000);if(!['project','clone','take','recipe'].includes(kind)||typeof name!=='string'||!name.trim()||name.length>100||!content||typeof content!=='object'||typeof folder!=='string'||folder.length>60)fail('Проверь проект.');
+ if(existing&&existing.kind!==kind)fail('Тип проекта нельзя изменить.');
+ const expectedHeader=request.headers.get('if-match');const expected=Number(expectedHeader?.replaceAll('"',''));
+ if(existing&&(!expectedHeader||expected!==existing.revision))fail('Проект изменён на другом устройстве. Открой свежую версию или сохрани копию.',409);
+ if(!existing&&expectedHeader&&expected!==0)fail('Этот проект уже удалён. Сохрани его как новый.',409);
+ const ids=referencedAssets(content);for(const asset of ids){const present=await env.DB.prepare("SELECT id FROM cloud_assets WHERE user_id=? AND id=? AND state='ready'").bind(user.id,asset).first();if(!present)fail('Не все аудиофрагменты загружены. Повтори сохранение.',409);}
+ const plan=currentPlan(user),max=kind==='clone'?plan.clones:kind==='take'?20:kind==='recipe'?20:plan.projects;
+ const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM cloud_files WHERE user_id=? AND kind=?').bind(user.id,kind).first();
+ if(!existing&&count.count>=max){if(kind==='take'){const oldest=await env.DB.prepare("SELECT id FROM cloud_files WHERE user_id=? AND kind='take' AND json_extract(summary,'$.incomplete') IS NOT 1 ORDER BY updated LIMIT 1").bind(user.id).first();if(!oldest)fail('Заверши или удали старые незавершённые озвучки.',403);await removeFile(env,user,oldest.id);}else fail('Достигнут лимит '+(kind==='clone'?'клонов':kind==='recipe'?'рецептов':'проектов')+' тарифа.',403);}
+ const summary=JSON.stringify(kind==='project'?content.project:kind==='take'?{id:content.id,script:content.script,created:content.created,voices:content.voices,incomplete:content.incomplete}:kind==='recipe'?{name,settings:content}:{});if(!summary||summary.length>50000)fail('Описание проекта слишком большое.');
+ const raw=JSON.stringify({kind,name,folder,content});if(await storageUsage(env,user)+new TextEncoder().encode(raw).length>plan.storage)fail('Облачное хранилище заполнено.',413);
+ const revision=(existing?.revision||0)+1,objectKey='files/'+user.id+'/'+id+'/'+revision+'-'+crypto.randomUUID();const bytes=new TextEncoder().encode(raw).length;await env.BUCKET.put(objectKey,raw);
+ const queries=[];
+ if(existing){queries.push(env.DB.prepare('INSERT OR IGNORE INTO file_versions (user_id,file_id,revision,object_key,bytes,updated) SELECT user_id,id,revision,object_key,bytes,updated FROM cloud_files WHERE user_id=? AND id=? AND revision=?').bind(user.id,id,expected));queries.push(env.DB.prepare('UPDATE cloud_files SET name=?,folder=?,object_key=?,summary=?,bytes=?,updated=?,revision=? WHERE user_id=? AND id=? AND revision=?').bind(name,folder,objectKey,summary,bytes,Date.now(),revision,user.id,id,expected));}
+ else queries.push(env.DB.prepare('INSERT OR IGNORE INTO cloud_files (id,user_id,kind,name,folder,object_key,summary,bytes,updated,revision) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM cloud_files WHERE user_id=? AND kind=?)<?').bind(id,user.id,kind,name,folder,objectKey,summary,bytes,Date.now(),revision,user.id,kind,max));
+ for(const asset of ids){queries.push(env.DB.prepare('INSERT OR IGNORE INTO asset_refs (user_id,file_id,revision,asset_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM cloud_files WHERE user_id=? AND id=? AND object_key=?)').bind(user.id,id,revision,asset,user.id,id,objectKey));queries.push(env.DB.prepare('UPDATE cloud_assets SET updated=? WHERE user_id=? AND id=?').bind(Date.now(),user.id,asset));}
+ const saved=await env.DB.batch(queries);const write=existing?saved[1]:saved[0];if(!write.meta?.changes){await env.BUCKET.delete(objectKey);fail('Конфликт сохранения. Обнови проект или сохрани копию.',409);}
+ const older=await env.DB.prepare('SELECT revision,object_key FROM file_versions WHERE user_id=? AND file_id=? ORDER BY revision DESC LIMIT 30 OFFSET 5').bind(user.id,id).all();for(const old of older.results){await env.DB.batch([env.DB.prepare('DELETE FROM file_versions WHERE user_id=? AND file_id=? AND revision=?').bind(user.id,id,old.revision),env.DB.prepare('DELETE FROM asset_refs WHERE user_id=? AND file_id=? AND revision=?').bind(user.id,id,old.revision)]);await env.BUCKET.delete(old.object_key);}
+ return json({ok:true,revision,storage:{used:await storageUsage(env,user),total:plan.storage}});
+}

@@ -1,0 +1,425 @@
+{
+  "schemaVersion": "0.1.0",
+  "status": "candidate_mapping_only",
+  "sourceArchives": {
+    "director": {
+      "name": "golosovaya-automatic-director-v1.zip",
+      "sha256": "335c7421d8996b0de8f4f97cd2f3b307439119af768c0911d8e030132d6a53ba"
+    },
+    "motions": {
+      "name": "golosovaya-human-motion-v1.zip",
+      "sha256": "153a24ac3f57cc16492ce5e0b58720afdbe536326dbce5f75ce9ee2b0c32dc35"
+    },
+    "emotions": {
+      "name": "golosovaya-facial-engine-v1.zip",
+      "sha256": "eddde298cd6ddc93e445b83890ae8bc5d9b373e5c2e2ccc8a01c2b3288d0558a"
+    },
+    "interactions": {
+      "name": "golosovaya-character-interaction-v1.zip",
+      "sha256": "da3aeeca6a025ee2fdb767ade8cc260c08dee0741be8cb593c5667f564a87529"
+    },
+    "props": {
+      "name": "golosovaya-interaction-library-v1.zip",
+      "sha256": "18d7a24db760d3460cb94c4b6c0ed01f0f62db0b36dc6fce6da04adf2fd07222"
+    },
+    "environments": {
+      "name": "golosovaya-env-library-final-v8.zip",
+      "sha256": "081e032cd1636a86b9fabf3b226536522ac7e5ff8cbea423d5e4aa27aaf9dff5"
+    }
+  },
+  "policy": "Validate actual rig, action timing, props, collisions, era and semantic fit at runtime. Missing or approximate mappings must be reported; do not silently use unrelated assets. No production changes.",
+  "mappings": {
+    "motions": {
+      "act_idle_stand": {
+        "candidates": [
+          "idle_neutral_breath"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_walk_steady": {
+        "candidates": [
+          "loco_walk_casual"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_run_urgent": {
+        "candidates": [
+          "loco_run_fast"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_sit_chair": {
+        "candidates": [
+          "post_sit_down_chair",
+          "post_sit_idle_upright"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Sequence sit-down then seated idle; require chair seat anchor."
+      },
+      "act_speak_gesture": {
+        "candidates": [
+          "speech_talk_open"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_inspect_object": {
+        "candidates": [
+          "obj_inspect_artifact",
+          "obj_read_paper_close",
+          "obj_read_book_stand"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose by actual prop and desired action; inspection is not automatically reading."
+      },
+      "act_write_work": {
+        "candidates": [
+          "obj_write_desk_pen"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_phone_call": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Delegate to phone_use; no direct telephone-call motion in motion catalog."
+      },
+      "act_give_receive": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Delegate to handoff interaction; do not substitute carrying."
+      },
+      "act_react_shock": {
+        "candidates": [
+          "emo_startle_flinch"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_turn_look": {
+        "candidates": [
+          "hh_look_around_scan"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_open_door": {
+        "candidates": [
+          "obj_open_door"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_drink_cup": {
+        "candidates": [
+          "obj_drink_cup"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "act_comfort_embrace": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Delegate to hug interaction; two actors required."
+      },
+      "act_kneel_search": {
+        "candidates": [
+          "post_kneel_one_knee"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Kneeling alone does not implement search."
+      }
+    },
+    "emotions": {
+      "emo_calm_focused": {
+        "candidates": [
+          "neutral",
+          "thoughtfulness"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_curious_intrigued": {
+        "candidates": [
+          "thoughtfulness"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_anxious_tense": {
+        "candidates": [
+          "anxiety",
+          "tension"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_shock_disbelief": {
+        "candidates": [
+          "surprise"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Approximate; choose fear if script explicitly indicates fear."
+      },
+      "emo_sad_grief": {
+        "candidates": [
+          "sadness"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_angry_conflict": {
+        "candidates": [
+          "anger"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_warm_joy": {
+        "candidates": [
+          "joy"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "emo_determined": {
+        "candidates": [
+          "tension"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Approximate only; tension is not resolve."
+      }
+    },
+    "props": {
+      "prop_letter_document": {
+        "candidates": [
+          "folded-letter-sheet",
+          "manila-dossier-folder",
+          "sealed-envelope-letter"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_cup_mug": {
+        "candidates": [
+          "ceramic-coffee-mug"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_smartphone": {
+        "candidates": [
+          "smartphone-slate"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_vintage_phone": {
+        "candidates": [
+          "rotary-landline-phone"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_suitcase_bag": {
+        "candidates": [
+          "travel-suitcase-leather",
+          "vintage-leather-satchel"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_lantern_lamp": {
+        "candidates": [
+          "kerosene-storm-lantern",
+          "desk-lamp-articulated"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_book_ledger": {
+        "candidates": [
+          "hardcover-novel",
+          "receipt-pad-folio"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_laptop_computer": {
+        "candidates": [
+          "laptop-ultrabook"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_keys_watch": {
+        "candidates": [
+          "house-key-ring",
+          "brass-pocket-watch"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_radio_device": {
+        "candidates": [
+          "portable-radio-vintage"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "prop_box_parcel": {
+        "candidates": [
+          "cardboard-parcel-box",
+          "wooden-storage-crate"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      }
+    },
+    "interactions": {
+      "int_dialogue_face_to_face": {
+        "candidates": [
+          "dialogue"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "int_dialogue_across_table": {
+        "candidates": [
+          "sit_table"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Seating alone is insufficient; compose with dialogue."
+      },
+      "int_prop_handover": {
+        "candidates": [
+          "handoff"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "int_solo_inspect_discovery": {
+        "candidates": [
+          "read_book_letter"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Only for reading supported documents/books; discovery requires explicit reaction."
+      },
+      "int_walk_and_talk": {
+        "candidates": [
+          "walk_together"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Check speech and locomotion simultaneous blending."
+      },
+      "int_dramatic_confrontation": {
+        "candidates": [
+          "argument"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "int_comfort_reunion": {
+        "candidates": [
+          "hug"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "int_phone_crisis": {
+        "candidates": [
+          "phone_use"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      }
+    },
+    "environments": {
+      "env_domestic_kitchen": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_domestic_living": {
+        "candidates": [
+          "cozy-apartment"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_office_archive": {
+        "candidates": [
+          "executive-study",
+          "grand-library"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_historic_station": {
+        "candidates": [
+          "train-station"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_historic_street": {
+        "candidates": [
+          "historic-city",
+          "soviet-street"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose by era; verify architecture."
+      },
+      "env_cafe_interior": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_forest_path": {
+        "candidates": [
+          "pine-forest"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_dramatic_corridor": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_workshop_lab": {
+        "candidates": [],
+        "status": "unmapped",
+        "note": "Choose only when script, era and required capabilities agree."
+      },
+      "env_historic_hall": {
+        "candidates": [
+          "grand-library"
+        ],
+        "status": "candidate_requires_runtime_QA",
+        "note": "Grand library is only an alternative if script permits; no silent substitution."
+      }
+    }
+  },
+  "humanBindings": {
+    "status": "blocked_pending_Human_V2_manifest_and_rig_verification",
+    "policy": "Preserve characterId, choose a verified identity by age/gender/wardrobe and LOD; no demo pilot URI; do not map child to adult."
+  },
+  "validation": {
+    "sourceIdsChecked": 52,
+    "candidateTargetIdsChecked": 59,
+    "unmappedSourceIds": [
+      "act_phone_call",
+      "act_give_receive",
+      "act_comfort_embrace",
+      "env_domestic_kitchen",
+      "env_cafe_interior",
+      "env_dramatic_corridor",
+      "env_workshop_lab"
+    ],
+    "runtimeTested": false
+  }
+}

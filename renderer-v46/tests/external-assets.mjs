@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {inspectGLB,verifyExternalCatalog} from '../scripts/verify-external-catalog.mjs';
+assert.throws(()=>inspectGLB(Buffer.alloc(28)),/header/);
+const r=await verifyExternalCatalog();
+assert.ok(r.filter(a=>a.kind==='wardrobe').length>=8);
+assert.ok(r.filter(a=>a.kind==='animation').length>=4);
+assert.ok(r.filter(a=>a.kind==='animation').every(a=>a.status==='quarantine'));
+assert.ok(r.some(a=>a.clips.includes('Walking_A')));
+assert.ok(r.some(a=>a.clips.includes('Waving')));
+assert.ok(r.every(a=>/^[a-f0-9]{64}$/.test(a.sha256)));
+console.log('External catalog PASS',r.length);

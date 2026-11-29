@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const source=await readFile('web/video-editor/motion-offline-export.js','utf8');
+const context={window:{},Blob,Uint8Array,Float32Array,DataView,TextEncoder,ArrayBuffer};
+vm.runInNewContext(source,context);
+const {readAraWav,muxAraSpeech}=context.window.MotionOfflineExport;
+const wav=await readFile('vendor/ara-pilot/pilot/demo-russian-voice-6s.wav');
+const pcm=readAraWav(wav.buffer.slice(wav.byteOffset,wav.byteOffset+wav.length));
+assert.equal(pcm.length,288000);assert.ok(pcm.some(x=>Math.abs(x)>.1));assert.ok(pcm.every(Number.isFinite));
+assert.throws(()=>readAraWav(new ArrayBuffer(44)),/WAV/);
+const head=Uint8Array.from([...Buffer.from('OpusHead'),1,1,56,1,128,187,0,0,0,0,0]);
+const video=Array.from({length:180},(_,i)=>({timestamp:Math.round(i*1e6/30),key:i%30===0,data:Uint8Array.of(1,2,3)}));
+const audio={head,packets:Array.from({length:300},(_,i)=>({timestamp:i*20000,data:Uint8Array.of(248,255,254)}))};
+const blob=muxAraSpeech(video,{width:720,height:1280,fps:30},audio);
+const b=Buffer.from(await blob.arrayBuffer());assert.ok(b.includes(Buffer.from('A_OPUS')));assert.ok(b.includes(Buffer.from('V_VP8')));assert.ok(b.includes(Buffer.from('OpusHead')));assert.throws(()=>muxAraSpeech(video,{width:720,height:1280},null),/missing track/);
+console.log('PASS Ara V5 actual WAV PCM, resampling and two-track EBML structure (synthetic encoded packets; browser Opus encoder NOT TESTED)');
