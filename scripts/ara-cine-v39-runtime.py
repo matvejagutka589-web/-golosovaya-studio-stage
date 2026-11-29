@@ -30,7 +30,7 @@ patch(director,[
  ("const source=director.create(text,duration,{graphic:true,storyboard:'balanced'});","const protectedText=protectSpeech(text);const source=director.create(protectedText.masked,duration,{graphic:true,storyboard:'balanced'});"),
  ("text:s.semantic?.beatText||s.text,source:s","text:protectedText.restore(s.semantic?.beatText||s.text),source:s"),
  ("const roleHits=roleRules.map(([rx,id],priority)=>{const m=rx.exec(t);","const actionText=t.replace(/«[^»]+»|“[^”]+”|\"[^\"]+\"/g,' ');const roleHits=roleRules.map(([rx,id],priority)=>{const m=rx.exec(actionText);"),
- ("const pose=sem.pose||s.pose||'idle',dialogue=sem.dialogue||null;let motion=actionClips[pose];","const pose=explicitMovement(t)||sem.pose||s.pose||'idle',dialogue=sem.dialogue||null;let motion=actionClips[pose];")
+ ("const pose=sem.pose||s.pose||'idle',dialogue=sem.dialogue||null;let motion=actionClips[pose];","const fallbackPose=sem.pose||s.pose||'idle';const pose=explicitMovement(t)||(['walk','run'].includes(fallbackPose)?'idle':fallbackPose),dialogue=sem.dialogue||null;let motion=actionClips[pose];")
 ])
 ui=root/'web/video-editor/motion-lab-ui.js'
 patch(ui,[("ARA CINE V37 · непрерывность сцен","ARA CINE V39 · восстановление V31"),("url.searchParams.set('v','37');","url.searchParams.set('v','39');")])
