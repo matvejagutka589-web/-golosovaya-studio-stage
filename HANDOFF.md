@@ -1,5 +1,11 @@
 # Handoff
 
+## Ara Cine V35 — hair and skin surface refinement (2026-11-29)
+
+- V35 tags the attached MakeHuman hair root, refines visible skin/hair PBR materials, reduces excessive hair reflections, bounds skin normal strength, and supplies two optional deterministic 64x64 roughness maps only where authored roughness maps are absent and UVs exist. Preserves original albedo, normal/alpha textures, transparency, rig and geometry. Maximum additional raw texture data 32 KiB excluding mipmaps. No new dependencies or paid resources. Per-episode report includes material and map counts.
+- V35: 23 source-level numerical/mock-material assertions PASS; three new bridge anchors checked against previous source and expected full chain count 67. Actual full build, GPU image, Android and artistic acceptance NOT TESTED. No new hair strands or skin geometry, no subsurface scattering. V32–V35 remain unverified visually; last confirmed phone export V31 (219 frames, no measured narration mouth violations, 29 missing pointing-target frames). Production unchanged. Code checkpoint b38991c. Next V36 lighting; V37 continuity; V38 physical acceptance.
+
+
 ## Ara Cine V34 — garment clearance (2026-11-29)
 
 - Owner physically confirmed V31: 219/219 frames, 219 HDR post frames, no measured silent-mouth violations or missing speech proof, 29 target-missing frames in pointing episode, 6 critic warning frames. Visual assessment about 4.9/10, skin/clothing intersections and plastic-looking hair remain. V32–V34 physical acceptance NOT TESTED.
