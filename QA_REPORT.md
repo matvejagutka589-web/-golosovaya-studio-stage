@@ -2,6 +2,16 @@
 
 
 
+
+## Trust and conversion — stage 3
+
+- Made three existing finished-video examples visible without an extra disclosure click and connected them to reusable studio scenarios.
+- Added four first-project templates (historical story, dialogue, TikTok fact, promo/review) that populate the editor, save the draft and return to the unified Create flow.
+- Added conservative plan-output estimates based on 600–1,000-character scripts: Free ≈5–8, Creator ≈30–50 and Pro ≈120–200 short videos. The UI explicitly marks these as estimates and states that video export does not spend narration tokens.
+- Clarified commercial-use requirements: rights to script, voice and materials; explicit owner consent for a cloned voice. No paid checkout or sales flag was enabled.
+- Did not fabricate testimonials. Added factual early-access proof only: physical Android smoke, verified 1080×1920 H.264/AAC export and verified Google OAuth handling. Public reviews are deferred until open testing.
+- Source assertions and JavaScript syntax validation: PASS. Full checkout build/browser/device regression: NOT TESTED; production unchanged.
+
 ## Visual and mobile cohesion — stage 2
 
 - Replaced the decorative-only hero presentation with an interactive real 9:16 showcase video while preserving the lightweight waveform layer and existing demo asset.
