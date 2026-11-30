@@ -124,6 +124,7 @@ function montageStatus(message) {
 function indicate(message, percent, error = false) {
   get('feedback').hidden = !message;
   get('feedback').dataset.error = String(error);
+  get('feedback').dataset.success = String(!error && /готов|сохран|подключ|заверш/i.test(message || ''));
   get('status').textContent = message;
   get('progress').hidden = percent === undefined;
   if (percent !== undefined) get('progress').value = percent;
