@@ -1,5 +1,13 @@
 # QA report
 
+
+## Unified creation flow — stage 1
+
+- Simplified the primary navigation to Create, Projects, Voices and Pricing; History and Account remain reachable through the existing project/profile surfaces but no longer compete with the main workflow.
+- Added a visible four-step project path: script → narration → video → export. Opening Video now synchronizes the current script and matching generated narration automatically; manual import remains as a hidden compatibility control.
+- Limited the normal video-style selector to realistic 3D modes. Illustration, graphic, archival, silhouette and legacy values remain hidden/disabled for old-project compatibility and emergency fallback.
+- Updated both stable and embedded V46 editor shells and their shared workflow styles. Source assertions and JavaScript syntax check: PASS. Full npm/Cloudflare build: NOT TESTED in this environment because the private checkout is unavailable; production was not changed.
+
 ## V46 isolated backend preparation
 
 - Intended Cloudflare build `3a2ffc8d` for `7280fbb` returned SUCCESS, including final artifact verification. Live browser/device QA is still unverified.
