@@ -28,6 +28,25 @@ import {deleteTake, listTakes, saveTake,getLocalTake} from './history.js';
 import {saveFishReference,replaceVoiceReference, updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
+const heroProduct = document.querySelector('.hero-product');
+const heroProductVideo = document.querySelector('.hero-product-video');
+const heroProductPlay = document.querySelector('.hero-product-play');
+if (heroProductVideo && heroProductPlay) {
+  const updateHeroPlayback = () => {
+    const playing = !heroProductVideo.paused;
+    heroProductPlay.textContent = playing ? '❚❚' : '▶';
+    heroProductPlay.setAttribute('aria-label', playing ? 'Остановить пример' : 'Воспроизвести пример');
+    heroProduct?.classList.toggle('is-playing', playing);
+  };
+  heroProductPlay.addEventListener('click', async () => {
+    if (heroProductVideo.paused) {
+      try { await heroProductVideo.play(); } catch {}
+    } else heroProductVideo.pause();
+    updateHeroPlayback();
+  });
+  heroProductVideo.addEventListener('play', updateHeroPlayback);
+  heroProductVideo.addEventListener('pause', updateHeroPlayback);
+}
 const script = get('script');
 const generate = get('generate');
 const result = get('results');
@@ -1224,6 +1243,14 @@ function setView(next) {
   const changed = view !== next;
   view = next;
   document.body.dataset.view=next;
+  const activeFlowStep = next === 'video' ? 'video' : next === 'editor' && take ? 'voice' : 'script';
+  const flowOrder = ['script','voice','video','export'];
+  const activeFlowIndex = flowOrder.indexOf(activeFlowStep);
+  for (const step of document.querySelectorAll('[data-flow-step]')) {
+    const stepIndex = flowOrder.indexOf(step.dataset.flowStep);
+    step.classList.toggle('is-current', stepIndex === activeFlowIndex);
+    step.classList.toggle('is-done', stepIndex >= 0 && stepIndex < activeFlowIndex);
+  }
   if (changed && next === 'video') window.scrollTo(0,0);
   for (const button of document.querySelectorAll('[data-view]')) {
     if (button.dataset.view === view) button.setAttribute('aria-current','page');
