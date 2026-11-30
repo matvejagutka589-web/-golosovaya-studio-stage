@@ -185,3 +185,5 @@ body[data-view]:not([data-view=editor]) .showcase {display:none}
   .template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:430px){.project-templates{padding:13px}.template-grid{grid-template-columns:1fr}.template-grid button{min-height:82px}}
+
+.early-proof{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.7fr);gap:18px;align-items:stretch;margin:24px 0}.early-proof h2{margin:5px 0 8px;font-size:clamp(23px,3vw,34px);line-height:1.05;letter-spacing:-.055em}.early-proof p{margin:0;color:var(--muted);font-size:13px}.proof-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.proof-grid article{display:grid;gap:7px;padding:15px;border:1px solid var(--line);border-radius:13px;background:#151b28}.proof-grid strong{color:var(--accent);font-size:15px}.proof-grid span{color:var(--muted);font-size:12px;line-height:1.5}@media(max-width:760px){.early-proof{grid-template-columns:1fr}.proof-grid{grid-template-columns:1fr}.proof-grid article{grid-template-columns:110px 1fr;align-items:start}}
