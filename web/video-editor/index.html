@@ -8,6 +8,9 @@
 <link rel="stylesheet" href="../workspace.css">
 </head>
 <body class="video-editor">
+<header class="video-flow-header" aria-label="Текущий этап создания">
+  <span class="done">1 · Сценарий</span><span class="done">2 · Озвучка</span><span class="current">3 · Видео</span><span>4 · Экспорт</span>
+</header>
 <main class="video-layout">
   <div class="video-settings">
     <section class="video-card">
@@ -17,8 +20,8 @@
       <div class="video-actions"><button id="narrate" type="button" class="outline-button">Озвучить сценарий</button><button id="demo-v8" class="ghost">Вставить пример</button></div>
     </section>
     <section class="video-card">
-      <h2>Стиль и раскадровка</h2>
-      <div class="video-row"><label class="video-field" for="characterStyle"><span>Визуальный стиль</span><select id="characterStyle"><option value="asset3d">3D с готовыми моделями</option><option value="realistic3d">3D · реалистичные люди (бета, ~72 МБ)</option><option value="humanv2">3D · анатомические люди (эксперимент)</option><option value="3d" selected>3D · быстрая загрузка</option><option value="editorial">Кинематографическая иллюстрация</option><option value="graphic">Графический роман — тушь и угловатые формы</option><option value="archival">Историческая печать — монохром и бумага</option><option value="silhouette">Театр теней — контрастные силуэты</option><option value="legacy">Мультяшный (прежний)</option></select></label><label class="video-field" for="storyboard"><span>Раскадровка</span><select id="storyboard"><option value="balanced">Сбалансированная</option><option value="action">Акцент на действии</option><option value="setting">Акцент на месте действия</option></select></label></div>
+      <h2>Персонажи и раскадровка</h2>
+      <div class="video-row"><label class="video-field" for="characterStyle"><span>Режим реалистичного 3D</span><select id="characterStyle"><option value="humanv2">Реалистичный 3D · Human V2</option><option value="realistic3d">Реалистичный 3D · высокое качество (~72 МБ)</option><option value="3d" selected>Реалистичный 3D · быстрая загрузка</option><option value="asset3d" hidden disabled>Старый 3D · совместимость</option><option value="editorial" hidden disabled>Иллюстрация · совместимость</option><option value="graphic" hidden disabled>Графический роман · совместимость</option><option value="archival" hidden disabled>Историческая печать · совместимость</option><option value="silhouette" hidden disabled>Театр теней · совместимость</option><option value="legacy" hidden disabled>Мультяшный · совместимость</option></select></label><label class="video-field" for="storyboard"><span>Раскадровка</span><select id="storyboard"><option value="balanced">Сбалансированная</option><option value="action">Акцент на действии</option><option value="setting">Акцент на месте действия</option></select></label></div>
       <details><summary>Посмотреть план сцен</summary><pre id="director-plan" style="white-space:pre-wrap;font-size:11px;color:#bfd4c5;max-height:260px;overflow:auto"></pre></details>
     </section>
     <section class="video-card">
