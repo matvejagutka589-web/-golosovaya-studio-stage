@@ -106,6 +106,26 @@ const additionalTemplates = {
   promo: 'Эта история начинается с одного вопроса. [pause] Что происходит, когда самый обычный выбор меняет всё?\nЧерез несколько секунд ты поймёшь, почему этот эпизод запомнили надолго.'
 };
 
+const projectTemplates = {
+  story: brief.join('\n'),
+  dialogue: additionalTemplates.dialogue,
+  fact: 'Ты каждый день видишь эту вещь, но почти наверняка не знаешь, зачем она появилась.\n[calm] Сначала её использовали совсем не так, как сейчас.\n[pause] А привычная функция стала главной только после одного неожиданного случая.',
+  promo: 'Знакомая проблема отнимает время каждый день.\n[calm] Решение собирает сценарий, голос и готовый ролик в одном месте.\n[pause] Попробуй бесплатный проект и сравни результат со своим обычным процессом.'
+};
+for (const button of document.querySelectorAll('[data-project-template]')) {
+  button.addEventListener('click', () => {
+    const value = projectTemplates[button.dataset.projectTemplate];
+    if (!value) return;
+    script.value = value;
+    editedSinceLoad = true;
+    script.dispatchEvent(new Event('input',{bubbles:true}));
+    saveDraft();
+    setView('editor');
+    get('editor').scrollIntoView({block:'start',behavior:'smooth'});
+    countEvent('project_template',{template:button.dataset.projectTemplate});
+  });
+}
+
 function downloadFile(blob,filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
