@@ -1,5 +1,12 @@
 # Changelog
 
+## V46 production promotion — owner approved
+
+- Owner explicitly requested the existing production domain, without separate QA resources. Source candidate `37e69802cd2ae3fb0dc945a30cf1b884e609b0f5` passed the intended Cloudflare preview build `01e29468`. Production source rollback anchor `9a84d0ea5170bc8505ad131cf24ee4c42e1dca7d` is retained. This is the prior branch head, not a verified live deployment ID.
+- V46 is the default only when the integrated manifest marker is present; explicit `?videoBeta=0` retains the old editor, and missing/invalid availability falls back safely. Existing database migrations, lockfile, account and payment handlers are byte-identical to the previous production branch. Keep dashboard variables on deploy (`keep_vars: true`); existing DB/KV bindings and OAuth configuration remain unchanged. No migration, payment activation or new paid resources.
+- Targeted routing/WAV transfer harness: 18 assertions PASS (mock environment). Updated real build regression cases; full new build and deployment still pending, live browser/Google/Edge/export acceptance NOT TESTED. If the new build fails, do not report production published. Rollback by Cloudflare previous successful deployment or restoring prior source via reviewed rollback commit.
+
+
 ## V46 isolated backend preparation
 
 - Intended Cloudflare build `3a2ffc8d` for `7280fbb` returned SUCCESS, including final artifact verification. Live browser/device QA is still unverified.

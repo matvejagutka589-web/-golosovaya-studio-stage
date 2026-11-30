@@ -7,7 +7,9 @@ let count=0;const ok=(v,l)=>{assert.ok(v,l);count++;};
 for(const cfg of [
  {query:'',marker:false,valid:false,expected:'/video-editor/',calls:0},
  {query:'?videoBeta=1',marker:false,valid:false,expected:'/video-editor/',calls:0},
- {query:'',marker:true,valid:true,expected:'/video-editor/',calls:1},
+ {query:'',marker:true,valid:true,expected:'/video-beta/video-editor/?araPilot=1&v=46&look45=1&fix=2',calls:1},
+ {query:'?videoBeta=0',marker:true,valid:true,expected:'/video-editor/',calls:1},
+ {query:'',marker:true,valid:false,expected:'/video-editor/',calls:1},
  {query:'?videoBeta=1',marker:true,valid:true,expected:'/video-beta/video-editor/?araPilot=1&v=46&look45=1&fix=2',calls:1},
  {query:'?videoBeta=1',marker:true,valid:false,expected:'/video-editor/',calls:1}
 ]){
