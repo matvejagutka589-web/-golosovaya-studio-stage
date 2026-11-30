@@ -100,3 +100,21 @@ body[data-view]:not([data-view=editor]) .showcase {display:none}
 }
 .project-video-card {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;margin:14px 0;border:1px solid var(--line);border-radius:12px;background:var(--editor)}
 .project-video-card p {margin:3px 0 0;font-size:13px;color:var(--muted)}
+
+
+/* Unified creation flow: one project from script to MP4. */
+.creation-flow,.video-flow-header{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+.flow-step,.video-flow-header span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:#121827;color:var(--muted);font-size:12px}
+.flow-step span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#252d41;color:#cbd5ea;font-weight:800}
+.flow-step.is-current,.video-flow-header .current{border-color:#54718f;background:#203149;color:#e9f6ff}
+.flow-step.is-current span{background:var(--accent);color:var(--ink)}
+.video-flow-header{margin:0 0 16px}
+.video-flow-header .done{color:#cee6d2;border-color:#385743;background:#17261e}
+.work-nav .workflow-shortcut{margin-left:auto}
+.legacy-video-switch{display:none!important}
+@media(max-width:760px){
+  .creation-flow,.video-flow-header{gap:5px;margin:12px 0}
+  .flow-step,.video-flow-header span{min-height:38px;padding:6px 4px;font-size:10px;gap:4px}
+  .flow-step span{width:19px;height:19px}
+  .work-nav .workflow-shortcut{margin-left:0}
+}
