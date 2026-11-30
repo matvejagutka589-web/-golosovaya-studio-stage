@@ -9,9 +9,8 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   let waiting = null;
   let queued = null;
   let requestId = 0;
+  const betaRequested=new URLSearchParams(location.search).get('videoBeta')==='1';
   const betaLink=document.getElementById('video-beta-link');
-  const selection=new URLSearchParams(location.search).get('videoBeta');
-  const betaRequested=selection==='1'||(selection===null&&betaLink?.dataset.betaSource==='f7a49f5d9409481d3f5d76ead2e47d552216ceb9');
   const availability=betaLink?.dataset.betaSource!=='f7a49f5d9409481d3f5d76ead2e47d552216ceb9'?Promise.resolve(false):fetch('/video-beta/availability.json',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)}).then(async r=>{
     if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))return false;
     const v=await r.json();return v.version===46&&v.source==='f7a49f5d9409481d3f5d76ead2e47d552216ceb9'&&v.profile==='experimental'&&/^[a-f0-9]{64}$/.test(v.inventorySha256||'');
@@ -70,8 +69,10 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
     send(usable ? take.script : current.script, current.duration, usable ? take.voices : current.voices, usable ? current.audio : null);
   }
 
-  document.getElementById('video-import').onclick = () => importCurrent();
-  document.getElementById('create-video').onclick = () => importCurrent(true);
+  const importButton = document.getElementById('video-import');
+  const createVideoButton = document.getElementById('create-video');
+  if (importButton) importButton.onclick = () => importCurrent();
+  if (createVideoButton) createVideoButton.onclick = () => importCurrent(true);
 
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
@@ -87,7 +88,7 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
     }
     if (message.type === 'video-imported' && message.id === requestId) {
       if (message.error) note(message.error);
-      else if (message.audio) note('Озвучка подключена. Выбери стиль и раскадровку.');
+      else if (message.audio) note('Проект синхронизирован: сценарий и озвучка уже подключены. Проверь сцены и создай MP4.');
     }
     if (message.type === 'video-narrate' && visible && typeof message.script === 'string') {
       const script = message.script.trim().slice(0, MAX_SCRIPT);
@@ -96,10 +97,24 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
     }
   });
 
+  let lastAutomaticProject = '';
+  function syncCurrentProject() {
+    const current = read();
+    const currentTake = current.take;
+    const usable = currentTake && current.audio && currentTake.script === current.script;
+    const key = [current.script, usable ? currentTake.id : '', current.duration].join('|');
+    if (!current.script || key === lastAutomaticProject) return;
+    lastAutomaticProject = key;
+    send(current.script, current.duration, current.voices, usable ? current.audio : null);
+  }
+
   return {
     show(isVisible) {
       visible = isVisible;
-      if (visible) openFrame();
+      if (visible) {
+        openFrame();
+        syncCurrentProject();
+      }
       if (ready) post({type: 'video-visibility', visible});
     },
     narrationReady(take, audio) {
