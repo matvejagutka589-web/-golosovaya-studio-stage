@@ -100,3 +100,90 @@ body[data-view]:not([data-view=editor]) .showcase {display:none}
 }
 .project-video-card {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;margin:14px 0;border:1px solid var(--line);border-radius:12px;background:var(--editor)}
 .project-video-card p {margin:3px 0 0;font-size:13px;color:var(--muted)}
+
+
+/* Unified creation flow: one project from script to MP4. */
+.creation-flow,.video-flow-header{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+.flow-step,.video-flow-header span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:#121827;color:var(--muted);font-size:12px}
+.flow-step span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#252d41;color:#cbd5ea;font-weight:800}
+.flow-step.is-current,.video-flow-header .current{border-color:#54718f;background:#203149;color:#e9f6ff}
+.flow-step.is-current span{background:var(--accent);color:var(--ink)}
+.video-flow-header{margin:0 0 16px}
+.video-flow-header .done{color:#cee6d2;border-color:#385743;background:#17261e}
+.work-nav .workflow-shortcut{margin-left:auto}
+.legacy-video-switch{display:none!important}
+@media(max-width:760px){
+  .creation-flow,.video-flow-header{gap:5px;margin:12px 0}
+  .flow-step,.video-flow-header span{min-height:38px;padding:6px 4px;font-size:10px;gap:4px}
+  .flow-step span{width:19px;height:19px}
+  .work-nav .workflow-shortcut{margin-left:0}
+}
+
+
+/* Stage 2: product-led hero, stronger hierarchy and mobile studio navigation. */
+:root{--muted:#b6c0d5}
+.hero-product{position:relative;display:grid;place-items:center;isolation:isolate;background:radial-gradient(circle at 50% 40%,#314766 0,#171d2d 68%,#101522 100%)}
+.hero-product-video{display:block;width:min(56%,215px);height:88%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#070a10;box-shadow:0 20px 50px #0008,0 0 0 1px #ffffff18;z-index:1}
+.hero-product canvas{position:absolute;inset:0;opacity:.2;z-index:0}
+.hero-product-copy{position:absolute;left:18px;bottom:17px;display:grid;gap:4px;max-width:180px;z-index:2;text-shadow:0 2px 12px #000}
+.hero-product-copy span{font-size:9px;letter-spacing:.12em;color:var(--accent);font-weight:800}
+.hero-product-copy strong{font-size:12px;line-height:1.35;color:#f5f8ff}
+.hero-product-play{position:absolute;right:17px;bottom:17px;display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffffff30;border-radius:50%;background:#111827d9;color:white;font-size:14px;z-index:3;backdrop-filter:blur(8px)}
+.hero-product.is-playing .hero-product-play{opacity:.72}
+.flow-step.is-done{border-color:#385743;background:#17261e;color:#cee6d2}.flow-step.is-done span{background:#41634c;color:white}
+.card,.video-card{box-shadow:0 12px 35px #02040a24}
+.section-status,.workspace-heading p,.video-card p,.video-footnote{color:#b6c0d5}
+@media(max-width:760px){
+  body{padding-bottom:74px}
+  .hero-product{position:relative;right:auto;width:100%;height:320px;opacity:1;mask-image:none;margin-top:18px}
+  .hero-product-video{width:min(48%,170px);height:90%}
+  .hero-product-copy{left:14px;bottom:14px;max-width:130px}
+  .hero-product-play{right:14px;bottom:14px}
+  .work-nav{position:fixed;z-index:50;left:10px;right:10px;bottom:9px;margin:0;padding:5px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#101521f2;box-shadow:0 12px 45px #000b;backdrop-filter:blur(18px);padding-bottom:max(5px,env(safe-area-inset-bottom))}
+  .work-nav .workflow-shortcut{display:none}
+  .work-nav button{min-width:0;padding:7px 3px;font-size:11px}
+}
+
+
+/* Stage 2: one visual system and a preview-first mobile editor. */
+.video-card{box-shadow:0 12px 35px #02040a24}
+.video-card:focus-within{border-color:#435876}
+#video-workspace-status,[role=status]{line-height:1.5}
+@media(max-width:760px){
+  #stage{width:min(100%,320px)}
+  .video-export #autoMP4{position:sticky;z-index:8;bottom:12px;width:100%;min-height:50px;box-shadow:0 12px 30px #000a}
+  .video-player{position:sticky;bottom:70px;z-index:7;padding:8px;border-radius:11px;background:#111827ed;backdrop-filter:blur(14px)}
+  .video-settings{gap:12px}
+}
+
+.feedback[data-success="true"]{padding:11px 13px;border:1px solid #4c7458;border-radius:11px;background:#17261e}.feedback[data-success="true"] p{margin:0;color:#d9f2df}.feedback[data-error="true"]{padding:11px 13px;border:1px solid #805044;border-radius:11px;background:#2b1b19}
+
+
+/* Stage 3: visible proof, useful templates and understandable value. */
+.showcase-open{margin:28px 0}
+.showcase-head,.template-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:15px}
+.showcase-head h2,.template-head h3{margin:4px 0 0;font-size:clamp(24px,4vw,38px);letter-spacing:-.055em}
+.showcase-head p,.template-head p{max-width:390px;margin:0;color:var(--muted);font-size:13px}
+.showcase-open .showcase-grid{display:grid}
+.showcase-open article{position:relative;overflow:hidden;background:linear-gradient(145deg,#171e2d,#121722);border-color:#344057}
+.showcase-open article h3{font-size:18px}
+.showcase-open video{width:100%;aspect-ratio:9/16;max-height:420px;object-fit:cover;border-radius:11px;background:#070a10}
+.showcase-open article button{min-height:42px;width:100%;border-radius:9px}
+.trust-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:20px 0 24px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line)}
+.trust-strip span{padding:13px 15px;background:#151b28;color:var(--muted);font-size:12px;line-height:1.45}.trust-strip strong{display:block;color:var(--text);font-size:13px}
+.project-templates{margin:20px 0;padding:18px;border:1px solid var(--line);border-radius:15px;background:#121824}
+.template-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.template-grid button{display:grid;gap:7px;min-height:108px;padding:14px;text-align:left;border:1px solid #344057;border-radius:12px;background:#192131;color:var(--text)}
+.template-grid button:hover{border-color:var(--accent);background:#202c40}.template-grid button strong{font-size:14px}.template-grid button span{color:var(--muted);font-size:12px;line-height:1.45}
+.plan-output{margin:8px 0 15px;padding:8px 10px;border:1px solid #40536c;border-radius:9px;background:#19263a;color:#dff3ff;font-size:13px;font-weight:700}
+.plan-estimate-note{margin:14px 0;color:var(--muted);font-size:12px;text-align:center}
+@media(max-width:760px){
+  .showcase-head,.template-head{display:grid;gap:8px;align-items:start}
+  .showcase-open .showcase-grid{grid-template-columns:repeat(3,minmax(220px,78vw));overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+  .showcase-open article{scroll-snap-align:start}
+  .trust-strip{grid-template-columns:1fr}
+  .template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:430px){.project-templates{padding:13px}.template-grid{grid-template-columns:1fr}.template-grid button{min-height:82px}}
+
+.early-proof{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.7fr);gap:18px;align-items:stretch;margin:24px 0}.early-proof h2{margin:5px 0 8px;font-size:clamp(23px,3vw,34px);line-height:1.05;letter-spacing:-.055em}.early-proof p{margin:0;color:var(--muted);font-size:13px}.proof-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.proof-grid article{display:grid;gap:7px;padding:15px;border:1px solid var(--line);border-radius:13px;background:#151b28}.proof-grid strong{color:var(--accent);font-size:15px}.proof-grid span{color:var(--muted);font-size:12px;line-height:1.5}@media(max-width:760px){.early-proof{grid-template-columns:1fr}.proof-grid{grid-template-columns:1fr}.proof-grid article{grid-template-columns:110px 1fr;align-items:start}}
