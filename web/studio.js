@@ -28,6 +28,25 @@ import {deleteTake, listTakes, saveTake,getLocalTake} from './history.js';
 import {saveFishReference,replaceVoiceReference, updateVoiceTranscript, canonicalVoiceId, defaultVoice, findVoice, initializeLibrary, rememberVoice, retiredVoice, voicesFor} from './library.js';
 
 const get = id => document.getElementById(id);
+const heroProduct = document.querySelector('.hero-product');
+const heroProductVideo = document.querySelector('.hero-product-video');
+const heroProductPlay = document.querySelector('.hero-product-play');
+if (heroProductVideo && heroProductPlay) {
+  const updateHeroPlayback = () => {
+    const playing = !heroProductVideo.paused;
+    heroProductPlay.textContent = playing ? '❚❚' : '▶';
+    heroProductPlay.setAttribute('aria-label', playing ? 'Остановить пример' : 'Воспроизвести пример');
+    heroProduct?.classList.toggle('is-playing', playing);
+  };
+  heroProductPlay.addEventListener('click', async () => {
+    if (heroProductVideo.paused) {
+      try { await heroProductVideo.play(); } catch {}
+    } else heroProductVideo.pause();
+    updateHeroPlayback();
+  });
+  heroProductVideo.addEventListener('play', updateHeroPlayback);
+  heroProductVideo.addEventListener('pause', updateHeroPlayback);
+}
 const script = get('script');
 const generate = get('generate');
 const result = get('results');
@@ -87,6 +106,26 @@ const additionalTemplates = {
   promo: 'Эта история начинается с одного вопроса. [pause] Что происходит, когда самый обычный выбор меняет всё?\nЧерез несколько секунд ты поймёшь, почему этот эпизод запомнили надолго.'
 };
 
+const projectTemplates = {
+  story: brief.join('\n'),
+  dialogue: additionalTemplates.dialogue,
+  fact: 'Ты каждый день видишь эту вещь, но почти наверняка не знаешь, зачем она появилась.\n[calm] Сначала её использовали совсем не так, как сейчас.\n[pause] А привычная функция стала главной только после одного неожиданного случая.',
+  promo: 'Знакомая проблема отнимает время каждый день.\n[calm] Решение собирает сценарий, голос и готовый ролик в одном месте.\n[pause] Попробуй бесплатный проект и сравни результат со своим обычным процессом.'
+};
+for (const button of document.querySelectorAll('[data-project-template]')) {
+  button.addEventListener('click', () => {
+    const value = projectTemplates[button.dataset.projectTemplate];
+    if (!value) return;
+    script.value = value;
+    editedSinceLoad = true;
+    script.dispatchEvent(new Event('input',{bubbles:true}));
+    saveDraft();
+    setView('editor');
+    get('editor').scrollIntoView({block:'start',behavior:'smooth'});
+    countEvent('project_template',{template:button.dataset.projectTemplate});
+  });
+}
+
 function downloadFile(blob,filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -105,6 +144,7 @@ function montageStatus(message) {
 function indicate(message, percent, error = false) {
   get('feedback').hidden = !message;
   get('feedback').dataset.error = String(error);
+  get('feedback').dataset.success = String(!error && /готов|сохран|подключ|заверш/i.test(message || ''));
   get('status').textContent = message;
   get('progress').hidden = percent === undefined;
   if (percent !== undefined) get('progress').value = percent;
@@ -1224,6 +1264,14 @@ function setView(next) {
   const changed = view !== next;
   view = next;
   document.body.dataset.view=next;
+  const activeFlowStep = next === 'video' ? 'video' : next === 'editor' && take ? 'voice' : 'script';
+  const flowOrder = ['script','voice','video','export'];
+  const activeFlowIndex = flowOrder.indexOf(activeFlowStep);
+  for (const step of document.querySelectorAll('[data-flow-step]')) {
+    const stepIndex = flowOrder.indexOf(step.dataset.flowStep);
+    step.classList.toggle('is-current', stepIndex === activeFlowIndex);
+    step.classList.toggle('is-done', stepIndex >= 0 && stepIndex < activeFlowIndex);
+  }
   if (changed && next === 'video') window.scrollTo(0,0);
   for (const button of document.querySelectorAll('[data-view]')) {
     if (button.dataset.view === view) button.setAttribute('aria-current','page');
