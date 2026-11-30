@@ -1,6 +1,15 @@
 # QA report
 
 
+
+## Visual and mobile cohesion — stage 2
+
+- Replaced the decorative-only hero presentation with an interactive real 9:16 showcase video while preserving the lightweight waveform layer and existing demo asset.
+- Refined the message around the actual product: realistic 3D video from script, narration, storyboard and MP4 export in one studio. Improved secondary-text contrast and card hierarchy.
+- Added workflow-aware visual states, explicit success/error feedback, and a four-item fixed mobile navigation. The secondary Video shortcut remains desktop-only because mobile users continue through the primary Create flow.
+- Made the mobile video preview larger and prioritized playback/export with sticky controls in both stable and embedded V46 shells. No model, renderer, paid API, OAuth, billing or production binding changed.
+- Source assertions and JavaScript syntax validation: PASS. Full checkout build and physical Android/browser acceptance: NOT TESTED; production unchanged.
+
 ## Unified creation flow — stage 1
 
 - Simplified the primary navigation to Create, Projects, Voices and Pricing; History and Account remain reachable through the existing project/profile surfaces but no longer compete with the main workflow.
