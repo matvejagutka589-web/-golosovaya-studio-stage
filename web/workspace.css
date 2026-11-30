@@ -118,3 +118,40 @@ body[data-view]:not([data-view=editor]) .showcase {display:none}
   .flow-step span{width:19px;height:19px}
   .work-nav .workflow-shortcut{margin-left:0}
 }
+
+
+/* Stage 2: product-led hero, stronger hierarchy and mobile studio navigation. */
+:root{--muted:#b6c0d5}
+.hero-product{position:relative;display:grid;place-items:center;isolation:isolate;background:radial-gradient(circle at 50% 40%,#314766 0,#171d2d 68%,#101522 100%)}
+.hero-product-video{display:block;width:min(56%,215px);height:88%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#070a10;box-shadow:0 20px 50px #0008,0 0 0 1px #ffffff18;z-index:1}
+.hero-product canvas{position:absolute;inset:0;opacity:.2;z-index:0}
+.hero-product-copy{position:absolute;left:18px;bottom:17px;display:grid;gap:4px;max-width:180px;z-index:2;text-shadow:0 2px 12px #000}
+.hero-product-copy span{font-size:9px;letter-spacing:.12em;color:var(--accent);font-weight:800}
+.hero-product-copy strong{font-size:12px;line-height:1.35;color:#f5f8ff}
+.hero-product-play{position:absolute;right:17px;bottom:17px;display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffffff30;border-radius:50%;background:#111827d9;color:white;font-size:14px;z-index:3;backdrop-filter:blur(8px)}
+.hero-product.is-playing .hero-product-play{opacity:.72}
+.flow-step.is-done{border-color:#385743;background:#17261e;color:#cee6d2}.flow-step.is-done span{background:#41634c;color:white}
+.card,.video-card{box-shadow:0 12px 35px #02040a24}
+.section-status,.workspace-heading p,.video-card p,.video-footnote{color:#b6c0d5}
+@media(max-width:760px){
+  body{padding-bottom:74px}
+  .hero-product{position:relative;right:auto;width:100%;height:320px;opacity:1;mask-image:none;margin-top:18px}
+  .hero-product-video{width:min(48%,170px);height:90%}
+  .hero-product-copy{left:14px;bottom:14px;max-width:130px}
+  .hero-product-play{right:14px;bottom:14px}
+  .work-nav{position:fixed;z-index:50;left:10px;right:10px;bottom:9px;margin:0;padding:5px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#101521f2;box-shadow:0 12px 45px #000b;backdrop-filter:blur(18px);padding-bottom:max(5px,env(safe-area-inset-bottom))}
+  .work-nav .workflow-shortcut{display:none}
+  .work-nav button{min-width:0;padding:7px 3px;font-size:11px}
+}
+
+
+/* Stage 2: one visual system and a preview-first mobile editor. */
+.video-card{box-shadow:0 12px 35px #02040a24}
+.video-card:focus-within{border-color:#435876}
+#video-workspace-status,[role=status]{line-height:1.5}
+@media(max-width:760px){
+  #stage{width:min(100%,320px)}
+  .video-export #autoMP4{position:sticky;z-index:8;bottom:12px;width:100%;min-height:50px;box-shadow:0 12px 30px #000a}
+  .video-player{position:sticky;bottom:70px;z-index:7;padding:8px;border-radius:11px;background:#111827ed;backdrop-filter:blur(14px)}
+  .video-settings{gap:12px}
+}
