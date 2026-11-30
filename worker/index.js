@@ -349,7 +349,7 @@ const application={
     if (!env.ASSETS) return new Response('Assets unavailable',{status:503});
     const url = new URL(request.url);
     // Preview never enters production APIs or accesses account/storage bindings.
-    if(env.STUDIO_RENDER_PREVIEW==='true')return previewShell(request,env,isolatedAssets);
+    if(env.STUDIO_RENDER_PREVIEW==='true')return previewShell(request,env,isolatedAssets,{neuralTts,demoTts});
     const videoResponse = await videoStudio(request, url);
     if (videoResponse) return videoResponse;
     if (['/api/clone/fish/profile','/api/clone/fish/reference'].includes(url.pathname)){try{return await fishProfile(request,env,url);}catch(error){return productJson({error:error.status?error.message:'Fish Audio временно недоступен.'},error.status||503);}}

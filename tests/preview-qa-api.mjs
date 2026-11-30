@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import worker from '../worker/index.js';
+import {isolatedQaEnv,isolatedQaApi} from '../worker/preview-api.js';
+import {DB} from '../scripts/local-store.mjs';
+const origin='https://preview.example',nonce=crypto.randomUUID(),objects=new Map();
+const never=new Proxy({},{get(){throw Error('Production resource accessed');}});
+const KV={async put(k,v,o){objects.set(k,{value:new Response(v).arrayBuffer(),metadata:o?.metadata});},async getWithMetadata(k){const x=objects.get(k);return x?{value:await x.value,metadata:x.metadata}:{value:null,metadata:null};},async delete(k){objects.delete(k);}};
+const env={STUDIO_RENDER_PREVIEW:'true',STUDIO_QA_BACKEND:'true',STUDIO_QA_ORIGIN:origin,QA_DB:DB,QA_FILES_KV:KV,DB:never,FILES_KV:never,BUCKET:never,ASSETS:{fetch:()=>new Response('<body></body>')},GOOGLE_OAUTH_CLIENT_ID:'production-id',GOOGLE_OAUTH_CLIENT_SECRET:'production-secret',AZURE_SPEECH_KEY:'production-paid-key',SALES_ENABLED:'true'};
+const request=(path,init={})=>new Request(origin+path,{...init,headers:{origin,'cf-connecting-ip':'qa-'+nonce,...init.headers}});
+const settings=isolatedQaEnv(request('/'),env);
+assert.equal(settings.DB,DB);assert.equal(settings.FILES_KV,KV);
+assert.equal(settings.AZURE_SPEECH_KEY,undefined);assert.equal(settings.GOOGLE_OAUTH_CLIENT_ID,undefined);assert.equal(settings.SALES_ENABLED,'false');
+for(const patch of [{STUDIO_QA_BACKEND:'false'},{QA_DB:undefined},{QA_FILES_KV:undefined},{STUDIO_QA_ORIGIN:'https://wrong.example'},{QA_DB:never},{QA_FILES_KV:never}]){
+ assert.equal(isolatedQaEnv(request('/'),{...env,...patch}),null);
+}
+const guest=await (await worker.fetch(request('/api/account/me'),env)).json();
+assert.equal(guest.qaBackend,true);assert.equal(guest.user,null);assert.equal(guest.googleReady,false);assert.equal(guest.billingReady,false);
+const health=await (await worker.fetch(request('/api/health'),env)).json();assert.equal(health.qaBackend,true);
+const oauthEnv={...env,QA_GOOGLE_OAUTH_CLIENT_ID:'qa-client-id',QA_GOOGLE_OAUTH_CLIENT_SECRET:'qa-secret'};
+const oauth=await worker.fetch(request('/api/account/google/start?mode=register&consent=1'),oauthEnv);
+assert.equal(oauth.status,303);const location=new URL(oauth.headers.get('location'));assert.equal(location.origin,'https://accounts.google.com');assert.equal(location.searchParams.get('client_id'),'qa-client-id');assert.equal(location.searchParams.get('redirect_uri'),origin+'/api/account/google/callback');
+assert.ok(oauth.headers.get('set-cookie').includes('golos_oauth='));
+for(const [path,method] of [['/api/billing/checkout','POST'],['/api/admin/release','GET'],['/api/clone/hosted-fish','POST'],['/api/account/login','POST'],['/api/account/google/link-legacy','POST']])assert.equal((await worker.fetch(request(path,{method}),env)).status,403,path);
+let calls=0;
+const fixture={async neuralTts(req,url,qa){calls++;assert.equal(qa.AZURE_SPEECH_KEY,undefined);assert.equal((await req.json()).provider,'edge-free');return new Response(new Uint8Array(128).fill(1),{headers:{'content-type':'audio/mpeg'}});}};
+const tts=(provider='edge-free',key=nonce,headers={})=>request('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-generation-id':key,'x-account-id':'guest',...headers},body:JSON.stringify({text:'Тестовая фраза',provider,voice:'ru-RU-DmitryNeural'})});
+assert.equal((await isolatedQaApi(tts('azure'),env,fixture)).status,403);
+assert.equal((await isolatedQaApi(tts('edge-free',nonce,{authorization:'Bearer test'}),env,fixture)).status,403);
+const audio=await isolatedQaApi(tts(),env,fixture);assert.equal(audio.status,200);assert.equal(audio.headers.get('content-type'),'audio/mpeg');assert.equal((await audio.arrayBuffer()).byteLength,128);assert.ok(Number(audio.headers.get('x-token-cost'))>0);assert.equal(calls,1);
+const repeated=await isolatedQaApi(tts(),env,fixture);assert.equal(repeated.status,200);assert.equal(repeated.headers.get('x-token-cost'),'0');assert.equal(calls,1);
+assert.equal((await worker.fetch(request('/api/jobs'),env)).status,401);
+console.log('PASS isolated QA configuration, OAuth redirect, forbidden routes and metered synthetic audio; NOT live Google or Edge');
