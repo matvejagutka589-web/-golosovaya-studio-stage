@@ -243,6 +243,7 @@ function patchDirector(s,envObjectIndex){
    "const repair=actionRepair(t);const spatial=resolveSpatialTarget(spatialCue(t),environment,ENV_OBJECT_INDEX,catalogs);if(spatial&&spatial.status==='missing'&&!(spatial.kind==='door'&&environment==='env_apartment')){const envRu=envs.find(e=>e.id===environment)?.ruName||environment;warnings.push('В окружении «'+envRu+'» нет объекта «'+spatial.label+'»: использовано безопасное размещение.');}const pose=repair.turn?'turn':repair.raise?'gesture':repair.push?'idle':spatial?.mode==='approach'?'walk':explicitMovement(t)||(['walk','run'].includes(fallbackPose)?'idle':fallbackPose),dialogue=repair.speech||sem.dialogue||null;let motion=repair.turn?'quaternius_ual1_walk_loop':actionClips[pose];");
  p("const item={index,beat:b.beat,start:b.start,end:b.end,text:t,cast:[first,second],motions:[motion,partnerMotion],",
    "const item={repairTurn:repair.turn,repairRaise:repair.raise,repairRaiseHeight:repair.raiseHeight,repairPush:repair.push,repairForward:repair.forward,repairStep:repair.oneStep,spatialTarget:spatial,index,beat:b.beat,start:b.start,end:b.end,text:t,cast:second!==null?[first,second]:[first],motions:second!==null?[motion,partnerMotion]:[motion],");
+ p('return {version:14,duration:source.duration,text,beats:result};',"if(result.some(b=>b.repairTurn==='camera')&&result[0])result[0].cameraTurnSetup=true;return {version:14,duration:source.duration,text,beats:result};");
  // A merged turn and another primary action would otherwise silently discard the latter.
  p("const repair=actionRepair(t);const spatial=", "const repair=actionRepair(t);if(repair.turn&&(repair.raise||repair.forward||repair.push||repair.speech))throw Error('V46: слишком мало времени для последовательного поворота и следующего действия. Увеличь длительность сцены.');const spatial=");
  return s;
@@ -434,14 +435,14 @@ function establishingFrame(subjects,position,target,fov,aspect,bounds,obstacles,
  return {...result,contextVisible};
 }
 
-function planEstablishing(subjects,aspect,bounds,obstacles,contextPoints=[]){
+function planEstablishing(subjects,aspect,bounds,obstacles,contextPoints=[],cameraTurnSetup=false){
  const a=subjects?.[0];if(!a?.head||!a?.hip)return null;
  const yaw=Math.atan2(a.front[0],a.front[2]);
  const rcx=bounds?(bounds.min[0]+bounds.max[0])*.5:a.hip[0],rcz=bounds?(bounds.min[2]+bounds.max[2])*.5:a.hip[2];
  let best=null,score=-Infinity;
  for(const mix of [0,.25,.42]){
   const target=[a.head[0]*(1-mix)+rcx*mix,(a.head[1]+a.hip[1])*.5-.08,a.head[2]*(1-mix)+rcz*mix];
-  for(const angle of [0,.25,-.25,.5,-.5,.78,-.78,1.02,-1.02]){
+  for(const angle of cameraTurnSetup?[-.72]:[0,.25,-.25,.5,-.5,.78,-.78,1.02,-1.02]){
    const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
    for(const dist of [2.3,2.7,3.1,3.5,4.0])for(const fov of [54,60,66])for(const height of [1.48,1.64]){
     const pos=[target[0]+d[0]*dist,height,target[2]+d[1]*dist];
@@ -657,7 +658,7 @@ function patchR2Camera(code){
   if(w.r2Est?.key!==estKey||w.r2Est.beat!==beat){
    poseAt(shot.start+(shot.end-shot.start)*.5);
    const subjects=trackSubjects(T,pilot.actors),ctxPts=envContextPoints(T,env);
-   w.r2Est={key:estKey,beat,plan:planEstablishing(subjects,camera.aspect,bounds,obstacles,ctxPts)};
+   w.r2Est={key:estKey,beat,plan:planEstablishing(subjects,camera.aspect,bounds,obstacles,ctxPts,beat?.cameraTurnSetup===true)};
   }
   const ep=w.r2Est.plan;
   if(ep){
@@ -851,7 +852,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {loadAraEnvironment} from './vendor/ara-pilot/runtime/environment-v13.mjs';
-import {travelGeometry,stageSlots,createAraTravel} from './vendor/ara-pilot/runtime/travel-v18.mjs';
+import {travelGeometry,stageSlots,createAraTravel,pivotGoal} from './vendor/ara-pilot/runtime/travel-v18.mjs';
 import {actualWindow,actualSceneTarget,destinationRoute} from './vendor/ara-pilot/runtime/destination-v40.mjs';
 import {routeClear} from './vendor/ara-pilot/runtime/path-v24.mjs';
 import {speechWindow,actingVoice,gestureAt,performGesture} from './vendor/ara-pilot/runtime/acting-v25.mjs';
@@ -935,7 +936,7 @@ for(const film of [a,b,duo]){
    const p0=staging.positions[0],y0=staging.yaws[0];
    assert.ok(Math.abs(p0[1]-officeWin.center[1])<=1.15&&Math.abs(p0[0]-officeWin.center[0])<=officeWin.width*.5+.15,'Anton positioned near office_window');
    assert.ok(routeClear([p0,[p0[0]+Math.sin(y0)*.75,p0[1]+Math.cos(y0)*.75]],geo.bounds,geo.obstacles),'free space ahead of gaze');
-   const subjs=trackSubjects(T,ordered),est=planEstablishing(subjs,9/16,camBounds,camObstacles,ctxPts);
+   const subjs=trackSubjects(T,ordered),est=planEstablishing(subjs,9/16,camBounds,camObstacles,ctxPts,film===a&&beat.cameraTurnSetup===true);
    assert.ok(est&&est.accepted&&est.bodyCoverage>=.62&&est.bodyCoverage<=1.32&&est.contextVisible>=2,'establishing shot readable + office context');
    assert.equal(frameCritique(subjs,est,9/16,false).warnings.length,0,'establishing shot 0 critic warnings');
    lastCam=est.position.slice();
@@ -943,6 +944,9 @@ for(const film of [a,b,duo]){
   const start=ordered[0].root.position.clone(),yaw=ordered[0].root.rotation.y;
   const route=createAraTravel(T,ordered,env,beat.motions,beat,beat.repairTurn==='camera'&&lastCam?{cameraPosition:lastCam}:null);
   if(beat.repairTurn){
+   const cameraYaw=pivotGoal(yaw,'camera',[start.x,start.z],lastCam);
+   const minTurn=film===a ? .55 : .2;
+   assert.ok(Math.abs(Math.atan2(Math.sin(cameraYaw-yaw),Math.cos(cameraYaw-yaw)))>minTurn,'camera turn starts visibly off-axis');
    let prevY=yaw,maxStep=0;const turnFrames=Math.max(1,Math.ceil(span*30));
    for(let f=0;f<=turnFrames;f++){
     const t=span*f/turnFrames,out=route.apply(t,span);
@@ -953,7 +957,9 @@ for(const film of [a,b,duo]){
     assert.ok(pc[0].residual===null||Math.abs(pc[0].residual)<=.035,'floor contact during turn');
    }
    assert.ok(maxStep<=2.4/30+.01,'smooth turn without frame jump');
-   assert.ok(Math.abs(ordered[0].root.rotation.y-yaw)>.2,'visible turn toward camera');
+   route.apply(span,span);
+   if(film===a)assert.ok(Math.abs(Math.atan2(Math.sin(ordered[0].root.rotation.y-cameraYaw),Math.cos(ordered[0].root.rotation.y-cameraYaw)))<.04,'turn ends facing the actual camera');
+   else assert.ok(Math.abs(ordered[0].root.rotation.y-yaw)>.2,'legacy past-tense turn remains visible');
    turned=true;
   }else{
    const end=route.apply(span,span);
@@ -1099,7 +1105,8 @@ function pivotSample(from,to,t,span,maxRate=2.4){
 function stageSlots(bounds,obstacles,slots,first,beats,target=null){
  const count=Math.min(2,Math.max(1,first.cast.length));
  const positions=slots.slice(0,count).map(s=>[s.position[0],s.position[2]]);
- const yaws=slots.slice(0,count).map(s=>s.facingYawRad);
+ const cameraTurnActor=beats.some((b,i)=>i>0&&b.repairTurn==='camera'&&b.cast?.[0]===first.cast[0]);
+ const yaws=slots.slice(0,count).map((s,i)=>s.facingYawRad+(i===0&&cameraTurnActor ? .72 : 0));
  const reqFor=(i,initialYaw)=>{
   const id=first.cast[i];let yaw=initialYaw;
   for(const beat of beats){
@@ -1157,7 +1164,8 @@ function stageSlots(bounds,obstacles,slots,first,beats,target=null){
    const p=[target.center[0]+nx*(halfDepth+d)+rx*side,target.center[1]+nz*(halfDepth+d)+rz*side];
    if(!routeClear([p,p],bounds,obstacles))continue;
    const offsetYaw=side<-.15?-.45:side>.15?.45:-.35;
-   const yaw=Math.atan2(Math.sin(inwardYaw+offsetYaw),Math.cos(inwardYaw+offsetYaw));
+   const baseYaw=Math.atan2(Math.sin(inwardYaw+offsetYaw),Math.cos(inwardYaw+offsetYaw));
+   const yaw=baseYaw+(cameraTurnActor ? .72 : 0);
    const gazeClear=routeClear([p,[p[0]+Math.sin(yaw)*.75,p[1]+Math.cos(yaw)*.75]],bounds,obstacles);
    const inwardClear=routeClear([p,[p[0]+nx*.75,p[1]+nz*.75]],bounds,obstacles);
    const distSlot=Math.hypot(p[0]-positions[0][0],p[1]-positions[0][1]);
