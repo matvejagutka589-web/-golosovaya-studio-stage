@@ -9,7 +9,7 @@ export function connectVideoWorkspace({setView, read, narrate, toWav}) {
   let waiting = null;
   let queued = null;
   let requestId = 0;
-  const betaRequested=new URLSearchParams(location.search).get('videoBeta')==='1';
+  const betaRequested=new URLSearchParams(location.search).get('videoBeta')!=='0';
   const betaLink=document.getElementById('video-beta-link');
   const availability=betaLink?.dataset.betaSource!=='f7a49f5d9409481d3f5d76ead2e47d552216ceb9'?Promise.resolve(false):fetch('/video-beta/availability.json',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(5000)}).then(async r=>{
     if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))return false;
