@@ -39,6 +39,17 @@ async function verifyIntegrated(){
   const s=await lstat(p);
   if(!s.isFile()||s.isSymbolicLink()||s.size!==entry.bytes||hash(await readFile(p))!==entry.sha256)fail('Asset verification failed: '+entry.path);
  }
+ // Required runtime catalogs must be in the actual final hashed inventory.
+ for(const [name,key] of [['cast','characters'],['motion-v12','clips'],['environments-v13','environments']]){
+  const path='integrated-pilot/'+name+'/catalog.json';
+  if(!indexed.has(path))fail('Missing required Ara runtime catalog: '+path);
+  const catalog=JSON.parse(await readFile(join(beta,path),'utf8'));
+  if(!Array.isArray(catalog[key])||!catalog[key].length)fail('Empty Ara runtime catalog: '+path);
+ }
+ for(const name of ['motion-assets.bundle.js','motion-lab-ui.js']){
+  const code=await readFile(join(beta,'video-editor',name),'utf8');
+  if(!code.includes('/video-beta/integrated-pilot/cast/catalog.json'))fail('Ara cast URL not rebased in '+name);
+ }
  const actual=(await allFiles(beta)).map(p=>relative(beta,p)).filter(p=>!['inventory.json','availability.json'].includes(p));
  if(actual.length!==indexed.size||actual.some(p=>!indexed.has(p)))fail('Missing or unexpected beta assets');
  const shell=await readFile(join(dist,'studio-shell.asset'),'utf8'),baseEditor=await readFile(join(dist,'video-editor/motion-shell.asset'),'utf8'),betaEditor=await readFile(join(beta,'video-editor/motion-shell.asset'),'utf8');
