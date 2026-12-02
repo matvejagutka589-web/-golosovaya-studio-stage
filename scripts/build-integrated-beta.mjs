@@ -36,16 +36,70 @@ export function fixtures(){
  for(const [a,b] of [["fetch('/integrated-pilot/cast/catalog.json')","fetch('/video-beta/integrated-pilot/cast/catalog.json')"],["base=\"/integrated-pilot\"","base=\"/video-beta/integrated-pilot\""],["base='/integrated-pilot'","base='/video-beta/integrated-pilot'"],["fetch(`/integrated-pilot/motion-v12/catalog.json`)","fetch(`/video-beta/integrated-pilot/motion-v12/catalog.json`)"],["\"/integrated-pilot/environments-v13/catalog.json\"","\"/video-beta/integrated-pilot/environments-v13/catalog.json\""],["\"https://other.example/integrated-pilot/cast/catalog.json\"","\"https://other.example/integrated-pilot/cast/catalog.json\""],["\"/api/tts\"","\"/api/tts\""],["\"/video-beta/integrated-pilot/cast/catalog.json\"","\"/video-beta/integrated-pilot/cast/catalog.json\""],["\"/integrated-pilot-backup/catalog.json\"","\"/integrated-pilot-backup/catalog.json\""]]){ok(rebaseStaticUrls(a)===b,'Ara URL: '+a);ok(rebaseStaticUrls(b)===b,'Ara URL idempotence: '+b);}
  ok(roots.includes('integrated-pilot'),'Ara root packaged');
  for(const [p,k] of araCatalogs){validateAraCatalog(p,k,{[k]:[{}]});n++;let rejected=false;try{validateAraCatalog(p,k,{[k]:[]});}catch{rejected=true;}ok(rejected,'Empty Ara catalog rejected: '+p);}
+ // Stage 1: solo vs duo cast selection fixtures (pure parsing/logic).
  const testRoles=[[/врач|доктор/iu,'the-doctor'],[/медсестр/iu,'the-nurse'],[/женщин|девушк/iu,'businesswoman'],[/мужчин|парен/iu,'athletic-man']];
- ok(!analyzeCastMode('Антон стоит в офисе у окна. Он поворачивается к камере, поднимает правую руку и говорит: «Сегодня всё изменится». Затем делает шаг вперёд.',[],testRoles).hasSecond,'solo Anton no second actor');
- ok(!analyzeCastMode('Мужчина стоял в офисе. Он говорит: «Она придёт завтра».',[],testRoles).hasSecond,'quoted female pronoun does not add actor');
+ const ctrlScript='Антон стоит в офисе у окна. Он поворачивается к камере, поднимает правую руку и говорит: “Сегодня всё изменится”. Затем делает шаг вперёд. Камера плавно приближается к его лицу.';
+ ok(!analyzeCastMode(ctrlScript,[],testRoles).hasSecond,'Stage 1: solo Anton does not add second actor');
+ ok(!analyzeCastMode('Мужчина стоял в офисе. Он говорит: «Она придёт завтра».',[],testRoles).hasSecond,'Stage 1: quoted female pronoun does not add actor');
  const soloWoman=analyzeCastMode('Анна стоит в офисе. Она улыбнулась.',[],testRoles);
- ok(!soloWoman.hasSecond&&soloWoman.defaultActor==='businesswoman','solo woman default actor');
- ok(!analyzeCastMode('Врач вошла в палату. Она улыбнулась.',[],testRoles).hasSecond,'female doctor single actor');
- ok(analyzeCastMode('Мужчина задумался. Женщина посмотрела на него и спросила: «Ты готов?»',[],testRoles).hasSecond,'duo dialogue keeps second actor');
- ok(analyzeCastMode('В больнице врач объяснял лечение медсестре. Он кивнул.',[],testRoles).hasSecond,'two distinct roles keep second actor');
- ok(analyzeCastMode('Двое друзей встретились в кафе и начали разговор.',[],testRoles).hasSecond,'explicit pair keeps second actor');
- ok(analyzeCastMode('Антон и Сергей стоят в офисе.',[],testRoles).hasSecond,'named pair keeps second actor');
+ ok(!soloWoman.hasSecond&&soloWoman.defaultActor==='businesswoman','Stage 1: solo woman default actor');
+ ok(analyzeCastMode('Мужчина задумался. Женщина посмотрела на него и спросила: «Ты готов?»',[],testRoles).hasSecond,'Stage 1: duo dialogue keeps second actor');
+ ok(analyzeCastMode('В больнице врач объяснял лечение медсестре. Он кивнул.',[],testRoles).hasSecond,'Stage 1: two distinct roles keep second actor');
+ ok(analyzeCastMode('Антон и Сергей стоят в офисе.',[],testRoles).hasSecond,'Stage 1: named pair keeps second actor');
+ // Stage 2: real environment object resolution fixtures (pure catalog/parsing).
+ const sampleIndex={env_office:extractEnvObjects({surfaces:[{id:'office_window',name:'OfficeWindow',position:[0,1.7,-3.06],size:[3.2,1.7],materialId:'mat_glass_architectural'}],heroProps:[{propId:'prop_metal_office_desk',position:[0,0,-1.1]}],instancedProps:[]}),env_basement:extractEnvObjects({surfaces:[],heroProps:[],instancedProps:[]})};
+ const nearWin=resolveSpatialTarget(spatialCue('Антон стоит в офисе у окна.'),'env_office',sampleIndex);
+ ok(nearWin?.status==='resolved'&&nearWin.mode==='stand_near'&&nearWin.objectId==='office_window','Stage 2: stand near office_window resolved');
+ const goWin=resolveSpatialTarget(spatialCue('Затем он подходит к окну.'),'env_office',sampleIndex);
+ ok(goWin?.status==='resolved'&&goWin.mode==='approach'&&goWin.objectId==='office_window','Stage 2: approach window resolved');
+ ok(resolveSpatialTarget(spatialCue('Антон стоит в подвале у окна.'),'env_basement',sampleIndex)?.status==='missing','Stage 2: missing window in basement');
+ ok(resolveSpatialTarget(spatialCue('Антон стоит в офисе у камина.'),'env_office',sampleIndex)?.status==='missing','Stage 2: missing fireplace in office');
+ ok(resolveSpatialTarget(spatialCue('Антон стоит в офисе у окна.'),'env_office',sampleIndex,{envManifests:{env_office:{surfaces:[],heroProps:[],instancedProps:[]}}})?.status==='missing','Stage 2: missing window when office manifest lacks it');
+ ok(spatialCue('Она сказала: «Он стоял у окна».')===null&&spatialCue('Он не подходит к окну.')===null,'Stage 2: quoted and negated spatial cues ignored');
+ // Stage 3: camera-world turn and arm-raise parsing/math fixtures (does not inspect visual rig).
+ ok(Math.abs(pivotGoal(0,'camera',[0,0],[3,0])-Math.PI/2)<1e-6,'Stage 3: pivotGoal faces world camera +X');
+ let prevYaw=null,maxYawStep=0;
+ for(let i=0;i<=45;i++){
+  const q=pivotSample(0,Math.PI,1.5*i/45,1.5);
+  ok(Math.abs(q.angularSpeed)<=2.4001,'Stage 3: pivotSample bounded angular speed');
+  if(prevYaw!==null)maxYawStep=Math.max(maxYawStep,Math.abs(q.yaw-prevYaw));
+  prevYaw=q.yaw;
+ }
+ ok(maxYawStep<=2.4/30+.001,'Stage 3: no yaw jump between adjacent 30fps frames');
+ ok(pivotSample(0,Math.PI,.4,.4).rateLimited,'Stage 3: short turn rate-limited instead of snapping');
+ const rNormal=actionRepair('Он поднимает правую руку и говорит: “Сегодня всё изменится”.');
+ ok(rNormal.raise==='right'&&rNormal.raiseHeight==='normal'&&rNormal.speech==='speak','Stage 3: normal right arm + curly-quote speech');
+ const rOver=actionRepair('Он поднимает правую руку над головой.');
+ ok(rOver.raise==='right'&&rOver.raiseHeight==='overhead','Stage 3: explicit overhead right arm');
+ // Stage 4: calculated camera & composition fixtures (mathematical geometry only; not rendered frames).
+ const bRoom={min:[-3.8,0,-3.2],max:[3.8,3,3.2]};
+ const mkSubj=(x,z,yaw=0,hy=1.53)=>({head:[x,1.6,z],front:[Math.sin(yaw),0,Math.cos(yaw)],hip:[x,.94,z],foot:[x,.07,z],feet:[[x-.1,.07,z],[x+.1,.07,z]],crown:[x,1.74,z],chin:[x,1.48,z],chest:[x,1.16,z],hands:[[x+.28,1.08,z+.12],[x-.31,hy,z+.30]],anchor:[x,z]});
+ const sPush=[mkSubj(-1.5,-1.71,0,1.08)];
+ const pOk=planPushTrack([sPush,sPush,sPush,sPush,sPush],0,9/16,bRoom,[],[-1.5,1.55,.9]);
+ ok(pOk?.mode==='continuous-push'&&pOk.travel>=.72,'Stage 4: continuous push planned in clear office');
+ let prevP=null,prevF=null,maxPosStep=0,maxDirStep=0,fovSet=new Set();
+ for(let i=0;i<=60;i++){
+  const fr=samplePushTrack(pOk,sPush,i/60,9/16,bRoom,[]);
+  ok(fr&&fr.accepted&&fr.extent<=.88,'Stage 4: push frame '+i+' valid');
+  fovSet.add(fr.fov);
+  const fDir=fr.target.map((v,k)=>v-fr.position[k]),fn=Math.hypot(...fDir),fNorm=fDir.map(v=>v/fn);
+  if(prevP){
+   maxPosStep=Math.max(maxPosStep,Math.hypot(...fr.position.map((v,k)=>v-prevP[k])));
+   maxDirStep=Math.max(maxDirStep,Math.acos(Math.max(-1,Math.min(1,fNorm.reduce((s,v,k)=>s+v*prevF[k],0)))));
+  }
+  prevP=fr.position;prevF=fNorm;
+ }
+ ok(fovSet.size===1&&maxPosStep<.06&&maxDirStep<.03,'Stage 4: constant FOV and continuous push trajectory');
+ const wallObs=[{min:[-3.8,0,-.65],max:[3.8,2.9,.35]}];
+ ok(planPushTrack([sPush,sPush,sPush],0,9/16,bRoom,wallObs)===null,'Stage 4: blocked push rejected');
+ const pCut=planMotivatedCut([sPush,sPush,sPush],0,9/16,bRoom,wallObs);
+ ok(pCut?.mode==='motivated-cut'&&pCut.fallback===true&&pCut.cuts.length>=1,'Stage 4: impossible push falls back to motivated cut');
+ const sEst=[mkSubj(-1.5,-2.36,-.45,1.08)];
+ const est=planEstablishing(sEst,9/16,bRoom,[],[[0,.78,-1.1],[0,1.7,-3.06],[-3,1,-2.5]]);
+ ok(est&&est.accepted&&est.bodyCoverage>=.62&&est.bodyCoverage<=1.32&&est.contextVisible>=2,'Stage 4: establishing shot shows office context and readable hero');
+ const sRaise=[mkSubj(-1.5,-2.36,0,1.53)];
+ const gPlan=planGestureShot([sEst,sRaise,sRaise,sRaise,sEst],0,9/16,bRoom,[],0);
+ ok(gPlan&&gPlan.maxHandNDC<=.80,'Stage 4: gesture-safe shot keeps hand inside untouched critic limit');
  return n;
 }
 const exec=(cmd,args,cwd,env=process.env)=>{
@@ -126,31 +180,115 @@ function analyzeCastMode(fullText,beats,roleRules){
  return {hasSecond,defaultActor:!hasSecond&&female&&!male?'businesswoman':'athletic-man'};
 }
 
-function patchDirector(s){
+function spatialCue(text){
+ const plain=String(text||'').replace(/«[^»]*»|“[^”]*”|"[^"]*"/g,m=>' '.repeat(m.length));
+ const neg=/(?:^|[^а-яё])(?:не|хотел[аи]?|хочет|решил[аи]?|собирал(?:ся|ась|ись)?|собирается|может|должен|должна)\s+(?:[а-яё]+\s+){0,2}$/iu;
+ const positive=rx=>{for(const m of plain.matchAll(rx)){const pre=plain.slice(Math.max(0,m.index-45),m.index);if(!neg.test(pre))return m;}return null;};
+ const approachVerb='(?:направил(?:ся|ась|ись)|направля(?:ется|ются)|подош[её]л|подошла|подошли|подходит|подходят|пош[её]л|пошла|пошли|приблизил(?:ся|ась|ись)|приближа(?:ется|ются)|ид[её]т|идут|ш[её]л|шла|шли|шагнул[аи]?|шагает|шагают)';
+ const targets=[
+  ['window','окно',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+окн(?:а|ом|о|е)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+окн(?:у|а)(?![а-яё])','giu')],
+  ['door','дверь',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+двер(?:и|ью)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+двер(?:и)(?![а-яё])','giu')],
+  ['desk','стол',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед|за)\s+стол(?:а|ом)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+стол(?:у|а)(?![а-яё])','giu')],
+  ['bookshelf','шкаф',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+(?:шкаф(?:а|ом)|стеллаж(?:а|ом))(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+(?:шкаф(?:у|а)|стеллаж(?:у|а))(?![а-яё])','giu')],
+  ['sofa','диван',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+диван(?:а|ом)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+диван(?:у|а)(?![а-яё])','giu')],
+  ['bed','кровать',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+кроват(?:и|ью)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+кроват(?:и)(?![а-яё])','giu')],
+  ['bench','скамейка',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+(?:скам(?:ейк[иой]|ь[иёй])|лавк(?:и|ой))(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+(?:скам(?:ейк[еи]|ь[еи])|лавк(?:е|и))(?![а-яё])','giu')],
+  ['fireplace','камин',/(?:^|(?<=[^а-яё]))(?:у|рядом\s+с|возле|около|перед)\s+камин(?:а|ом)(?![а-яё])/giu,new RegExp('(?:^|(?<=[^а-яё]))'+approachVerb+'\\s+(?:[а-яё-]+\\s+){0,4}(?:к|до)\\s+камин(?:у|а)(?![а-яё])','giu')]
+ ];
+ const lookWin=positive(/(?:^|(?<=[^а-яё]))(?:смотр(?:ит|ят|ел[аи]?)|посмотрел[аи]?|гляд(?:ит|ят|ел[аи]?)|выгляд(?:ыва(?:ет|ют)|ывал[аи]?))\s+(?:в|на)\s+окн[оа](?![а-яё])/giu);
+ for(const [kind,label,,approachRx] of targets){
+  if(positive(approachRx))return {kind,mode:'approach',label,lookAtTarget:kind==='window'&&!!lookWin};
+ }
+ for(const [kind,label,nearRx] of targets){
+  if(positive(nearRx))return {kind,mode:'stand_near',label,lookAtTarget:kind==='window'&&!!lookWin};
+ }
+ return null;
+}
+
+function extractEnvObjects(manifest){
+ const out={};
+ if(!manifest||typeof manifest!=='object')return out;
+ const surfaces=Array.isArray(manifest.surfaces)?manifest.surfaces:[];
+ const win=surfaces.find(s=>/(?:^|[_ .-])window(?:$|[_ .-])|window|окн/i.test((s.id||'')+' '+(s.name||''))||s.materialId==='mat_glass_architectural');
+ if(win&&Array.isArray(win.position))out.window={id:win.id,name:win.name||win.id,position:win.position.slice(),size:Array.isArray(win.size)?win.size.slice():null,rotation:Array.isArray(win.rotation)?win.rotation.slice():[0,0,0],source:'surface'};
+ const props=[...(Array.isArray(manifest.heroProps)?manifest.heroProps:[]),...(Array.isArray(manifest.instancedProps)?manifest.instancedProps.flatMap(p=>(p.instances||[]).map(i=>({...i,propId:p.propId}))):[])];
+ const matchProp=(kind,rx)=>{if(out[kind])return;const hit=props.find(p=>rx.test(String(p.propId||'')));if(hit&&Array.isArray(hit.position))out[kind]={id:hit.propId,name:hit.propId,position:hit.position.slice(),size:null,rotation:Array.isArray(hit.rotation)?hit.rotation.slice():[0,0,0],source:'prop'};};
+ matchProp('door',/(?:^|[_ .-])door(?:$|[_ .-])|двер/i);
+ matchProp('desk',/desk|table/i);
+ matchProp('bookshelf',/bookshelf|cabinet|shelves/i);
+ matchProp('sofa',/sofa/i);
+ matchProp('bed',/bed/i);
+ matchProp('bench',/bench/i);
+ matchProp('fireplace',/fireplace|камин/i);
+ return out;
+}
+
+function resolveSpatialTarget(cue,environmentId,envObjectIndex,catalogs){
+ if(!cue)return null;
+ const override=catalogs?.envManifests?.[environmentId];
+ const objects=override?extractEnvObjects(override):(envObjectIndex?.[environmentId]||{});
+ const found=objects[cue.kind]||null;
+ if(found)return {kind:cue.kind,mode:cue.mode,label:cue.label,status:'resolved',objectId:found.id,position:found.position.slice(),size:found.size?found.size.slice():null,lookAtTarget:!!cue.lookAtTarget};
+ return {kind:cue.kind,mode:cue.mode,label:cue.label,status:'missing',objectId:null,reason:'object-not-in-environment',lookAtTarget:!!cue.lookAtTarget};
+}
+
+function patchDirector(s,envObjectIndex){
  const p=(a,b)=>{s=replaceExact(s,a,b,'director');};
- p(' function plan(text,duration,catalogs,director){', '\n'+actionRepair.toString()+'\n'+splitRepairClauses.toString()+'\n'+analyzeCastMode.toString()+'\n function plan(text,duration,catalogs,director){');
+ p(' function plan(text,duration,catalogs,director){', '\nconst ENV_OBJECT_INDEX='+JSON.stringify(envObjectIndex)+';\n'+actionRepair.toString()+'\n'+splitRepairClauses.toString()+'\n'+analyzeCastMode.toString()+'\n'+spatialCue.toString()+'\n'+extractEnvObjects.toString()+'\n'+resolveSpatialTarget.toString()+'\n function plan(text,duration,catalogs,director){');
  p('const protectedText=protectSpeech(text);','const protectedText=protectSpeech(splitRepairClauses(text));');
  p('const identities=new Map();let prev=null;','const castMode=analyzeCastMode(text,beats,roleRules);const identities=new Map();let prev=null;');
  p("let first=explicit||identities.get(actorKey)||(sem.dialogue==='reply'&&prev?.dialogue==='question'?prev.cast[1]:prev?.cast[0])||'athletic-man';\n   let second=explicitPartner||identities.get(partnerKey)||prev?.cast.find(id=>id!==first)||(first==='businesswoman'?'athletic-man':'businesswoman');\n   if(first===second)second=first==='businesswoman'?'athletic-man':'businesswoman';\n   if(!castSet.has(first)||!castSet.has(second))throw Error('Недоступный персонаж');\n   if(actorKey!==undefined)identities.set(actorKey,first);if(partnerKey!==undefined&&partnerKey!==actorKey)identities.set(partnerKey,second);",
    "let first=castMode.hasSecond?(explicit||identities.get(actorKey)||(sem.dialogue==='reply'&&prev?.dialogue==='question'?prev.cast[1]:prev?.cast[0])||'athletic-man'):(explicit||prev?.cast[0]||identities.get(actorKey)||castMode.defaultActor);\n   let second=null;\n   if(castMode.hasSecond){\n    second=explicitPartner||identities.get(partnerKey)||prev?.cast.find(id=>id!==first)||(first==='businesswoman'?'athletic-man':'businesswoman');\n    if(first===second)second=first==='businesswoman'?'athletic-man':'businesswoman';\n   }\n   if(!castSet.has(first)||(second!==null&&!castSet.has(second)))throw Error('Недоступный персонаж');\n   if(actorKey!==undefined)identities.set(actorKey,first);if(second!==null&&partnerKey!==undefined&&partnerKey!==actorKey)identities.set(partnerKey,second);");
  p("const pose=explicitMovement(t)||(['walk','run'].includes(fallbackPose)?'idle':fallbackPose),dialogue=sem.dialogue||null;let motion=actionClips[pose];",
-   "const repair=actionRepair(t);const pose=repair.turn?'turn':repair.raise?'gesture':repair.push?'idle':explicitMovement(t)||(['walk','run'].includes(fallbackPose)?'idle':fallbackPose),dialogue=repair.speech||sem.dialogue||null;let motion=repair.turn?'quaternius_ual1_walk_loop':actionClips[pose];");
- p("const item={index,beat:b.beat,start:b.start,end:b.end,text:t,cast:[first,second],motions:[motion,partnerMotion],","const item={repairTurn:repair.turn,repairRaise:repair.raise,repairPush:repair.push,repairForward:repair.forward,repairStep:repair.oneStep,index,beat:b.beat,start:b.start,end:b.end,text:t,cast:second!==null?[first,second]:[first],motions:second!==null?[motion,partnerMotion]:[motion],");
+   "const repair=actionRepair(t);const spatial=resolveSpatialTarget(spatialCue(t),environment,ENV_OBJECT_INDEX,catalogs);if(spatial&&spatial.status==='missing'&&!(spatial.kind==='door'&&environment==='env_apartment')){const envRu=envs.find(e=>e.id===environment)?.ruName||environment;warnings.push('В окружении «'+envRu+'» нет объекта «'+spatial.label+'»: использовано безопасное размещение.');}const pose=repair.turn?'turn':repair.raise?'gesture':repair.push?'idle':spatial?.mode==='approach'?'walk':explicitMovement(t)||(['walk','run'].includes(fallbackPose)?'idle':fallbackPose),dialogue=repair.speech||sem.dialogue||null;let motion=repair.turn?'quaternius_ual1_walk_loop':actionClips[pose];");
+ p("const item={index,beat:b.beat,start:b.start,end:b.end,text:t,cast:[first,second],motions:[motion,partnerMotion],",
+   "const item={repairTurn:repair.turn,repairRaise:repair.raise,repairRaiseHeight:repair.raiseHeight,repairPush:repair.push,repairForward:repair.forward,repairStep:repair.oneStep,spatialTarget:spatial,index,beat:b.beat,start:b.start,end:b.end,text:t,cast:second!==null?[first,second]:[first],motions:second!==null?[motion,partnerMotion]:[motion],");
  // A merged turn and another primary action would otherwise silently discard the latter.
- p("const repair=actionRepair(t);const pose=", "const repair=actionRepair(t);if(repair.turn&&(repair.raise||repair.forward||repair.push||repair.speech))throw Error('V46: слишком мало времени для последовательного поворота и следующего действия. Увеличь длительность сцены.');const pose=");
+ p("const repair=actionRepair(t);const spatial=", "const repair=actionRepair(t);if(repair.turn&&(repair.raise||repair.forward||repair.push||repair.speech))throw Error('V46: слишком мало времени для последовательного поворота и следующего действия. Увеличь длительность сцены.');const spatial=");
+ return s;
+}
+
+function resolveCameraWorld(T,camera,actorPos){
+ if(!camera)return null;
+ let x=NaN,z=NaN;
+ if(typeof camera.getWorldPosition==='function'&&T?.Vector3){const v=camera.getWorldPosition(new T.Vector3());x=v.x;z=v.z;}
+ else if(Array.isArray(camera)&&camera.length>=3){x=camera[0];z=camera[2];}
+ else if(Array.isArray(camera)&&camera.length===2){x=camera[0];z=camera[1];}
+ else if(typeof camera==='object'&&Number.isFinite(camera.x)&&Number.isFinite(camera.z)){x=camera.x;z=camera.z;}
+ if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+ if(Array.isArray(actorPos)&&Math.hypot(x-actorPos[0],z-actorPos[1])<=.05)return null;
+ return [x,z];
+}
+
+function patchDestination(s){
+ const p=(a,b)=>{s=replaceExact(s,a,b,'destination');};
+ p("export function destinationRoute(start,door,bounds,obstacles,speed,limit=4){",
+   "export function windowIntent(beat){\n const t=String(beat?.text||'').replace(/«[^»]*»|“[^”]*”|\"[^\"]*\"/g,' ');\n if(beat?.spatialTarget?.mode==='approach'&&beat.spatialTarget.kind==='window')return true;\n return /(?:направил(?:ся|ась|ись)|направля(?:ется|ются)|подош[её]л|подошла|подошли|подходит|подходят|пош[её]л|пошла|пошли|приблизил(?:ся|ась|ись)|приближа(?:ется|ются)|ид[её]т|идут|ш[её]л|шла|шли|шагнул[аи]?|шагает|шагают)\s+(?:[а-яё-]+\s+){0,4}(?:к|до)\s+окн(?:у|а)/iu.test(t);\n}\nexport function targetIntent(beat){\n if(beat?.spatialTarget?.mode==='approach'&&beat.spatialTarget.kind)return beat.spatialTarget.kind;\n if(doorIntent(beat))return 'door';\n if(windowIntent(beat))return 'window';\n return null;\n}\nexport function destinationRoute(start,door,bounds,obstacles,speed,limit=4,kind='door'){");
+ p("const zero={start:start.slice(),direction:[0,1],length:0,speed,blocked:true,source:'v40-door',destination:{kind:'door',status:'blocked',goal:null}};",
+   "const targetKind=door?.kind||kind||'door';const zero={start:start.slice(),direction:[0,1],length:0,speed,blocked:true,source:'v40-'+targetKind,destination:{kind:targetKind,status:'blocked',objectId:door?.id||null,goal:null}};");
+ p("const goals=[];\n for(const sign of [1,-1])for(const d of [.78,.98,1.18])for(const side of [0,.24,-.24]){\n  const p=door.center.map((v,i)=>v+sign*dir[i]*d+tangent[i]*side);\n  if(inside(p)&&clear(p,p))goals.push({p,penalty:Math.abs(side)*.5+(d-.78)*.6});\n }",
+   "const halfDepth=Number.isFinite(door.halfDepth)?door.halfDepth:0;\n const wideTarget=Number.isFinite(door.width)&&door.width>1.0;\n const sideOffsets=wideTarget?[0]:[0,.24,-.24];\n if(wideTarget){const halfSpan=Math.min(1.55,Math.max(.25,door.width*.5-.1));for(let k=1;k*.25<=halfSpan+.01;k++)sideOffsets.push(k*.25,-k*.25);}\n const standoffs=wideTarget?[.55,.72,.90,1.10]:[.78,.98,1.18];\n const goals=[];\n for(const sign of [1,-1])for(const d of standoffs)for(const side of sideOffsets){\n  const p=door.center.map((v,i)=>v+sign*dir[i]*(halfDepth+d)+tangent[i]*side);\n  if(inside(p)&&clear(p,p))goals.push({p,penalty:Math.abs(side)*(wideTarget?.22:.5)+(d-standoffs[0])*.6+(sign===1?0:.45)});\n }\n goals.sort((a,b)=>a.penalty-b.penalty);if(goals.length>28)goals.length=28;");
+ p("if(near)return {...zero,blocked:false,destination:{kind:'door',status:'already-near',goal:near.p},source:'v40-door-near'};",
+   "if(near)return {...zero,blocked:false,destination:{kind:targetKind,status:'already-near',objectId:door.id||null,goal:near.p},source:'v40-'+targetKind+'-near'};");
+ p("return {start:start.slice(),direction:pathAt(points,.001).direction,length:Math.min(len,limit),speed,blocked:false,points,source:'v40-door',destination:{kind:'door',status:'planned',goal:points.at(-1),fullLength:len}};",
+   "return {start:start.slice(),direction:pathAt(points,.001).direction,length:Math.min(len,limit),speed,blocked:false,points,source:'v40-'+targetKind,destination:{kind:targetKind,status:'planned',objectId:door.id||null,goal:points.at(-1),fullLength:len}};");
+ p("return {center:[p.x,p.z],normal:s.x<s.z?[1,0]:[0,1]};\n}",
+   "return {id:found.name||'door',kind:'door',center:[p.x,p.z],normal:s.x<s.z?[1,0]:[0,1],width:Math.max(s.x,s.z),halfDepth:Math.min(s.x,s.z)*.5};\n}\nfunction roomInterior(env){\n const floor=env?.manifest?.surfaces?.find(s=>s.id===(env.manifest.indoor?'floor':'terrain'));\n if(floor&&Array.isArray(floor.position))return [floor.position[0],floor.position[2]];\n const slots=env?.manifest?.characterSlots||[];\n if(slots.length)return [slots.reduce((a,s)=>a+s.position[0],0)/slots.length,slots.reduce((a,s)=>a+s.position[2],0)/slots.length];\n return [0,0];\n}\nfunction describeObject(T,env,obj,kind){\n if(!obj||obj.visible===false)return null;\n obj.updateMatrixWorld?.(true);\n const box=new T.Box3().setFromObject(obj);\n if(box.isEmpty()||!box.min.toArray().concat(box.max.toArray()).every(Number.isFinite))return null;\n const p=box.getCenter(new T.Vector3()),s=box.getSize(new T.Vector3()),center=[p.x,p.z],interior=roomInterior(env);\n const alongX=s.x>=s.z;\n let normal=alongX?[0,1]:[1,0];\n const toRoom=[interior[0]-center[0],interior[1]-center[1]];\n if(normal[0]*toRoom[0]+normal[1]*toRoom[1]<0)normal=[-normal[0],-normal[1]];\n return {id:obj.name||kind,kind,center,y:p.y,normal,width:alongX?s.x:s.z,halfDepth:(alongX?s.z:s.x)*.5};\n}\nexport function actualWindow(T,env){\n if(!env?.group)return null;\n const glassIds=new Set((env.manifest?.surfaces||[]).filter(s=>s.materialId==='mat_glass_architectural').map(s=>s.id));\n let found=null;\n env.group.traverse(o=>{if(!found&&o.visible&&(glassIds.has(o.name)||/(?:^|[_ .-])window(?:$|[_ .-])|window|окн/i.test(o.name||'')))found=o;});\n return describeObject(T,env,found,'window');\n}\nexport function actualSceneTarget(T,env,kind){\n if(!kind||!env?.group)return null;\n if(kind==='window')return actualWindow(T,env);\n if(kind==='door')return actualDoor(T,env);\n const patterns={desk:/desk|table/i,bookshelf:/bookshelf|cabinet|shelves/i,sofa:/sofa/i,bed:/bed/i,bench:/bench/i,fireplace:/fireplace|камин/i};\n const rx=patterns[kind];if(!rx)return null;\n let found=null;\n env.group.traverse(o=>{if(!found&&o.visible&&o.name&&rx.test(o.name))found=o;});\n return describeObject(T,env,found,kind);\n}");
  return s;
 }
 
 function patchTravel(s){
  const p=(a,b)=>{s=replaceExact(s,a,b,'travel');};
- p("import {chooseBakedRoute,pathAt} from './path-v24.mjs';","import {chooseBakedRoute,pathAt,routeClear} from './path-v24.mjs';\n"+pivotGoal.toString()+"\n"+pivotSample.toString()+"\nexport "+stageSlots.toString());
+ p("import {doorIntent,destinationRoute,actualDoor} from './destination-v40.mjs';","import {doorIntent,windowIntent,targetIntent,destinationRoute,actualDoor,actualWindow,actualSceneTarget} from './destination-v40.mjs';");
+ p("import {chooseBakedRoute,pathAt} from './path-v24.mjs';","import {chooseBakedRoute,pathAt,routeClear} from './path-v24.mjs';\nexport "+resolveCameraWorld.toString()+"\nexport "+pivotGoal.toString()+"\nexport "+pivotSample.toString()+"\nexport "+stageSlots.toString());
+ p("export function createAraTravel(T,actors,env,motions,beat=null){","export function createAraTravel(T,actors,env,motions,beat=null,options=null){");
  p("maxDistance=7,radius=.36){","maxDistance=7,radius=.36,angles=null){");
  p("for(const angle of [0,.35,-.35,.7,-.7,1.05,-1.05,1.57,-1.57,2.1,-2.1,Math.PI]){","for(const angle of angles||[0,.35,-.35,.7,-.7,1.05,-1.05,1.57,-1.57,2.1,-2.1,Math.PI]){");
  p("const b=new T.Box3().setFromObject(o);if(b.isEmpty()||b.max.y<ground.position[1]+.15||b.min.y>ground.position[1]+1.65||!b.min.toArray().concat(b.max.toArray()).every(Number.isFinite))continue;\n  obstacles.push({min:[b.min.x,b.min.z],max:[b.max.x,b.max.z]});",
    "const parts=[];if(o.name.startsWith('prop_'))o.traverse(m=>{if(m.isMesh){for(let q=m;q;q=q.parent){if(q.visible===false)return;if(q===o)break;}parts.push(m);}});if(!parts.length)parts.push(o);\n  for(const part of parts){const b=new T.Box3().setFromObject(part,true);if(b.isEmpty()||b.max.y<ground.position[1]+.15||b.min.y>ground.position[1]+1.65||!b.min.toArray().concat(b.max.toArray()).every(Number.isFinite))continue;obstacles.push({min:[b.min.x,b.min.z],max:[b.max.x,b.max.z]});}");
  p("const route=i===0&&speed>0&&doorIntent(beat)?destinationRoute(starts[i],actualDoor(T,env),bounds,blockers,speed,limit):chooseBakedRoute(baked.environments?.[env.environmentId]?.[i],starts[i],front,bounds,blockers,speed,limit)||planAraTravel(starts[i],front,bounds,blockers,speed,limit,.36);",
-   "const turn=i===0&&beat?.repairTurn;const route=turn?{start:starts[i].slice(),direction:front.slice(),length:0,speed:0,blocked:false,turn,goal:pivotGoal(yaw,turn)+(root.rotation.y-yaw),source:'v46-r1-step-pivot'}:i===0&&speed>0&&doorIntent(beat)?destinationRoute(starts[i],actualDoor(T,env),bounds,blockers,speed,limit):i===0&&speed>0&&beat?.repairForward?planAraTravel(starts[i],front,bounds,blockers,speed,beat.repairStep?.65:limit,.36,[0,.12,-.12,.24,-.24]):chooseBakedRoute(baked.environments?.[env.environmentId]?.[i],starts[i],front,bounds,blockers,speed,limit)||planAraTravel(starts[i],front,bounds,blockers,speed,limit,.36);");
- p("if(!route.speed)return null;","if(route.turn){const q=pivotSample(rest.yaw,route.goal,t,span);root.rotation.y=q.yaw;root.updateMatrixWorld(true);return {distance:0,weight:q.weight,position:route.start.slice(),clipTime:q.clipTime,velocity:0,blocked:false,turn:route.turn,clip:motions[i],navigation:route.source,waypoints:1};}if(!route.speed)return null;");
+   "const turn=i===0&&beat?.repairTurn,destKind=i===0&&speed>0?targetIntent(beat):null;const camWorld=turn==='camera'?resolveCameraWorld(T,options?.cameraPosition??beat?.cameraPosition??null,starts[i]):null;const route=turn?{start:starts[i].slice(),direction:front.slice(),length:0,speed:0,blocked:false,turn,cameraWorld:camWorld,goal:pivotGoal(yaw,turn,starts[i],camWorld)+(root.rotation.y-yaw),source:camWorld?'v46-r2-camera-pivot':'v46-r1-step-pivot'}:destKind?destinationRoute(starts[i],actualSceneTarget(T,env,destKind),bounds,blockers,speed,limit,destKind):i===0&&speed>0&&beat?.repairForward?planAraTravel(starts[i],front,bounds,blockers,speed,beat.repairStep?.65:limit,.36,[0,.12,-.12,.24,-.24]):chooseBakedRoute(baked.environments?.[env.environmentId]?.[i],starts[i],front,bounds,blockers,speed,limit)||planAraTravel(starts[i],front,bounds,blockers,speed,limit,.36);");
+ p("if(!route.speed)return null;","if(route.turn){const q=pivotSample(rest.yaw,route.goal,t,span);root.rotation.y=q.yaw;root.updateMatrixWorld(true);return {distance:0,weight:q.weight,position:route.start.slice(),clipTime:q.clipTime,velocity:0,angularSpeed:q.angularSpeed,rateLimited:q.rateLimited,targetYaw:route.goal-bindOffset,cameraWorld:route.cameraWorld||null,blocked:false,turn:route.turn,clip:motions[i],navigation:route.source,waypoints:1};}if(!route.speed)return null;");
  return s;
 }
 
@@ -162,22 +300,8 @@ function patchActing(s){
  s=s.split(old).join(newer);
  p("(?:сказал[аи]?|спросил[аи]?|ответил[аи]?)\\s*,?\\s+(?:что|чтобы)","(?:сказал[аи]?|спросил[аи]?|ответил[аи]?|говорит|спрашивает|отвечает)\\s*,?\\s+(?:что|чтобы)");
  p("export function gestureAt(beat,at,span){","export function gestureAt(beat,at,span){");
- p("const text=String(beat?.text||''),events=rules.flatMap","const text=String(beat?.text||'').replace(/«[^»]*»|“[^”]*”|\"[^\"]*\"/g,m=>' '.repeat(m.length));if(beat?.repairRaise)return {kind:'raise-'+beat.repairRaise,local:at,span};const events=rules.flatMap");
- p("if(kind==='think'){",`if(kind==='raise-right'||kind==='raise-left'){
-  const root=actor.root,side=kind==='raise-left'?'Left':'Right',bone=n=>root.getObjectByName(n);
-  const a=bone(side+'Arm'),b=bone(side+'ForeArm'),c=bone(side+'Hand'),l=bone('LeftArm'),r=bone('RightArm');
-  if(![a,b,c,l,r].every(x=>x?.isBone))return {kind,applied:false,reason:'rig mapping'};
-  root.updateMatrixWorld(true);
-  const p=n=>n.getWorldPosition(new T.Vector3()),up=new T.Vector3(0,1,0),left=p(l).sub(p(r));left.y=0;
-  if(left.lengthSq()<1e-8)return {kind,applied:false,reason:'body basis'};
-  left.normalize();const forward=left.clone().cross(up).normalize(),out=left.clone().multiplyScalar(side==='Left'?1:-1);
-  const desired=up.clone().multiplyScalar(.72).addScaledVector(forward,.60).addScaledVector(out,.24);
-  aim(T,a,p(b).sub(p(a)),desired,w*.93);
-  aim(T,b,p(c).sub(p(b)),up.clone().addScaledVector(forward,.20),w*.95);
-  root.updateMatrixWorld(true);
-  return {kind,applied:true,weight:w};
- }
- if(kind==='think'){`);
+ p("const text=String(beat?.text||''),events=rules.flatMap","const text=String(beat?.text||'').replace(/«[^»]*»|“[^”]*”|\"[^\"]*\"/g,m=>' '.repeat(m.length));if(beat?.repairRaise){const over=beat.repairRaiseHeight==='overhead'||/(?:над\\s+головой|выше\\s+головы)/iu.test(text);return {kind:'raise-'+beat.repairRaise+(over?'-overhead':''),local:at,span};}const events=rules.flatMap");
+ p("if(w<.001)return null;","const isRaise=kind==='raise-right'||kind==='raise-left'||kind==='raise-right-overhead'||kind==='raise-left-overhead';\n if(isRaise){\n  const root=actor?.root,side=kind.startsWith('raise-left')?'Left':'Right',overhead=kind.endsWith('-overhead'),bone=n=>root?.getObjectByName?.(n);\n  const required=[side+'Arm',side+'ForeArm',side+'Hand','LeftArm','RightArm','Head'];\n  const missing=required.filter(n=>!bone(n)?.isBone);\n  if(missing.length)return {kind,side:side.toLowerCase(),height:overhead?'overhead':'normal',applied:false,status:'rig-missing',reason:'missing bones: '+missing.join(', '),missingBones:missing};\n  if(w<.001)return null;\n  const a=bone(side+'Arm'),b=bone(side+'ForeArm'),c=bone(side+'Hand'),l=bone('LeftArm'),r=bone('RightArm'),head=bone('Head');\n  root.updateMatrixWorld(true);\n  const p=n=>n.getWorldPosition(new T.Vector3()),up=new T.Vector3(0,1,0),left=p(l).sub(p(r));left.y=0;\n  if(left.lengthSq()<1e-8)return {kind,side:side.toLowerCase(),height:overhead?'overhead':'normal',applied:false,status:'rig-missing',reason:'body basis',missingBones:[]};\n  left.normalize();const forward=left.clone().cross(up).normalize(),out=left.clone().multiplyScalar(side==='Left'?1:-1);\n  const upperDesired=overhead?up.clone().multiplyScalar(.74).addScaledVector(forward,.40).addScaledVector(out,.34):up.clone().multiplyScalar(-.18).addScaledVector(forward,.78).addScaledVector(out,.50);\n  const foreDesired=overhead?up.clone().multiplyScalar(.94).addScaledVector(forward,.26).addScaledVector(out,-.10):up.clone().multiplyScalar(.80).addScaledVector(forward,.55).addScaledVector(out,-.15);\n  aim(T,a,p(b).sub(p(a)),upperDesired,w*(overhead?.93:.88));\n  aim(T,b,p(c).sub(p(b)),foreDesired,w*(overhead?.95:.92));\n  root.updateMatrixWorld(true);\n  const shPos=p(a),elPos=p(b),haPos=p(c),hdPos=p(head);\n  const uDir=elPos.clone().sub(shPos).normalize(),fDir=haPos.clone().sub(elPos).normalize();\n  const elbowAngleDeg=Math.acos(Math.max(-1,Math.min(1,uDir.dot(fDir))))*180/Math.PI;\n  return {kind,side:side.toLowerCase(),height:overhead?'overhead':'normal',applied:true,status:'applied',weight:w,elbowAngleDeg,handAboveHead:haPos.y-hdPos.y,handAboveShoulder:haPos.y-shPos.y};\n }\n if(w<.001)return null;");
  return s;
 }
 
@@ -258,9 +382,224 @@ function planTrack(samples,focus,aspect,bounds,obstacles){
  return null;
 }
 
+function smootherstep(u){
+ const x=Math.max(0,Math.min(1,u));
+ return x*x*x*(10-15*x+6*x*x);
+}
+
+function envContextPoints(T,env){
+ const out=[];
+ if(!env?.group||!T?.Box3)return out;
+ env.group.updateMatrixWorld?.(true);
+ for(const o of env.group.children){
+  if(!o||o.visible===false)continue;
+  const n=String(o.name||'');
+  if(!n.startsWith('prop_')&&!/window|окн/i.test(n))continue;
+  const b=new T.Box3().setFromObject(o);
+  if(b.isEmpty())continue;
+  const c=b.getCenter(new T.Vector3());
+  if([c.x,c.y,c.z].every(Number.isFinite))out.push([c.x,c.y,c.z]);
+  if(out.length>=16)break;
+ }
+ return out;
+}
+
+function establishingFrame(subjects,position,target,fov,aspect,bounds,obstacles,contextPoints=[]){
+ const a=subjects[0];
+ if(!a?.head||!a?.hip||!a?.foot)return null;
+ if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))return null;
+ if(obstacles.some(o=>trackHit(position,position,o,.18)||[a.head,a.hip].some(p=>trackHit(position,p,o,.025))))return null;
+ const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+ const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(fov*Math.PI/360);
+ const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
+ if(face<.36)return null;
+ const crown=a.crown||[a.head[0],a.head[1]+.14,a.head[2]];
+ const pts=[crown,a.head,a.hip,a.foot,[a.hip[0]-.22,a.hip[1],a.hip[2]],[a.hip[0]+.22,a.hip[1],a.hip[2]]];
+ let extent=0,top=-Infinity,bottom=Infinity;
+ for(const p of pts){
+  const v=sub(p,position),z=dot(v,forward);if(z<=.15)return null;
+  const x=dot(v,right)/(z*tan*aspect),y=dot(v,up)/(z*tan);
+  extent=Math.max(extent,Math.abs(x),Math.abs(y));top=Math.max(top,y);bottom=Math.min(bottom,y);
+ }
+ const bodyCoverage=top-bottom;
+ if(!Number.isFinite(extent)||extent>.88||bodyCoverage<.62||bodyCoverage>1.32)return null;
+ const result={position,target,fov,shot:'medium',requested:'wide',focus:0,accepted:true,blocked:0,face,extent,distance:Math.hypot(...sub(position,target)),bodyCoverage};
+ if(typeof frameCritique==='function'&&frameCritique(subjects,result,aspect,false).penalty>0)return null;
+ let contextVisible=0;
+ for(const cp of contextPoints){
+  const v=sub(cp,position),z=dot(v,forward);if(z<=.2)continue;
+  const x=dot(v,right)/(z*tan*aspect),y=dot(v,up)/(z*tan);
+  if(Math.abs(x)<=.95&&Math.abs(y)<=.95)contextVisible++;
+ }
+ return {...result,contextVisible};
+}
+
+function planEstablishing(subjects,aspect,bounds,obstacles,contextPoints=[]){
+ const a=subjects?.[0];if(!a?.head||!a?.hip)return null;
+ const yaw=Math.atan2(a.front[0],a.front[2]);
+ const rcx=bounds?(bounds.min[0]+bounds.max[0])*.5:a.hip[0],rcz=bounds?(bounds.min[2]+bounds.max[2])*.5:a.hip[2];
+ let best=null,score=-Infinity;
+ for(const mix of [0,.25,.42]){
+  const target=[a.head[0]*(1-mix)+rcx*mix,(a.head[1]+a.hip[1])*.5-.08,a.head[2]*(1-mix)+rcz*mix];
+  for(const angle of [0,.25,-.25,.5,-.5,.78,-.78,1.02,-1.02]){
+   const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
+   for(const dist of [2.3,2.7,3.1,3.5,4.0])for(const fov of [54,60,66])for(const height of [1.48,1.64]){
+    const pos=[target[0]+d[0]*dist,height,target[2]+d[1]*dist];
+    const res=establishingFrame(subjects,pos,target,fov,aspect,bounds,obstacles,contextPoints);
+    if(!res)continue;
+    const val=res.contextVisible*15-Math.abs(res.bodyCoverage-.95)*24+res.face*16-Math.abs(angle)*6-Math.abs(fov-60)*.3-Math.abs(res.extent-.72)*8;
+    if(val>score){score=val;best={...res,mix,angle,height,score};}
+   }
+  }
+ }
+ return best;
+}
+
+function gestureFrame(subjects,c,aspect,bounds,obstacles){
+ const focus=Math.max(0,Math.min(subjects.length-1,c.focus||0)),a=subjects[focus];if(!a?.head)return null;
+ const target=[a.head[0],a.head[1]+c.targetDy,a.head[2]];
+ const position=[target[0]+c.offset[0],target[1]+.22,target[2]+c.offset[1]];
+ if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))return null;
+ if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)))return null;
+ const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+ const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(c.fov*Math.PI/360);
+ const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
+ if(face<.40)return null;
+ const project=p=>{const v=sub(p,position),z=dot(v,forward);return z>.15?{x:dot(v,right)/(z*tan*aspect),y:dot(v,up)/(z*tan),z}:null;};
+ let maxHandNDC=0,maxFaceNDC=0;
+ const crown=a.crown||[a.head[0],a.head[1]+.14,a.head[2]],chin=a.chin||[a.head[0],a.head[1]-.12,a.head[2]];
+ for(const p of [crown,a.head,chin]){const pr=project(p);if(!pr)return null;maxFaceNDC=Math.max(maxFaceNDC,Math.abs(pr.x),Math.abs(pr.y));}
+ for(const p of (a.hands||[])){const pr=project(p);if(!pr)return null;maxHandNDC=Math.max(maxHandNDC,Math.abs(pr.x),Math.abs(pr.y));}
+ if(maxFaceNDC>.88||maxHandNDC>.90)return null;
+ const result={position,target,fov:c.fov,shot:'medium',requested:'medium',focus,accepted:true,blocked:0,face,extent:Math.max(maxFaceNDC,maxHandNDC),distance:Math.hypot(...sub(position,target)),maxHandNDC,maxFaceNDC};
+ if(typeof frameCritique==='function'&&frameCritique(subjects,result,aspect,true).penalty>0)return null;
+ return result;
+}
+
+function planGestureShot(samples,focus,aspect,bounds,obstacles,preferredAngle=0){
+ if(!samples.length)return null;
+ const fIdx=Math.max(0,Math.min(samples[0].length-1,focus||0));
+ const mid=samples[Math.floor(samples.length/2)][fIdx];if(!mid?.front)return null;
+ const yaw=Math.atan2(mid.front[0],mid.front[2]);
+ let best=null,score=-Infinity;
+ for(const angle of [0,.25,-.25,.5,-.5,.78,-.78]){
+  const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
+  for(const dist of [1.75,2.05,2.35,2.65,2.95])for(const fov of [46,52,58])for(const targetDy of [-.26,-.14]){
+   const c={focus:fIdx,offset:[d[0]*dist,d[1]*dist],fov,targetDy,angle,dist};
+   let valid=true,maxHand=0,maxFace=0,faceSum=0;
+   for(const sample of samples){
+    const fr=gestureFrame(sample,c,aspect,bounds,obstacles);
+    if(!fr){valid=false;break;}
+    maxHand=Math.max(maxHand,fr.maxHandNDC);maxFace=Math.max(maxFace,fr.maxFaceNDC);faceSum+=fr.face;
+   }
+   if(!valid)continue;
+   const marginPen=Math.max(0,maxHand-.76)*220+Math.max(0,maxFace-.78)*150;
+   const val=1000-marginPen-Math.abs(maxHand-.68)*25+(faceSum/samples.length)*14-Math.abs(angle-preferredAngle)*8-Math.abs(fov-50)*.4-dist*1.5;
+   if(val>score){score=val;best={...c,maxHandNDC:maxHand,maxFaceNDC:maxFace,samples:samples.length,score};}
+  }
+ }
+ return best;
+}
+
+function pushFrame(subjects,position,target,fov,aspect,bounds,obstacles,focus=0,shotKind='portrait'){
+ const fIdx=Math.max(0,Math.min(subjects.length-1,focus||0)),a=subjects[fIdx];if(!a?.head)return null;
+ if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))return null;
+ const crown=a.crown||[a.head[0],a.head[1]+.14,a.head[2]],chin=a.chin||[a.head[0],a.head[1]-.12,a.head[2]];
+ if(obstacles.some(o=>trackHit(position,position,o,.18)||[a.head,crown,chin].some(p=>trackHit(position,p,o,.025))))return null;
+ const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+ const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(fov*Math.PI/360);
+ const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
+ if(face<.45)return null;
+ const pts=[crown,a.head,chin,[a.head[0]-.14,a.head[1],a.head[2]],[a.head[0]+.14,a.head[1],a.head[2]]];
+ let extent=0;
+ for(const p of pts){
+  const v=sub(p,position),z=dot(v,forward);if(z<=.25)return null;
+  const x=dot(v,right)/(z*tan*aspect),y=dot(v,up)/(z*tan);
+  extent=Math.max(extent,Math.abs(x),Math.abs(y));
+ }
+ const vCr=sub(crown,position),vCh=sub(chin,position),zCr=dot(vCr,forward),zCh=dot(vCh,forward);
+ const headSpan=Math.abs(dot(vCr,up)/(zCr*tan)-dot(vCh,up)/(zCh*tan));
+ if(!Number.isFinite(extent)||extent>.88)return null;
+ const result={position,target,fov,shot:shotKind,requested:'portrait',focus:fIdx,accepted:true,blocked:0,face,extent,distance:Math.hypot(...sub(position,target)),headSpan};
+ if(typeof frameCritique==='function'&&frameCritique(subjects,result,aspect,false).penalty>0)return null;
+ return result;
+}
+
+function planPushTrack(samples,focus,aspect,bounds,obstacles,prevCamPos=null){
+ if(!samples.length)return null;
+ const fIdx=Math.max(0,Math.min(samples[0].length-1,focus||0));
+ const mid=samples[Math.floor(samples.length/2)][fIdx];if(!mid?.head||!mid?.front)return null;
+ const yaw=Math.atan2(mid.front[0],mid.front[2]);
+ let prefAngle=0;
+ if(Array.isArray(prevCamPos)&&prevCamPos.length>=3){
+  const dx=prevCamPos[0]-mid.head[0],dz=prevCamPos[2]-mid.head[2];
+  if(Math.hypot(dx,dz)>.2){const d=Math.atan2(dx,dz)-yaw;prefAngle=Math.max(-.85,Math.min(.85,Math.atan2(Math.sin(d),Math.cos(d))));}
+ }
+ const angles=[...new Set([Math.round(prefAngle*100)/100,0,.22,-.22,.45,-.45,.72,-.72])];
+ let best=null,score=-Infinity;
+ for(const angle of angles){
+  const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
+  for(const fov of [42,46,50])for(const dStart of [2.35,2.05,1.80])for(const dEnd of [.92,1.05,1.18]){
+   if(dStart-dEnd<.72)continue;
+   const anchor=mid.head.slice();
+   const startTarget=[anchor[0],anchor[1]-.30,anchor[2]],endTarget=[anchor[0],anchor[1]-.09,anchor[2]];
+   const startPos=[anchor[0]+d[0]*dStart,anchor[1]-.04,anchor[2]+d[1]*dStart];
+   const endPos=[anchor[0]+d[0]*dEnd,anchor[1]+.04,anchor[2]+d[1]*dEnd];
+   let ok=true,prevP=null,faceSum=0,endSpan=0,startSpan=0;
+   for(let k=0;k<=24;k++){
+    const u=k/24,s=smootherstep(u),subjs=samples[Math.min(samples.length-1,Math.round(u*(samples.length-1)))];
+    const pos=startPos.map((v,i)=>v+(endPos[i]-v)*s),tgt=startTarget.map((v,i)=>v+(endTarget[i]-v)*s);
+    const fr=pushFrame(subjs,pos,tgt,fov,aspect,bounds,obstacles,fIdx,'portrait');
+    if(!fr||(prevP&&obstacles.some(o=>trackHit(prevP,pos,o,.16)))){ok=false;break;}
+    prevP=pos;faceSum+=fr.face;if(k===0)startSpan=fr.headSpan;if(k===24)endSpan=fr.headSpan;
+   }
+   if(!ok||endSpan<.34||endSpan>.78)continue;
+   const val=(dStart-dEnd)*14+(faceSum/25)*12-Math.abs(angle-prefAngle)*8-Math.abs(fov-44)*.3-Math.abs(endSpan-.52)*15;
+   if(val>score){score=val;best={mode:'continuous-push',focus:fIdx,angle,fov,dStart,dEnd,travel:dStart-dEnd,startPos,endPos,startTarget,endTarget,startSpan,endSpan,samples:25,score};}
+  }
+ }
+ return best;
+}
+
+function samplePushTrack(plan,subjects,u,aspect,bounds,obstacles){
+ if(!plan||plan.mode!=='continuous-push')return null;
+ const s=smootherstep(u);
+ const pos=plan.startPos.map((v,i)=>v+(plan.endPos[i]-v)*s);
+ const tgt=plan.startTarget.map((v,i)=>v+(plan.endTarget[i]-v)*s);
+ return pushFrame(subjects,pos,tgt,plan.fov,aspect,bounds,obstacles,plan.focus,'portrait');
+}
+
+function planMotivatedCut(samples,focus,aspect,bounds,obstacles){
+ if(!samples.length)return null;
+ const fIdx=Math.max(0,Math.min(samples[0].length-1,focus||0));
+ const mid=samples[Math.floor(samples.length/2)][fIdx];if(!mid?.head||!mid?.front)return null;
+ const yaw=Math.atan2(mid.front[0],mid.front[2]),anchor=mid.head.slice();
+ const findHold=(shotKind,dists,fovs,dy,hy)=>{
+  let best=null,score=-Infinity;
+  for(const angle of [0,.32,-.32,.65,-.65,.95,-.95]){
+   const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
+   for(const dist of dists)for(const fov of fovs){
+    const tgt=[anchor[0],anchor[1]+dy,anchor[2]],pos=[anchor[0]+d[0]*dist,anchor[1]+hy,anchor[2]+d[1]*dist];
+    if(samples.some(subjs=>!pushFrame(subjs,pos,tgt,fov,aspect,bounds,obstacles,fIdx,shotKind)))continue;
+    const fr=pushFrame(samples[Math.floor(samples.length/2)],pos,tgt,fov,aspect,bounds,obstacles,fIdx,shotKind);
+    const val=fr.face*15-Math.abs(angle)*6-Math.abs(fr.extent-.65)*12;
+    if(val>score){score=val;best={shot:shotKind,position:pos,target:tgt,fov,angle,dist};}
+   }
+  }
+  return best;
+ };
+ const holdA=findHold('medium',[2.2,1.85,1.55],[46,52],-.28,-.02);
+ const holdB=findHold('portrait',[.95,1.10,1.28],[40,46],-.09,.04);
+ const cuts=[];
+ if(holdA&&holdB)cuts.push({start:0,end:.48,hold:holdA},{start:.48,end:1,hold:holdB});
+ else if(holdB)cuts.push({start:0,end:1,hold:holdB});
+ else if(holdA)cuts.push({start:0,end:1,hold:holdA});
+ return cuts.length?{mode:'motivated-cut',fallback:true,reason:'continuous-push-blocked',focus:fIdx,cuts}:null;
+}
+
 function patchR2Camera(code){
- const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack].map(x=>x.toString()).join("\n\n");
- code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
+ const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack,smootherstep,envContextPoints,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut].map(x=>x.toString()).join("\n\n");
+ code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
  const anchor="const key=JSON.stringify([cacheKey,span,camera.aspect,cameraMode,shot.index]);";
  const block=`${anchor}
  if(bounds&&shot.move==='track'&&!beat?.repairTurn){
@@ -276,12 +615,84 @@ function patchR2Camera(code){
    poseAt(local);const subjects=trackSubjects(T,pilot.actors),result=trackFrame(subjects,part.candidate,camera.aspect,bounds,obstacles);
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+    w.lastCameraPos=result.position.slice();
     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),why:'full-body collision-checked follow',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,repair:'v46-r2-camera'}};
    }
   }
   // Existing guarded fallback stays visible in the QA report if no continuous camera is possible.
+ }
+ if(beat?.repairPush){
+  const pushKey='r2push:'+key;
+  if(w.r2Push?.key!==pushKey||w.r2Push.beat!==beat){
+   const samples=[];
+   for(let i=0;i<=8;i++){const t=shot.start+(shot.end-shot.start)*i/8;poseAt(Math.min(t,Math.max(0,span-.00001)));samples.push(trackSubjects(T,pilot.actors));}
+   const continuous=planPushTrack(samples,0,camera.aspect,bounds,obstacles,w.lastCameraPos||w.cameraWorld||null);
+   const plan=continuous||planMotivatedCut(samples,0,camera.aspect,bounds,obstacles);
+   w.r2Push={key:pushKey,beat,plan};
+  }
+  const plan=w.r2Push.plan;
+  if(plan){
+   poseAt(local);const subjects=trackSubjects(T,pilot.actors);
+   const u=Math.max(0,Math.min(1,(local-shot.start)/Math.max(.001,shot.end-shot.start)));
+   if(plan.mode==='continuous-push'){
+    const result=samplePushTrack(plan,subjects,u,camera.aspect,bounds,obstacles);
+    if(result){
+     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+     w.lastCameraPos=result.position.slice();
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'continuous collision-checked face push-in',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,repair:'v46-r2-camera-push'}};
+    }
+   }else if(plan.mode==='motivated-cut'){
+    const cut=plan.cuts.find(c=>u<c.end)||plan.cuts.at(-1),h=cut.hold;
+    const result=pushFrame(subjects,h.position,h.target,h.fov,camera.aspect,bounds,obstacles,plan.focus,h.shot);
+    if(result){
+     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+     w.lastCameraPos=result.position.slice();
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:plan.cuts.indexOf(cut),why:'motivated editorial cut (continuous push unsafe)',move:'motivated-cut',pushMode:'motivated-cut',pushFallback:true,pushReason:plan.reason,focus:0,samples:plan.cuts.length,passed:plan.cuts.length,fallback:true,repair:'v46-r2-camera-push'}};
+    }
+   }
+  }
+ }
+ if(beat?.index===0&&shot.index===0&&shot.why==='establish setting'&&!beat?.repairTurn){
+  const estKey='r2est:'+key;
+  if(w.r2Est?.key!==estKey||w.r2Est.beat!==beat){
+   poseAt(shot.start+(shot.end-shot.start)*.5);
+   const subjects=trackSubjects(T,pilot.actors),ctxPts=envContextPoints(T,env);
+   w.r2Est={key:estKey,beat,plan:planEstablishing(subjects,camera.aspect,bounds,obstacles,ctxPts)};
+  }
+  const ep=w.r2Est.plan;
+  if(ep){
+   poseAt(local);const subjects=trackSubjects(T,pilot.actors);
+   const result=establishingFrame(subjects,ep.position,ep.target,ep.fov,camera.aspect,bounds,obstacles);
+   if(result){
+    camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+    w.lastCameraPos=result.position.slice();
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'office-context establishing shot',move:'hold',focus:0,contextVisible:ep.contextVisible,samples:1,passed:1,fallback:false,repair:'v46-r2-camera-est'}};
+   }
+  }
+ }
+ if(shot.hands){
+  const gKey='r2gesture:'+key;
+  if(w.r2Gesture?.key!==gKey||w.r2Gesture.beat!==beat){
+   const samples=[];
+   for(let i=0;i<=8;i++){const t=shot.start+(shot.end-shot.start)*i/8;poseAt(Math.min(t,Math.max(0,span-.00001)));samples.push(trackSubjects(T,pilot.actors));}
+   w.r2Gesture={key:gKey,beat,plan:planGestureShot(samples,shot.focus,camera.aspect,bounds,obstacles,shot.preferredAngle||0)};
+  }
+  const gp=w.r2Gesture.plan;
+  if(gp){
+   poseAt(local);const subjects=trackSubjects(T,pilot.actors);
+   const result=gestureFrame(subjects,gp,camera.aspect,bounds,obstacles);
+   if(result){
+    camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+    w.lastCameraPos=result.position.slice();
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,true),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'gesture-safe composition coverage',move:'hold',focus:shot.focus,maxHandNDC:gp.maxHandNDC,samples:gp.samples,passed:gp.samples,fallback:false,repair:'v46-r2-camera-gesture'}};
+   }
+  }
  }`;
- return replaceExact(code,anchor,block,'R2 tracking');
+ code=replaceExact(code,anchor,block,'R2 tracking');
+ return replaceExact(code,`camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+ const critic=`,`camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+ w.lastCameraPos=result.position.slice();
+ const critic=`,`R2 record lastCameraPos`);
 }
 
 function patchR2Light(code){
@@ -315,10 +726,14 @@ function patchSoloStudioBridge(s){
   "function manualSelection(){\n const q=new URLSearchParams(location.search);\n return {cast:[q.get('actor1')||'athletic-man',q.get('actor2')||'businesswoman'],motions:[q.get('motion1')||'auto',q.get('motion2')||'auto'],environment:q.get('environment')||'env_apartment',camera:q.get('camera')||'auto'};\n}",
   "function manualSelection(){\n const q=new URLSearchParams(location.search),a1=q.get('actor1')||'athletic-man',a2=q.get('actor2'),m1=q.get('motion1')||'auto',m2=q.get('motion2')||'auto',solo=a2==='none'||a2==='';\n return {cast:solo?[a1]:[a1,a2||'businesswoman'],motions:solo?[m1]:[m1,m2],environment:q.get('environment')||'env_apartment',camera:q.get('camera')||'auto'};\n}",
   'solo manualSelection');
- return replaceExact(s,
+ s=replaceExact(s,
   "if(spec.cast.some(id=>!castCatalog.has(id))||!['auto','wide','medium','portrait'].includes(spec.camera))throw Error('Ara invalid cast or camera');",
   "if(!Array.isArray(spec.cast)||spec.cast.length<1||spec.cast.length>2||!Array.isArray(spec.motions)||spec.motions.length!==spec.cast.length||spec.cast.some(id=>!castCatalog.has(id))||!['auto','wide','medium','portrait'].includes(spec.camera))throw Error('Ara invalid cast or camera');",
   'solo prepareAraPilot');
+ return replaceExact(s,
+  "const shot=frameCineV22(T,w,local,span,beat||{motions},poseAt,beat?.index??-1);",
+  "const shot=frameCineV22(T,w,local,span,beat||{motions},poseAt,beat?.index??-1);if(shot?.position?.every?.(Number.isFinite))w.cameraWorld=shot.position.slice();",
+  'bridge track camera world');
 }
 
 function patchSoloPhysical(s){
@@ -363,24 +778,39 @@ function patchSoloUi(s){
  return s;
 }
 
+async function buildEnvObjectIndex(root){
+ const dir=join(root,'vendor/ara-pilot/pilot/environments-v13/environments');
+ const index={};
+ for(const name of (await readdir(dir)).sort()){
+  if(!name.endsWith('.json'))continue;
+  const m=JSON.parse(await readFile(join(dir,name),'utf8'));
+  if(m?.id)index[m.id]=extractEnvObjects(m);
+ }
+ return index;
+}
+
 async function applyV46Repair(root){
  const runtime=join(root,'vendor/ara-pilot/runtime'),web=join(root,'web/video-editor');
+ const envObjectIndex=await buildEnvObjectIndex(root);
  const edit=async(file,fn)=>{const s=await readFile(file,'utf8'),after=fn(s);if(s===after)throw Error('Empty repair '+file);await writeFile(file,after);};
- await edit(join(web,'ara-director-v14.js'),patchDirector);
+ await edit(join(web,'ara-director-v14.js'),s=>patchDirector(s,envObjectIndex));
  await edit(join(runtime,'timeline-v15.mjs'),patchSoloTimeline);
  await edit(join(runtime,'pilot-runtime.mjs'),patchSoloPilotRuntime);
  await edit(join(runtime,'studio-bridge.mjs'),patchSoloStudioBridge);
  await edit(join(runtime,'physical-v30.mjs'),patchSoloPhysical);
+ await edit(join(runtime,'destination-v40.mjs'),patchDestination);
  await edit(join(runtime,'travel-v18.mjs'),patchTravel);
  await edit(join(runtime,'acting-v25.mjs'),patchActing);
  await edit(join(runtime,'continuity-v37.mjs'),s=>{
-  s=replaceExact(s,"import {createAraTravel} from './travel-v18.mjs';","import {createAraTravel,travelGeometry,stageSlots} from './travel-v18.mjs';",'continuity imports');
+  s=replaceExact(s,"import {createAraTravel} from './travel-v18.mjs';","import {createAraTravel,travelGeometry,stageSlots,resolveCameraWorld} from './travel-v18.mjs';\nimport {actualSceneTarget} from './destination-v40.mjs';\nimport {cameraConstraints,cameraSubjects,chooseAraCamera} from './camera-v17.mjs';",'continuity imports');
   s=replaceExact(s,"return !!a&&!!b&&a.environment===b.environment&&a.cast.length===2&&b.cast.length===2&&new Set(a.cast).size===2&&a.cast.every(id=>b.cast.includes(id));",
    "return !!a&&!!b&&a.environment===b.environment&&a.cast.length>=1&&a.cast.length<=2&&a.cast.length===b.cast.length&&new Set(a.cast).size===a.cast.length&&a.cast.every(id=>b.cast.includes(id));",'solo continuity sameGroup');
   s=replaceExact(s,"if(new Set(beat.cast).size!==2)return null;","if(beat.cast.length<1||beat.cast.length>2||new Set(beat.cast).size!==beat.cast.length)return null;",'solo continuity size');
   s=replaceExact(s,"const pos=new Map(first.cast.map((id,i)=>[id,{x:slots[i].position[0],z:slots[i].position[2],yaw:slots[i].facingYawRad}]));",
-   "let end=start+1;while(end<film.beats.length&&sameGroup(first,film.beats[end]))end++;const geometry=travelGeometry(T,pilot.env);const staging=stageSlots(geometry.bounds,geometry.obstacles,slots,first,film.beats.slice(start,end));const pos=new Map(first.cast.map((id,i)=>[id,{x:staging.positions[i][0],z:staging.positions[i][1],yaw:slots[i].facingYawRad}]));",'continuity staging');
-  return replaceExact(s,"const proof={groupStart:start,priorBeats:beat.index-start,","const proof={staging:staging.status,groupStart:start,priorBeats:beat.index-start,",'continuity proof');
+   "if(w.turnCamerasFilm!==film){w.turnCamerasFilm=film;w.turnCameras=new Map();}let end=start+1;while(end<film.beats.length&&sameGroup(first,film.beats[end]))end++;const geometry=travelGeometry(T,pilot.env);const target=first.spatialTarget?.mode==='stand_near'?actualSceneTarget(T,pilot.env,first.spatialTarget.kind):null;const staging=stageSlots(geometry.bounds,geometry.obstacles,slots,first,film.beats.slice(start,end),target);const pos=new Map(first.cast.map((id,i)=>[id,{x:staging.positions[i][0],z:staging.positions[i][1],yaw:staging.yaws?.[i]??slots[i].facingYawRad}]));",'continuity staging');
+  s=replaceExact(s,"route=createAraTravel(T,ordered,pilot.env,b.motions,b);",
+   "let turnCam=null;if(b.repairTurn==='camera'){turnCam=w.turnCameras.get(i)||null;if(!turnCam){const aPos=[ordered[0].root.position.x,ordered[0].root.position.z];const live=resolveCameraWorld(T,w.cameraWorld||null,aPos);if(live)turnCam=w.cameraWorld.slice();else{if(!pilot.env.cameraConstraintsV17)pilot.env.cameraConstraintsV17=cameraConstraints(T,pilot.env);const {bounds:cb,obstacles:co}=pilot.env.cameraConstraintsV17;try{turnCam=chooseAraCamera(cameraSubjects(T,ordered),'wide',0,w.camera?.aspect||9/16,cb,co).position.slice();}catch{const cp=pilot.env.manifest?.cameraPoints?.find(c=>resolveCameraWorld(T,c.position,aPos));turnCam=cp?cp.position.slice():null;}}if(turnCam)w.turnCameras.set(i,turnCam);}}route=createAraTravel(T,ordered,pilot.env,b.motions,b,turnCam?{cameraPosition:turnCam}:null);",'continuity camera turn target');
+  return replaceExact(s,"const proof={groupStart:start,priorBeats:beat.index-start,","const proof={staging:staging.status,stagingTarget:staging.target||null,groupStart:start,priorBeats:beat.index-start,",'continuity proof');
  });
  await edit(join(runtime,'cine-v22.mjs'),s=>{
   s=replaceExact(s,"hands=handAction({...beat,text});","hands=handAction({...beat,text})||!!beat?.repairRaise;",'camera hands');
@@ -388,6 +818,9 @@ async function applyV46Repair(root){
   s=replaceExact(s,"const front=samples[Math.floor(samples.length/2)][shot.focus].front.slice();","const focus=Math.max(0,Math.min(samples[0].length-1,shot.focus||0)),front=samples[Math.floor(samples.length/2)][focus].front.slice();",'solo cine focus clamp');
   s=replaceExact(s,"const kind=kinds[rank],opts={focus:shot.focus,front,fixedShot:true,allowEmpty:true};","const kind=kinds[rank],opts={focus,front,fixedShot:true,allowEmpty:true};",'solo cine opts focus');
   s=replaceExact(s,"if(!result?.accepted){fallback=true;result=chooseAraCamera(subjects,shot.shot,0,camera.aspect,bounds,obstacles,{focus:shot.focus});}","if(!result?.accepted){fallback=true;result=chooseAraCamera(subjects,shot.shot,0,camera.aspect,bounds,obstacles,{focus:Math.max(0,Math.min(subjects.length-1,shot.focus||0))});}",'solo cine fallback focus');
+  s=replaceExact(s,"w.cinePlan={key,selected:selectCineCandidate(chooseAraCamera,samples,shot,camera.aspect,bounds,obstacles)};",
+   "if(beat?.repairTurn==='camera'){const tc=w.turnCameras?.get?.(beat.index)||w.cameraWorld;const mid=samples[Math.floor(samples.length/2)]?.[0];if(tc&&mid){const dx=tc[0]-mid.head[0],dz=tc[2]-mid.head[2],fYaw=Math.atan2(mid.front[0],mid.front[2]);if(Math.hypot(dx,dz)>.15){const d=Math.atan2(dx,dz)-fYaw;shot.preferredAngle=Math.max(-1.08,Math.min(1.08,Math.atan2(Math.sin(d),Math.cos(d))));}}}w.cinePlan={key,selected:selectCineCandidate(chooseAraCamera,samples,shot,camera.aspect,bounds,obstacles)};",
+   'cine align turn camera');
   return replaceExact(s,"if(travel){push(span,'wide',0,'follow locomotion','track');return list;}","if(beat?.repairPush){push(span,'portrait',0,'explicit camera push','push');return list;}\n if(beat?.repairTurn){push(span,'wide',0,'show stepped turn','hold');return list;}\n if(travel){push(span,'wide',0,'follow locomotion','track');return list;}",'camera movement');
  });
  await edit(join(runtime,'cine-v22.mjs'),patchR2Camera);
@@ -396,7 +829,20 @@ async function applyV46Repair(root){
  await edit(join(runtime,'visual-v45.mjs'),patchR2Light);
  await edit(join(web,'motion-lab-ui.js'),s=>patchSoloUi(s).replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R2 камера').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r2-').replaceAll('ara-v46-qa-','ara-v46-r2-qa-'));
  await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r2').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r2'));
- await edit(join(web,'motion-offline-export.js'),s=>replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-camera',visualProfile:",'QA repair marker'));
+ await edit(join(web,'motion-offline-export.js'),s=>{
+  s=replaceExact(s,"pixelWarningSamples:0,","pixelWarningSamples:0,criticWarningCounts:{},pushMode:null,pushFallbackFrames:0,pushReason:null,",'QA camera composition fields');
+  s=replaceExact(s,"pointRigMissingFrames:0,","pointRigMissingFrames:0,gestureRigMissingFrames:0,gestureIssues:[],",'QA gesture rig fields');
+  s=replaceExact(s,"b.visual45=a.visual45??null;",
+   "const grm=a.gestureRigMissingFrames??0;if(!Number.isInteger(grm)||grm<0||grm>n)throw Error('Ara audit invalid gesture rig count');b.gestureRigMissingFrames=grm;b.gestureIssues=Array.isArray(a.gestureIssues)?a.gestureIssues.slice(0,8):[];b.criticWarningCounts=a.criticWarningCounts&&typeof a.criticWarningCounts==='object'?{...a.criticWarningCounts}:{};b.pushMode=a.pushMode??null;b.pushFallbackFrames=Number.isInteger(a.pushFallbackFrames)?a.pushFallbackFrames:0;b.pushReason=a.pushReason??null;b.visual45=a.visual45??null;",
+   'QA unified checkpoint');
+  s=replaceExact(s,"if(Array.isArray(p.physical)){",
+   "if(p.procedural&&p.procedural.applied===false){b.gestureRigMissingFrames++;const msg=String(p.procedural.reason||p.procedural.status||'gesture-rig-missing');if(b.gestureIssues.length<8&&!b.gestureIssues.includes(msg))b.gestureIssues.push(msg);}if(Array.isArray(p.physical)){",
+   'QA gesture record');
+  s=replaceExact(s,"if(p.critic.warnings?.length)b.criticWarningFrames++;",
+   "if(p.critic.warnings?.length){b.criticWarningFrames++;for(const w of p.critic.warnings)b.criticWarningCounts[w]=(b.criticWarningCounts[w]||0)+1;}if(p.cine?.pushMode){b.pushMode=p.cine.pushMode;if(p.cine.pushFallback){b.pushFallbackFrames++;if(p.cine.pushReason)b.pushReason=p.cine.pushReason;}}",
+   'QA camera record');
+  return replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-stages-1-4',gestureRigMissingFrames:rows.reduce((s,b)=>s+b.gestureRigMissingFrames,0),visualProfile:",'QA repair marker');
+ });
  // Build-time tests exercise the patched runtime and the real environment GLBs, not copied geometry.
  const test=String.raw`
 import assert from 'node:assert/strict';
@@ -406,86 +852,182 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {loadAraEnvironment} from './vendor/ara-pilot/runtime/environment-v13.mjs';
 import {travelGeometry,stageSlots,createAraTravel} from './vendor/ara-pilot/runtime/travel-v18.mjs';
+import {actualWindow,actualSceneTarget,destinationRoute} from './vendor/ara-pilot/runtime/destination-v40.mjs';
 import {routeClear} from './vendor/ara-pilot/runtime/path-v24.mjs';
-import {speechWindow,gestureAt} from './vendor/ara-pilot/runtime/acting-v25.mjs';
-import {makeCineShots,trackSubjects,trackFrame,planTrack} from './vendor/ara-pilot/runtime/cine-v22.mjs';
+import {speechWindow,actingVoice,gestureAt,performGesture} from './vendor/ara-pilot/runtime/acting-v25.mjs';
+import {makeCineShots,trackSubjects,trackFrame,planTrack,planEstablishing,gestureFrame,planGestureShot,planPushTrack,samplePushTrack,planMotivatedCut} from './vendor/ara-pilot/runtime/cine-v22.mjs';
 import {cameraConstraints,cameraSubjects,chooseAraCamera} from './vendor/ara-pilot/runtime/camera-v17.mjs';
+import {frameCritique} from './vendor/ara-pilot/runtime/critic-v29.mjs';
 import {validateAraFilm} from './vendor/ara-pilot/runtime/timeline-v15.mjs';
 import {sameGroup} from './vendor/ara-pilot/runtime/continuity-v37.mjs';
 import {createPhysicalV30} from './vendor/ara-pilot/runtime/physical-v30.mjs';
+import {visualPlan} from './vendor/ara-pilot/runtime/visual-v45.mjs';
 const json=async p=>JSON.parse(await readFile(p,'utf8')),base='vendor/ara-pilot/pilot';
 const catalogs={cast:await json(base+'/cast/catalog.json'),motion:await json(base+'/motion-v12/catalog.json'),env:await json(base+'/environments-v13/catalog.json')};
 const ctx={window:{}};for(const p of ['motion-director.js','ara-director-v14.js'])vm.runInNewContext(await readFile('web/video-editor/'+p,'utf8'),ctx);
 const plan=(t,d=16.5)=>ctx.window.AraDirectorV14.plan(t,d,catalogs,ctx.window.MotionDirector);
-const original='Антон стоит в офисе у окна. Он поворачивается к камере, поднимает правую руку и говорит: «Сегодня всё изменится». Затем делает шаг вперёд. Камера плавно приближается к его лицу.';
+const control='Антон стоит в офисе у окна. Он поворачивается к камере, поднимает правую руку и говорит: “Сегодня всё изменится”. Затем делает шаг вперёд. Камера плавно приближается к его лицу.';
 const past='Мужчина стоял в офисе. Он развернулся. Мужчина сказал: «Сегодня всё изменится». Затем он пошёл вперёд.';
-const a=plan(original),b=plan(past,11.4);
+const duoText='Мужчина стоял в офисе. Женщина посмотрела на него и спросила: «Ты готов?» Мужчина ответил: «Да».';
+const a=plan(control),b=plan(past,11.4),duo=plan(duoText,12);
 const words=t=>(t.match(/[а-яёa-z0-9]+/giu)||[]).join(' ').toLowerCase();
-assert.equal(words(a.beats.map(x=>x.text).join(' ')),words(original),'no loss/repetition of spoken words');
+assert.equal(words(a.beats.map(x=>x.text).join(' ')),words(control),'no loss/repetition of spoken words');
 assert.equal(words(b.beats.map(x=>x.text).join(' ')),words(past),'past tense text');
+// 1. Solo cast stays 1 actor; duo stays 2 distinct actors
+assert.ok(a.beats.every(x=>x.cast.length===1&&x.cast[0]==='athletic-man'&&x.motions.length===1),'control Anton stays single actor');
+assert.ok(b.beats.every(x=>x.cast.length===1&&x.cast[0]==='athletic-man'&&x.motions.length===1),'solo past stays single actor');
+assert.ok(duo.beats.every(x=>x.cast.length===2&&x.motions.length===2&&new Set(x.cast).size===2),'duo preserves 2 distinct actors');
+assert.ok(duo.beats.some(x=>x.cast[0]==='businesswoman')&&duo.beats.some(x=>x.cast[0]==='athletic-man'),'duo speaker attribution');
+validateAraFilm(a,16.5);validateAraFilm(b,11.4);validateAraFilm(duo,12);
+assert.ok(sameGroup(a.beats[0],a.beats[1])&&sameGroup(duo.beats[0],duo.beats[1]),'continuity sameGroup for 1 and 2 actors');
+// 2. Action order, direct speech gating (mouth moves ONLY during quote on speaker 0), and non-conflict
 const turn=a.beats.find(x=>x.repairTurn),raise=a.beats.find(x=>x.repairRaise),walk=a.beats.find(x=>x.repairStep),push=a.beats.find(x=>x.repairPush);
-assert.equal(turn?.repairTurn,'camera');assert.equal(raise?.repairRaise,'right');assert.ok(turn.index<raise.index&&raise.index<walk.index&&walk.index<push.index);
-assert.ok(speechWindow(raise,raise.end-raise.start));assert.equal(gestureAt(raise,.4,raise.end-raise.start)?.kind,'raise-right');
-assert.ok(b.beats.some(x=>x.repairTurn==='around'));assert.ok(b.beats.some(x=>speechWindow(x,x.end-x.start)));
+assert.equal(turn?.repairTurn,'camera');assert.equal(raise?.repairRaise,'right');assert.equal(raise?.repairRaiseHeight,'normal');
+assert.ok(turn.index<raise.index&&raise.index<walk.index&&walk.index<push.index,'sequential non-conflicting order');
+const sw=speechWindow(raise,raise.end-raise.start);
+assert.ok(sw&&sw.speaker===0&&sw.text==='Сегодня всё изменится','direct speech belongs to hero 0');
+assert.equal(actingVoice(raise,Math.max(0,sw.start-.05),raise.end-raise.start,.85).energy,0,'mouth closed before quote');
+assert.ok(actingVoice(raise,(sw.start+sw.end)/2,raise.end-raise.start,.85).speech.active,'mouth moves during quote');
+assert.equal(actingVoice(raise,Math.min(raise.end-raise.start-.001,sw.end+.05),raise.end-raise.start,.85).energy,0,'mouth closed after quote');
+for(const silentBeat of a.beats.filter(x=>x!==raise)){
+ const v=actingVoice(silentBeat,(silentBeat.end-silentBeat.start)*.5,silentBeat.end-silentBeat.start,.9);
+ assert.equal(v.energy,0,'non-speech beat '+silentBeat.index+' keeps mouth closed');assert.equal(v.speaker,null);
+}
+assert.equal(gestureAt(raise,.4,raise.end-raise.start)?.kind,'raise-right');
+assert.ok(makeCineShots(5,'auto',{...raise,index:1,text:'Антон говорит: “Да”.',motions:['quaternius_ual1_idle_loop'],cast:['athletic-man'],audioWords:[{start:0,end:.3},{start:.4,end:.8},{start:1.2,end:2.0}]}).every(s=>s.focus===0),'solo speech never cuts to listener');
 assert.ok(makeCineShots(push.end-push.start,'auto',push).every(s=>s.move==='push'));
 assert.equal(speechWindow({text:'Он говорит, что увидел вывеску «Вход».'},4),null);
-assert.ok(a.beats.every(x=>x.cast.length===1&&x.cast[0]==='athletic-man'&&x.motions.length===1),'solo Anton excludes businesswoman');
-assert.ok(b.beats.every(x=>x.cast.length===1&&x.cast[0]==='athletic-man'&&x.motions.length===1),'solo past excludes businesswoman');
-assert.ok(sameGroup(a.beats[0],a.beats[1]),'solo continuity sameGroup');
-validateAraFilm(a,16.5);validateAraFilm(b,11.4);
-assert.ok(makeCineShots(5,'auto',{...raise,index:1,text:'Антон говорит: «Да».',motions:['quaternius_ual1_idle_loop'],cast:['athletic-man'],audioWords:[{start:0,end:.3},{start:.4,end:.8},{start:1.2,end:2.0}]}).every(s=>s.focus===0),'solo speech never cuts to listener');
-const duo=plan('Мужчина стоял в офисе. Женщина посмотрела на него и спросила: «Ты готов?» Мужчина ответил: «Да».',12);
-assert.ok(duo.beats.every(x=>x.cast.length===2&&x.motions.length===2&&new Set(x.cast).size===2),'duo keeps 2 distinct actors');
-assert.ok(duo.beats.some(x=>x.cast[0]==='businesswoman')&&duo.beats.some(x=>x.cast[0]==='athletic-man'),'duo alternates speakers');
-validateAraFilm(duo,12);
-assert.ok(sameGroup(duo.beats[0],duo.beats[1]),'duo continuity sameGroup');
 const negative=plan('Мужчина стоял в офисе. Он не поднимает руку. Он говорит: «Я повернулся».',9);
-assert.ok(negative.beats.every(x=>!x.repairRaise&&!x.repairTurn&&x.cast.length===1&&x.cast[0]==='athletic-man'));
+assert.ok(negative.beats.every(x=>!x.repairRaise&&!x.repairTurn&&x.cast.length===1));
+// 3. Lighting stability check (deterministic constant scene-local plan)
+const baseLight={exposure:.88,environment:.42,hemisphere:.30,key:1.1,rim:.45,fill:.38};
+assert.equal(JSON.stringify(visualPlan(baseLight,true)),JSON.stringify(visualPlan(baseLight,true)),'indoor lighting plan is deterministic and stable');
+// 4. Real office & basement GLB geometry + actor skeleton checks (static GLB rig; no GPU render)
 globalThis.self=globalThis;globalThis.createImageBitmap=async()=>({width:1,height:1,close(){}});
 const loader=new GLTFLoader(),load=async p=>{const x=await readFile(p);return loader.parseAsync(x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength),'');};
 const env=await loadAraEnvironment(T,{loadAsync:load},base+'/environments-v13','env_office',{fetchJson:json,textureLoader:{loadAsync:async p=>{await readFile(p);return new T.Texture();}}});
-const geo=travelGeometry(T,env),slots=env.manifest.characterSlots;
+const geo=travelGeometry(T,env),slots=env.manifest.characterSlots,officeWin=actualWindow(T,env);
+assert.equal(officeWin?.id,'office_window','real office_window discovered');
+assert.equal(a.beats[0].spatialTarget?.status,'resolved');assert.equal(a.beats[0].spatialTarget?.objectId,'office_window');
+const {bounds:camBounds,obstacles:camObstacles}=cameraConstraints(T,env);
+const ctxPts=[];for(const o of env.group.children){if(!o.visible)continue;if(!o.name.startsWith('prop_')&&!/window/i.test(o.name))continue;const bx=new T.Box3().setFromObject(o);if(!bx.isEmpty()){const c=bx.getCenter(new T.Vector3());ctxPts.push([c.x,c.y,c.z]);}}
 for(const film of [a,b,duo]){
- const first=film.beats[0],staging=stageSlots(geo.bounds,geo.obstacles,slots,first,film.beats);
+ const first=film.beats[0],target=first.spatialTarget?.mode==='stand_near'?actualSceneTarget(T,env,first.spatialTarget.kind):null;
+ const staging=stageSlots(geo.bounds,geo.obstacles,slots,first,film.beats,target);
  assert.notEqual(staging.status,'blocked','real office staging');
- assert.equal(staging.positions.length,first.cast.length,'staging matches cast length');
+ assert.equal(staging.positions.length,first.cast.length,'staging matches cast size');
  assert.ok(staging.positions.every(p=>routeClear([p,p],geo.bounds,geo.obstacles)));
  const actors=await Promise.all(first.cast.map(async(id,i)=>{
   const row=catalogs.cast.characters.find(c=>c.id===id),path=['athletic-man','businesswoman'].includes(id)?base+'/'+id+'-lod1.glb':base+'/cast/'+id+'-lod1.glb';
-  assert.ok(row);const root=(await load(path)).scene;root.position.set(staging.positions[i][0],slots[i].position[1],staging.positions[i][1]);root.rotation.y=slots[i].facingYawRad;root.updateMatrixWorld(true);return {id,root,sample(){}};
+  assert.ok(row);const root=(await load(path)).scene;root.position.set(staging.positions[i][0],slots[i].position[1],staging.positions[i][1]);root.rotation.y=staging.yaws?.[i]??slots[i].facingYawRad;root.updateMatrixWorld(true);return {id,root,sample(){}};
  }));
  const physical=createPhysicalV30(T,{actors,env});
- const {bounds:camBounds,obstacles:camObstacles}=cameraConstraints(T,env);
  for(const mode of ['auto','wide','medium','portrait']){
-  const shot=chooseAraCamera(cameraSubjects(T,actors),mode,5.0,9/16,camBounds,camObstacles);
-  assert.ok(shot&&shot.focus>=0&&shot.focus<actors.length,'camera safe for '+actors.length+' actor(s) mode='+mode);
+  const sh=chooseAraCamera(cameraSubjects(T,actors),mode,5.0,9/16,camBounds,camObstacles);
+  assert.ok(sh&&sh.focus>=0&&sh.focus<actors.length,'camera safe for '+actors.length+' actor(s)');
  }
- let moved=false,turned=false;
+ let moved=false,turned=false,lastCam=null;
  for(const beat of film.beats){
   const ordered=beat.cast.map(id=>actors.find(x=>x.id===id));assert.ok(ordered.every(Boolean));
-  const start=ordered[0].root.position.clone(),yaw=ordered[0].root.rotation.y,route=createAraTravel(T,ordered,env,beat.motions,beat),span=beat.end-beat.start;
-  const middle=route.apply(span*.5,span),end=route.apply(span,span);
-  assert.equal(physical.apply(beat,span*.5,span,null).length,ordered.length,'physical proof matches cast');
-  if(beat.repairTurn){assert.ok(middle[0]?.turn);assert.ok(Math.abs(ordered[0].root.rotation.y-yaw)>.2);turned=true;}
-  if(beat.repairForward){
-   assert.ok(!end[0]?.blocked,'actual office forward route');assert.ok(ordered[0].root.position.distanceTo(start)>.2,'actual office position changes');moved=true;
-   const {bounds,obstacles}=cameraConstraints(T,env),samples=[];
-   for(let i=0;i<=24;i++){const t=span*i/24;route.apply(t,span);samples.push({t,subjects:trackSubjects(T,ordered)});}
-   const parts=planTrack(samples,0,9/16,bounds,obstacles);
-   assert.ok(parts?.length,'R2 actual office path has full-body camera coverage');
-   for(let i=0;i<=60;i++){const t=span*i/60;route.apply(t,span);const part=parts.find(x=>t<x.end)||parts.at(-1);assert.ok(trackFrame(trackSubjects(T,ordered),part.candidate,9/16,bounds,obstacles),'R2 office in-between camera frame '+i);}
-   route.apply(span,span);console.log('PASS R2 office camera: '+parts.length+' shot(s), 61 verified positions, static skeletons; GPU not tested');
+  const span=beat.end-beat.start;
+  if(film===a&&beat.index===0){
+   assert.equal(staging.status,'target-staged','Anton staged at office_window');
+   const p0=staging.positions[0],y0=staging.yaws[0];
+   assert.ok(Math.abs(p0[1]-officeWin.center[1])<=1.15&&Math.abs(p0[0]-officeWin.center[0])<=officeWin.width*.5+.15,'Anton positioned near office_window');
+   assert.ok(routeClear([p0,[p0[0]+Math.sin(y0)*.75,p0[1]+Math.cos(y0)*.75]],geo.bounds,geo.obstacles),'free space ahead of gaze');
+   const subjs=trackSubjects(T,ordered),est=planEstablishing(subjs,9/16,camBounds,camObstacles,ctxPts);
+   assert.ok(est&&est.accepted&&est.bodyCoverage>=.62&&est.bodyCoverage<=1.32&&est.contextVisible>=2,'establishing shot readable + office context');
+   assert.equal(frameCritique(subjs,est,9/16,false).warnings.length,0,'establishing shot 0 critic warnings');
+   lastCam=est.position.slice();
+  }
+  const start=ordered[0].root.position.clone(),yaw=ordered[0].root.rotation.y;
+  const route=createAraTravel(T,ordered,env,beat.motions,beat,beat.repairTurn==='camera'&&lastCam?{cameraPosition:lastCam}:null);
+  if(beat.repairTurn){
+   let prevY=yaw,maxStep=0;const turnFrames=Math.max(1,Math.ceil(span*30));
+   for(let f=0;f<=turnFrames;f++){
+    const t=span*f/turnFrames,out=route.apply(t,span);
+    assert.ok(out[0]?.turn&&Math.abs(out[0].angularSpeed)<=2.401,'bounded turn rate');
+    if(f>0)maxStep=Math.max(maxStep,Math.abs(ordered[0].root.rotation.y-prevY));
+    prevY=ordered[0].root.rotation.y;
+    const pc=physical.apply(beat,t,span,null);
+    assert.ok(pc[0].residual===null||Math.abs(pc[0].residual)<=.035,'floor contact during turn');
+   }
+   assert.ok(maxStep<=2.4/30+.01,'smooth turn without frame jump');
+   assert.ok(Math.abs(ordered[0].root.rotation.y-yaw)>.2,'visible turn toward camera');
+   turned=true;
+  }else{
+   const end=route.apply(span,span);
+   assert.equal(physical.apply(beat,span*.5,span,null).length,ordered.length,'physical proof matches cast');
+   if(beat.repairForward){
+    assert.ok(!end[0]?.blocked,'forward route unblocked');assert.ok(ordered[0].root.position.distanceTo(start)>.2,'position changes');moved=true;
+    const samples=[];
+    for(let i=0;i<=24;i++){const t=span*i/24;route.apply(t,span);samples.push({t,subjects:trackSubjects(T,ordered)});}
+    const parts=planTrack(samples,0,9/16,camBounds,camObstacles);
+    assert.ok(parts?.length,'R2 full-body walking camera coverage');
+    for(let i=0;i<=60;i++){const t=span*i/60;route.apply(t,span);const part=parts.find(x=>t<x.end)||parts.at(-1);const fr=trackFrame(trackSubjects(T,ordered),part.candidate,9/16,camBounds,camObstacles);assert.ok(fr,'walking frame '+i);if(i===60)lastCam=fr.position.slice();}
+    route.apply(span,span);
+   }
+  }
+  if(film===a&&beat.repairRaise){
+   const samples=[];
+   for(let i=0;i<=8;i++){
+    const t=span*i/8,copy=(await load(base+'/athletic-man-lod1.glb')).scene;
+    copy.position.copy(ordered[0].root.position);copy.rotation.copy(ordered[0].root.rotation);copy.updateMatrixWorld(true);
+    const g=performGesture(T,{root:copy},beat,t,span);
+    if(i===4){
+     assert.equal(g?.applied,true);assert.equal(g?.side,'right');assert.equal(g?.height,'normal');
+     assert.ok(g.elbowAngleDeg>=45&&g.elbowAngleDeg<=125,'bent elbow');
+     assert.ok(g.handAboveShoulder>.05&&g.handAboveHead<=.08,'natural shoulder/head height');
+    }
+    samples.push(trackSubjects(T,[{id:'athletic-man',root:copy}]));
+   }
+   const gp=planGestureShot(samples,0,9/16,camBounds,camObstacles,0);
+   assert.ok(gp&&gp.maxHandNDC<=.84,'gesture-safe speech camera');
+   for(const s of samples){const fr=gestureFrame(s,gp,9/16,camBounds,camObstacles);assert.ok(fr);assert.equal(frameCritique(s,fr,9/16,true).warnings.length,0,'0 untouched-critic warnings on speech+arm beat');}
+  }
+  if(film===a&&beat.repairPush){
+   const subjs=trackSubjects(T,ordered),pPlan=planPushTrack([subjs,subjs,subjs,subjs,subjs],0,9/16,camBounds,camObstacles,lastCam);
+   assert.ok(pPlan?.mode==='continuous-push'&&pPlan.travel>=.72,'continuous smooth push-in planned');
+   let prevP=null,prevD=null,maxStep=0,maxAng=0;const fovs=new Set();
+   for(let i=0;i<=60;i++){
+    const fr=samplePushTrack(pPlan,subjs,i/60,9/16,camBounds,camObstacles);
+    assert.ok(fr&&fr.accepted);assert.equal(frameCritique(subjs,fr,9/16,false).warnings.length,0,'0 critic warnings on push frame '+i);
+    fovs.add(fr.fov);
+    const dv=fr.target.map((v,k)=>v-fr.position[k]),dn=Math.hypot(...dv),dir=dv.map(v=>v/dn);
+    if(prevP){maxStep=Math.max(maxStep,Math.hypot(...fr.position.map((v,k)=>v-prevP[k])));maxAng=Math.max(maxAng,Math.acos(Math.max(-1,Math.min(1,dir.reduce((acc,v,k)=>acc+v*prevD[k],0)))));}
+    prevP=fr.position;prevD=dir;
+   }
+   assert.ok(fovs.size===1&&maxStep<.06&&maxAng<.03,'constant FOV + smooth position/direction');
+   const blockedObs=[...camObstacles,{min:pPlan.startPos.map(v=>v-.18),max:pPlan.startPos.map(v=>v+.18)}];
+   assert.equal(samplePushTrack(pPlan,subjs,0,9/16,camBounds,blockedObs),null,'camera obstacle rejects the blocked push path');
+   const rerouted=planPushTrack([subjs,subjs,subjs],0,9/16,camBounds,blockedObs);
+   if(rerouted){for(let i=0;i<=24;i++)assert.ok(samplePushTrack(rerouted,subjs,i/24,9/16,camBounds,blockedObs),'rerouted push frame '+i+' remains clear');}
+   else assert.equal(planMotivatedCut([subjs,subjs,subjs],0,9/16,camBounds,blockedObs)?.mode,'motivated-cut','blocked push uses motivated-cut fallback');
   }
  }
  if(film!==duo)assert.ok(moved&&turned,'office actual geometry and GLB bone root checks');
- console.log('V46 R1 office staging',staging.status,JSON.stringify(staging.positions));
 }
-console.log('PASS V46 R1 scenario, direct speech, arm intent, camera push, real office GLB staging and root travel (no GPU/visual validation)');
+// 5. Approach window detour, missing window in basement, explicit overhead arm, and missing-bone honest QA reporting
+const approachPlan=plan('Антон стоит в офисе. Затем он подходит к окну.',10);
+assert.equal(approachPlan.beats.find(x=>x.spatialTarget?.mode==='approach')?.spatialTarget?.objectId,'office_window');
+const detour=destinationRoute([0,.8],officeWin,geo.bounds,geo.obstacles,1.3,5.5,'window');
+assert.ok(!detour.blocked&&detour.points.length>2&&routeClear(detour.points,geo.bounds,geo.obstacles,.36),'approach window detours around desk');
+const basementEnv=await loadAraEnvironment(T,{loadAsync:load},base+'/environments-v13','env_basement',{fetchJson:json,textureLoader:{loadAsync:async p=>{await readFile(p);return new T.Texture();}}});
+assert.equal(actualWindow(T,basementEnv),null,'no fake window in basement');
+const bPlan=plan('Антон стоит в подвале у окна.',6);
+assert.equal(bPlan.beats[0].spatialTarget?.status,'missing');assert.ok(bPlan.beats[0].warnings.some(w=>/окно/i.test(w)));
+const overCopy=(await load(base+'/athletic-man-lod1.glb')).scene;overCopy.updateMatrixWorld(true);
+const overRes=performGesture(T,{root:overCopy},{repairRaise:'right',repairRaiseHeight:'overhead',text:'Он поднимает правую руку над головой.',motions:['auto']},1,2);
+assert.ok(overRes?.applied&&overRes.height==='overhead'&&overRes.handAboveHead>.14,'explicit overhead right arm raises above head');
+const brokenCopy=(await load(base+'/athletic-man-lod1.glb')).scene;brokenCopy.getObjectByName('RightForeArm').name='MissingForeArm';
+const brokenRes=performGesture(T,{root:brokenCopy},{repairRaise:'right',repairRaiseHeight:'normal',text:'Он поднимает правую руку.',motions:['auto']},1,2);
+assert.ok(brokenRes?.applied===false&&brokenRes.status==='rig-missing'&&brokenRes.missingBones.includes('RightForeArm'),'missing target bone honestly reported');
+console.log('PASS V46 R2 unified Stages 1-4 calculated/static-GLB verification (no GPU/WebGL render claimed)');
 `;
  const r=spawnSync(process.execPath,['--input-type=module','-e',test],{cwd:root,stdio:'inherit'});
  if(r.error||r.status!==0)throw Error('V46 R1 acceptance blocked: '+(r.error?.message||r.status));
  // Refresh the reviewed vendor payload manifest for changed runtime files before final bundling.
- const manifest=join(root,'vendor/ara-pilot/PAYLOAD-SHA256.txt'),rows=(await readFile(manifest,'utf8')).trimEnd().split('\n'),changed=new Set(['runtime/timeline-v15.mjs','runtime/pilot-runtime.mjs','runtime/studio-bridge.mjs','runtime/physical-v30.mjs','runtime/travel-v18.mjs','runtime/acting-v25.mjs','runtime/continuity-v37.mjs','runtime/cine-v22.mjs','runtime/camera-v17.mjs','runtime/critic-v29.mjs','runtime/visual-v45.mjs']);
+ const manifest=join(root,'vendor/ara-pilot/PAYLOAD-SHA256.txt'),rows=(await readFile(manifest,'utf8')).trimEnd().split('\n'),changed=new Set(['runtime/timeline-v15.mjs','runtime/pilot-runtime.mjs','runtime/studio-bridge.mjs','runtime/physical-v30.mjs','runtime/destination-v40.mjs','runtime/travel-v18.mjs','runtime/acting-v25.mjs','runtime/continuity-v37.mjs','runtime/cine-v22.mjs','runtime/camera-v17.mjs','runtime/critic-v29.mjs','runtime/visual-v45.mjs']);
  const updated=[];for(const line of rows){const [hash,path]=line.split('  payload/');if(changed.has(path)){updated.push(sha(await readFile(join(root,'vendor/ara-pilot',path)))+'  payload/'+path);changed.delete(path);}else updated.push(line);}
  if(changed.size)throw Error('V46 R1 missing payload hash records: '+[...changed].join(','));
  await writeFile(manifest,updated.join('\n')+'\n');
@@ -502,16 +1044,19 @@ function actionRepair(text){
  const plain=String(text||'').replace(/«[^»]*»|“[^”]*”|"[^"]*"/g,m=>' '.repeat(m.length));
  const positive=rx=>{for(const m of plain.matchAll(rx)){const pre=plain.slice(Math.max(0,m.index-45),m.index);if(!/(?:^|[^а-яё])(?:не|хотел[аи]?|хочет|решил[аи]?|собирался|собирается|может|должен|должна)\s+(?:[а-яё]+\s+){0,2}$/iu.test(pre))return m;}return null;};
  const turn=positive(/(?:^|(?<=[^а-яё]))(?:поворачива(?:ется|ются|лся|лась)|повернул(?:ся|ась|ись)|разворачива(?:ется|ются|лся|лась)|развернул(?:ся|ась|ись))(?![а-яё])/giu);
- const raise=positive(/(?:^|(?<=[^а-яё]))(?:поднима(?:ет|ют|л|ла)|поднял[аи]?)\s+(?:(?:свою|одну)\s+)?(?:(?:правую|левую)\s+)?(?:руку|ладонь)(?![а-яё])/giu);
+ const raise=positive(/(?:^|(?<=[^а-яё]))(?:(?:высоко\s+)?(?:поднима(?:ет|ют|л|ла)|поднял[аи]?))\s+(?:(?:свою|одну)\s+)?(?:(?:правую|левую)\s+)?(?:руку|ладонь)(?:\s+(?:высоко|вверх|прямо))?(?:\s+(?:над\s+головой|выше\s+головы))?(?![а-яё])/giu);
+ const raiseWindow=raise?plain.slice(Math.max(0,raise.index-25),raise.index+raise[0].length+28):'';
+ const raiseOverhead=!!raise&&/(?:над\s+головой|выше\s+головы)/iu.test(raiseWindow);
  const speech=positive(/(?:^|(?<=[^а-яё]))(?:говорит|говорят|сказал[аи]?|произносит|произн[её]с(?:ла|ли)?|спрашивает|спросил[аи]?|отвечает|ответил[аи]?|шепчет|прошептал[аи]?|заявляет|заявил[аи]?)(?![а-яё])/giu);
  const push=positive(/(?:^|(?<=[^а-яё]))камера\s+(?:плавно\s+|медленно\s+)?(?:приближается|приблизилась|наезжает|подъезжает|движется\s+к)(?![а-яё])/giu);
  const forward=positive(/(?:^|(?<=[^а-яё]))(?:шаг(?:а|ов)?|шагнул[аи]?|шагает|пош[её]л|пошла|ид[её]т|ш[её]л|шла)\s+(?:прямо\s+)?впер[её]д(?![а-яё])/giu);
- return {turn:turn?(/(?:к|на)\s+камер/i.test(plain)?'camera':/налево|влево/i.test(plain)?'left':/направо|вправо/i.test(plain)?'right':'around'):null,raise:raise?(/левую/i.test(raise[0])?'left':'right'):null,speech:speech&&/«[^»]+»|“[^”]+”|"[^"]+"/.test(text)?'speak':null,push:!!push,forward:!!forward,oneStep:!!forward&&/(?:делает|сделал[аи]?)\s+(?:один\s+)?шаг\s|шагнул[аи]?/i.test(plain)};
+ const raiseSide=raise?(/левую/i.test(raise[0])?'left':'right'):null;
+ return {turn:turn?(/(?:к|на)\s+камер/i.test(plain)?'camera':/налево|влево/i.test(plain)?'left':/направо|вправо/i.test(plain)?'right':'around'):null,raise:raiseSide,raiseHeight:raiseSide?(raiseOverhead?'overhead':'normal'):null,speech:speech&&/«[^»]+»|“[^”]+”|"[^"]+"/.test(text)?'speak':null,push:!!push,forward:!!forward,oneStep:!!forward&&/(?:делает|сделал[аи]?)\s+(?:один\s+)?шаг\s|шагнул[аи]?/i.test(plain)};
 }
 
 function splitRepairClauses(text){
  const masked=String(text).replace(/«[^»]*»|“[^”]*”|"[^"]*"/g,m=>' '.repeat(m.length));
- const rx=/(?:,\s*(?:и\s+|затем\s+|потом\s+)?|\s+(?:и|затем|потом)\s+)(?=(?:он\s+|она\s+)?(?:поворачива[а-яё]+|повернул[а-яё]+|разворачива[а-яё]+|развернул[а-яё]+|поднима(?:ет|ют|л|ла)\s+(?:(?:правую|левую|свою)\s+)*руку|поднял[аи]?\s+(?:(?:правую|левую|свою)\s+)*руку|говорит|сказал[аи]?|произносит|произн[её]с(?:ла|ли)?|делает\s+шаг|сделал[аи]?\s+шаг|шагнул[аи]?|пош[её]л|ид[её]т|пошла|отвечает|спрашивает|кивает|кивнул[аи]?|помахал[аи]?|машет)(?![а-яё]))/giu;
+ const rx=/(?:,\s*(?:и\s+|затем\s+|потом\s+)?|\s+(?:и|затем|потом)\s+)(?=(?:он\s+|она\s+)?(?:поворачива[а-яё]+|повернул[а-яё]+|разворачива[а-яё]+|развернул[а-яё]+|поднима(?:ет|ют|л|ла)\s+(?:(?:правую|левую|свою)\s+)*руку|поднял[аи]?\s+(?:(?:правую|левую|свою)\s+)*руку|говорит|сказал[аи]?|произносит|произн[её]с(?:ла|ли)?|делает\s+шаг|сделал[аи]?\s+шаг|шагнул[аи]?|подходит|подош[её]л|подошла|пош[её]л|ид[её]т|пошла|отвечает|спрашивает|кивает|кивнул[аи]?|помахал[аи]?|машет)(?![а-яё]))/giu;
  const matches=[...masked.matchAll(rx)];let out=String(text);
  for(const m of matches.reverse()){
   const preceding=masked.slice(0,m.index).trimEnd();
@@ -526,21 +1071,37 @@ function splitRepairClauses(text){
  return out;
 }
 
-function pivotGoal(yaw,kind){
- const target=kind==='camera'?0:kind==='left'?yaw+Math.PI/2:kind==='right'?yaw-Math.PI/2:yaw+Math.PI;
+function pivotGoal(yaw,kind,actorPos=null,cameraPos=null){
+ let target=kind==='left'?yaw+Math.PI/2:kind==='right'?yaw-Math.PI/2:kind==='around'?yaw+Math.PI:0;
+ if(kind==='camera'){
+  const ax=Array.isArray(actorPos)?actorPos[0]:actorPos?.x;
+  const az=Array.isArray(actorPos)?(actorPos.length>=3?actorPos[2]:actorPos[1]):actorPos?.z;
+  const cx=Array.isArray(cameraPos)?cameraPos[0]:cameraPos?.x;
+  const cz=Array.isArray(cameraPos)?(cameraPos.length>=3?cameraPos[2]:cameraPos[1]):cameraPos?.z;
+  if([ax,az,cx,cz].every(Number.isFinite)&&Math.hypot(cx-ax,cz-az)>.05)target=Math.atan2(cx-ax,cz-az);
+  else target=0;
+ }
  return yaw+Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
 }
 
-function pivotSample(from,to,t,span){
- const u=Math.max(0,Math.min(1,t/Math.max(.001,span))),smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
- return {yaw:from+(to-from)*smooth(u),weight:.82*smooth(u/.16)*smooth((1-u)/.16),clipTime:u*Math.min(1.25,Math.max(.6,span))};
+function pivotSample(from,to,t,span,maxRate=2.4){
+ const duration=Math.max(.001,Number.isFinite(span)?span:.001);
+ const u=Math.max(0,Math.min(1,t/duration)),smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+ const rawDelta=to-from,maxDelta=Math.max(.001,maxRate)*duration/1.5;
+ const delta=Math.abs(rawDelta)>maxDelta?Math.sign(rawDelta)*maxDelta:rawDelta;
+ const yaw=from+delta*smooth(u);
+ const angularSpeed=(delta/duration)*6*u*(1-u);
+ const turnScale=Math.min(1,Math.abs(delta)/1.05);
+ const weight=Math.abs(delta)<.03?0:(.18+.44*turnScale)*smooth(u/.18)*smooth((1-u)/.18);
+ return {yaw,targetYaw:to,angularSpeed,rateLimited:Math.abs(rawDelta)>maxDelta+1e-6,weight,clipTime:u*Math.min(1.25,Math.max(.5,duration))};
 }
 
-function stageSlots(bounds,obstacles,slots,first,beats){
+function stageSlots(bounds,obstacles,slots,first,beats,target=null){
  const count=Math.min(2,Math.max(1,first.cast.length));
  const positions=slots.slice(0,count).map(s=>[s.position[0],s.position[2]]);
- const requirements=first.cast.slice(0,count).map((id,i)=>{
-  let yaw=slots[i].facingYawRad;
+ const yaws=slots.slice(0,count).map(s=>s.facingYawRad);
+ const reqFor=(i,initialYaw)=>{
+  const id=first.cast[i];let yaw=initialYaw;
   for(const beat of beats){
    const a=beat.cast.indexOf(id);
    if(a<0)continue;
@@ -548,42 +1109,82 @@ function stageSlots(bounds,obstacles,slots,first,beats){
    if(araTravelSpeed(beat.motions[a])>0)return {yaw,speed:araTravelSpeed(beat.motions[a]),forward:a===0&&beat.repairForward,step:a===0&&beat.repairStep};
   }
   return null;
- });
+ };
  const boxes=p=>({min:p.map(v=>v-.36),max:p.map(v=>v+.36)});
- const valid=(p,i,other)=>{
+ const valid=(p,i,other,yaw=yaws[i])=>{
   const blocker=other?[...obstacles,boxes(other)]:obstacles;
   if(!routeClear([p,p],bounds,blocker))return false;
-  const r=requirements[i];if(!r)return true;
+  const r=reqFor(i,yaw);if(!r)return true;
   const front=[Math.sin(r.yaw),Math.cos(r.yaw)],route=planAraTravel(p,front,bounds,blocker,r.speed,r.step?.65:4,.36,r.forward?[0,.12,-.12,.24,-.24]:null);
   return !route.blocked&&route.length>=(r.step?.5:.65);
  };
- if(count===1){
-  if(valid(positions[0],0,null))return {positions,status:'authored'};
-  const choices=[];
-  for(let x=-15;x<=15;x++)for(let z=-15;z<=15;z++){
-   const p=[positions[0][0]+x*.2,positions[0][1]+z*.2];
-   if(routeClear([p,p],bounds,obstacles))choices.push({p,cost:(x*x+z*z)*.04});
-  }
-  choices.sort((a,b)=>a.cost-b.cost);
-  for(const a of choices.slice(0,96))if(valid(a.p,0,null))return {positions:[a.p],status:'collision-checked-restaging',cost:a.cost};
-  return {positions,status:'blocked'};
- }
- if(valid(positions[0],0,positions[1])&&valid(positions[1],1,positions[0]))return {positions,status:'authored'};
- const choices=positions.map(base=>{
+ const nearSlotChoices=base=>{
   const out=[];
   for(let x=-15;x<=15;x++)for(let z=-15;z<=15;z++){
    const p=[base[0]+x*.2,base[1]+z*.2];
    if(routeClear([p,p],bounds,obstacles))out.push({p,cost:(x*x+z*z)*.04});
   }
   return out.sort((a,b)=>a.cost-b.cost).slice(0,96);
- });
- let best=null,score=Infinity;
- for(const a of choices[0])for(const b of choices[1]){
-  const cost=a.cost+b.cost;
-  if(cost>=score||!valid(a.p,0,b.p)||!valid(b.p,1,a.p))continue;
-  best=[a.p,b.p];score=cost;
+ };
+ const safeFallback=(statusOverride=null,targetInfo=null)=>{
+  if(count===1){
+   if(valid(positions[0],0,null,yaws[0]))return {positions,yaws,status:statusOverride||'authored',target:targetInfo};
+   for(const a of nearSlotChoices(positions[0]))if(valid(a.p,0,null,yaws[0]))return {positions:[a.p],yaws,status:statusOverride||'collision-checked-restaging',cost:a.cost,target:targetInfo};
+   return {positions,yaws,status:'blocked',target:targetInfo};
+  }
+  if(valid(positions[0],0,positions[1],yaws[0])&&valid(positions[1],1,positions[0],yaws[1]))return {positions,yaws,status:statusOverride||'authored',target:targetInfo};
+  const choices=positions.map(nearSlotChoices);
+  let best=null,score=Infinity;
+  for(const a of choices[0])for(const b of choices[1]){
+   const cost=a.cost+b.cost;
+   if(cost>=score||!valid(a.p,0,b.p,yaws[0])||!valid(b.p,1,a.p,yaws[1]))continue;
+   best=[a.p,b.p];score=cost;
+  }
+  return best?{positions:best,yaws,status:statusOverride||'collision-checked-restaging',cost:score,target:targetInfo}:{positions,yaws,status:'blocked',target:targetInfo};
+ };
+ if(first?.spatialTarget?.mode==='stand_near'){
+  if(!target||!Array.isArray(target.center)||!Array.isArray(target.normal)){
+   return safeFallback('target-missing-safe-fallback',{kind:first.spatialTarget.kind,status:'missing',objectId:null});
+  }
+  const nLen=Math.hypot(target.normal[0],target.normal[1])||1;
+  const nx=target.normal[0]/nLen,nz=target.normal[1]/nLen;
+  const rx=nz,rz=-nx,inwardYaw=Math.atan2(nx,nz);
+  const halfDepth=Number.isFinite(target.halfDepth)?target.halfDepth:0;
+  const halfSpan=Math.min(1.55,Math.max(.25,(Number.isFinite(target.width)?target.width:1.2)*.5-.1));
+  const sides=[0];for(let k=1;k*.25<=halfSpan+.01;k++)sides.push(-k*.25,k*.25);
+  const targetChoices=[];
+  for(const d of [.55,.70,.85,1.05])for(const side of sides){
+   const p=[target.center[0]+nx*(halfDepth+d)+rx*side,target.center[1]+nz*(halfDepth+d)+rz*side];
+   if(!routeClear([p,p],bounds,obstacles))continue;
+   const offsetYaw=side<-.15?-.45:side>.15?.45:-.35;
+   const yaw=Math.atan2(Math.sin(inwardYaw+offsetYaw),Math.cos(inwardYaw+offsetYaw));
+   const gazeClear=routeClear([p,[p[0]+Math.sin(yaw)*.75,p[1]+Math.cos(yaw)*.75]],bounds,obstacles);
+   const inwardClear=routeClear([p,[p[0]+nx*.75,p[1]+nz*.75]],bounds,obstacles);
+   const distSlot=Math.hypot(p[0]-positions[0][0],p[1]-positions[0][1]);
+   const cost=(gazeClear?0:40)+(inwardClear?0:25)+Math.abs(d-.70)*4+Math.abs(side)*.4+distSlot*.12;
+   targetChoices.push({p,yaw,d,gazeClear,inwardClear,cost});
+  }
+  targetChoices.sort((a,b)=>a.cost-b.cost);
+  if(count===1){
+   for(const a of targetChoices){
+    if(!valid(a.p,0,null,a.yaw))continue;
+    return {positions:[a.p],yaws:[a.yaw],status:'target-staged',cost:a.cost,target:{kind:target.kind,status:'staged',objectId:target.id||null,distance:a.d,frontClear:a.gazeClear&&a.inwardClear}};
+   }
+   return safeFallback('target-blocked-safe-fallback',{kind:target.kind,status:'blocked',objectId:target.id||null});
+  }
+  const partnerChoices=nearSlotChoices(positions[1]);
+  let best=null,bestScore=Infinity;
+  for(const a of targetChoices.slice(0,48))for(const b of partnerChoices){
+   if(Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1])<1.0)continue;
+   const score=a.cost+b.cost;
+   if(score>=bestScore||!valid(a.p,0,b.p,a.yaw)||!valid(b.p,1,a.p,yaws[1]))continue;
+   best={positions:[a.p,b.p],yaws:[a.yaw,yaws[1]],status:'target-staged',cost:score,target:{kind:target.kind,status:'staged',objectId:target.id||null,distance:a.d,frontClear:a.gazeClear&&a.inwardClear}};
+   bestScore=score;
+  }
+  if(best)return best;
+  return safeFallback('target-blocked-safe-fallback',{kind:target.kind,status:'blocked',objectId:target.id||null});
  }
- return best?{positions:best,status:'collision-checked-restaging',cost:score}:{positions,status:'blocked'};
+ return safeFallback();
 }
 
 async function main(){

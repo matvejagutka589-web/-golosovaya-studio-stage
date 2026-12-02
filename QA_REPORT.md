@@ -186,3 +186,18 @@
 - Production loader report: `qa-artifacts/realistic-selective-load-production.json`.
 - `qa-artifacts/realistic-baseline-720p30.ffprobe.json` подтверждает геометрию, FPS, длительность и 180 кадров.
 - Strict before/after отсутствует: прежний realistic-файл не был сохранён в Git, поэтому сравнение не выдумывается.
+
+## V46 R2 — unified stages 1–4 candidate (2026-12-02)
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| Исходный R2 ZIP / патч | PASS | База `7d60cd6`; единый ZIP содержал один файл; исходный checksum скрипта совпал с заявленным |
+| `npm run test:beta-integration` | PASS | 167 packaging, 49 bridge и 30 Preview isolation assertions |
+| `npm test` | PASS | Полный test:raw; включая Human V2 и Gemini-интеграцию |
+| `npm run build` | PASS | 1012 pinned renderer blobs неизменны; V46 static GLB/camera assertions PASS; 693 beta assets; итоговая inventory/server verification PASS |
+| `npm run cloudflare:check` | PASS | Wrangler `--dry-run`; bindings DB/KV/ASSETS найдены; deployment не выполнялся |
+| `npm run test:browser` | BLOCKED | До открытия страницы: `/usr/bin/chromium` ссылается на отсутствующий `/usr/lib/chromium/chromium` |
+| Реальный WebGL/WebM и physical Android | NOT TESTED | Требуется браузерный экспорт контрольного сценария с WAV; build-time geometry не является визуальным доказательством |
+| Production | UNCHANGED | Никакой публикации, миграций или изменения production ресурсов не было |
+
+Во время прогона выявлены и исправлены три проблемы проверки/сборки: неверные `\\s` escapes в `new RegExp` для команд движения к объекту; препятствие в build-time push test не пересекало выбранный путь камеры; поворот проверялся с частотой ниже 30 FPS для длинного эпизода. После исправлений повторный build и dry-run прошли.

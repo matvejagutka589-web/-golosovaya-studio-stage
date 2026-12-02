@@ -101,3 +101,10 @@
 - Added a commercial-license review: MakeHuman bundled assets are the preferred CC0 replacement candidate; MB-Lab is rejected for the closed GLB library because its generated models are AGPL by default.
 - Added `tests/realistic-human-quality.mjs`; 21 suites and Cloudflare dry-run pass.
 
+
+## 2026-12-02 — V46 R2 stages 1–4 verification candidate
+
+- Combined solo-cast selection, real environment-target staging, camera-facing turns and anatomically sided arm gestures, plus camera composition and push-in, in the integrated V46 build repair.
+- Preserved the pinned `renderer-v46/` tree and existing critic thresholds; the build applies the reviewed runtime changes from `scripts/build-integrated-beta.mjs`.
+- Fixed JavaScript string escaping in the spatial approach patterns and corrected the 30 FPS turn-sampling assertion found during actual Node build execution.
+- Full unit/integration suite, V46 integrated build and Cloudflare dry-run passed locally. No production deployment was made. WebGL output and physical Android acceptance remain unverified.

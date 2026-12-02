@@ -238,3 +238,11 @@ Updated: 2026-11-29 (Europe/Minsk).
 - Позже потребуются: физический Android QA; разрешение/настройка тестовых provider keys; юридические данные продавца; разрешение на платёжные sandbox-проверки. Секреты в Git не передавать.
 
 
+
+## V46 R2 unified stages 1–4 — local verification, 2026-12-02
+
+- Candidate combines single-actor plans, spatial target handling, world-camera turn and arm gesture repairs, and camera composition/push-in inside the integration build script. The pinned `renderer-v46/` source tree remains unchanged.
+- Local Node 24.22.3 verification: `npm run test:beta-integration`, `npm test`, `npm run build`, and `npm run cloudflare:check` PASS. Build inventory: 693 V46 assets / 1023 client files; pinned renderer: 1012/1012 exact blobs. Wrangler completed `--dry-run` with DB, KV, and ASSETS bindings; no deploy or migration.
+- Corrections discovered by execution are in the candidate script: escaped dynamic-regex whitespace, obstacle test now blocks the tested camera path and allows a verified reroute or motivated cut, and turn sampling uses at least 30 samples per second.
+- `npm run test:browser` is BLOCKED before page launch because the configured Chromium wrapper points to missing `/usr/lib/chromium/chromium`. Real WebGL/WebM, WAV synchronization and physical Android acceptance are NOT TESTED.
+- Next: use a functioning browser/Android to export the specified control scenario with the same R2 WAV; inspect WebM and QA JSON, then decide separately whether to promote. Production remains unchanged.
