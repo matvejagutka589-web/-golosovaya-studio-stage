@@ -5,11 +5,15 @@ import {join,resolve,relative,extname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {withAssembledHumanSources} from './with-assembled-human-sources.mjs';
 export const PREVIEW_SHA='f7a49f5d9409481d3f5d76ead2e47d552216ceb9';
-export const roots=['video-editor','human-v2-assets','env-library'];
+export const roots=['video-editor','human-v2-assets','env-library','integrated-pilot'];
 export const styles=['studio.css','workspace.css'];
 export function rebaseStaticUrls(text){
- // Match only root-relative static URLs. Preserve same-origin /api/* and external links.
- return text.replace(/(^|["'\x60(=\s])\/(video-editor\/|human-v2-assets\/|env-library\/|studio\.css\b|workspace\.css\b)/gm,'$1/video-beta/$2');
+ // Match root-relative static URLs, including the bare Ara base used in runtime options.
+ return text.replace(/(^|["'\x60(=\s])\/(video-editor\/|human-v2-assets\/|env-library\/|integrated-pilot(?=\/|["'\x60])|studio\.css\b|workspace\.css\b)/gm,'$1/video-beta/$2');
+}
+export const araCatalogs=[["cast/catalog.json","characters"],["motion-v12/catalog.json","clips"],["environments-v13/catalog.json","environments"]];
+function validateAraCatalog(path,key,catalog){
+ if(!Array.isArray(catalog?.[key])||catalog[key].length===0)throw Error('Missing or empty Ara catalog: '+path);
 }
 export function validateArtifact(shell,ui,exporter,bundle){
  if(!shell.includes('ara-pilot-46-camera2')||!ui.includes('ARA CINE V46 · исправление камеры 2')||!exporter.includes('version:57,checkpointVersion')||!bundle.includes('outdoor-mesh-verified')||!bundle.includes('ara-pilot-v45-visual-comparison'))throw Error('Wrong or incomplete V46 camera2 artifact');
@@ -29,6 +33,9 @@ export function fixtures(){
  const a=['ara-pilot-46-camera2','ARA CINE V46 · исправление камеры 2 golosovaya-ara-pilot- video-import video-ready','version:57,checkpointVersion','outdoor-mesh-verified ara-pilot-v45-visual-comparison'];
  validateArtifact(...a);n++;
  for(let i=0;i<a.length;i++){let rejected=false;try{validateArtifact(...a.map((v,j)=>j===i?'legacy':v));}catch{rejected=true;}ok(rejected,'wrong artifact rejected');}
+ for(const [a,b] of [["fetch('/integrated-pilot/cast/catalog.json')","fetch('/video-beta/integrated-pilot/cast/catalog.json')"],["base=\"/integrated-pilot\"","base=\"/video-beta/integrated-pilot\""],["base='/integrated-pilot'","base='/video-beta/integrated-pilot'"],["fetch(`/integrated-pilot/motion-v12/catalog.json`)","fetch(`/video-beta/integrated-pilot/motion-v12/catalog.json`)"],["\"/integrated-pilot/environments-v13/catalog.json\"","\"/video-beta/integrated-pilot/environments-v13/catalog.json\""],["\"https://other.example/integrated-pilot/cast/catalog.json\"","\"https://other.example/integrated-pilot/cast/catalog.json\""],["\"/api/tts\"","\"/api/tts\""],["\"/video-beta/integrated-pilot/cast/catalog.json\"","\"/video-beta/integrated-pilot/cast/catalog.json\""],["\"/integrated-pilot-backup/catalog.json\"","\"/integrated-pilot-backup/catalog.json\""]]){ok(rebaseStaticUrls(a)===b,'Ara URL: '+a);ok(rebaseStaticUrls(b)===b,'Ara URL idempotence: '+b);}
+ ok(roots.includes('integrated-pilot'),'Ara root packaged');
+ for(const [p,k] of araCatalogs){validateAraCatalog(p,k,{[k]:[{}]});n++;let rejected=false;try{validateAraCatalog(p,k,{[k]:[]});}catch{rejected=true;}ok(rejected,'Empty Ara catalog rejected: '+p);}
  return n;
 }
 const exec=(cmd,args,cwd,env=process.env)=>{
@@ -116,8 +123,10 @@ async function main(){
  if(await exists(dest))throw Error('Existing beta path; refusing to overwrite');
  await mkdir(stage,{recursive:false});
  try{
-  for(const d of roots){const p=join(source,d);if(!await exists(p)){if(d==='video-editor')throw Error('Editor assets missing');continue;}await walk(p);await cp(p,join(stage,d),{recursive:true,errorOnExist:true,force:false});}
+  for(const d of roots){const p=join(source,d);if(!await exists(p)){if(d==='video-editor'||d==='integrated-pilot')throw Error('Required V46 assets missing: '+d);continue;}await walk(p);await cp(p,join(stage,d),{recursive:true,errorOnExist:true,force:false});}
   for(const f of styles){const p=join(source,f),s=await lstat(p);if(!s.isFile()||s.isSymbolicLink())throw Error('Invalid stylesheet');await cp(p,join(stage,f),{errorOnExist:true,force:false});}
+  // Fail closed on the exact catalogs requested by the Ara runtime.
+  for(const [path,key] of araCatalogs)validateAraCatalog(path,key,JSON.parse(await readFile(join(stage,'integrated-pilot',path),'utf8')));
   const files=await walk(stage),inventory=[];
   for(const p of files){
    let b=await readFile(p);
