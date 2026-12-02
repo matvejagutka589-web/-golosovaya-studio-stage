@@ -100,6 +100,30 @@ export function fixtures(){
  const sRaise=[mkSubj(-1.5,-2.36,0,1.53)];
  const gPlan=planGestureShot([sEst,sRaise,sRaise,sRaise,sEst],0,9/16,bRoom,[],0);
  ok(gPlan&&gPlan.maxHandNDC<=.80,'Stage 4: gesture-safe shot keeps hand inside untouched critic limit');
+ // Camera/Montage Step 1: formalized motives & 180-degree dialogue axis (calculated/pure math only; not WebGL).
+ const dA=mkSubj(-1.3,.4,.45,1.08),dB=mkSubj(1.3,.4,-.45,1.08);
+ const ax0=computeDialogueAxis([dA,dB],['athletic-man','businesswoman']);
+ const ax1=computeDialogueAxis([dB,dA],['businesswoman','athletic-man'],ax0.normal);
+ ok(ax0&&ax1&&Math.abs(ax0.normal[0]-ax1.normal[0])<1e-6&&Math.abs(ax0.normal[1]-ax1.normal[1])<1e-6,'Montage: canonical 180-deg axis invariant to cast swap');
+ const st0=resolveDialogueAxisState(null,'env_office:athletic-man|businesswoman:0',[dA,dB],['athletic-man','businesswoman'],[0,1.5,2.6]);
+ const st1=resolveDialogueAxisState(st0,'env_office:athletic-man|businesswoman:0',[dB,dA],['businesswoman','athletic-man'],[-1,1.5,-2.0]);
+ ok(st0?.side===1&&st1?.side===1&&st1.locked===true,'Montage: axis side stays locked across linked group beats');
+ ok(computeDialogueAxis([dA],['athletic-man'])===null,'Montage: single actor has no dialogue axis');
+ const angA=axisPreferredAngle([dA,dB],0,st0),angB=axisPreferredAngle([dB,dA],0,st1);
+ ok(Number.isFinite(angA)&&Number.isFinite(angB)&&Math.sign(angA)!==Math.sign(angB),'Montage: complementary reverse-shot angles on locked side');
+ ok(classifyShotMotive('establish setting','hold','wide',0,false,true)==='establishing','Montage: establishing motive');
+ ok(classifyShotMotive('follow locomotion','track','wide',0,false,false)==='action-track','Montage: action-track motive');
+ ok(classifyShotMotive('show complete gesture','hold','medium',0,true,false)==='gesture-emphasis','Montage: gesture-emphasis motive');
+ ok(classifyShotMotive('speaker coverage','hold','medium',0,false,true)==='dialogue-reverse','Montage: 2-actor dialogue-reverse motive');
+ ok(classifyShotMotive('speaker coverage','hold','medium',0,false,false)!=='dialogue-reverse','Montage: solo speaker never labeled dialogue-reverse');
+ ok(classifyShotMotive('listener after reply','hold','portrait',1,false,true)==='reaction','Montage: 2-actor listener reaction motive');
+ ok(classifyShotMotive('explicit camera push','push','portrait',0,false,false)==='motivated-push','Montage: motivated-push motive');
+ ok(classifyShotMotive('speaker coverage fallback','hold','medium',0,false,true)==='safe-fallback','Montage: safe-fallback motive');
+ ok(planObjectReveal([dA],null,9/16,bRoom,[])===null,'Montage: missing object never creates object-reveal');
+ const revWin={id:'office_window',kind:'window',center:[0,-3.06],y:1.7,normal:[0,1],width:3.2,halfDepth:0};
+ const revOk=planObjectReveal([mkSubj(-1.5,-2.36,-.45,1.08)],revWin,9/16,bRoom,[]);
+ ok(revOk&&revOk.accepted&&revOk.objectId==='office_window','Montage: object-reveal resolves when real object is loaded and clear');
+ ok(planObjectReveal([mkSubj(-1.5,-2.36,-.45,1.08)],revWin,9/16,bRoom,[{min:[-3.8,0,-2.0],max:[3.8,3.0,3.2]}])===null,'Montage: blocked object-reveal returns null');
  return n;
 }
 const exec=(cmd,args,cwd,env=process.env)=>{
@@ -598,11 +622,119 @@ function planMotivatedCut(samples,focus,aspect,bounds,obstacles){
  return cuts.length?{mode:'motivated-cut',fallback:true,reason:'continuous-push-blocked',focus:fIdx,cuts}:null;
 }
 
+function classifyShotMotive(why,move,shot,focus,hands,hasPartner){
+ if(move==='track')return 'action-track';
+ if(move==='push')return 'motivated-push';
+ if(hands)return 'gesture-emphasis';
+ const w=String(why||'');
+ if(w==='establish setting')return 'establishing';
+ if(w==='show stepped turn')return 'action-track';
+ if(w==='object reveal')return 'object-reveal';
+ if(w.includes('fallback'))return 'safe-fallback';
+ if(w==='listener after reply'||w==='read emotional change'||w==='prepare reaction')return 'reaction';
+ if(w==='speaker coverage'||w==='prepare dialogue')return hasPartner?'dialogue-reverse':(shot==='wide'?'establishing':'calm-hold');
+ return 'calm-hold';
+}
+
+function computeDialogueAxis(subjects,actorIds,fallbackNormal=null){
+ if(!Array.isArray(subjects)||subjects.length!==2||!Array.isArray(actorIds)||actorIds.length!==2||!actorIds[0]||!actorIds[1]||actorIds[0]===actorIds[1])return null;
+ const pair=[[actorIds[0],subjects[0]],[actorIds[1],subjects[1]]].sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
+ const a=pair[0][1],b=pair[1][1];
+ if(!a?.head||!b?.head)return null;
+ const ax=b.head[0]-a.head[0],az=b.head[2]-a.head[2],span=Math.hypot(ax,az);
+ if(span<.25)return null;
+ let nx=-az/span,nz=ax/span;
+ const afx=(a.front?.[0]||0)+(b.front?.[0]||0),afz=(a.front?.[2]||0)+(b.front?.[2]||0);
+ if(Math.hypot(afx,afz)>.1){if(nx*afx+nz*afz<0){nx=-nx;nz=-nz;}}
+ else if(Array.isArray(fallbackNormal)&&fallbackNormal.length>=2){if(nx*fallbackNormal[0]+nz*fallbackNormal[1]<0){nx=-nx;nz=-nz;}}
+ else if(nz<0){nx=-nx;nz=-nz;}
+ return {ids:[pair[0][0],pair[1][0]],mid:[(a.head[0]+b.head[0])*.5,(a.head[2]+b.head[2])*.5],dir:[ax/span,az/span],normal:[nx,nz],span};
+}
+
+function cameraAxisSide(axis,position){
+ if(!axis||!Array.isArray(position)||position.length<3)return 0;
+ const d=(position[0]-axis.mid[0])*axis.normal[0]+(position[2]-axis.mid[1])*axis.normal[1];
+ return Math.abs(d)<.12?0:(d>0?1:-1);
+}
+
+function resolveDialogueAxisState(prevState,groupKey,subjects,actorIds,cameraPos=null){
+ const same=prevState&&prevState.groupKey===groupKey&&Array.isArray(prevState.normal);
+ const axis=computeDialogueAxis(subjects,actorIds,same?prevState.normal:null);
+ if(!axis)return null;
+ if(same&&prevState.side)return {groupKey,axis,normal:axis.normal.slice(),side:prevState.side,locked:true};
+ const fromCam=cameraPos?cameraAxisSide(axis,cameraPos):0;
+ return {groupKey,axis,normal:axis.normal.slice(),side:fromCam||1,locked:true};
+}
+
+function axisPreferredAngle(subjects,focus,axisState){
+ if(!axisState?.axis||!Array.isArray(subjects)||subjects.length!==2)return null;
+ const idx=Math.max(0,Math.min(1,focus||0)),s=subjects[idx],other=subjects[1-idx];
+ if(!s?.head||!other?.head||!s?.front)return null;
+ const fn=Math.hypot(s.front[0],s.front[2]);if(fn<1e-8)return null;
+ const fx=s.front[0]/fn,fz=s.front[2]/fn;
+ const ox=other.head[0]-s.head[0],oz=other.head[2]-s.head[2],on=Math.hypot(ox,oz);
+ if(on<.1)return null;
+ let best=null,bestScore=-Infinity;
+ for(const angle of [-.55,-.45,-.28,0,.28,.45,.55]){
+  const dx=fx*Math.cos(angle)+fz*Math.sin(angle),dz=fz*Math.cos(angle)-fx*Math.sin(angle);
+  const side=cameraAxisSide(axisState.axis,[s.head[0]+dx*1.8,s.head[1],s.head[2]+dz*1.8]);
+  if(side!==axisState.side)continue;
+  const toward=(dx*ox+dz*oz)/on;
+  const score=-Math.abs(toward-.35)*10-Math.abs(Math.abs(angle)-.38)*4;
+  if(score>bestScore){bestScore=score;best=angle;}
+ }
+ return best;
+}
+
+function planObjectReveal(subjects,targetObj,aspect,bounds,obstacles,axisState=null){
+ if(!targetObj||!Array.isArray(targetObj.center)||!Array.isArray(subjects)||!subjects.length)return null;
+ const a=subjects[0];if(!a?.head||!a?.front)return null;
+ const objPos=[targetObj.center[0],Number.isFinite(targetObj.y)?targetObj.y:1.1,targetObj.center[1]];
+ const yaw=Math.atan2(a.front[0],a.front[2]);
+ const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+ const crown=a.crown||[a.head[0],a.head[1]+.14,a.head[2]],chin=a.chin||[a.head[0],a.head[1]-.12,a.head[2]];
+ let best=null,score=-Infinity;
+ for(const mix of [.25,.42]){
+  const target=[a.head[0]*(1-mix)+objPos[0]*mix,(a.head[1]+objPos[1])*.5-.10,a.head[2]*(1-mix)+objPos[2]*mix];
+  for(const angle of [0,.32,-.32,.62,-.62,.92,-.92]){
+   const d=[Math.sin(yaw+angle),Math.cos(yaw+angle)];
+   for(const dist of [2.1,2.6,3.1])for(const fov of [52,58,64]){
+    const position=[target[0]+d[0]*dist,Math.max(1.35,a.head[1]-.05),target[2]+d[1]*dist];
+    if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))continue;
+    if(axisState?.axis&&subjects.length===2&&cameraAxisSide(axisState.axis,position)===-axisState.side)continue;
+    if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)))continue;
+    const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(fov*Math.PI/360);
+    const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
+    if(face<.36)continue;
+    const project=p=>{const v=sub(p,position),z=dot(v,forward);return z>.2?{x:dot(v,right)/(z*tan*aspect),y:dot(v,up)/(z*tan),z}:null;};
+    const op=project(objPos);if(!op||Math.abs(op.x)>.88||Math.abs(op.y)>.88)continue;
+    let extent=0,ok=true;
+    for(const pt of [crown,a.head,chin]){const pr=project(pt);if(!pr){ok=false;break;}extent=Math.max(extent,Math.abs(pr.x),Math.abs(pr.y));}
+    if(!ok||extent>.86)continue;
+    const cand={position,target,fov,shot:'medium',requested:'medium',focus:0,accepted:true,blocked:0,face,extent,distance:Math.hypot(...sub(position,target)),objectId:targetObj.id||null};
+    if(typeof frameCritique==='function'&&frameCritique(subjects,cand,aspect,false).penalty>0)continue;
+    const val=face*16-(Math.abs(op.x)+Math.abs(op.y))*6-Math.abs(angle)*5-Math.abs(fov-56)*.25;
+    if(val>score){score=val;best=cand;}
+   }
+  }
+ }
+ return best;
+}
+
 function patchR2Camera(code){
- const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack,smootherstep,envContextPoints,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut].map(x=>x.toString()).join("\n\n");
- code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
+ const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack,smootherstep,envContextPoints,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal].map(x=>x.toString()).join("\n\n");
+ code=replaceExact(code,"import {emotionEvents} from './performance-v43.mjs';","import {emotionEvents} from './performance-v43.mjs';\nimport {actualSceneTarget} from './destination-v40.mjs';",'R2 montage imports');
+ code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
  const anchor="const key=JSON.stringify([cacheKey,span,camera.aspect,cameraMode,shot.index]);";
  const block=`${anchor}
+ const actorIds=pilot.actors.map(a=>a.id);
+ const axisGroupKey=actorIds.length===2?[env.environmentId||'',actorIds.slice().sort().join('|'),w.continuity?.proof?.groupStart??0].join(':'):null;
+ const axisInfo=(pos)=>{
+  if(!axisGroupKey||!w.dialogueAxis||w.dialogueAxis.groupKey!==axisGroupKey)return {axisSide:null,axisCrossed:false,axisReason:null};
+  const s=cameraAxisSide(w.dialogueAxis.axis,pos);
+  const crossed=s===-w.dialogueAxis.side;
+  return {axisSide:s,axisCrossed:crossed,axisReason:crossed?'locked-side-blocked':'preserved'};
+ };
  if(bounds&&shot.move==='track'&&!beat?.repairTurn){
   const trackKey='r2:'+key;
   if(w.r2Track?.key!==trackKey||w.r2Track.beat!==beat){
@@ -617,7 +749,7 @@ function patchR2Camera(code){
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
     w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),why:'full-body collision-checked follow',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,repair:'v46-r2-camera'}};
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),why:'full-body collision-checked follow',motive:'action-track',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera'}};
    }
   }
   // Existing guarded fallback stays visible in the QA report if no continuous camera is possible.
@@ -640,7 +772,7 @@ function patchR2Camera(code){
     if(result){
      camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
      w.lastCameraPos=result.position.slice();
-     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'continuous collision-checked face push-in',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,repair:'v46-r2-camera-push'}};
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'continuous collision-checked face push-in',motive:'motivated-push',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
     }
    }else if(plan.mode==='motivated-cut'){
     const cut=plan.cuts.find(c=>u<c.end)||plan.cuts.at(-1),h=cut.hold;
@@ -648,7 +780,7 @@ function patchR2Camera(code){
     if(result){
      camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
      w.lastCameraPos=result.position.slice();
-     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:plan.cuts.indexOf(cut),why:'motivated editorial cut (continuous push unsafe)',move:'motivated-cut',pushMode:'motivated-cut',pushFallback:true,pushReason:plan.reason,focus:0,samples:plan.cuts.length,passed:plan.cuts.length,fallback:true,repair:'v46-r2-camera-push'}};
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:plan.cuts.indexOf(cut),why:'motivated editorial cut (continuous push unsafe)',motive:'safe-fallback',move:'motivated-cut',pushMode:'motivated-cut',pushFallback:true,pushReason:plan.reason,focus:0,samples:plan.cuts.length,passed:plan.cuts.length,fallback:true,fallbackReason:plan.reason,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
     }
    }
   }
@@ -665,18 +797,43 @@ function patchR2Camera(code){
    poseAt(local);const subjects=trackSubjects(T,pilot.actors);
    const result=establishingFrame(subjects,ep.position,ep.target,ep.fov,camera.aspect,bounds,obstacles);
    if(result){
+    if(axisGroupKey)w.dialogueAxis=resolveDialogueAxisState(w.dialogueAxis,axisGroupKey,subjects,actorIds,result.position);
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
     w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'office-context establishing shot',move:'hold',focus:0,contextVisible:ep.contextVisible,samples:1,passed:1,fallback:false,repair:'v46-r2-camera-est'}};
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'office-context establishing shot',motive:'establishing',move:'hold',focus:0,contextVisible:ep.contextVisible,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-est'}};
    }
   }
+ }
+ if(shot.motive==='object-reveal'&&beat?.spatialTarget?.status==='resolved'&&beat.spatialTarget.kind){
+  const objKey='r2obj:'+key;
+  if(w.r2Obj?.key!==objKey||w.r2Obj.beat!==beat){
+   poseAt(shot.start+(shot.end-shot.start)*.5);
+   const subjects=trackSubjects(T,pilot.actors);
+   if(axisGroupKey)w.dialogueAxis=resolveDialogueAxisState(w.dialogueAxis,axisGroupKey,subjects,actorIds,w.lastCameraPos||null);
+   const realObj=actualSceneTarget(T,env,beat.spatialTarget.kind);
+   const validObj=realObj&&(!beat.spatialTarget.objectId||realObj.id===beat.spatialTarget.objectId)?realObj:null;
+   w.r2Obj={key:objKey,beat,plan:validObj?planObjectReveal(subjects,validObj,camera.aspect,bounds,obstacles,axisGroupKey?w.dialogueAxis:null):null,reason:validObj?'framing-unsafe':'object-not-loaded'};
+  }
+  const op=w.r2Obj.plan;
+  if(op){
+   poseAt(local);const subjects=trackSubjects(T,pilot.actors);
+   const result=pushFrame(subjects,op.position,op.target,op.fov,camera.aspect,bounds,obstacles,0,'medium');
+   if(result){
+    camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+    w.lastCameraPos=result.position.slice();
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'real scene object reveal',motive:'object-reveal',objectId:op.objectId,move:'hold',focus:0,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-obj'}};
+   }
+  }
+  shot.motive='safe-fallback';shot.fallbackReason='object-reveal-'+(w.r2Obj.reason||'unavailable');
  }
  if(shot.hands){
   const gKey='r2gesture:'+key;
   if(w.r2Gesture?.key!==gKey||w.r2Gesture.beat!==beat){
    const samples=[];
    for(let i=0;i<=8;i++){const t=shot.start+(shot.end-shot.start)*i/8;poseAt(Math.min(t,Math.max(0,span-.00001)));samples.push(trackSubjects(T,pilot.actors));}
-   w.r2Gesture={key:gKey,beat,plan:planGestureShot(samples,shot.focus,camera.aspect,bounds,obstacles,shot.preferredAngle||0)};
+   if(axisGroupKey)w.dialogueAxis=resolveDialogueAxisState(w.dialogueAxis,axisGroupKey,samples[4],actorIds,w.lastCameraPos||null);
+   const axisPref=axisGroupKey?axisPreferredAngle(samples[4],shot.focus,w.dialogueAxis):null;
+   w.r2Gesture={key:gKey,beat,plan:planGestureShot(samples,shot.focus,camera.aspect,bounds,obstacles,axisPref??(shot.preferredAngle||0))};
   }
   const gp=w.r2Gesture.plan;
   if(gp){
@@ -685,15 +842,19 @@ function patchR2Camera(code){
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
     w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,true),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'gesture-safe composition coverage',move:'hold',focus:shot.focus,maxHandNDC:gp.maxHandNDC,samples:gp.samples,passed:gp.samples,fallback:false,repair:'v46-r2-camera-gesture'}};
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,true),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'gesture-safe composition coverage',motive:'gesture-emphasis',move:'hold',focus:shot.focus,maxHandNDC:gp.maxHandNDC,samples:gp.samples,passed:gp.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-gesture'}};
    }
   }
  }`;
  code=replaceExact(code,anchor,block,'R2 tracking');
- return replaceExact(code,`camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+ code=replaceExact(code,`camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
  const critic=`,`camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
  w.lastCameraPos=result.position.slice();
  const critic=`,`R2 record lastCameraPos`);
+ return replaceExact(code,
+  "return {...result,critic,cine:{shot:shot.index,why:shot.why,move:shot.move,focus:shot.focus,samples:selected?.samples||0,passed:selected?.passed||0,fallback}};",
+  "const axMeta=axisInfo(result.position),crossed=!!(selected?.axisCrossed||axMeta.axisCrossed),finalFallback=!!(fallback||crossed||shot.motive==='safe-fallback');\n const finalMotive=finalFallback?'safe-fallback':(selected?.motive||shot.motive||'calm-hold');\n const fbReason=crossed?(selected?.axisReason||'locked-side-blocked'):fallback?(shot.fallbackReason||'camera-rescue'):(shot.fallbackReason||null);\n return {...result,critic,cine:{shot:shot.index,why:shot.why,motive:finalMotive,move:shot.move,focus:shot.focus,samples:selected?.samples||0,passed:selected?.passed||0,fallback:finalFallback,fallbackReason:fbReason,axisSide:axMeta.axisSide,axisCrossed:crossed,axisReason:crossed?(selected?.axisReason||'locked-side-blocked'):axMeta.axisReason}};",
+  'R2 cine motive and axis proof');
 }
 
 function patchR2Light(code){
@@ -815,14 +976,24 @@ async function applyV46Repair(root){
  });
  await edit(join(runtime,'cine-v22.mjs'),s=>{
   s=replaceExact(s,"hands=handAction({...beat,text});","hands=handAction({...beat,text})||!!beat?.repairRaise;",'camera hands');
-  s=replaceExact(s,"const reaction=span-dialogue.end>=1.35&&dialogue.end-(list.at(-1)?.end||0)>=.8;","const reaction=(beat?.cast?.length??2)>1&&span-dialogue.end>=1.35&&dialogue.end-(list.at(-1)?.end||0)>=.8;",'solo cine no listener cut');
-  s=replaceExact(s,"const front=samples[Math.floor(samples.length/2)][shot.focus].front.slice();","const focus=Math.max(0,Math.min(samples[0].length-1,shot.focus||0)),front=samples[Math.floor(samples.length/2)][focus].front.slice();",'solo cine focus clamp');
-  s=replaceExact(s,"const kind=kinds[rank],opts={focus:shot.focus,front,fixedShot:true,allowEmpty:true};","const kind=kinds[rank],opts={focus,front,fixedShot:true,allowEmpty:true};",'solo cine opts focus');
+  s=replaceExact(s,
+   "const index=Number.isInteger(beat?.index)?beat.index:0,side=index%2===0?1:-1,list=[];\n function push(end,shot,focus,why,move,h=false){\n  const start=list.at(-1)?.end||0;end=Math.min(span,end);\n  if(end-start<.00001)return;\n  list.push({index:list.length,start,end,shot,focus,hands:h,why,move,preferredAngle:side*(shot==='wide'?.28:shot==='medium'?.45:.55)});\n }",
+   "const index=Number.isInteger(beat?.index)?beat.index:0,hasPartner=(beat?.cast?.length??2)>1,side=1,list=[];\n function push(end,shot,focus,why,move,h=false,motive=null){\n  const start=list.at(-1)?.end||0;end=Math.min(span,end);\n  if(end-start<.00001)return;\n  const safeFocus=hasPartner?Math.max(0,Math.min(1,focus||0)):0;\n  list.push({index:list.length,start,end,shot,focus:safeFocus,hands:h,why,motive:motive||classifyShotMotive(why,move,shot,safeFocus,h,hasPartner),move,preferredAngle:side*(shot==='wide'?.28:shot==='medium'?.45:.55)});\n }",
+   'montage stable side and motive');
+  s=replaceExact(s,"const reaction=span-dialogue.end>=1.35&&dialogue.end-(list.at(-1)?.end||0)>=.8;","const reaction=hasPartner&&span-dialogue.end>=1.35&&dialogue.end-(list.at(-1)?.end||0)>=.8;",'solo cine no listener cut');
+  s=replaceExact(s,
+   "if(index===0&&span>=3.2){push(Math.min(1.8,span*.42),'wide',0,'establish setting','hold');push(span,'medium',0,'follow main actor','push');}\n else if(index===0)push(span,'wide',0,'establish setting','hold');\n else push(span,index%3===2?'portrait':'medium',0,'narrative coverage','hold');",
+   "if(index===0){push(span,'wide',0,'establish setting','hold',false,'establishing');}\n else if(beat?.spatialTarget?.status==='resolved'&&beat.spatialTarget.lookAtTarget){push(span,'medium',0,'object reveal','hold',false,'object-reveal');}\n else push(span,'medium',0,'narrative coverage','hold',false,'calm-hold');",
+   'montage calm establishing and no random portrait cut');
+  s=replaceExact(s,
+   "export function selectCineCandidate(choose,samples,shot,aspect,bounds,obstacles){\n const front=samples[Math.floor(samples.length/2)][shot.focus].front.slice();\n let best=null,score=-Infinity;\n const requested=shot.shot;\n const kinds=requested==='wide'?['wide','medium','portrait']:requested==='medium'?['medium','portrait']:['portrait','medium'];\n for(let rank=0;rank<kinds.length;rank++){\n  const kind=kinds[rank],opts={focus:shot.focus,front,fixedShot:true,allowEmpty:true};\n  for(const angle of [0,.28,-.28,.55,-.55,.83,-.83,1.08,-1.08]){\n   const mid=choose(samples[Math.floor(samples.length/2)],kind,0,aspect,bounds,obstacles,{...opts,angle});\n   if(!mid)continue;\n   for(const distance of shot.hands?[mid.distance,mid.distance*1.18,mid.distance*1.35]:[mid.distance]){\n   const fixed={...opts,angle,fov:mid.fov,distance};\n   let passed=0,worst=0,face=0,extent=0,missing=0,criticCost=0;\n   for(const subjects of samples){\n    const p=choose(subjects,kind,0,aspect,bounds,obstacles,fixed);\n    if(!p){missing++;worst+=100;continue;}\n    passed+=Number(p.accepted);face+=p.face;extent+=Math.abs(p.extent-.72);criticCost+=frameCritique(subjects,p,aspect,shot.hands).penalty;\n    worst+=p.blocked*40+Math.max(0,p.extent-.90)*30+Math.max(0,.36-p.face)*25;\n   }\n   const value=passed*1000-missing*2000-worst-rank*120+face*8-extent*6-Math.abs(angle-(shot.preferredAngle||0))*12-criticCost;\n   if(value>score){score=value;best={kind,options:fixed,samples:samples.length,passed,missing,reason:shot.why,criticCost};}\n   }\n  }\n }\n return best;\n}",
+   "export function selectCineCandidate(choose,samples,shot,aspect,bounds,obstacles,axisState=null){\n const focus=Math.max(0,Math.min(samples[0].length-1,shot.focus||0)),midSample=samples[Math.floor(samples.length/2)],front=midSample[focus].front.slice();\n const lockedSide=axisState?.axis&&samples[0].length===2?axisState.side:0;\n const axisAng=lockedSide?axisPreferredAngle(midSample,focus,axisState):null;\n const prefAngle=axisAng!==null?axisAng:(shot.preferredAngle||0);\n let bestSame=null,scoreSame=-Infinity,bestCross=null,scoreCross=-Infinity;\n const requested=shot.shot;\n const kinds=requested==='wide'?['wide','medium','portrait']:requested==='medium'?['medium','portrait']:['portrait','medium'];\n for(let rank=0;rank<kinds.length;rank++){\n  const kind=kinds[rank],opts={focus,front,fixedShot:true,allowEmpty:true};\n  for(const angle of [0,.28,-.28,.55,-.55,.83,-.83,1.08,-1.08]){\n   const mid=choose(midSample,kind,0,aspect,bounds,obstacles,{...opts,angle});\n   if(!mid)continue;\n   for(const distance of shot.hands?[mid.distance,mid.distance*1.18,mid.distance*1.35]:[mid.distance]){\n    const fixed={...opts,angle,fov:mid.fov,distance};\n    let passed=0,worst=0,face=0,extent=0,missing=0,criticCost=0,crosses=false,lastSide=0;\n    for(const subjects of samples){\n     const p=choose(subjects,kind,0,aspect,bounds,obstacles,fixed);\n     if(!p){missing++;worst+=100;continue;}\n     if(lockedSide){const sd=cameraAxisSide(axisState.axis,p.position);lastSide=sd;if(sd===-lockedSide)crosses=true;}\n     passed+=Number(p.accepted);face+=p.face;extent+=Math.abs(p.extent-.72);criticCost+=frameCritique(subjects,p,aspect,shot.hands).penalty;\n     worst+=p.blocked*40+Math.max(0,p.extent-.90)*30+Math.max(0,.36-p.face)*25;\n    }\n    const value=passed*1000-missing*2000-worst-rank*120+face*8-extent*6-Math.abs(angle-prefAngle)*12-criticCost;\n    const rec={kind,options:fixed,samples:samples.length,passed,missing,reason:shot.why,motive:shot.motive||null,criticCost,axisSide:lastSide,axisCrossed:crosses,axisReason:crosses?'locked-side-blocked':(lockedSide?'preserved':null)};\n    if(!crosses){if(value>scoreSame){scoreSame=value;bestSame=rec;}}\n    else if(value>scoreCross){scoreCross=value;bestCross=rec;}\n   }\n  }\n }\n if(bestSame&&(bestSame.passed>0||!bestCross||bestCross.passed===0))return bestSame;\n return bestCross?{...bestCross,motive:'safe-fallback',axisCrossed:true,axisReason:'locked-side-blocked'}:bestSame;\n}",
+   'montage axis-aware selectCineCandidate');
   s=replaceExact(s,"if(!result?.accepted){fallback=true;result=chooseAraCamera(subjects,shot.shot,0,camera.aspect,bounds,obstacles,{focus:shot.focus});}","if(!result?.accepted){fallback=true;result=chooseAraCamera(subjects,shot.shot,0,camera.aspect,bounds,obstacles,{focus:Math.max(0,Math.min(subjects.length-1,shot.focus||0))});}",'solo cine fallback focus');
   s=replaceExact(s,"w.cinePlan={key,selected:selectCineCandidate(chooseAraCamera,samples,shot,camera.aspect,bounds,obstacles)};",
-   "if(beat?.repairTurn==='camera'){const tc=w.turnCameras?.get?.(beat.index)||w.cameraWorld;const mid=samples[Math.floor(samples.length/2)]?.[0];if(tc&&mid){const dx=tc[0]-mid.head[0],dz=tc[2]-mid.head[2],fYaw=Math.atan2(mid.front[0],mid.front[2]);if(Math.hypot(dx,dz)>.15){const d=Math.atan2(dx,dz)-fYaw;shot.preferredAngle=Math.max(-1.08,Math.min(1.08,Math.atan2(Math.sin(d),Math.cos(d))));}}}w.cinePlan={key,selected:selectCineCandidate(chooseAraCamera,samples,shot,camera.aspect,bounds,obstacles)};",
-   'cine align turn camera');
-  return replaceExact(s,"if(travel){push(span,'wide',0,'follow locomotion','track');return list;}","if(beat?.repairPush){push(span,'portrait',0,'explicit camera push','push');return list;}\n if(beat?.repairTurn){push(span,'wide',0,'show stepped turn','hold');return list;}\n if(travel){push(span,'wide',0,'follow locomotion','track');return list;}",'camera movement');
+   "if(axisGroupKey)w.dialogueAxis=resolveDialogueAxisState(w.dialogueAxis,axisGroupKey,samples[Math.floor(samples.length/2)],actorIds,w.lastCameraPos||null);\n  if(beat?.repairTurn==='camera'){const tc=w.turnCameras?.get?.(beat.index)||w.cameraWorld;const mid=samples[Math.floor(samples.length/2)]?.[0];if(tc&&mid){const dx=tc[0]-mid.head[0],dz=tc[2]-mid.head[2],fYaw=Math.atan2(mid.front[0],mid.front[2]);if(Math.hypot(dx,dz)>.15){const d=Math.atan2(dx,dz)-fYaw;shot.preferredAngle=Math.max(-1.08,Math.min(1.08,Math.atan2(Math.sin(d),Math.cos(d))));}}}w.cinePlan={key,selected:selectCineCandidate(chooseAraCamera,samples,shot,camera.aspect,bounds,obstacles,axisGroupKey?w.dialogueAxis:null)};",
+   'cine align turn camera and axis');
+  return replaceExact(s,"if(travel){push(span,'wide',0,'follow locomotion','track');return list;}","if(beat?.repairPush){push(span,'portrait',0,'explicit camera push','push',false,'motivated-push');return list;}\n if(beat?.repairTurn){push(span,'wide',0,'show stepped turn','hold',false,'action-track');return list;}\n if(travel){push(span,'wide',0,'follow locomotion','track',false,'action-track');return list;}",'camera movement');
  });
  await edit(join(runtime,'cine-v22.mjs'),patchR2Camera);
  await edit(join(runtime,'camera-v17.mjs'),s=>patchSoloCamera(replaceExact(s,"hands:[p('LeftHand').toArray(),p('RightHand').toArray()]","hands:[p('LeftHand').toArray(),p('RightHand').toArray()],feet:[p('LeftFoot').toArray(),p('RightFoot').toArray()]",'R2 individual feet')));
@@ -831,18 +1002,18 @@ async function applyV46Repair(root){
  await edit(join(web,'motion-lab-ui.js'),s=>patchSoloUi(s).replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R2 камера').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r2-').replaceAll('ara-v46-qa-','ara-v46-r2-qa-'));
  await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r2').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r2'));
  await edit(join(web,'motion-offline-export.js'),s=>{
-  s=replaceExact(s,"pixelWarningSamples:0,","pixelWarningSamples:0,criticWarningCounts:{},pushMode:null,pushFallbackFrames:0,pushReason:null,",'QA camera composition fields');
+  s=replaceExact(s,"pixelWarningSamples:0,","pixelWarningSamples:0,criticWarningCounts:{},pushMode:null,pushFallbackFrames:0,pushReason:null,shotMotives:{},axisSide:null,axisCrossFrames:0,cameraFallbackFrames:0,cameraFallbackReasons:[],",'QA camera composition fields');
   s=replaceExact(s,"pointRigMissingFrames:0,","pointRigMissingFrames:0,gestureRigMissingFrames:0,gestureIssues:[],",'QA gesture rig fields');
   s=replaceExact(s,"b.visual45=a.visual45??null;",
-   "const grm=a.gestureRigMissingFrames??0;if(!Number.isInteger(grm)||grm<0||grm>n)throw Error('Ara audit invalid gesture rig count');b.gestureRigMissingFrames=grm;b.gestureIssues=Array.isArray(a.gestureIssues)?a.gestureIssues.slice(0,8):[];b.criticWarningCounts=a.criticWarningCounts&&typeof a.criticWarningCounts==='object'?{...a.criticWarningCounts}:{};b.pushMode=a.pushMode??null;b.pushFallbackFrames=Number.isInteger(a.pushFallbackFrames)?a.pushFallbackFrames:0;b.pushReason=a.pushReason??null;b.visual45=a.visual45??null;",
+   "const grm=a.gestureRigMissingFrames??0;if(!Number.isInteger(grm)||grm<0||grm>n)throw Error('Ara audit invalid gesture rig count');b.gestureRigMissingFrames=grm;b.gestureIssues=Array.isArray(a.gestureIssues)?a.gestureIssues.slice(0,8):[];b.criticWarningCounts=a.criticWarningCounts&&typeof a.criticWarningCounts==='object'?{...a.criticWarningCounts}:{};b.pushMode=a.pushMode??null;b.pushFallbackFrames=Number.isInteger(a.pushFallbackFrames)?a.pushFallbackFrames:0;b.pushReason=a.pushReason??null;b.shotMotives=a.shotMotives&&typeof a.shotMotives==='object'?{...a.shotMotives}:{};b.axisSide=a.axisSide??null;const acf=a.axisCrossFrames??0,cff=a.cameraFallbackFrames??0;if(!Number.isInteger(acf)||acf<0||acf>n||!Number.isInteger(cff)||cff<0||cff>n)throw Error('Ara audit invalid montage counters');b.axisCrossFrames=acf;b.cameraFallbackFrames=cff;b.cameraFallbackReasons=Array.isArray(a.cameraFallbackReasons)?a.cameraFallbackReasons.slice(0,8):[];b.visual45=a.visual45??null;",
    'QA unified checkpoint');
   s=replaceExact(s,"if(Array.isArray(p.physical)){",
    "if(p.procedural&&p.procedural.applied===false){b.gestureRigMissingFrames++;const msg=String(p.procedural.reason||p.procedural.status||'gesture-rig-missing');if(b.gestureIssues.length<8&&!b.gestureIssues.includes(msg))b.gestureIssues.push(msg);}if(Array.isArray(p.physical)){",
    'QA gesture record');
   s=replaceExact(s,"if(p.critic.warnings?.length)b.criticWarningFrames++;",
-   "if(p.critic.warnings?.length){b.criticWarningFrames++;for(const w of p.critic.warnings)b.criticWarningCounts[w]=(b.criticWarningCounts[w]||0)+1;}if(p.cine?.pushMode){b.pushMode=p.cine.pushMode;if(p.cine.pushFallback){b.pushFallbackFrames++;if(p.cine.pushReason)b.pushReason=p.cine.pushReason;}}",
+   "if(p.critic.warnings?.length){b.criticWarningFrames++;for(const w of p.critic.warnings)b.criticWarningCounts[w]=(b.criticWarningCounts[w]||0)+1;}if(p.cine){if(p.cine.motive)b.shotMotives[p.cine.motive]=(b.shotMotives[p.cine.motive]||0)+1;if(p.cine.axisSide===1||p.cine.axisSide===-1)b.axisSide=p.cine.axisSide;if(p.cine.axisCrossed)b.axisCrossFrames++;if(p.cine.fallback||p.cine.motive==='safe-fallback'){b.cameraFallbackFrames++;const fr=String(p.cine.fallbackReason||p.cine.axisReason||p.cine.pushReason||'safe-fallback');if(b.cameraFallbackReasons.length<8&&!b.cameraFallbackReasons.includes(fr))b.cameraFallbackReasons.push(fr);}if(p.cine.pushMode){b.pushMode=p.cine.pushMode;if(p.cine.pushFallback){b.pushFallbackFrames++;if(p.cine.pushReason)b.pushReason=p.cine.pushReason;}}}",
    'QA camera record');
-  return replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-stages-1-4',gestureRigMissingFrames:rows.reduce((s,b)=>s+b.gestureRigMissingFrames,0),visualProfile:",'QA repair marker');
+  return replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-camera-montage-1',gestureRigMissingFrames:rows.reduce((s,b)=>s+b.gestureRigMissingFrames,0),axisCrossFrames:rows.reduce((s,b)=>s+b.axisCrossFrames,0),cameraFallbackFrames:rows.reduce((s,b)=>s+b.cameraFallbackFrames,0),visualProfile:",'QA repair marker');
  });
  // Build-time tests exercise the patched runtime and the real environment GLBs, not copied geometry.
  const test=String.raw`
@@ -856,7 +1027,7 @@ import {travelGeometry,stageSlots,createAraTravel,pivotGoal} from './vendor/ara-
 import {actualWindow,actualSceneTarget,destinationRoute} from './vendor/ara-pilot/runtime/destination-v40.mjs';
 import {routeClear} from './vendor/ara-pilot/runtime/path-v24.mjs';
 import {speechWindow,actingVoice,gestureAt,performGesture} from './vendor/ara-pilot/runtime/acting-v25.mjs';
-import {makeCineShots,trackSubjects,trackFrame,planTrack,planEstablishing,gestureFrame,planGestureShot,planPushTrack,samplePushTrack,planMotivatedCut} from './vendor/ara-pilot/runtime/cine-v22.mjs';
+import {makeCineShots,selectCineCandidate,trackSubjects,trackFrame,planTrack,planEstablishing,gestureFrame,planGestureShot,planPushTrack,samplePushTrack,planMotivatedCut,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,planObjectReveal} from './vendor/ara-pilot/runtime/cine-v22.mjs';
 import {cameraConstraints,cameraSubjects,chooseAraCamera} from './vendor/ara-pilot/runtime/camera-v17.mjs';
 import {frameCritique} from './vendor/ara-pilot/runtime/critic-v29.mjs';
 import {validateAraFilm} from './vendor/ara-pilot/runtime/timeline-v15.mjs';
@@ -1028,7 +1199,62 @@ assert.ok(overRes?.applied&&overRes.height==='overhead'&&overRes.handAboveHead>.
 const brokenCopy=(await load(base+'/athletic-man-lod1.glb')).scene;brokenCopy.getObjectByName('RightForeArm').name='MissingForeArm';
 const brokenRes=performGesture(T,{root:brokenCopy},{repairRaise:'right',repairRaiseHeight:'normal',text:'Он поднимает правую руку.',motions:['auto']},1,2);
 assert.ok(brokenRes?.applied===false&&brokenRes.status==='rig-missing'&&brokenRes.missingBones.includes('RightForeArm'),'missing target bone honestly reported');
-console.log('PASS V46 R2 unified Stages 1-4 calculated/static-GLB verification (no GPU/WebGL render claimed)');
+// 6. Camera & Montage Step 1 regressions: 3+ dialogue beats axis lock, no random side flip, solo safety, motives, blocked-side fallback, determinism
+{
+ const dlgText='В офисе мужчина спросил: «Ты готов?» Женщина ответила: «Да, начинаем». Мужчина сказал: «Отлично». Женщина ответила: «Идём дальше».';
+ const dlg1=plan(dlgText,18),dlg2=plan(dlgText,18);
+ assert.equal(JSON.stringify(dlg1),JSON.stringify(dlg2),'montage plan is deterministic across repeated runs');
+ assert.ok(dlg1.beats.length>=3,'3+ dialogue beats generated');
+ assert.ok(dlg1.beats.every(x=>x.cast.length===2&&new Set(x.cast).size===2),'dialogue stays 2 distinct actors');
+ const dActors=await Promise.all(dlg1.beats[0].cast.map(async(id,i)=>{
+  const root=(await load(base+'/'+id+'-lod1.glb')).scene;
+  root.position.set(i?1.3:-1.3,slots[i].position[1],.4);root.rotation.y=i?-.45:.45;root.updateMatrixWorld(true);
+  return {id,root};
+ }));
+ const runDialoguePass=()=>{
+  let st=null;const trace=[];
+  for(const b of dlg1.beats){
+   const ordered=b.cast.map(id=>dActors.find(x=>x.id===id));
+   const subjs=cameraSubjects(T,ordered);
+   const gKey='env_office:'+b.cast.slice().sort().join('|')+':0';
+   st=resolveDialogueAxisState(st,gKey,subjs,b.cast);
+   assert.ok(st&&st.side===1,'dialogue axis initialized and locked on side +1');
+   const shots=makeCineShots(b.end-b.start,b.camera,b);
+   assert.ok(shots.length>=1&&shots.length<=3,'bounded shot count without rapid cuts');
+   for(const sh of shots){
+    assert.ok(['establishing','action-track','dialogue-reverse','reaction','gesture-emphasis','object-reveal','motivated-push','safe-fallback','calm-hold'].includes(sh.motive),'formal shot motive: '+sh.motive);
+    const sel=selectCineCandidate(chooseAraCamera,[subjs,subjs,subjs,subjs,subjs],sh,9/16,camBounds,camObstacles,st);
+    assert.ok(sel&&sel.passed===5,'dialogue candidate passes all 5 poses');
+    assert.equal(sel.axisCrossed,false,'no axis jump on dialogue beat '+b.index+' shot '+sh.index);
+    assert.equal(sel.axisSide,st.side,'camera stays on locked 180-deg side');
+    trace.push({beat:b.index,shot:sh.index,motive:sh.motive,angle:sel.options.angle,axisSide:sel.axisSide});
+   }
+  }
+  return trace;
+ };
+ const t1=runDialoguePass(),t2=runDialoguePass();
+ assert.deepEqual(t1,t2,'axis-aware dialogue camera selection is 100% deterministic');
+ assert.ok(t1.length>=3&&t1.every(x=>x.axisSide===1),'3+ dialogue shots preserve exact same 180-deg side');
+ assert.ok(t1.some(x=>x.motive==='dialogue-reverse'),'dialogue-reverse motive present in 2-actor dialogue');
+ // Solo actor safety: never OTS/reverse/listener focus=1, no random side flip between calm beats
+ const soloShots=a.beats.flatMap(b=>makeCineShots(b.end-b.start,b.camera,b));
+ assert.ok(soloShots.every(sh=>sh.focus===0&&sh.motive!=='dialogue-reverse'),'solo actor never receives focus=1 or dialogue-reverse');
+ const calmSolo=plan('Антон стоит в офисе. Он ждёт. Он спокоен. Он думает.',16);
+ const calmAngles=calmSolo.beats.slice(1).map(b=>makeCineShots(b.end-b.start,'auto',b)[0]);
+ assert.ok(calmAngles.every(sh=>sh.move==='hold'&&Math.sign(sh.preferredAngle)===1),'no random side flip or unmotivated push on calm solo beats');
+ // Blocked locked side forces explicit honest safe-fallback axis crossing
+ const fA=(await load(base+'/athletic-man-lod1.glb')).scene,fB=(await load(base+'/businesswoman-lod1.glb')).scene;
+ fA.position.set(-1,0,0);fA.rotation.y=1.25;fA.updateMatrixWorld(true);
+ fB.position.set(1,0,0);fB.rotation.y=-1.25;fB.updateMatrixWorld(true);
+ const fSubjs=cameraSubjects(T,[{id:'athletic-man',root:fA},{id:'businesswoman',root:fB}]);
+ const fAxis=resolveDialogueAxisState(null,'g',[fSubjs[0],fSubjs[1]],['athletic-man','businesswoman'],[0,1.5,2.0]);
+ const blockLocked=[{min:[-3.8,0,.05],max:[3.8,3.0,3.2]}];
+ const fbSel=selectCineCandidate(chooseAraCamera,[fSubjs,fSubjs,fSubjs,fSubjs,fSubjs],{shot:'medium',focus:0,hands:false,why:'speaker coverage',motive:'dialogue-reverse',preferredAngle:0},9/16,camBounds,blockLocked,fAxis);
+ assert.ok(fbSel&&fbSel.axisCrossed===true&&fbSel.motive==='safe-fallback'&&fbSel.axisReason==='locked-side-blocked','blocked locked axis side produces explicit honest safe-fallback');
+ // Object reveal requires real loaded object and valid unobstructed framing
+ assert.equal(planObjectReveal([fSubjs[0]],null,9/16,camBounds,camObstacles),null,'object-reveal rejected when object not loaded');
+}
+console.log('PASS V46 R2 unified Stages 1-4 + Camera/Montage Step 1 calculated/static-GLB verification (no GPU/WebGL render claimed)');
 `;
  const r=spawnSync(process.execPath,['--input-type=module','-e',test],{cwd:root,stdio:'inherit'});
  if(r.error||r.status!==0)throw Error('V46 R1 acceptance blocked: '+(r.error?.message||r.status));
