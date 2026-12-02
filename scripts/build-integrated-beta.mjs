@@ -155,6 +155,121 @@ function patchActing(s){
  return s;
 }
 
+function trackSubjects(T,actors){
+ return cameraSubjects(T,actors).map((a,i)=>({...a,anchor:[actors[i].root.position.x,actors[i].root.position.z]}));
+}
+
+function trackHit(a,b,box,pad=.06){
+ let lo=0,hi=1;
+ for(let i=0;i<3;i++){
+  const d=b[i]-a[i],min=box.min[i]-pad,max=box.max[i]+pad;
+  if(Math.abs(d)<1e-8){if(a[i]<min||a[i]>max)return false;}
+  else{let u=(min-a[i])/d,v=(max-a[i])/d;if(u>v)[u,v]=[v,u];lo=Math.max(lo,u);hi=Math.min(hi,v);if(lo>hi)return false;}
+ }
+ return true;
+}
+
+function trackFrame(subjects,c,aspect,bounds,obstacles){
+ const a=subjects[c.focus],anchor=a.anchor||[a.hip[0],a.hip[2]],base=c.fixed||anchor;
+ const position=[base[0]+c.offset[0],c.height,base[1]+c.offset[1]],target=[anchor[0],c.targetY,anchor[1]];
+ const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+ const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(c.fov*Math.PI/360);
+ const crown=a.crown||[a.head[0],a.head[1]+.14,a.head[2]];
+ const feet=a.feet||[a.foot],hands=a.hands||[],hip=a.hip;
+ const points=[crown,a.head,hip,...feet,...hands,[hip[0]-.20,hip[1],hip[2]],[hip[0]+.20,hip[1],hip[2]]];
+ let extent=0,top=-Infinity,bottom=Infinity;
+ for(const p of points){
+  const v=sub(p,position),depth=dot(v,forward);if(depth<=.15)return null;
+  const x=dot(v,right)/(depth*tan*aspect),y=dot(v,up)/(depth*tan);
+  extent=Math.max(extent,Math.abs(x),Math.abs(y));top=Math.max(top,y);bottom=Math.min(bottom,y);
+ }
+ if(!Number.isFinite(extent)||extent>.91||top-bottom<.66)return null;
+ if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))return null;
+ if(obstacles.some(o=>trackHit(position,position,o,.18)||[a.head,hip,...feet].some(p=>trackHit(position,p,o,.025))))return null;
+ // Reject a partner standing in front of the active subject. Rear/side coverage is legitimate when walking away.
+ const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
+ const result={position,target,fov:c.fov,shot:'wide',requested:'wide',focus:c.focus,soloTravel:true,accepted:true,blocked:0,face,extent,distance:Math.hypot(...sub(position,target)),angle:c.angle};
+ if(typeof frameCritique==='function'&&frameCritique(subjects,result,aspect,false).penalty>0)return null;
+ return {...result,bodyCoverage:top-bottom};
+}
+
+function selectTrack(samples,focus,aspect,bounds,obstacles){
+ if(!samples.length)return null;
+ const subject=samples[Math.floor(samples.length/2)][focus],yaw=Math.atan2(subject.front[0],subject.front[2]);
+ const mid=subject.anchor||[subject.hip[0],subject.hip[2]],targetY=(subject.head[1]+subject.foot[1])*.5+.07;
+ let best=null,score=-Infinity;
+ for(const fixed of [null,mid.slice()])for(const angle of [0,.45,-.45,.9,-.9,1.35,-1.35,1.8,-1.8,2.4,-2.4,Math.PI])
+ for(const distance of [1.8,2.2,2.6,3.1,3.7,4.4])for(const fov of [42,48,54,60,68,76])for(const heightDelta of [.35,.65]){
+  const c={focus,fixed,offset:[Math.sin(yaw+angle)*distance,Math.cos(yaw+angle)*distance],height:targetY+heightDelta,targetY,fov,angle};
+  let sum=0,previous=null,valid=true;
+  for(const sample of samples){
+   const p=trackFrame(sample,c,aspect,bounds,obstacles);
+   if(!p||previous&&obstacles.some(o=>trackHit(previous,p.position,o,.18))){valid=false;break;}
+   previous=p.position;
+   sum+=Math.abs(p.bodyCoverage-1.42)*-25+Math.max(-.4,p.face)*12-Math.abs(p.extent-.76)*9;
+  }
+  if(!valid)continue;
+  const value=sum/samples.length-(fixed?2:0)-Math.abs(angle)*1.5-Math.abs(fov-54)*.12;
+  if(value>score){score=value;best={...c,samples:samples.length,score};}
+ }
+ return best;
+}
+
+function planTrack(samples,focus,aspect,bounds,obstacles){
+ const whole=selectTrack(samples.map(x=>x.subjects),focus,aspect,bounds,obstacles);
+ if(whole)return [{start:samples[0].t,end:samples.at(-1).t,candidate:whole}];
+ // At most three planned cuts; never let a per-frame change of lens become the normal camera strategy.
+ for(const count of [2,3]){
+  const parts=[];
+  for(let i=0;i<count;i++){
+   const from=Math.floor(i*(samples.length-1)/count),to=Math.floor((i+1)*(samples.length-1)/count);
+   const part=samples.slice(from,to+1),candidate=selectTrack(part.map(x=>x.subjects),focus,aspect,bounds,obstacles);
+   if(!candidate)break;
+   parts.push({start:part[0].t,end:part.at(-1).t,candidate});
+  }
+  if(parts.length===count)return parts;
+ }
+ return null;
+}
+
+function patchR2Camera(code){
+ const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack].map(x=>x.toString()).join("\n\n");
+ code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
+ const anchor="const key=JSON.stringify([cacheKey,span,camera.aspect,cameraMode,shot.index]);";
+ const block=`${anchor}
+ if(bounds&&shot.move==='track'&&!beat?.repairTurn){
+  const trackKey='r2:'+key;
+  if(w.r2Track?.key!==trackKey||w.r2Track.beat!==beat){
+   const count=Math.max(9,Math.min(49,Math.ceil(span*12)+1)),samples=[];
+   for(let i=0;i<count;i++){const t=shot.start+(shot.end-shot.start)*i/(count-1);poseAt(Math.min(t,Math.max(0,span-.00001)));samples.push({t,subjects:trackSubjects(T,pilot.actors)});}
+   w.r2Track={key:trackKey,beat,parts:planTrack(samples,0,camera.aspect,bounds,obstacles)};
+  }
+  const parts=w.r2Track.parts;
+  if(parts){
+   const part=parts.find(x=>local<x.end)||parts.at(-1);
+   poseAt(local);const subjects=trackSubjects(T,pilot.actors),result=trackFrame(subjects,part.candidate,camera.aspect,bounds,obstacles);
+   if(result){
+    camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),why:'full-body collision-checked follow',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,repair:'v46-r2-camera'}};
+   }
+  }
+  // Existing guarded fallback stays visible in the QA report if no continuous camera is possible.
+ }`;
+ return replaceExact(code,anchor,block,'R2 tracking');
+}
+
+function patchR2Light(code){
+ return replaceExact(code,"hemi.intensity=plan.hemisphere;lights[2].intensity=plan.fill;",
+ `hemi.intensity=plan.hemisphere;lights[2].intensity=plan.fill;
+ // Scene-local only, constant throughout the shot. Balance the existing directional pair instead of relighting from the camera.
+ if(indoor){
+  const key=lights[0],fill=lights[2],target=key.target.position,d=key.position.clone().sub(target);
+  fill.position.set(target.x-d.x,target.y+Math.max(1.8,d.y*.55),target.z-d.z);
+  fill.target.position.copy(target);fill.updateMatrixWorld(true);fill.target.updateMatrixWorld(true);
+  key.intensity=plan.key=Math.max(.45,plan.key*.90);fill.intensity=plan.fill=Math.min(.59,plan.fill*1.22);
+ }`,'R2 scene light');
+}
+
 async function applyV46Repair(root){
  const runtime=join(root,'vendor/ara-pilot/runtime'),web=join(root,'web/video-editor');
  const edit=async(file,fn)=>{const s=await readFile(file,'utf8'),after=fn(s);if(s===after)throw Error('Empty repair '+file);await writeFile(file,after);};
@@ -171,9 +286,13 @@ async function applyV46Repair(root){
   s=replaceExact(s,"hands=handAction({...beat,text});","hands=handAction({...beat,text})||!!beat?.repairRaise;",'camera hands');
   return replaceExact(s,"if(travel){push(span,'wide',0,'follow locomotion','track');return list;}","if(beat?.repairPush){push(span,'portrait',0,'explicit camera push','push');return list;}\n if(beat?.repairTurn){push(span,'wide',0,'show stepped turn','hold');return list;}\n if(travel){push(span,'wide',0,'follow locomotion','track');return list;}",'camera movement');
  });
- await edit(join(web,'motion-lab-ui.js'),s=>s.replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R1 действия').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r1-').replaceAll('ara-v46-qa-','ara-v46-r1-qa-'));
- await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r1').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r1'));
- await edit(join(web,'motion-offline-export.js'),s=>replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r1-actions',visualProfile:",'QA repair marker'));
+ await edit(join(runtime,'cine-v22.mjs'),patchR2Camera);
+ await edit(join(runtime,'camera-v17.mjs'),s=>replaceExact(s,"hands:[p('LeftHand').toArray(),p('RightHand').toArray()]","hands:[p('LeftHand').toArray(),p('RightHand').toArray()],feet:[p('LeftFoot').toArray(),p('RightFoot').toArray()]",'R2 individual feet'));
+ await edit(join(runtime,'critic-v29.mjs'),s=>replaceExact(s,"camera.shot==='wide'?subjects:[subjects[camera.focus??0]]","camera.shot==='wide'&&!camera.soloTravel?subjects:[subjects[camera.focus??0]]",'R2 active subject critique'));
+ await edit(join(runtime,'visual-v45.mjs'),patchR2Light);
+ await edit(join(web,'motion-lab-ui.js'),s=>s.replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R2 камера').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r2-').replaceAll('ara-v46-qa-','ara-v46-r2-qa-'));
+ await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r2').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r2'));
+ await edit(join(web,'motion-offline-export.js'),s=>replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-camera',visualProfile:",'QA repair marker'));
  // Build-time tests exercise the patched runtime and the real environment GLBs, not copied geometry.
  const test=String.raw`
 import assert from 'node:assert/strict';
@@ -185,7 +304,8 @@ import {loadAraEnvironment} from './vendor/ara-pilot/runtime/environment-v13.mjs
 import {travelGeometry,stageSlots,createAraTravel} from './vendor/ara-pilot/runtime/travel-v18.mjs';
 import {routeClear} from './vendor/ara-pilot/runtime/path-v24.mjs';
 import {speechWindow,gestureAt} from './vendor/ara-pilot/runtime/acting-v25.mjs';
-import {makeCineShots} from './vendor/ara-pilot/runtime/cine-v22.mjs';
+import {makeCineShots,trackSubjects,trackFrame,planTrack} from './vendor/ara-pilot/runtime/cine-v22.mjs';
+import {cameraConstraints} from './vendor/ara-pilot/runtime/camera-v17.mjs';
 const json=async p=>JSON.parse(await readFile(p,'utf8')),base='vendor/ara-pilot/pilot';
 const catalogs={cast:await json(base+'/cast/catalog.json'),motion:await json(base+'/motion-v12/catalog.json'),env:await json(base+'/environments-v13/catalog.json')};
 const ctx={window:{}};for(const p of ['motion-director.js','ara-director-v14.js'])vm.runInNewContext(await readFile('web/video-editor/'+p,'utf8'),ctx);
@@ -222,7 +342,15 @@ for(const film of [a,b]){
   const start=ordered[0].root.position.clone(),yaw=ordered[0].root.rotation.y,route=createAraTravel(T,ordered,env,beat.motions,beat),span=beat.end-beat.start;
   const middle=route.apply(span*.5,span),end=route.apply(span,span);
   if(beat.repairTurn){assert.ok(middle[0]?.turn);assert.ok(Math.abs(ordered[0].root.rotation.y-yaw)>.2);turned=true;}
-  if(beat.repairForward){assert.ok(!end[0]?.blocked,'actual office forward route');assert.ok(ordered[0].root.position.distanceTo(start)>.2,'actual office position changes');moved=true;}
+  if(beat.repairForward){
+   assert.ok(!end[0]?.blocked,'actual office forward route');assert.ok(ordered[0].root.position.distanceTo(start)>.2,'actual office position changes');moved=true;
+   const {bounds,obstacles}=cameraConstraints(T,env),samples=[];
+   for(let i=0;i<=24;i++){const t=span*i/24;route.apply(t,span);samples.push({t,subjects:trackSubjects(T,ordered)});}
+   const parts=planTrack(samples,0,9/16,bounds,obstacles);
+   assert.ok(parts?.length,'R2 actual office path has full-body camera coverage');
+   for(let i=0;i<=60;i++){const t=span*i/60;route.apply(t,span);const part=parts.find(x=>t<x.end)||parts.at(-1);assert.ok(trackFrame(trackSubjects(T,ordered),part.candidate,9/16,bounds,obstacles),'R2 office in-between camera frame '+i);}
+   route.apply(span,span);console.log('PASS R2 office camera: '+parts.length+' shot(s), 61 verified positions, static skeletons; GPU not tested');
+  }
  }
  assert.ok(moved&&turned,'office actual geometry and GLB bone root checks');
  console.log('V46 R1 office staging',staging.status,JSON.stringify(staging.positions));
@@ -232,7 +360,7 @@ console.log('PASS V46 R1 scenario, direct speech, arm intent, camera push, real 
  const r=spawnSync(process.execPath,['--input-type=module','-e',test],{cwd:root,stdio:'inherit'});
  if(r.error||r.status!==0)throw Error('V46 R1 acceptance blocked: '+(r.error?.message||r.status));
  // Refresh the reviewed vendor payload manifest for changed runtime files before final bundling.
- const manifest=join(root,'vendor/ara-pilot/PAYLOAD-SHA256.txt'),rows=(await readFile(manifest,'utf8')).trimEnd().split('\n'),changed=new Set(['runtime/travel-v18.mjs','runtime/acting-v25.mjs','runtime/continuity-v37.mjs','runtime/cine-v22.mjs']);
+ const manifest=join(root,'vendor/ara-pilot/PAYLOAD-SHA256.txt'),rows=(await readFile(manifest,'utf8')).trimEnd().split('\n'),changed=new Set(['runtime/travel-v18.mjs','runtime/acting-v25.mjs','runtime/continuity-v37.mjs','runtime/cine-v22.mjs','runtime/camera-v17.mjs','runtime/critic-v29.mjs','runtime/visual-v45.mjs']);
  const updated=[];for(const line of rows){const [hash,path]=line.split('  payload/');if(changed.has(path)){updated.push(sha(await readFile(join(root,'vendor/ara-pilot',path)))+'  payload/'+path);changed.delete(path);}else updated.push(line);}
  if(changed.size)throw Error('V46 R1 missing payload hash records: '+[...changed].join(','));
  await writeFile(manifest,updated.join('\n')+'\n');
