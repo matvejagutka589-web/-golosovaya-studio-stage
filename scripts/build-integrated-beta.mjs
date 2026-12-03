@@ -770,6 +770,7 @@ function patchR2Camera(code){
   const crossed=s===-w.dialogueAxis.side;
   return {axisSide:s,axisCrossed:crossed,axisReason:crossed?'locked-side-blocked':'preserved'};
  };
+ const rememberShot=(kind,screenDirection=null)=>{const prev=w.cameraContinuity?.groupKey===visualGroupKey?w.cameraContinuity:{};w.cameraContinuity={...prev,groupKey:visualGroupKey,screenDirection:screenDirection??prev.screenDirection??null,shotKind:kind??prev.shotKind??null};};
  if(bounds&&shot.move==='track'&&!beat?.repairTurn){
   const trackKey='r2:'+key;
   if(w.r2Track?.key!==trackKey||w.r2Track.beat!==beat){
@@ -783,8 +784,8 @@ function patchR2Camera(code){
    poseAt(local);const subjects=trackSubjects(T,pilot.actors),result=trackFrame(subjects,part.candidate,camera.aspect,bounds,obstacles);
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-    w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),why:'full-body collision-checked follow',motive:'action-track',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera'}};
+    w.lastCameraPos=result.position.slice();rememberShot('wide');
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),shotSize:'wide',why:'full-body collision-checked follow',motive:'action-track',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera'}};
    }
   }
   // Existing guarded fallback stays visible in the QA report if no continuous camera is possible.
@@ -806,16 +807,16 @@ function patchR2Camera(code){
     const result=samplePushTrack(plan,subjects,u,camera.aspect,bounds,obstacles);
     if(result){
      camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-     w.lastCameraPos=result.position.slice();
-     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'continuous collision-checked face push-in',motive:'motivated-push',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
+     w.lastCameraPos=result.position.slice();rememberShot('portrait');
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'portrait',why:'continuous collision-checked face push-in',motive:'motivated-push',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
     }
    }else if(plan.mode==='motivated-cut'){
     const cut=plan.cuts.find(c=>u<c.end)||plan.cuts.at(-1),h=cut.hold;
     const result=pushFrame(subjects,h.position,h.target,h.fov,camera.aspect,bounds,obstacles,plan.focus,h.shot);
     if(result){
      camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-     w.lastCameraPos=result.position.slice();
-     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:plan.cuts.indexOf(cut),why:'motivated editorial cut (continuous push unsafe)',motive:'safe-fallback',move:'motivated-cut',pushMode:'motivated-cut',pushFallback:true,pushReason:plan.reason,focus:0,samples:plan.cuts.length,passed:plan.cuts.length,fallback:true,fallbackReason:plan.reason,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
+     w.lastCameraPos=result.position.slice();rememberShot(h.shot||'medium');
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:plan.cuts.indexOf(cut),shotSize:h.shot||'medium',why:'motivated editorial cut (continuous push unsafe)',motive:'safe-fallback',move:'motivated-cut',pushMode:'motivated-cut',pushFallback:true,pushReason:plan.reason,focus:0,samples:plan.cuts.length,passed:plan.cuts.length,fallback:true,fallbackReason:plan.reason,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
     }
    }
   }
@@ -835,8 +836,8 @@ txPts,beat?.cameraTurnSetup===true)};
    if(result){
     if(axisGroupKey)w.dialogueAxis=resolveDialogueAxisState(w.dialogueAxis,axisGroupKey,subjects,actorIds,result.position);
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-    w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'office-context establishing shot',motive:'establishing',move:'hold',focus:0,contextVisible:ep.contextVisible,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-est'}};
+    w.lastCameraPos=result.position.slice();rememberShot('wide');
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'wide',why:'office-context establishing shot',motive:'establishing',move:'hold',focus:0,contextVisible:ep.contextVisible,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-est'}};
    }
   }
  }
@@ -856,8 +857,8 @@ txPts,beat?.cameraTurnSetup===true)};
    const result=pushFrame(subjects,op.position,op.target,op.fov,camera.aspect,bounds,obstacles,0,'medium');
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-    w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'real scene object reveal',motive:'object-reveal',objectId:op.objectId,move:'hold',focus:0,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-obj'}};
+    w.lastCameraPos=result.position.slice();rememberShot('medium');
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'medium',why:'real scene object reveal',motive:'object-reveal',objectId:op.objectId,move:'hold',focus:0,samples:1,passed:1,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-obj'}};
    }
   }
   shot.motive='safe-fallback';shot.fallbackReason='object-reveal-'+(w.r2Obj.reason||'unavailable');
@@ -877,8 +878,8 @@ txPts,beat?.cameraTurnSetup===true)};
    const result=gestureFrame(subjects,gp,camera.aspect,bounds,obstacles);
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-    w.lastCameraPos=result.position.slice();
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,true),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,why:'gesture-safe composition coverage',motive:'gesture-emphasis',move:'hold',focus:shot.focus,maxHandNDC:gp.maxHandNDC,samples:gp.samples,passed:gp.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-gesture'}};
+    w.lastCameraPos=result.position.slice();rememberShot('medium');
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,true),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'medium',why:'gesture-safe composition coverage',motive:'gesture-emphasis',move:'hold',focus:shot.focus,maxHandNDC:gp.maxHandNDC,samples:gp.samples,passed:gp.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-gesture'}};
    }
   }
  }`;
@@ -889,7 +890,7 @@ txPts,beat?.cameraTurnSetup===true)};
  const critic=`,`R2 record lastCameraPos`);
  return replaceExact(code,
   "return {...result,critic,cine:{shot:shot.index,why:shot.why,move:shot.move,focus:shot.focus,samples:selected?.samples||0,passed:selected?.passed||0,fallback}};",
-  "const axMeta=axisInfo(result.position),crossed=!!(selected?.axisCrossed||axMeta.axisCrossed),finalFallback=!!(fallback||crossed||shot.motive==='safe-fallback');\n if(selected)w.cameraContinuity={groupKey:visualGroupKey,screenDirection:selected.screenDirection??null,shotKind:selected.kind??null};\n const finalMotive=finalFallback?'safe-fallback':(selected?.motive||shot.motive||'calm-hold');\n const fbReason=crossed?(selected?.axisReason||'locked-side-blocked'):fallback?(shot.fallbackReason||'camera-rescue'):(shot.fallbackReason||null);\n return {...result,critic,cine:{shot:shot.index,why:shot.why,motive:finalMotive,move:shot.move,focus:shot.focus,samples:selected?.samples||0,passed:selected?.passed||0,fallback:finalFallback,fallbackReason:fbReason,cameraTransition:fallback?'safe-cut':(selected?.cameraTransition||'initial'),cameraDeltaMeters:Number.isFinite(selected?.cameraDelta)?selected.cameraDelta:null,screenDirection:selected?.screenDirection??null,shotSize:selected?.kind??null,scaleJump:selected?.scaleJump??0,scaleChangeMotivated:!!selected?.scaleChangeMotivated,axisSide:axMeta.axisSide,axisCrossed:crossed,axisReason:crossed?(selected?.axisReason||'locked-side-blocked'):axMeta.axisReason}};",
+  "const axMeta=axisInfo(result.position),crossed=!!(selected?.axisCrossed||axMeta.axisCrossed),finalFallback=!!(fallback||crossed||shot.motive==='safe-fallback');\n if(selected)rememberShot(selected.kind,selected.screenDirection);\n const finalMotive=finalFallback?'safe-fallback':(selected?.motive||shot.motive||'calm-hold');\n const fbReason=crossed?(selected?.axisReason||'locked-side-blocked'):fallback?(shot.fallbackReason||'camera-rescue'):(shot.fallbackReason||null);\n return {...result,critic,cine:{shot:shot.index,why:shot.why,motive:finalMotive,move:shot.move,focus:shot.focus,samples:selected?.samples||0,passed:selected?.passed||0,fallback:finalFallback,fallbackReason:fbReason,cameraTransition:fallback?'safe-cut':(selected?.cameraTransition||'initial'),cameraDeltaMeters:Number.isFinite(selected?.cameraDelta)?selected.cameraDelta:null,screenDirection:selected?.screenDirection??null,shotSize:selected?.kind??null,scaleJump:selected?.scaleJump??0,scaleChangeMotivated:!!selected?.scaleChangeMotivated,axisSide:axMeta.axisSide,axisCrossed:crossed,axisReason:crossed?(selected?.axisReason||'locked-side-blocked'):axMeta.axisReason}};",
   'R2 cine motive and axis proof');
 }
 
