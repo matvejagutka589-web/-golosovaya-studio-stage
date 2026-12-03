@@ -653,7 +653,8 @@ function stabilizeShotSequence(shots,span){
   if(i>0){
    const prev=rows[i-1];
    const same=prev.shot===cur.shot&&prev.focus===cur.focus&&prev.move===cur.move&&prev.motive===cur.motive;
-   if(same){prev.end=cur.end;rows.splice(i,1);continue;}
+   const reactionRun=prev.motive==='reaction'&&cur.motive==='reaction';
+   if(same||reactionRun){prev.end=cur.end;rows.splice(i,1);continue;}
   }
   if(dur<minCalm&&priority(cur)<=1&&rows.length>1){
    if(i>0){rows[i-1].end=cur.end;rows.splice(i,1);continue;}
