@@ -274,6 +274,12 @@ function patchDirector(s,envObjectIndex){
  return s;
 }
 
+function patchMovementContinuity(s){
+ const old=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\\bwalk\\b|(?:^|[^а-яё])(?:ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал)(?![а-яё])/i.test(str)?'walk':null;`;
+ const next=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\\bwalk\\b|(?:^|[^а-яё])(?:ш[её]л|шла|шли|ид[её]т|идут|пош[её]л|пошла|ходил|ходила|ходили|прогуливал|шага(?:ет|ют|л|ла|ли)|продолжа(?:ет|ют|л|ла|ли)\\s+идти|дела(?:ет|ют|л|ла|ли)\\s+(?:ещ[её]\\s+)?(?:несколько\\s+)?шаг(?:а|ов))(?![а-яё])/i.test(str)?'walk':null;`;
+ return replaceExact(s,old,next,'continued walking verbs');
+}
+
 function resolveCameraWorld(T,camera,actorPos){
  if(!camera)return null;
  let x=NaN,z=NaN;
@@ -994,6 +1000,7 @@ async function applyV46Repair(root){
  const envObjectIndex=await buildEnvObjectIndex(root);
  const edit=async(file,fn)=>{const s=await readFile(file,'utf8'),after=fn(s);if(s===after)throw Error('Empty repair '+file);await writeFile(file,after);};
  await edit(join(web,'ara-director-v14.js'),s=>patchDirector(s,envObjectIndex));
+ await edit(join(web,'motion-director.js'),patchMovementContinuity);
  await edit(join(runtime,'timeline-v15.mjs'),patchSoloTimeline);
  await edit(join(runtime,'pilot-runtime.mjs'),patchSoloPilotRuntime);
  await edit(join(runtime,'studio-bridge.mjs'),patchSoloStudioBridge);
@@ -1037,8 +1044,8 @@ async function applyV46Repair(root){
  await edit(join(runtime,'camera-v17.mjs'),s=>patchSoloCamera(replaceExact(s,"hands:[p('LeftHand').toArray(),p('RightHand').toArray()]","hands:[p('LeftHand').toArray(),p('RightHand').toArray()],feet:[p('LeftFoot').toArray(),p('RightFoot').toArray()]",'R2 individual feet')));
  await edit(join(runtime,'critic-v29.mjs'),s=>replaceExact(s,"camera.shot==='wide'?subjects:[subjects[camera.focus??0]]","camera.shot==='wide'&&!camera.soloTravel?subjects:[subjects[camera.focus??0]]",'R2 active subject critique'));
  await edit(join(runtime,'visual-v45.mjs'),patchR2Light);
- await edit(join(web,'motion-lab-ui.js'),s=>patchSoloUi(s).replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R2 камера').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r2-').replaceAll('ara-v46-qa-','ara-v46-r2-qa-'));
- await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r2').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r2'));
+ await edit(join(web,'motion-lab-ui.js'),s=>patchSoloUi(s).replaceAll('ARA CINE V46 · исправление камеры 2','ARA CINE V46 · исправление камеры 2 · R2 камера · продолжение ходьбы').replaceAll('golosovaya-ara-v46-','golosovaya-ara-v46-r2-').replaceAll('ara-v46-qa-','ara-v46-r2-qa-'));
+ await edit(join(web,'index.html'),s=>s.replaceAll('ara-pilot-46-camera2','ara-pilot-46-camera2-r2-walk1').replace(/(ara-director-v14\.js\?v=)[^"']+/g,'$1v46-r2-walk1'));
  await edit(join(web,'motion-offline-export.js'),s=>{
   s=replaceExact(s,"pixelWarningSamples:0,","pixelWarningSamples:0,criticWarningCounts:{},pushMode:null,pushFallbackFrames:0,pushReason:null,shotMotives:{},axisSide:null,axisCrossFrames:0,cameraFallbackFrames:0,cameraFallbackReasons:[],cameraTransitionFrames:{},maxCameraDeltaMeters:0,shotSizeFrames:{},shotScaleTransitions:0,unmotivatedShotScaleJumps:0,lastShotSize:null,",'QA camera composition fields');
   s=replaceExact(s,"pointRigMissingFrames:0,","pointRigMissingFrames:0,gestureRigMissingFrames:0,gestureIssues:[],",'QA gesture rig fields');
@@ -1051,7 +1058,7 @@ async function applyV46Repair(root){
   s=replaceExact(s,"if(p.critic.warnings?.length)b.criticWarningFrames++;",
    "if(p.critic.warnings?.length){b.criticWarningFrames++;for(const w of p.critic.warnings)b.criticWarningCounts[w]=(b.criticWarningCounts[w]||0)+1;}if(p.cine){if(p.cine.shotSize){const ss=p.cine.shotSize;b.shotSizeFrames[ss]=(b.shotSizeFrames[ss]||0)+1;if(b.lastShotSize&&b.lastShotSize!==ss){b.shotScaleTransitions++;if((p.cine.scaleJump||0)>1&&!p.cine.scaleChangeMotivated)b.unmotivatedShotScaleJumps++;}b.lastShotSize=ss;}if(p.cine.motive)b.shotMotives[p.cine.motive]=(b.shotMotives[p.cine.motive]||0)+1;if(p.cine.axisSide===1||p.cine.axisSide===-1)b.axisSide=p.cine.axisSide;if(p.cine.axisCrossed)b.axisCrossFrames++;if(p.cine.fallback||p.cine.motive==='safe-fallback'){b.cameraFallbackFrames++;const fr=String(p.cine.fallbackReason||p.cine.axisReason||p.cine.pushReason||'safe-fallback');if(b.cameraFallbackReasons.length<8&&!b.cameraFallbackReasons.includes(fr))b.cameraFallbackReasons.push(fr);}if(p.cine.pushMode){b.pushMode=p.cine.pushMode;if(p.cine.pushFallback){b.pushFallbackFrames++;if(p.cine.pushReason)b.pushReason=p.cine.pushReason;}}if(p.cine.cameraTransition)b.cameraTransitionFrames[p.cine.cameraTransition]=(b.cameraTransitionFrames[p.cine.cameraTransition]||0)+1;if(Number.isFinite(p.cine.cameraDeltaMeters))b.maxCameraDeltaMeters=Math.max(b.maxCameraDeltaMeters,p.cine.cameraDeltaMeters);}",
    'QA camera record');
-  return replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-camera-montage-1',gestureRigMissingFrames:rows.reduce((s,b)=>s+b.gestureRigMissingFrames,0),axisCrossFrames:rows.reduce((s,b)=>s+b.axisCrossFrames,0),cameraFallbackFrames:rows.reduce((s,b)=>s+b.cameraFallbackFrames,0),cameraTransitionFrames:rows.reduce((out,b)=>{for(const [k,v] of Object.entries(b.cameraTransitionFrames||{}))out[k]=(out[k]||0)+v;return out;},{}),shotSizeFrames:rows.reduce((out,b)=>{for(const [k,v] of Object.entries(b.shotSizeFrames||{}))out[k]=(out[k]||0)+v;return out;},{}),shotScaleTransitions:rows.reduce((n,b)=>n+(b.shotScaleTransitions||0),0),unmotivatedShotScaleJumps:rows.reduce((n,b)=>n+(b.unmotivatedShotScaleJumps||0),0),maxCameraDeltaMeters:Math.max(0,...rows.map(b=>b.maxCameraDeltaMeters||0)),visualProfile:",'QA repair marker');
+  return replaceExact(s,"return {version:46,visualProfile:","return {version:46,repair:'v46-r2-walk-continuity-1',gestureRigMissingFrames:rows.reduce((s,b)=>s+b.gestureRigMissingFrames,0),axisCrossFrames:rows.reduce((s,b)=>s+b.axisCrossFrames,0),cameraFallbackFrames:rows.reduce((s,b)=>s+b.cameraFallbackFrames,0),cameraTransitionFrames:rows.reduce((out,b)=>{for(const [k,v] of Object.entries(b.cameraTransitionFrames||{}))out[k]=(out[k]||0)+v;return out;},{}),shotSizeFrames:rows.reduce((out,b)=>{for(const [k,v] of Object.entries(b.shotSizeFrames||{}))out[k]=(out[k]||0)+v;return out;},{}),shotScaleTransitions:rows.reduce((n,b)=>n+(b.shotScaleTransitions||0),0),unmotivatedShotScaleJumps:rows.reduce((n,b)=>n+(b.unmotivatedShotScaleJumps||0),0),maxCameraDeltaMeters:Math.max(0,...rows.map(b=>b.maxCameraDeltaMeters||0)),visualProfile:",'QA repair marker');
  });
  // Build-time tests exercise the patched runtime and the real environment GLBs, not copied geometry.
  const test=String.raw`
@@ -1080,6 +1087,12 @@ const control='Антон стоит в офисе у окна. Он повор�
 const past='Мужчина стоял в офисе. Он развернулся. Мужчина сказал: «Сегодня всё изменится». Затем он пошёл вперёд.';
 const duoText='Мужчина стоял в офисе. Женщина посмотрела на него и спросила: «Ты готов?» Мужчина ответил: «Да».';
 const a=plan(control),b=plan(past,11.4),duo=plan(duoText,12);
+const continuation=plan('Мужчина идёт по офисному коридору. Тот же мужчина продолжает идти по тому же коридору. Мужчина делает ещё несколько шагов вперёд.',12);
+const continued=continuation.beats.find(x=>/продолжает идти/i.test(x.text)),extraSteps=continuation.beats.find(x=>/делает ещё несколько шагов/i.test(x.text));
+assert.ok(continued&&extraSteps,'continued walk beats parsed');
+assert.equal(continued.motions[0],'quaternius_ual1_walk_loop','continued infinitive remains walking');
+assert.equal(extraSteps.motions[0],'quaternius_ual1_walk_loop','step-count phrase remains walking');
+assert.ok(sameGroup(continuation.beats[0],continued)&&sameGroup(continued,extraSteps),'continued walks retain one scene group');
 const words=t=>(t.match(/[а-яёa-z0-9]+/giu)||[]).join(' ').toLowerCase();
 assert.equal(words(a.beats.map(x=>x.text).join(' ')),words(control),'no loss/repetition of spoken words');
 assert.equal(words(b.beats.map(x=>x.text).join(' ')),words(past),'past tense text');

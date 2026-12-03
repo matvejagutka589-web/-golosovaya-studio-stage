@@ -253,3 +253,10 @@ Updated: 2026-11-29 (Europe/Minsk).
 - Updated `scripts/build-integrated-beta.mjs`: special tracking and continuous push shots now derive the actor's screen travel direction from the episode samples and the actual selected camera view, then store it in same-group camera continuity and include it in per-shot QA metadata. An explicit `null` now clears a direction when the episode has no meaningful travel, instead of silently retaining stale direction.
 - Expected effect: the next episode's camera candidate ranking can use the immediately preceding walking/push shot's real screen direction, reducing wrong-way travel continuity after a special shot. This is a source-level expectation; no WebGL clip was viewed.
 - No tests, build, WebGL, Android check, deployment, production branch, or paid service was run/changed in this step.
+
+
+## V46 repeated walking recognition — 2026-12-03
+
+- QA review of the submitted R2 export found that only the first of five episodes walked. `motion-director.js` recognized `идёт` but missed `продолжает идти` and `делает ещё несколько шагов`; the exported report showed later episodes as idle and no active push.
+- Added a build-time patch for those continuation forms plus integrated regression assertions requiring both continuation beats to keep the walk clip and remain in one scene group. Preview UI/cache and QA repair markers now identify the new build as `продолжение ходьбы` / `v46-r2-walk-continuity-1`.
+- Local full checkout is unavailable, so these assertions have not run here. The test branch preview build and a fresh WebGL export remain to verify; no artistic-success claim is made. Production is unchanged.
