@@ -246,3 +246,10 @@ Updated: 2026-11-29 (Europe/Minsk).
 - Corrections discovered by execution are in the candidate script: escaped dynamic-regex whitespace, obstacle test now blocks the tested camera path and allows a verified reroute or motivated cut, and turn sampling uses at least 30 samples per second.
 - `npm run test:browser` is BLOCKED before page launch because the configured Chromium wrapper points to missing `/usr/lib/chromium/chromium`. Real WebGL/WebM, WAV synchronization and physical Android acceptance are NOT TESTED.
 - Next: use a functioning browser/Android to export the specified control scenario with the same R2 WAV; inspect WebM and QA JSON, then decide separately whether to promote. Production remains unchanged.
+
+
+## V46 camera direction handoff — 2026-12-03
+
+- Updated `scripts/build-integrated-beta.mjs`: special tracking and continuous push shots now derive the actor's screen travel direction from the episode samples and the actual selected camera view, then store it in same-group camera continuity and include it in per-shot QA metadata. An explicit `null` now clears a direction when the episode has no meaningful travel, instead of silently retaining stale direction.
+- Expected effect: the next episode's camera candidate ranking can use the immediately preceding walking/push shot's real screen direction, reducing wrong-way travel continuity after a special shot. This is a source-level expectation; no WebGL clip was viewed.
+- No tests, build, WebGL, Android check, deployment, production branch, or paid service was run/changed in this step.

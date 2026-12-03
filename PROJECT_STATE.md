@@ -97,3 +97,10 @@
 - Production free Edge demo TTS скачан и проверен. Protected MP4 endpoint без owner access code ожидаемо вернул 401.
 - Художественный уровень остаётся BLOCKED: generic/game-like identities, волосы/глаза/руки и мимика не достигли premium realism.
 - Performance commit `94d4244` и deployment-state follow-up `95bacc1` pushed. Automatic Cloudflare deploy подтверждён тремя совпавшими asset hashes, health HTTP 200 и desktop/Android-emulation smoke. Продажи остаются закрыты: 0/12 readiness.
+
+
+## V46 camera direction handoff — 2026-12-03
+
+- Updated `scripts/build-integrated-beta.mjs`: special tracking and continuous push shots now derive the actor's screen travel direction from the episode samples and the actual selected camera view, then store it in same-group camera continuity and include it in per-shot QA metadata. An explicit `null` now clears a direction when the episode has no meaningful travel, instead of silently retaining stale direction.
+- Expected effect: the next episode's camera candidate ranking can use the immediately preceding walking/push shot's real screen direction, reducing wrong-way travel continuity after a special shot. This is a source-level expectation; no WebGL clip was viewed.
+- No tests, build, WebGL, Android check, deployment, production branch, or paid service was run/changed in this step.

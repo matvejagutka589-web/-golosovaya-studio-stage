@@ -770,7 +770,8 @@ function patchR2Camera(code){
   const crossed=s===-w.dialogueAxis.side;
   return {axisSide:s,axisCrossed:crossed,axisReason:crossed?'locked-side-blocked':'preserved'};
  };
- const rememberShot=(kind,screenDirection=null)=>{const prev=w.cameraContinuity?.groupKey===visualGroupKey?w.cameraContinuity:{};w.cameraContinuity={...prev,groupKey:visualGroupKey,screenDirection:screenDirection??prev.screenDirection??null,shotKind:kind??prev.shotKind??null};};
+ const rememberShot=(kind,screenDirection=undefined)=>{const prev=w.cameraContinuity?.groupKey===visualGroupKey?w.cameraContinuity:{};w.cameraContinuity={...prev,groupKey:visualGroupKey,screenDirection:screenDirection===undefined?(prev.screenDirection??null):screenDirection,shotKind:kind??prev.shotKind??null};};
+ const screenTravelDirection=(frames,focus,position,target)=>{const first=frames[0]?.subjects||frames[0],last=frames.at(-1)?.subjects||frames.at(-1),a=first?.[focus]?.head,b=last?.[focus]?.head;if(!a||!b||!position||!target)return null;const dx=b[0]-a[0],dz=b[2]-a[2],fwx=target[0]-position[0],fwz=target[2]-position[2],n=Math.hypot(fwx,fwz),travel=Math.hypot(dx,dz);if(n<1e-8||travel<=.1)return null;const sx=dx*(fwz/n)+dz*(-fwx/n);return Math.abs(sx)>.02?(sx>0?1:-1):null;};
  if(bounds&&shot.move==='track'&&!beat?.repairTurn){
   const trackKey='r2:'+key;
   if(w.r2Track?.key!==trackKey||w.r2Track.beat!==beat){
@@ -784,8 +785,8 @@ function patchR2Camera(code){
    poseAt(local);const subjects=trackSubjects(T,pilot.actors),result=trackFrame(subjects,part.candidate,camera.aspect,bounds,obstacles);
    if(result){
     camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-    w.lastCameraPos=result.position.slice();rememberShot('wide');
-    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),shotSize:'wide',why:'full-body collision-checked follow',motive:'action-track',move:'track',focus:0,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera'}};
+    w.lastCameraPos=result.position.slice();const screenDirection=screenTravelDirection(samples,0,result.position,result.target);rememberShot('wide',screenDirection);
+    return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:parts.indexOf(part),shotSize:'wide',why:'full-body collision-checked follow',motive:'action-track',move:'track',focus:0,screenDirection,samples:part.candidate.samples,passed:part.candidate.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera'}};
    }
   }
   // Existing guarded fallback stays visible in the QA report if no continuous camera is possible.
@@ -807,8 +808,8 @@ function patchR2Camera(code){
     const result=samplePushTrack(plan,subjects,u,camera.aspect,bounds,obstacles);
     if(result){
      camera.fov=result.fov;camera.position.fromArray(result.position);camera.lookAt(...result.target);camera.updateProjectionMatrix();
-     w.lastCameraPos=result.position.slice();rememberShot('portrait');
-     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'portrait',why:'continuous collision-checked face push-in',motive:'motivated-push',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,samples:plan.samples,passed:plan.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
+     w.lastCameraPos=result.position.slice();const screenDirection=screenTravelDirection(samples,0,result.position,result.target);rememberShot('portrait',screenDirection);
+     return {...result,critic:{...frameCritique(subjects,result,camera.aspect,false),poseWarnings:poseCritique(subjects,beat),selectionPenalty:0},cine:{shot:shot.index,shotSize:'portrait',why:'continuous collision-checked face push-in',motive:'motivated-push',move:'push',pushMode:'continuous-push',pushFallback:false,pushTravel:plan.travel,focus:0,screenDirection,samples:plan.samples,passed:plan.samples,fallback:false,fallbackReason:null,...axisInfo(result.position),repair:'v46-r2-camera-push'}};
     }
    }else if(plan.mode==='motivated-cut'){
     const cut=plan.cuts.find(c=>u<c.end)||plan.cuts.at(-1),h=cut.hold;

@@ -201,3 +201,10 @@
 | Production | UNCHANGED | Никакой публикации, миграций или изменения production ресурсов не было |
 
 Во время прогона выявлены и исправлены три проблемы проверки/сборки: неверные `\\s` escapes в `new RegExp` для команд движения к объекту; препятствие в build-time push test не пересекало выбранный путь камеры; поворот проверялся с частотой ниже 30 FPS для длинного эпизода. После исправлений повторный build и dry-run прошли.
+
+
+## V46 camera direction handoff — 2026-12-03
+
+- Updated `scripts/build-integrated-beta.mjs`: special tracking and continuous push shots now derive the actor's screen travel direction from the episode samples and the actual selected camera view, then store it in same-group camera continuity and include it in per-shot QA metadata. An explicit `null` now clears a direction when the episode has no meaningful travel, instead of silently retaining stale direction.
+- Expected effect: the next episode's camera candidate ranking can use the immediately preceding walking/push shot's real screen direction, reducing wrong-way travel continuity after a special shot. This is a source-level expectation; no WebGL clip was viewed.
+- No tests, build, WebGL, Android check, deployment, production branch, or paid service was run/changed in this step.

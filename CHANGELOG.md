@@ -108,3 +108,10 @@
 - Preserved the pinned `renderer-v46/` tree and existing critic thresholds; the build applies the reviewed runtime changes from `scripts/build-integrated-beta.mjs`.
 - Fixed JavaScript string escaping in the spatial approach patterns and corrected the 30 FPS turn-sampling assertion found during actual Node build execution.
 - Full unit/integration suite, V46 integrated build and Cloudflare dry-run passed locally. No production deployment was made. WebGL output and physical Android acceptance remain unverified.
+
+
+## V46 camera direction handoff — 2026-12-03
+
+- Updated `scripts/build-integrated-beta.mjs`: special tracking and continuous push shots now derive the actor's screen travel direction from the episode samples and the actual selected camera view, then store it in same-group camera continuity and include it in per-shot QA metadata. An explicit `null` now clears a direction when the episode has no meaningful travel, instead of silently retaining stale direction.
+- Expected effect: the next episode's camera candidate ranking can use the immediately preceding walking/push shot's real screen direction, reducing wrong-way travel continuity after a special shot. This is a source-level expectation; no WebGL clip was viewed.
+- No tests, build, WebGL, Android check, deployment, production branch, or paid service was run/changed in this step.
