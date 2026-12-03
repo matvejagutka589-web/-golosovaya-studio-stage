@@ -636,6 +636,34 @@ function classifyShotMotive(why,move,shot,focus,hands,hasPartner){
  return 'calm-hold';
 }
 
+function stabilizeShotSequence(shots,span){
+ const total=Number.isFinite(span)?Math.max(.001,span):.001;
+ if(!Array.isArray(shots)||!shots.length)return [];
+ const priority=s=>s?.motive==='safe-fallback'?5:['establishing','action-track','gesture-emphasis','motivated-push','object-reveal'].includes(s?.motive)?4:['dialogue-reverse','reaction'].includes(s?.motive)?3:1;
+ let rows=shots.filter(s=>s&&Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.end>s.start).slice().sort((a,b)=>a.start-b.start||a.index-b.index);
+ if(!rows.length)return [];
+ let cursor=0;
+ rows=rows.map((s,i)=>{const end=Math.min(total,Math.max(cursor,s.end));const row={...s,start:cursor,end};cursor=end;return row;}).filter(s=>s.end>s.start);
+ if(!rows.length)return [];
+ rows[0].start=0;rows[rows.length-1].end=total;
+ const minCalm=Math.max(.62,Math.min(1.05,total*.28));
+ for(let i=0;i<rows.length;){
+  const cur=rows[i],dur=cur.end-cur.start;
+  if(i>0){
+   const prev=rows[i-1];
+   const same=prev.shot===cur.shot&&prev.focus===cur.focus&&prev.move===cur.move&&prev.motive===cur.motive;
+   if(same){prev.end=cur.end;rows.splice(i,1);continue;}
+  }
+  if(dur<minCalm&&priority(cur)<=1&&rows.length>1){
+   if(i>0){rows[i-1].end=cur.end;rows.splice(i,1);continue;}
+   rows[1].start=cur.start;rows.splice(0,1);continue;
+  }
+  i++;
+ }
+ if(rows.length){rows[0].start=0;for(let i=1;i<rows.length;i++)rows[i].start=rows[i-1].end;rows[rows.length-1].end=total;}
+ return rows.map((s,i)=>({...s,index:i}));
+}
+
 function computeDialogueAxis(subjects,actorIds,fallbackNormal=null){
  if(!Array.isArray(subjects)||subjects.length!==2||!Array.isArray(actorIds)||actorIds.length!==2||!actorIds[0]||!actorIds[1]||actorIds[0]===actorIds[1])return null;
  const pair=[[actorIds[0],subjects[0]],[actorIds[1],subjects[1]]].sort((x,y)=>String(x[0]).localeCompare(String(y[0])));
@@ -722,9 +750,10 @@ function planObjectReveal(subjects,targetObj,aspect,bounds,obstacles,axisState=n
 }
 
 function patchR2Camera(code){
- const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack,smootherstep,envContextPoints,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal].map(x=>x.toString()).join("\n\n");
+ code=replaceExact(code,"export function makeCineShots(span,mode,beat){","function makeCineShotsRaw(span,mode,beat){",'montage pacing raw planner');
+ const helper=[trackSubjects,trackHit,trackFrame,selectTrack,planTrack,smootherstep,envContextPoints,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,stabilizeShotSequence,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal].map(x=>x.toString()).join("\n\n");
  code=replaceExact(code,"import {emotionEvents} from './performance-v43.mjs';","import {emotionEvents} from './performance-v43.mjs';\nimport {actualSceneTarget} from './destination-v40.mjs';",'R2 montage imports');
- code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport {trackSubjects,trackFrame,planTrack,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
+ code=replaceExact(code,"export function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",helper+"\nexport function makeCineShots(span,mode,beat){return stabilizeShotSequence(makeCineShotsRaw(span,mode,beat),span,beat);}\nexport {trackSubjects,trackFrame,planTrack,establishingFrame,planEstablishing,gestureFrame,planGestureShot,pushFrame,planPushTrack,samplePushTrack,planMotivatedCut,classifyShotMotive,computeDialogueAxis,cameraAxisSide,resolveDialogueAxisState,axisPreferredAngle,planObjectReveal};\nexport function frameCineV22(T,w,local,span,beat,poseAt,cacheKey){",'R2 camera functions');
  const anchor="const key=JSON.stringify([cacheKey,span,camera.aspect,cameraMode,shot.index]);";
  const block=`${anchor}
  const actorIds=pilot.actors.map(a=>a.id);
