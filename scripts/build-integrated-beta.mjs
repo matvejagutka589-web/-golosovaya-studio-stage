@@ -123,7 +123,8 @@ export function fixtures(){
  const revWin={id:'office_window',kind:'window',center:[0,-3.06],y:1.7,normal:[0,1],width:3.2,halfDepth:0};
  const revOk=planObjectReveal([mkSubj(-1.5,-2.36,-.45,1.08)],revWin,9/16,bRoom,[]);
  ok(revOk&&revOk.accepted&&revOk.objectId==='office_window','Montage: object-reveal resolves when real object is loaded and clear');
- ok(planObjectReveal([mkSubj(-1.5,-2.36,-.45,1.08)],revWin,9/16,bRoom,[{min:[-3.8,0,-2.0],max:[3.8,3.0,3.2]}])===null,'Montage: blocked object-reveal returns null');
+// A full-width wall sits between the subject (z=-2.36) and the real window (z=-3.06). This fixture rejects every camera that would reveal the object through the wall.
+ ok(planObjectReveal([mkSubj(-1.5,-2.36,-.45,1.08)],revWin,9/16,bRoom,[{min:[-3.8,0,-2.92],max:[3.8,3.0,-2.78]}])===null,'Montage: blocked object-reveal returns null');
  return n;
 }
 const exec=(cmd,args,cwd,env=process.env)=>{
