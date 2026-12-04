@@ -716,8 +716,7 @@ function axisPreferredAngle(subjects,focus,axisState){
   if(side!==axisState.side)continue;
   const toward=(dx*ox+dz*oz)/on;
   const score=-Math.abs(toward-.35)*10-Math.abs(Math.abs(angle)-.38)*4;
-  if(score>bestScore){bestScor
-e=score;best=angle;}
+  if(score>bestScore){bestScore=score;best=angle;}
  }
  return best;
 }
