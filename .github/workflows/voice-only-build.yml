@@ -1,0 +1,44 @@
+name: Voice-only build verification
+
+on:
+  push:
+    branches:
+      - voice-only-build-ci-dec04
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-only-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run project tests
+        run: npm test
+
+      - name: Build and verify Cloudflare bundle (dry run only)
+        run: npm run cloudflare:check
+
+      - name: Save build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-only-cloudflare-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
