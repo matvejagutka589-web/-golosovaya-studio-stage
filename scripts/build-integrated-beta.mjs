@@ -492,7 +492,7 @@ function gestureFrame(subjects,c,aspect,bounds,obstacles){
  const target=[a.head[0],a.head[1]+c.targetDy,a.head[2]];
  const position=[target[0]+c.offset[0],target[1]+.22,target[2]+c.offset[1]];
  if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))return null;
- if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)||trackHit(position,objPos,o,.025)))return null;
+ if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)))return null;
  const sub=(x,y)=>x.map((v,i)=>v-y[i]),dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),norm=x=>{const n=Math.hypot(...x);return n>1e-8?x.map(v=>v/n):[0,0,0]},cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
  const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(c.fov*Math.PI/360);
  const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
@@ -738,7 +738,7 @@ function planObjectReveal(subjects,targetObj,aspect,bounds,obstacles,axisState=n
     const position=[target[0]+d[0]*dist,Math.max(1.35,a.head[1]-.05),target[2]+d[1]*dist];
     if(bounds&&position.some((v,i)=>v<bounds.min[i]+.18||v>bounds.max[i]-.18))continue;
     if(axisState?.axis&&subjects.length===2&&cameraAxisSide(axisState.axis,position)===-axisState.side)continue;
-    if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)))continue;
+    if(obstacles.some(o=>trackHit(position,position,o,.18)||trackHit(position,a.head,o,.025)||trackHit(position,objPos,o,.025)))continue;
     const forward=norm(sub(target,position)),right=norm(cross(forward,[0,1,0])),up=cross(right,forward),tan=Math.tan(fov*Math.PI/360);
     const face=dot(norm([a.front[0],0,a.front[2]]),norm([position[0]-a.head[0],0,position[2]-a.head[2]]));
     if(face<.36)continue;
