@@ -81,8 +81,7 @@ export function fixtures(){
  for(let i=0;i<=60;i++){
   const fr=samplePushTrack(pOk,sPush,i/60,9/16,bRoom,[]);
   ok(fr&&fr.accepted&&fr.extent<=.88,'Stage 4: push frame '+i+' valid');
-  f
-ovSet.add(fr.fov);
+  fovSet.add(fr.fov);
   const fDir=fr.target.map((v,k)=>v-fr.position[k]),fn=Math.hypot(...fDir),fNorm=fDir.map(v=>v/fn);
   if(prevP){
    maxPosStep=Math.max(maxPosStep,Math.hypot(...fr.position.map((v,k)=>v-prevP[k])));
