@@ -832,8 +832,7 @@ function patchR2Camera(code){
   if(w.r2Est?.key!==estKey||w.r2Est.beat!==beat){
    poseAt(shot.start+(shot.end-shot.start)*.5);
    const subjects=trackSubjects(T,pilot.actors),ctxPts=envContextPoints(T,env);
-   w.r2Est={key:estKey,beat,plan:planEstablishing(subjects,camera.aspect,bounds,obstacles,c
-txPts,beat?.cameraTurnSetup===true)};
+   w.r2Est={key:estKey,beat,plan:planEstablishing(subjects,camera.aspect,bounds,obstacles,ctxPts,beat?.cameraTurnSetup===true)};
   }
   const ep=w.r2Est.plan;
   if(ep){
