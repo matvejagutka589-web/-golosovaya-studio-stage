@@ -1079,7 +1079,7 @@ function updateCount() {
     }
     get('token-estimate').dataset.tokens=String(tokenEstimate*(config.quality==='hd'?3:1));
     const ownProvider=config.voices.length&&config.voices.every(voice=>voice?.custom&&!voice.publicId&&voice.cloud?.provider!=='hosted')&&config.quality!=='hd';
-    get('token-estimate').textContent=config.engine==='expressive'||ownProvider&&currentCloud().provider==='zonos3'?'На устройстве · без токенов':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов'+(!accountState().user?' · проба без карты':'');
+    get('token-estimate').textContent=config.engine==='expressive'||ownProvider&&currentCloud().provider==='zonos3'?'На устройстве · без токенов':ownProvider?'Свой провайдер · его тарифы':'≈ '+(tokenEstimate*(config.quality==='hd'?3:1)).toLocaleString('ru-RU')+' токенов';
     if (!words && !explicitPauses) return;
     const breaks = pieces.filter((piece,index) => index && piece.paragraph !== pieces[index-1].paragraph).length;
     const pauses = explicitPauses + breaks * config.gap / 1000;
