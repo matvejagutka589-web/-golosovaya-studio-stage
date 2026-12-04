@@ -1,0 +1,92 @@
+name: Deploy voice-only production
+
+on:
+  push:
+    branches:
+      - unified-cloudflare
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: golosovaya-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+        with:
+          ref: unified-cloudflare
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run project tests
+        run: npm test
+
+      - name: Build and verify Cloudflare bundle (dry run only)
+        run: npm run cloudflare:check
+
+      - name: Confirm voice-only shell is in the build
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          const html = await readFile('dist/client/index.html', 'utf8');
+          const css = await readFile('dist/client/voice-only-mode.css', 'utf8');
+          for (const [label, ok] of [
+            ['voice-only body class', /<body[^>]*class=["'][^"']*voice-only-mode/.test(html)],
+            ['voice-only stylesheet', html.includes('voice-only-mode.css')],
+            ['video navigation hidden', css.includes('[data-view="video"]')],
+            ['video workspace hidden', css.includes('#video-view')],
+          ]) {
+            if (!ok) throw new Error('Voice-only release check failed: ' + label);
+            console.log('PASS ' + label);
+          }
+          NODE
+
+      - name: Deploy production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub repository Actions secrets, then rerun this job."
+            exit 1
+          fi
+          npx wrangler deploy
+
+      - name: Verify the public voice-only page
+        run: |
+          node --input-type=module <<'NODE'
+          const url = 'https://golosovaya.matvejagutka589.workers.dev/?release-check=' + Date.now();
+          const response = await fetch(url, { cache: 'no-store' });
+          if (!response.ok) throw new Error('Public Worker returned HTTP ' + response.status);
+          const html = await response.text();
+          for (const [label, ok] of [
+            ['voice-only title', html.includes('Голосовая — студия озвучки текста')],
+            ['voice-only stylesheet', html.includes('voice-only-mode.css')],
+            ['voice-only body class', /<body[^>]*class=["'][^"']*voice-only-mode/.test(html)],
+          ]) {
+            if (!ok) throw new Error('Public release check failed: ' + label);
+            console.log('PASS ' + label);
+          }
+          const cssUrl = new URL('./voice-only-mode.css?release-check=' + Date.now(), url);
+          const cssResponse = await fetch(cssUrl, { cache: 'no-store' });
+          if (!cssResponse.ok) throw new Error('Voice-only stylesheet returned HTTP ' + cssResponse.status);
+          const css = await cssResponse.text();
+          if (!css.includes('[data-view="video"]') || !css.includes('#video-view')) {
+            throw new Error('Public stylesheet does not hide the video editor');
+          }
+          console.log('PASS public voice-only stylesheet');
+          NODE
