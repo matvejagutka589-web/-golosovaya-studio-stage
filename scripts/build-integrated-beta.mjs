@@ -275,8 +275,8 @@ function patchDirector(s,envObjectIndex){
 }
 
 function patchMovementContinuity(s){
- const old=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\\bwalk\\b|(?:^|[^а-яё])(?:ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал)(?![а-яё])/i.test(str)?'walk':null;`;
- const next=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\\bwalk\\b|(?:^|[^а-яё])(?:ш[её]л|шла|шли|ид[её]т|идут|пош[её]л|пошла|ходил|ходила|ходили|прогуливал|шага(?:ет|ют|л|ла|ли)|продолжа(?:ет|ют|л|ла|ли)\\s+идти|дела(?:ет|ют|л|ла|ли)\\s+(?:ещ[её]\\s+)?(?:несколько\\s+)?шаг(?:а|ов))(?![а-яё])/i.test(str)?'walk':null;`;
+ const old=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|(?:^|[^а-яё])(?:ш[её]л|шла|ид[её]т|пош[её]л|ходил|прогуливал)(?![а-яё])/i.test(str)?'walk':null;`;
+ const next=String.raw` const movement=/побежал|бежал|убежал|погон|преслед/i.test(str)?'run':/\bwalk\b|(?:^|[^а-яё])(?:ш[её]л|шла|шли|ид[её]т|идут|пош[её]л|пошла|ходил|ходила|ходили|прогуливал|шага(?:ет|ют|л|ла|ли)|продолжа(?:ет|ют|л|ла|ли)\s+идти|дела(?:ет|ют|л|ла|ли)\s+(?:ещ[её]\s+)?(?:несколько\s+)?шаг(?:а|ов))(?![а-яё])/i.test(str)?'walk':null;`;
  return replaceExact(s,old,next,'continued walking verbs');
 }
 
