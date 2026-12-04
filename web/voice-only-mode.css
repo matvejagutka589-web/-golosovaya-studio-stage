@@ -1,0 +1,21 @@
+/* Temporary voice-first interface mode. Video runtime stays intact for a later return. */
+body.voice-only-mode .hero { grid-template-columns: 1fr; }
+body.voice-only-mode .hero-product,
+body.voice-only-mode .showcase,
+body.voice-only-mode [data-flow-step="video"],
+body.voice-only-mode [data-flow-step="export"],
+body.voice-only-mode [data-view="video"],
+body.voice-only-mode #video-view,
+body.voice-only-mode .subtitle-tools,
+body.voice-only-mode #create-video,
+body.voice-only-mode #video-bridge-status,
+body.voice-only-mode #video-transfer-status,
+body.voice-only-mode #video-bridge-retry,
+body.voice-only-mode #video-status,
+body.voice-only-mode .video-only,
+body.voice-only-mode .project-video-card,
+body.voice-only-mode #download-video,
+body.voice-only-mode #cancel-video,
+body.voice-only-mode #video-background,
+body.voice-only-mode #video-import,
+body.voice-only-mode .legacy-video-switch { display: none !important; }
