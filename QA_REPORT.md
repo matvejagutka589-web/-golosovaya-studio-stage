@@ -1,5 +1,18 @@
 # QA report
 
+## 2026-12-06 — Flame voice-first visual refresh
+
+| Check | Status | Result |
+| --- | --- | --- |
+| `npm test` | PASS | Full repository suite passed after the final UI changes. |
+| `npm run cloudflare:check` | PASS | Tests, stable build and Wrangler dry-run passed; 365 static files, 286.83 KiB upload. |
+| Brand contrast | PASS | `#FE5101` on `#090909`: 6.06:1; `#F5F3F0` on `#171719`: 16.16:1; muted `#AAA6A1` on `#171719`: 7.40:1. |
+| Static UI review | PASS | CSS braces balanced; old lime/blue/violet brand accents removed; chroma-key green remains available for its editing function. |
+| Browser UI smoke | BLOCKED | The local Playwright run could not start: `/usr/bin/chromium` points to missing `/usr/lib/chromium/chromium`. Desktop/mobile rendering remains NOT TESTED in this environment. |
+
+Candidate is on `codex/flame-voice-motion`; it has not been merged or deployed.
+
+
 ## V46 production promotion — owner approved
 
 - Owner explicitly requested the existing production domain, without separate QA resources. Source candidate `37e69802cd2ae3fb0dc945a30cf1b884e609b0f5` passed the intended Cloudflare preview build `01e29468`. Production source rollback anchor `9a84d0ea5170bc8505ad131cf24ee4c42e1dca7d` is retained. This is the prior branch head, not a verified live deployment ID.
