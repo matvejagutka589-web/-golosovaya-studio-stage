@@ -8,6 +8,7 @@
 - Updated the canvas waveform to read its accent RGB value from the theme token. No new runtime assets, dependencies, API changes or billing changes.
 - Browser review then removed mobile overlays on the text field, neutralized residual green-tinted helper colors, and replaced a glyph that rendered as a box on compact displays.
 - Updated browser smoke to exercise the voice-first flow at desktop, 393px and 320px widths, including reduced-motion behavior.
+- Promoted as PR #3 (commit `fb088930`); the production deploy workflow and live page check passed. The raw CDN asset-byte hash comparison remains unverified.
 
 
 ## V46 production promotion — owner approved

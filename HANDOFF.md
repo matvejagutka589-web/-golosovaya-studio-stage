@@ -1,12 +1,13 @@
 # Handoff
 
-## 2026-12-06 — Flame voice-first refresh candidate
+## 2026-12-06 — Flame voice-first production release
 
-- Branch: `codex/flame-voice-motion`, based on `unified-cloudflare`; PR #3.
-- The active root `web/` shell uses near-black, soft-white and flame-orange with a CSS waveform and existing canvas signal. The video-only controls remain hidden in the current voice flow.
-- Independent browser review found mobile navigation covering the script field, an action row constrained by the editor card's blur, residual green-tinted text, and a diagonal arrow glyph that rendered as a box. These are fixed; navigation and generation controls now stay in document flow on small screens.
-- `npm test`, `npm run cloudflare:check`, and `npm run test:browser` PASS. Browser smoke covered desktop 1440px, Android emulation 393px, and compact 320px; no horizontal overflow, text counting works, reduced motion disables the animation, and there are no page errors.
-- The local browser could not load Google Fonts and the local `/api/events` endpoint returned 403; system font fallback worked and no first-party UI assets failed. Production health/hash/browser checks still need to run after promotion.
+- PR #3 was squash-merged to `unified-cloudflare` as `fb088930e656b84d8f8dacde4615d95aa62ddd46`.
+- The “Deploy voice-only production” workflow (run 12) completed successfully.
+- Production root verified at `https://golosovaya.matvejagutka589.workers.dev/?release=fb088930`: new headline, voice-first editor, selected voice control and five voice choices are present.
+- `/api/health` returned HTTP 200 with `status=beta`. Paid sales remain closed; no backend, auth or billing settings changed.
+- Independent local browser smoke passed at 1440px, 393px Android emulation and 320px compact width. The animated wave is disabled under reduced-motion; text counter and mobile layout passed.
+- Raw production asset-byte hash comparison remains BLOCKED: the browser platform rejected direct navigation to `/workspace.css`, and rendered page text is not a faithful source for a byte hash. Do not mark the asset hash check PASS until it can be read from an authorized response.
 - No backend, auth, billing, runtime assets or paid services changed.
 
 ## V46 production promotion — owner approved

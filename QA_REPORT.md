@@ -1,17 +1,19 @@
 # QA report
 
-## 2026-12-06 — Flame voice-first visual refresh
+## 2026-12-06 — Flame voice-first production release
 
 | Check | Status | Result |
 | --- | --- | --- |
 | `npm test` | PASS | Full repository suite passed after the voice UI and mobile refinements. |
 | `npm run cloudflare:check` | PASS | Full suite, static build and Wrangler dry-run passed; 365 static files, 286.83 KiB upload. |
 | Brand contrast | PASS | `#FE5101` on `#090909`: 6.06:1; `#F5F3F0` on `#171719`: 16.16:1; muted `#AAA6A1` on `#171719`: 7.40:1. |
-| Static UI review | PASS | The active shell uses black, soft white and orange; residual green-tinted text and backgrounds are neutralized. Chroma-key green remains available for editing. |
-| `npm run test:browser` | PASS | Local preview tested at desktop 1440px, Android emulation 393px and compact 320px. No horizontal overflow; hero, animated waveform, voice list and CTA render; text counter updates; mobile navigation/actions do not cover the text field. |
-| Reduced motion | PASS | Wave and glow stop when `prefers-reduced-motion` is enabled. |
-| Local browser notes | INFO | The network blocked Google Fonts, so the system-font fallback was used. The local-only `/api/events` endpoint returns 403. Neither produced a page error or failed first-party UI asset. |
-| Production health, asset hashes and browser smoke | PENDING | Run after promotion; the production site has not been changed by this candidate yet. |
+| Local browser smoke | PASS | Local preview tested at desktop 1440px, Android emulation 393px and compact 320px. No horizontal overflow; hero, animated waveform, voice list and CTA render; text counter updates; mobile navigation/actions do not cover the text field. Reduced-motion behavior PASS. |
+| Production deploy workflow | PASS | PR #3 merged as `fb088930e656b84d8f8dacde4615d95aa62ddd46`; GitHub Actions run 12, “Deploy voice-only production”, completed successfully. |
+| Live production root | PASS | The cache-busted root page `https://golosovaya.matvejagutka589.workers.dev/?release=fb088930` shows the new hero and active voice-first editor with five voice options. |
+| Production `/api/health` | PASS | HTTP 200, `status=beta`. Sales remain closed and the readiness checks remain false, as configured for early access. |
+| Production raw asset hash comparison | BLOCKED | Browser policy blocked direct access to `/workspace.css`; the rendered CSS text view is not byte-faithful, so no production raw-response hash is claimed. |
+
+The browser smoke used a system Chromium package from npm in the local test environment. Google Fonts was unavailable there and fell back to system fonts; local-only telemetry returned 403. Neither caused page errors or failed first-party UI assets.
 
 ## V46 production promotion — owner approved
 
