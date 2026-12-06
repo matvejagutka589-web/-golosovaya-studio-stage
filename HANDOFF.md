@@ -1,5 +1,14 @@
 # Handoff
 
+## 2026-12-06 — Аудит UX, кандидат
+
+- Ветка-кандидат: `codex/audit-ux-fixes`, основана на актуальной `unified-cloudflare`.
+- Исправлены устаревший результат после редактирования текста, режим шаблона диалога, предпросмотр A/B, очистка очереди, согласие на Whisper по умолчанию, пустой стартовый каталог и текст onboarding.
+- `npm test` и `npm run cloudflare:check` PASS на локальной рабочей копии; 365 статических файлов, 286.83 KiB dry-run.
+- `npm run test:browser` BLOCKED: отсутствует исполняемый Chromium. Не считать локальный браузерный smoke пройденным; выполнить ручную проверку production UI после слияния.
+- Платёжный код не изменён. Производственный деплой и live UI ещё не подтверждены.
+
+
 ## 2026-12-06 — Flame voice-first production release
 
 - PR #3 was squash-merged to `unified-cloudflare` as `fb088930e656b84d8f8dacde4615d95aa62ddd46`.
