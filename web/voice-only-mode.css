@@ -22,3 +22,23 @@ body.voice-only-mode #video-background,
 body.voice-only-mode #video-import,
 body.voice-only-mode .legacy-video-switch { display: none !important; }
 
+
+/* Keep the voice editor usable on small screens: navigation and actions stay in flow. */
+@media (max-width:760px) {
+  body.voice-only-mode { padding-bottom:28px; }
+  body.voice-only-mode .work-nav {
+    position:static;
+    left:auto;
+    right:auto;
+    bottom:auto;
+    z-index:auto;
+  }
+  body.voice-only-mode .editor .generate-row {
+    position:static;
+    left:auto;
+    right:auto;
+    bottom:auto;
+    z-index:auto;
+    backdrop-filter:none;
+  }
+}
