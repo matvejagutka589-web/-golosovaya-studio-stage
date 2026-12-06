@@ -78,6 +78,7 @@ let previewUrl;
 let previewController;
 let busy = false;
 let take;
+let resultStale = false;
 let fileUrl;
 let activePreview;
 let view = 'editor';
@@ -100,6 +101,19 @@ const brief = [
   'Тогда проводник посмотрел в окно. На платформе стоял человек в такой же форме и держал в руке вторую половину того самого билета. Через стекло было видно лицо. [pause] Это был он сам.'
 ];
 
+function setResultStale(value) {
+  resultStale = Boolean(value && take);
+  const notice = get('result-stale-note');
+  notice.hidden = !resultStale;
+  const wav = get('download');
+  wav.setAttribute('aria-disabled',String(resultStale || mastering));
+  if (resultStale || mastering) wav.removeAttribute('href');
+  else if (fileUrl) wav.href = fileUrl;
+  get('download-mp3').disabled = resultStale || mastering || encodingMp3;
+  get('download-zip').disabled = resultStale || mastering || exporting;
+  get('download-srt').disabled = resultStale;
+}
+
 const additionalTemplates = {
   dialogue: '[A] Ты слышал, как остановились часы?\n[B] [calm] Они не остановились. Это поезд больше не идёт.\n[A] [pause] Тогда почему за окном всё ещё движутся огни?',
   recap: 'Всё началось с маленькой детали, которую никто не заметил.\n[calm] Чтобы понять, почему это произошло, вернёмся к тому, что знали очевидцы.\n[pause] А вот здесь версии расходятся. Посмотрим, что подтверждают документы, и что осталось только в воспоминаниях.',
@@ -116,6 +130,8 @@ for (const button of document.querySelectorAll('[data-project-template]')) {
   button.addEventListener('click', () => {
     const value = projectTemplates[button.dataset.projectTemplate];
     if (!value) return;
+    get('dialogue').checked = button.dataset.projectTemplate === 'dialogue';
+    updateMode();
     script.value = value;
     editedSinceLoad = true;
     script.dispatchEvent(new Event('input',{bubbles:true}));
@@ -441,10 +457,10 @@ function mergedTrack(take) {
 
 function toggleMastering(value) {
   mastering = value;
-  get('download-mp3').disabled = value || encodingMp3;
-  get('download-zip').disabled = value || exporting;
-  get('download').setAttribute('aria-disabled',String(value));
-  if (value) get('download').removeAttribute('href');
+  get('download-mp3').disabled = value || encodingMp3 || resultStale;
+  get('download-zip').disabled = value || exporting || resultStale;
+  get('download').setAttribute('aria-disabled',String(value || resultStale));
+  if (value || resultStale) get('download').removeAttribute('href');
   get('master-status').textContent = value ? 'Применяем мастеринг…' : '';
 }
 
@@ -452,6 +468,7 @@ function updateTrack() {
   const raw = mergedTrack(take);
   const revision = ++renderRevision;
   const active = take;
+  setResultStale(script.value.trim() !== active.script.trim());
   const preset = active.master || 'none';
   get('track-voice-gain').value=String(active.voiceGain??1);get('track-voice-gain-value').textContent=Math.round((active.voiceGain??1)*100)+'%';
   get('master-preset').value = preset;
@@ -535,6 +552,7 @@ function clearTrack() {
   renderRevision++;
   toggleMastering(false);
   take = undefined;
+  setResultStale(false);
   get('reset-fit').hidden=true;get('fit-status').textContent='';get('last-generation-cost').textContent='';
   for (const url of fragmentUrls) URL.revokeObjectURL(url);
   fragmentUrls = [];
@@ -858,10 +876,20 @@ async function generateTrack(resume = false) {
   countEvent('start');
   player.pause();
   stopPreview();
+  const generationStartedAt = Date.now();
+  let generationPart = 'Подготовка озвучки';
+  const showGenerationElapsed = () => {
+    const elapsed = Math.floor((Date.now() - generationStartedAt) / 1000);
+    const minutes = String(Math.floor(elapsed / 60)).padStart(2,'0');
+    const seconds = String(elapsed % 60).padStart(2,'0');
+    get('generation-step').textContent = generationPart + ' · прошло ' + minutes + ':' + seconds + ' · ожидание зависит от длины текста и очереди';
+  };
+  const generationTimer = setInterval(showGenerationElapsed,1000);
   try {
     for (let index = parts.length; index < pieces.length; index++) {
       const part = pieces[index];
-      get('generation-step').textContent = 'Фрагмент ' + (index + 1) + ' из ' + pieces.length;
+      generationPart = 'Фрагмент ' + (index + 1) + ' из ' + pieces.length;
+      showGenerationElapsed();
       get('generation-step').hidden = false;
       indicate('Готовим озвучку…');
       const audio = await makeSpeech(part.text,part.voice,config,indicate,reserves);
@@ -898,6 +926,7 @@ async function generateTrack(resume = false) {
     generationError(error,config);
     return null;
   } finally {
+    clearInterval(generationTimer);
     get('generation-step').hidden = true;
     setBusy(false);
     refreshAccount().then(state=>{if(ownerBefore&&state.user?.id===ownerBefore&&balanceBefore?.period===state.balance?.period){const spent=Math.max(0,state.balance.used-balanceBefore.used);get('last-generation-cost').textContent='Списано / зарезервировано за этот запуск: '+spent.toLocaleString('ru-RU')+' токенов. Готовые части сохраняются; неудачные запросы возвращаются на баланс.';}}).catch(()=>{});
@@ -1566,7 +1595,7 @@ player.addEventListener('play',() => {
   for (const audio of fragmentList.querySelectorAll('audio')) audio.pause();
 });
 get('editor').addEventListener('input',() => { editedSinceLoad = true; });
-script.addEventListener('input',() => { refreshParagraphs();updateCount(); saveDraft(); });
+script.addEventListener('input',() => { refreshParagraphs();updateCount();setResultStale(script.value.trim() !== (take?.script || '').trim()); saveDraft(); });
 dictionary.addEventListener('input',saveDraft);
 script.addEventListener('keydown',event => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -1650,12 +1679,12 @@ get('listen-demo').addEventListener('click',async event => {
     get('demo-status').hidden = false;
   }
 });
-get('download').addEventListener('click',() => { if (take) countEvent('download'); });
+get('download').addEventListener('click',event => { if (resultStale) { event.preventDefault(); return; } if (take) countEvent('download'); });
 get('download-srt').addEventListener('click',() => {
-  if (take) downloadFile(makeSubtitles(take),'golosovaya.srt');
+  if (take && !resultStale) downloadFile(makeSubtitles(take),'golosovaya.srt');
 });
 get('download-zip').addEventListener('click',async event => {
-  if (!take || exporting || mastering) return;
+  if (!take || resultStale || exporting || mastering) return;
   const button = event.currentTarget;
   const active = take;
   const snapshot = {...active,parts:active.parts.map(part => ({...part}))};
@@ -1670,13 +1699,13 @@ get('download-zip').addEventListener('click',async event => {
     if (take === active) montageStatus('Не удалось собрать ZIP. Попробуй экспортировать файлы по отдельности.');
   } finally {
     exporting = false;
-    button.disabled = mastering;
+    button.disabled = mastering || resultStale;
   }
 });
 
 get('download-mp3').addEventListener('click', () => {
   const button = get('download-mp3');
-  if (!take || button.disabled || mastering) return;
+  if (!take || resultStale || button.disabled || mastering) return;
   encodingMp3 = true;
   button.disabled = true;
   button.textContent = 'MP3…';
@@ -1687,7 +1716,7 @@ get('download-mp3').addEventListener('click', () => {
     clearTimeout(timeout);
     encoder.terminate();
     encodingMp3 = false;
-    button.disabled = mastering;
+    button.disabled = mastering || resultStale;
     button.textContent = 'MP3 ↓';
     if (!blob?.size) {
       indicate('Не удалось подготовить MP3. Дорожка доступна в WAV.', undefined, true);
