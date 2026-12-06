@@ -619,3 +619,34 @@ body[data-view=admin] .hero{display:none}
 .google-auth-button span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;color:#4285f4;font:700 15px Arial,sans-serif}#legacy-link{margin-top:20px;padding-top:18px;border-top:1px solid #ffffff14}#legacy-link>summary{cursor:pointer;color:#cbdcc1;font-size:13px}#legacy-link-form{margin-top:16px}#legacy-link-form .outline-button{width:100%;justify-content:center}#auth-dialog .section-status{line-height:1.55}
 .waitlist-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.waitlist-head h3{margin-top:0}.waitlist-head p{color:#aeb9a8;font-size:14px;line-height:1.5}.waitlist-head .outline-button{width:auto;display:inline-flex;align-items:center;text-decoration:none}.waitlist-summary{padding:16px 0;color:#caff85;font-size:15px;font-weight:600}.waitlist-inbox{display:grid;gap:9px}.waitlist-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff05}.waitlist-row>div{display:grid;gap:5px;min-width:0}.waitlist-row strong{font-size:14px;overflow-wrap:anywhere}.waitlist-row span{font-size:13px;color:#b6c3ae;overflow-wrap:anywhere}.waitlist-row button{font-size:13px;min-height:40px;white-space:nowrap}#waitlist-admin-status{font-size:13px;color:#b6c3ae;line-height:1.5}@media(max-width:620px){.waitlist-row{align-items:stretch;flex-direction:column}.waitlist-row button{align-self:flex-start}}
 .admin-intro{padding-bottom:20px}.admin-period{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}.admin-period label{font-size:14px;color:#b8c7af}.admin-period select{min-width:180px}.admin-period button{min-height:44px}.admin-grid .card small{display:block;color:#aab9a2;font-size:13px;line-height:1.5;margin-top:8px}.admin-campaign-card p,.admin-sources~p{font-size:14px;line-height:1.6;color:#aebca7}.admin-campaign-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:16px 0}.admin-campaign-controls label{display:grid;gap:7px;min-width:min(100%,240px);font-size:14px}.admin-campaign-controls input{width:100%}.admin-campaign-controls button{min-height:44px}#admin-campaign-link{width:100%;font-size:13px;color:#caff85;overflow-wrap:anywhere}#admin-campaign-status{font-size:13px;color:#bacead}.admin-sources{display:grid;gap:10px;margin-top:18px}.admin-source-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid #ffffff18;border-radius:12px;padding:13px 16px;background:#ffffff05;font-size:14px}.admin-source-row span{color:#b4c4a9}.admin-technical{border:1px solid #ffffff16;border-radius:16px;padding:16px;margin:16px 0;background:#ffffff04}.admin-technical>summary{cursor:pointer;color:#e1efd8;font-size:16px;font-weight:600}.admin-technical>summary span{color:#9fae99;font-size:13px;font-weight:400;margin-left:10px}.admin-technical .card{margin-top:16px;padding:20px}.admin-technical .card p{font-size:13px;line-height:1.6}@media(max-width:620px){.admin-period select{min-width:0;flex:1}.admin-period button{flex:1}.admin-campaign-controls label,.admin-campaign-controls button{width:100%}.admin-source-row{flex-direction:column}.admin-technical>summary span{display:block;margin:6px 0 0}.admin-grid .card small{font-size:12px}}
+
+
+/* Тёмные стили для полей Поиск и Папка в разделе «Проекты» */
+.select-label input {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  padding: 7px 2px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.select-label select option,
+.library-search select option {
+  background: #202721;
+  color: var(--text);
+}
+
+/* Убираем конфликт фокуса/ховера с активным состоянием вкладок */
+.work-nav button:focus:not(:focus-visible),
+.library-tabs button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.library-tabs button[aria-pressed="false"] {
+  background: #202721;
+  border-color: var(--line);
+}
