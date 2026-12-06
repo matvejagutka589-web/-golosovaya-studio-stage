@@ -1778,11 +1778,12 @@ function drawSignal() {
   canvas.height = height * ratio;
   const ctx = canvas.getContext('2d');
   ctx.scale(ratio, ratio);
+  const accentRgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '254,81,1';
   const center = height / 2;
   for (let x = 0; x < width; x += 9) {
     for (let y = 0; y < height; y += 9) {
       const fade = Math.max(0, 1 - Math.hypot((x - width / 2) / (width * .69), (y - center) / (height * .62)));
-      ctx.fillStyle = 'rgba(184,215,157,' + fade * .22 + ')';
+      ctx.fillStyle = 'rgba(' + accentRgb + ',' + fade * .15 + ')';
       ctx.fillRect(x, y, 1, 1);
     }
   }
@@ -1793,8 +1794,7 @@ function drawSignal() {
     const envelope = Math.exp(-Math.pow((t - .48) * 2.55, 2)) * Math.sin(Math.PI * t);
     const wave = Math.abs(Math.sin(t * 47) * .47 + Math.sin(t * 103) * .32 + Math.sin(t * 181) * .21);
     const amplitude = (wave * .93 + .07) * envelope * height * .68;
-    const color = t < .48 ? '211,250,137,' : '202,184,253,';
-    ctx.strokeStyle = 'rgba(' + color + (.25 + envelope * .70) + ')';
+    ctx.strokeStyle = 'rgba(' + accentRgb + ',' + (.22 + envelope * .62) + ')';
     ctx.beginPath();
     ctx.moveTo(x, center - amplitude * .55);
     ctx.lineTo(x, center + amplitude * .55);
@@ -1863,3 +1863,4 @@ get('split-phrases').addEventListener('click',()=>{if(!take||busy)return;const p
 powerTools=initializePowerStudio({draft:editorDraft,take:()=>take,voice:()=>selectedVoices(get('engine').value)[0],busy:()=>busy,changed:storeCurrent,cancel:stopTask,cloudSettings:()=>get('editor-cloud-settings').click(),restore(state){clearTrack();applyDraft(state.draft);if(state.take){take=state.take;selectedMusic=take.music;updateTrack();showFragments();storeCurrent();}saveDraft();},async preview(text,report){const voice=selectedVoices(get('engine').value)[0];if(!voice)throw new Error('Выбери голос.');const owner=accountState().user?.id||'guest';setBusy(true);player.pause();stopPreview();try{const audio=await makeSpeech(text,voice,{...readConfiguration(),generationBatch:crypto.randomUUID()},report);if(owner!==(accountState().user?.id||'guest'))throw new Error('Аккаунт изменился.');return makeWav(audio);}finally{setBusy(false);refreshAccount().catch(()=>{});}}});
 
 get('track-voice-gain').addEventListener('change',()=>{if(!take||busy)return;take.voiceGain=Number(get('track-voice-gain').value);updateTrack();storeCurrent();});
+
