@@ -4,14 +4,14 @@
 
 | Check | Status | Result |
 | --- | --- | --- |
-| `npm test` | PASS | Full repository suite passed after the final UI changes. |
-| `npm run cloudflare:check` | PASS | Tests, stable build and Wrangler dry-run passed; 365 static files, 286.83 KiB upload. |
+| `npm test` | PASS | Full repository suite passed after the voice UI and mobile refinements. |
+| `npm run cloudflare:check` | PASS | Full suite, static build and Wrangler dry-run passed; 365 static files, 286.83 KiB upload. |
 | Brand contrast | PASS | `#FE5101` on `#090909`: 6.06:1; `#F5F3F0` on `#171719`: 16.16:1; muted `#AAA6A1` on `#171719`: 7.40:1. |
-| Static UI review | PASS | CSS braces balanced; old lime/blue/violet brand accents removed; chroma-key green remains available for its editing function. |
-| Browser UI smoke | BLOCKED | The local Playwright run could not start: `/usr/bin/chromium` points to missing `/usr/lib/chromium/chromium`. Desktop/mobile rendering remains NOT TESTED in this environment. |
-
-Candidate is on `codex/flame-voice-motion`; it has not been merged or deployed.
-
+| Static UI review | PASS | The active shell uses black, soft white and orange; residual green-tinted text and backgrounds are neutralized. Chroma-key green remains available for editing. |
+| `npm run test:browser` | PASS | Local preview tested at desktop 1440px, Android emulation 393px and compact 320px. No horizontal overflow; hero, animated waveform, voice list and CTA render; text counter updates; mobile navigation/actions do not cover the text field. |
+| Reduced motion | PASS | Wave and glow stop when `prefers-reduced-motion` is enabled. |
+| Local browser notes | INFO | The network blocked Google Fonts, so the system-font fallback was used. The local-only `/api/events` endpoint returns 403. Neither produced a page error or failed first-party UI asset. |
+| Production health, asset hashes and browser smoke | PENDING | Run after promotion; the production site has not been changed by this candidate yet. |
 
 ## V46 production promotion — owner approved
 
