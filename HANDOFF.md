@@ -2,12 +2,12 @@
 
 ## 2026-12-06 — Flame voice-first refresh candidate
 
-- Branch: `codex/flame-voice-motion`, based on `unified-cloudflare`.
-- Updated the active root `web/` shell, not the separate embedded V46 renderer. The voice-only mode remains in place; video demos and video controls were not re-enabled.
-- The hero now pairs a bold script-to-voice message with a CSS waveform and existing canvas signal. The interface uses near-black surfaces, soft-white text and flame-orange actions. Reduced-motion and narrow-screen rules are included.
-- `npm test` and `npm run cloudflare:check` PASS. Browser smoke is BLOCKED by the missing Chromium binary, so production visual acceptance is still outstanding.
-- Do not merge or publish until the desktop and mobile UI smoke can run in a browser-enabled environment. No backend, auth, billing or assets changed.
-
+- Branch: `codex/flame-voice-motion`, based on `unified-cloudflare`; PR #3.
+- The active root `web/` shell uses near-black, soft-white and flame-orange with a CSS waveform and existing canvas signal. The video-only controls remain hidden in the current voice flow.
+- Independent browser review found mobile navigation covering the script field, an action row constrained by the editor card's blur, residual green-tinted text, and a diagonal arrow glyph that rendered as a box. These are fixed; navigation and generation controls now stay in document flow on small screens.
+- `npm test`, `npm run cloudflare:check`, and `npm run test:browser` PASS. Browser smoke covered desktop 1440px, Android emulation 393px, and compact 320px; no horizontal overflow, text counting works, reduced motion disables the animation, and there are no page errors.
+- The local browser could not load Google Fonts and the local `/api/events` endpoint returned 403; system font fallback worked and no first-party UI assets failed. Production health/hash/browser checks still need to run after promotion.
+- No backend, auth, billing, runtime assets or paid services changed.
 
 ## V46 production promotion — owner approved
 
