@@ -1,6 +1,8 @@
 /* Temporary voice-first interface mode. Video runtime stays intact for a later return. */
-body.voice-only-mode .hero { grid-template-columns: 1fr; }
-body.voice-only-mode .hero-product,
+body.voice-only-mode .hero { grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr); }
+body.voice-only-mode .hero .voice-visual { display:block; }
+body.voice-only-mode .hero-product-video,
+body.voice-only-mode .hero-product-play,
 body.voice-only-mode .showcase,
 body.voice-only-mode [data-flow-step="video"],
 body.voice-only-mode [data-flow-step="export"],
@@ -19,3 +21,4 @@ body.voice-only-mode #cancel-video,
 body.voice-only-mode #video-background,
 body.voice-only-mode #video-import,
 body.voice-only-mode .legacy-video-switch { display: none !important; }
+
