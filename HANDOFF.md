@@ -1,5 +1,14 @@
 # Handoff
 
+## 2026-12-06 — Flame voice-first refresh candidate
+
+- Branch: `codex/flame-voice-motion`, based on `unified-cloudflare`.
+- Updated the active root `web/` shell, not the separate embedded V46 renderer. The voice-only mode remains in place; video demos and video controls were not re-enabled.
+- The hero now pairs a bold script-to-voice message with a CSS waveform and existing canvas signal. The interface uses near-black surfaces, soft-white text and flame-orange actions. Reduced-motion and narrow-screen rules are included.
+- `npm test` and `npm run cloudflare:check` PASS. Browser smoke is BLOCKED by the missing Chromium binary, so production visual acceptance is still outstanding.
+- Do not merge or publish until the desktop and mobile UI smoke can run in a browser-enabled environment. No backend, auth, billing or assets changed.
+
+
 ## V46 production promotion — owner approved
 
 - Owner explicitly requested the existing production domain, without separate QA resources. Source candidate `37e69802cd2ae3fb0dc945a30cf1b884e609b0f5` passed the intended Cloudflare preview build `01e29468`. Production source rollback anchor `9a84d0ea5170bc8505ad131cf24ee4c42e1dca7d` is retained. This is the prior branch head, not a verified live deployment ID.
