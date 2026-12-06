@@ -1,5 +1,14 @@
 # Handoff
 
+## 2026-12-06 — Flame voice-first refresh candidate
+
+- Branch: `codex/flame-voice-motion`, based on `unified-cloudflare`; PR #3.
+- The active root `web/` shell uses near-black, soft-white and flame-orange with a CSS waveform and existing canvas signal. The video-only controls remain hidden in the current voice flow.
+- Independent browser review found mobile navigation covering the script field, an action row constrained by the editor card's blur, residual green-tinted text, and a diagonal arrow glyph that rendered as a box. These are fixed; navigation and generation controls now stay in document flow on small screens.
+- `npm test`, `npm run cloudflare:check`, and `npm run test:browser` PASS. Browser smoke covered desktop 1440px, Android emulation 393px, and compact 320px; no horizontal overflow, text counting works, reduced motion disables the animation, and there are no page errors.
+- The local browser could not load Google Fonts and the local `/api/events` endpoint returned 403; system font fallback worked and no first-party UI assets failed. Production health/hash/browser checks still need to run after promotion.
+- No backend, auth, billing, runtime assets or paid services changed.
+
 ## V46 production promotion — owner approved
 
 - Owner explicitly requested the existing production domain, without separate QA resources. Source candidate `37e69802cd2ae3fb0dc945a30cf1b884e609b0f5` passed the intended Cloudflare preview build `01e29468`. Production source rollback anchor `9a84d0ea5170bc8505ad131cf24ee4c42e1dca7d` is retained. This is the prior branch head, not a verified live deployment ID.
