@@ -1,5 +1,15 @@
 # QA report
 
+## 2026-12-06 — Исправления по аудиту UX
+
+| Проверка | Статус | Результат |
+| --- | --- | --- |
+| `npm test` | PASS | Полный набор тестов прошёл на рабочей копии с актуальными UI-файлами ветки. |
+| `npm run cloudflare:check` | PASS | Сборка и Wrangler dry-run прошли; 365 статических файлов, 286.83 KiB upload. |
+| `npm run test:browser` | BLOCKED | В среде нет целевого Chromium: системный запускатель ссылается на отсутствующий `/usr/lib/chromium/chromium`. Автоматический браузерный smoke для этих правок не подтверждён. |
+| Платёжные изменения | NOT TESTED | По запросу владельца платёжный код не менялся. |
+
+
 ## 2026-12-06 — Flame voice-first production release
 
 | Check | Status | Result |
