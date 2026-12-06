@@ -652,3 +652,6 @@ body[data-view=admin] .hero{display:none}
   border-color: var(--line);
 }
 
+
+
+.result-stale-note{margin:0 0 12px;padding:12px;border:1px solid #fe510166;border-radius:10px;background:#fe51010c;color:#ffd2bd;font-size:13px;line-height:1.5}.file-link:disabled{opacity:.45;cursor:not-allowed}

@@ -1,6 +1,6 @@
 import {api,accountState} from './account.js';
 const get=id=>document.getElementById(id);
-const steps=[['Напиши историю','Один абзац — одна сцена. Начни с двух-трёх коротких предложений.','script'],['Выбери характер','Послушай демо или назначь разных дикторов абзацам.','voice-quick'],['Озвучь и скачай','Готовую дорожку можно скачать в WAV/MP3, а видео с субтитрами — в MP4.','generate']];
+const steps=[['Напиши историю','Один абзац — одна сцена. Начни с двух-трёх коротких предложений.','script'],['Выбери характер','Послушай демо или назначь разных дикторов абзацам.','voice-quick'],['Озвучь и скачай','Проверь результат и скачай WAV или MP3. Субтитры SRT и комплект для монтажа доступны в разделе «Обработка, субтитры и экспорт».','generate']];
 export function initializeReleaseUi(editor){
  try{get('onboarding-tip').hidden=localStorage.getItem('golos-onboarding-v1')==='done';}catch{}
  let step=0;function show(){const [title,text,target]=steps[step];get('onboarding-title').textContent=(step+1)+' / 3 · '+title;get('onboarding-text').textContent=text;get('onboarding-next').textContent=step===2?'Начать историю':'Дальше';get('onboarding-dialog').showModal();get('onboarding-dialog').dataset.target=target;}

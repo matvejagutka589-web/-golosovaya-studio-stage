@@ -34,7 +34,7 @@ try {
   favorites = Array.isArray(favorites) ? [...new Set(favorites.map(canonicalVoiceId))] : [];
 } catch { /* Storage can be unavailable. */ }
 let database;
-let catalog = 'community';
+let catalog = 'all';
 let community;
 let events;
 
