@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 — Flame orange voice-first redesign
+
+- Replaced the previous lime, blue and violet UI accents with a shared near-black, soft-white and flame-orange system.
+- Reworked the first-screen visual as a lightweight animated sound wave, matching the current voice-only product flow instead of restoring hidden video previews.
+- Added a scroll reveal to the existing script-to-voice progress, a reduced-motion fallback, and responsive mobile sizing.
+- Updated the canvas waveform to read its accent RGB value from the theme token. No new runtime assets, dependencies, API changes or billing changes.
+
+
 ## V46 production promotion — owner approved
 
 - Owner explicitly requested the existing production domain, without separate QA resources. Source candidate `37e69802cd2ae3fb0dc945a30cf1b884e609b0f5` passed the intended Cloudflare preview build `01e29468`. Production source rollback anchor `9a84d0ea5170bc8505ad131cf24ee4c42e1dca7d` is retained. This is the prior branch head, not a verified live deployment ID.
